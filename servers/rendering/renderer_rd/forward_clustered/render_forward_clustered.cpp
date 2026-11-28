@@ -587,6 +587,7 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 			pipeline_specialization.fellow_ddgi_screen = 0;
 			pipeline_specialization.fellow_cloud_shadow = 0; // decision 0133: colour pass code
 			pipeline_specialization.fellow_vsm_sun = 0; // decision 0396: colour pass code
+			pipeline_specialization.fellow_vsm_quad = 0;
 		}
 
 		pipeline_key.color_pass_flags = 0;
@@ -7670,6 +7671,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	// them (the depth pre-pass's marking, the shadow passes, the colour passes).
 	_fellow_vsm_begin(p_render_data);
 	base_specialization.fellow_vsm_sun = fellow_vsm_active;
+	base_specialization.fellow_vsm_quad = fellow_vsm_active && fellow_subgroup_quad_fragment; // decision 0400
 
 	bool using_ssao = depth_pre_pass && !is_reflection_probe && p_render_data->environment.is_valid() && environment_get_ssao_enabled(p_render_data->environment);
 

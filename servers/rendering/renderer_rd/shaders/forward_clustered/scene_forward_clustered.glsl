@@ -1325,14 +1325,15 @@ uint fellow_vsm_entry(int p_level, ivec2 p_page) {
 // Milestone 259 (soft shadows): the highest caster's height (fixed point, relative to the camera's rounded height;
 // -1e30: none) of the texel at a light-space position (metres from the camera along the light's x and y axes) on level
 // p_level, else on the next coarser level whose page there is resident, up to p_last; false where none is. r_centre:
-// that texel's centre (the same units), r_texel: its size (m).
-bool fellow_vsm_texel(int p_level, int p_last, vec2 p_xy, out float r_height, out vec2 r_centre, out float r_texel) {
+// that texel's centre (the same units), r_texel: its size (m). Milestone 260: a page that holds the static casters alone
+// (the near band's that no pixel asks for, the coarse levels') is taken only from level p_static_from on.
+bool fellow_vsm_texel(int p_level, int p_last, int p_static_from, vec2 p_xy, out float r_height, out vec2 r_centre, out float r_texel) {
 	for (int l = p_level; l <= p_last; l++) {
 		float t = fellow_vsm.header.texel0 * exp2(float(l));
 		vec2 tc = fellow_vsm.header.origin[l].xy + p_xy / t;
 		ivec2 k = ivec2(floor(tc));
 		uint e = fellow_vsm_entry(l, k >> 7);
-		if (e == 0u) {
+		if (e == 0u || (l < p_static_from && (e & (1u << 28)) != 0u)) {
 			continue;
 		}
 		uint phys = (e & 0x00ffffffu) - 1u;
@@ -1348,10 +1349,10 @@ bool fellow_vsm_texel(int p_level, int p_last, vec2 p_xy, out float r_height, ou
 }
 
 // Milestone 259: the sun's soft shadow through the virtual shadow map, PCSS's way (as the cascades' soft shadows, with
-// a parallel light's penumbra, decision 0005's): a blocker search within header.soft_radius (the search distance times the light's
-// angular size) on the level whose texel is a sixteenth of it, the blockers' mean height over the receiver's plane times
-// p_tan the penumbra's radius (at most the search's), filtered on the pixel's own level (or, for a penumbra four of the
-// search level's texels or wider, on that level). -1 where no blocker is found or the penumbra is under a texel and a
+// a parallel light's penumbra, decision 0005's): a blocker search within header.soft_radius (the search distance times
+// the light's angular size) on the level whose texel is a sixteenth of it, the blockers' mean height over the receiver's
+// plane times p_tan the penumbra's radius (at most the search's), filtered on the level whose texel is an eighth of it
+// (at least the pixel's own, at most the search's). -1 where no blocker is found or the penumbra is under a texel and a
 // half of the pixel's level: the sharp filter then. Each tap compares with the receiver's plane at its texel's centre,
 // less a bias of that texel; a tap whose pages are missing takes a coarser level's.
 float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own, int p_last, float p_tan, float p_taa_frame_count) {
@@ -1372,12 +1373,35 @@ float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own
 	uint n = sc_directional_penumbra_shadow_samples();
 	float above = 0.0;
 	float blockers = 0.0;
-	for (uint i = 0u; i < n; i++) {
+	// The pixels of a 2 x 2 quad all here, their receivers within 10 cm of one another along the light, share the search:
+	// each takes the taps i with i % 4 its place in the quad (around its own point, with its own rotation), the quad sums
+	// the four (as decision 0042's search for the cascades).
+	uint first = 0u;
+	uint stride = 1u;
+	bool quad = false;
+#ifdef FELLOW_HAS_PCSS_QUAD_SEARCH
+	if (sc_fellow_vsm_quad() && (n & 3u) == 0u) {
+		uvec4 ballot = subgroupBallot(true);
+		uint lane = gl_SubgroupInvocationID;
+		if (subgroupBallotBitExtract(ballot, lane ^ 1u) && subgroupBallotBitExtract(ballot, lane ^ 2u) && subgroupBallotBitExtract(ballot, lane ^ 3u)) {
+			float h1 = subgroupQuadSwapHorizontal(ph);
+			float h2 = subgroupQuadSwapVertical(ph);
+			float h3 = subgroupQuadSwapDiagonal(ph);
+			uint close_q = max(max(ph, h1), max(h2, h3)) - min(min(ph, h1), min(h2, h3)) < 0.1 * 1024.0 ? 1u : 0u;
+			quad = (close_q & subgroupQuadSwapHorizontal(close_q) & subgroupQuadSwapVertical(close_q) & subgroupQuadSwapDiagonal(close_q)) != 0u;
+			if (quad) {
+				first = lane & 3u;
+				stride = 4u;
+			}
+		}
+	}
+#endif
+	for (uint i = first; i < n; i += stride) {
 		vec2 o = (rotation * scene_data_block.data.directional_penumbra_shadow_kernel[i].xy) * radius;
 		float hgt;
 		vec2 c;
 		float t;
-		if (!fellow_vsm_texel(ls, p_last, pxy + o, hgt, c, t)) {
+		if (!fellow_vsm_texel(ls, p_last, ls, pxy + o, hgt, c, t)) {
 			continue;
 		}
 		float d = hgt - (ph + dot(p_slope, c - pxy) * 1024.0);
@@ -1386,6 +1410,14 @@ float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own
 			blockers += 1.0;
 		}
 	}
+#ifdef FELLOW_HAS_PCSS_QUAD_SEARCH
+	if (quad) {
+		above += subgroupQuadSwapHorizontal(above);
+		blockers += subgroupQuadSwapHorizontal(blockers);
+		above += subgroupQuadSwapVertical(above);
+		blockers += subgroupQuadSwapVertical(blockers);
+	}
+#endif
 	if (blockers == 0.0) {
 		return -1.0;
 	}
@@ -1393,7 +1425,17 @@ float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own
 	if (w < 1.5 * t_own) {
 		return -1.0;
 	}
-	int lf = w >= 4.0 * texel0 * exp2(float(ls)) ? ls : p_own;
+	// The level whose texel is an eighth of the penumbra (few cache misses), or the finest one under it whose page at the
+	// pixel is resident with the dynamic casters (between the pixel's own level and the search's, only the near band's
+	// are kept resident, with the static casters alone where no pixel asks for them).
+	int lf = clamp(int(ceil(log2(w / (8.0 * texel0)))), p_own, ls);
+	for (; lf > p_own && lf < ls; lf--) {
+		float tl = texel0 * exp2(float(lf));
+		uint e = fellow_vsm_entry(lf, ivec2(floor(fellow_vsm.header.origin[lf].xy + pxy / tl)) >> 7);
+		if (e != 0u && (e & (1u << 28)) == 0u) {
+			break;
+		}
+	}
 	float lit = 0.0;
 	float taps = 0.0;
 	for (uint i = 0u; i < n; i++) {
@@ -1401,7 +1443,7 @@ float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own
 		float hgt;
 		vec2 c;
 		float t;
-		if (!fellow_vsm_texel(lf, p_last, pxy + o, hgt, c, t)) {
+		if (!fellow_vsm_texel(lf, p_last, ls, pxy + o, hgt, c, t)) {
 			continue;
 		}
 		float hp = ph + dot(p_slope, c - pxy) * 1024.0 + t * 1024.0 + 2.0;

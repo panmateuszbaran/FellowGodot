@@ -3201,6 +3201,11 @@ bool RendererSceneCull::_fellow_vsm_can_replace_cascades(Instance *p_light, RID 
 	if (!(st->coarse_complete && st->stable_frames >= 8 && st->light_instance == light->instance && st->last_frame + 1 >= RSG::rasterizer->get_frame_number() && st->axis_z.dot(az) >= 0.999999f && st->axis_x.dot(ax) >= 0.999999f)) {
 		return false;
 	}
+	if (st->band_levels > 0) {
+		// Milestone 260: with the near band resident a turn finds its pages there; only a cut farther than half its finest
+		// level's reach since the last frame waits (its band drawn again this frame, complete the next).
+		return st->cam_history[st->last_frame & 3].origin.distance_to(p_cam_transform.origin) <= st->band_reach * real_t(0.5);
+	}
 	const Vector3 forward = -p_cam_transform.basis.get_column(Vector3::AXIS_Z).normalized();
 	const real_t cos_limit = Math::cos(Math::deg_to_rad(real_t(2.0)));
 	for (int i = 0; i < 4; i++) {
@@ -3416,18 +3421,56 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		r_rect[2] = MIN(int32_t(Math::floor((cu + coarse_reach) / s)), f.window[p_level][0] + W - 1);
 		r_rect[3] = MIN(int32_t(Math::floor((cv + coarse_reach) / s)), f.window[p_level][1] + W - 1);
 	};
+	// (the requests' bits: 1 a pixel's, 2 the near band's, 4 the coarse levels')
+	auto request = [&](int p_level, const Vector2i &p_page, uint8_t p_bit) {
+		uint8_t *v = st->requested[p_level].getptr(p_page);
+		if (v != nullptr) {
+			*v |= p_bit;
+		} else {
+			st->requested[p_level].insert(p_page, p_bit);
+		}
+	};
 	uint32_t coarse_count = 0;
 	for (int l = coarse_from; l < levels; l++) {
 		int32_t rc[4];
 		coarse_rect(l, rc);
 		for (int32_t y = rc[1]; y <= rc[3]; y++) {
 			for (int32_t x = rc[0]; x <= rc[2]; x++) {
-				st->requested[l].insert(Vector2i(x, y), 1);
+				request(l, Vector2i(x, y), 4);
 				coarse_count++;
 			}
 		}
 	}
 	f.coarse_from = coarse_from;
+
+	// Milestone 260: the near band under the coarse levels, a square around the camera per level, as far as a pixel may
+	// take its shadow from the level while its own pages are missing (its texel at most near_band_ratio times the
+	// pixel's: level l reaches 2 x its texel / (the ratio x a pixel's size per metre of depth)).
+	const float band_ratio = Fellow::vsm_near_band_ratio();
+	int band_from = coarse_from;
+	if (coarse_from < levels && band_ratio > 0.0f && st->footprint > 0.0f && !Math::is_zero_approx(st->footprint)) {
+		band_from = MAX(0, coarse_from - Fellow::vsm_near_band_levels());
+	}
+	auto band_rect = [&](int p_level, int32_t r_rect[4]) {
+		const double s = page_size[p_level];
+		const double band_reach_l = MIN(coarse_reach, 2.0 * double(texel0) * double(1 << p_level) / (double(band_ratio) * double(st->footprint)));
+		r_rect[0] = MAX(int32_t(Math::floor((cu - band_reach_l) / s)), f.window[p_level][0]);
+		r_rect[1] = MAX(int32_t(Math::floor((cv - band_reach_l) / s)), f.window[p_level][1]);
+		r_rect[2] = MIN(int32_t(Math::floor((cu + band_reach_l) / s)), f.window[p_level][0] + W - 1);
+		r_rect[3] = MIN(int32_t(Math::floor((cv + band_reach_l) / s)), f.window[p_level][1] + W - 1);
+	};
+	uint32_t band_count = 0;
+	for (int l = band_from; l < coarse_from; l++) {
+		int32_t rc[4];
+		band_rect(l, rc);
+		for (int32_t y = rc[1]; y <= rc[3]; y++) {
+			for (int32_t x = rc[0]; x <= rc[2]; x++) {
+				request(l, Vector2i(x, y), 2);
+				band_count++;
+			}
+		}
+	}
+	Fellow::vsm_stats().band.set(band_count);
 	f.cascades_drawn = !fellow_vsm_skip_cascades;
 	Fellow::vsm_stats().coarse.set(coarse_count);
 
@@ -3514,11 +3557,16 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		}
 	}
 
-	// (milestone 258) Every coarse page resident: the map can stand in for the cascades from the next frame.
+	// (milestone 258) Every coarse page resident: the map can stand in for the cascades from the next frame (milestone 260:
+	// and every page of the near band).
 	bool coarse_complete = coarse_count > 0;
-	for (int l = coarse_from; l < levels && coarse_complete; l++) {
+	for (int l = band_from; l < levels && coarse_complete; l++) {
 		int32_t rc[4];
-		coarse_rect(l, rc);
+		if (l < coarse_from) {
+			band_rect(l, rc);
+		} else {
+			coarse_rect(l, rc);
+		}
 		for (int32_t y = rc[1]; y <= rc[3] && coarse_complete; y++) {
 			for (int32_t x = rc[0]; x <= rc[2]; x++) {
 				if (!st->pages[l].has(Vector2i(x, y))) {
@@ -3529,6 +3577,8 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		}
 	}
 	st->coarse_complete = coarse_complete;
+	st->band_levels = coarse_from - band_from;
+	st->band_reach = band_from < coarse_from ? real_t(2.0 * double(texel0) * double(1 << band_from) / (double(band_ratio) * double(st->footprint))) : real_t(0);
 
 	// Invalidation events (static casters that changed or left): their old boxes' pages, every level.
 	const uint64_t static_frames = (uint64_t)Fellow::directional_shadow_cache_static_frames();
@@ -3687,20 +3737,36 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	for (int l = 0; l < levels; l++) {
 		uint8_t *d = dirty.ptr() + size_t(l) * W * W;
 		uint8_t any = 0;
-		for (const KeyValue<Vector2i, FellowVSMPage> &E : st->pages[l]) {
+		for (KeyValue<Vector2i, FellowVSMPage> &E : st->pages[l]) {
 			const int rx = E.key.x - f.window[l][0];
 			const int ry = E.key.y - f.window[l][1];
 			uint32_t entry = E.value.phys + 1;
 			resident++;
 			uint8_t bits = d[ry * W + rx];
+			// Milestone 260: a page of the near band no pixel asks for holds the static casters alone (as the coarse levels'):
+			// made again from its static layer once, when it held dynamic casters.
+			bool static_only = l >= coarse_from;
+			if (l >= band_from && l < coarse_from) {
+				const uint8_t *rq = st->requested[l].getptr(E.key);
+				static_only = rq == nullptr || !(*rq & 1);
+			}
 			if (bits & DIRTY_STATIC) {
 				bits |= DIRTY_DYNAMIC; // (made again from its new static layer)
 				entry |= Fellow::VSM_ENTRY_STATIC_DRAWN;
 				f.clear_pages.push_back(E.value.phys);
 			}
+			if (static_only && (bits & DIRTY_DYNAMIC) && !(bits & DIRTY_STATIC) && !E.value.dyn) {
+				bits &= ~DIRTY_DYNAMIC; // (nothing to take away)
+			}
 			if (bits & DIRTY_DYNAMIC) {
-				entry |= Fellow::VSM_ENTRY_DRAWN;
+				if (!static_only) {
+					entry |= Fellow::VSM_ENTRY_DRAWN;
+				}
 				f.copy_pages.push_back(E.value.phys);
+				E.value.dyn = !static_only;
+			}
+			if (static_only) {
+				entry |= Fellow::VSM_ENTRY_STATIC_ONLY;
 			}
 			any |= bits;
 			f.table[size_t(l) * W * W + size_t(ry) * W + rx] = entry;

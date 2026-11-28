@@ -320,6 +320,10 @@ bool sc_fellow_vsm_sun() {
 	return ((sc_packed_2() >> 11) & 1U) != 0;
 }
 
+bool sc_fellow_vsm_quad() {
+	return ((sc_packed_2() >> 12) & 1U) != 0;
+}
+
 // FellowEngine DDGI (decision 0083): the colour passes take the ambient light from the probe volume.
 bool sc_fellow_ddgi() {
 	return ((sc_packed_2() >> 2) & 1U) != 0;
@@ -884,7 +888,8 @@ struct FellowVSMHeader {
 layout(set = 1, binding = 56) uniform utexture2D fellow_vsm_pool;
 layout(set = 1, binding = 57, std430) restrict readonly buffer FellowVSMBuffer {
 	FellowVSMHeader header;
-	uint table[]; // levels * 64 * 64: 0 none, else the physical page + 1 (| 1 << 30, 1 << 29: drawn this frame)
+	uint table[]; // levels * 64 * 64: 0 none, else the physical page + 1 (| 1 << 30, 1 << 29: drawn this frame; | 1 << 28:
+	// the static casters alone, milestone 260)
 }
 fellow_vsm;
 #ifdef MODE_FELLOW_VSM

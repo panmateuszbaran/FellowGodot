@@ -59,6 +59,7 @@ static constexpr float VSM_DEPTH_SCALE = 1024.0f; // the pool's depths: heights 
 // static casters) and makes the page read (pool B) again (its static layer copied, the dynamic casters drawn over it).
 static constexpr uint32_t VSM_ENTRY_STATIC_DRAWN = 1u << 30;
 static constexpr uint32_t VSM_ENTRY_DRAWN = 1u << 29;
+static constexpr uint32_t VSM_ENTRY_STATIC_ONLY = 1u << 28; // milestone 260: the page holds the static casters alone
 static constexpr uint32_t VSM_ENTRY_PHYS_MASK = 0x00ffffffu;
 
 // On: the first shadowed directional light's shadow from the virtual shadow map where its pages are resident, from
@@ -105,6 +106,18 @@ inline bool vsm_replace_cascades() {
 	return GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/virtual/replace_cascades");
 }
 
+// Milestone 260: the near band. The near_band_levels levels under the coarse ones keep resident, whatever the view's
+// pixels ask for, a square across the light around the camera, as far as a pixel there may take its shadow from them
+// while its own pages are missing (a turn, a cut: they are marked and read back a few frames late): level l's texel at
+// most near_band_ratio times the pixel's, so level l reaches 2 x its texel / (ratio x a pixel's size per metre of
+// depth). Static casters only where no pixel asks for a page. 0: none (the cascades stand in while the camera turns).
+inline float vsm_near_band_ratio() {
+	return MAX(0.0f, (float)GLOBAL_GET_CACHED(float, "rendering/fellow/shadows/virtual/near_band_ratio"));
+}
+inline int vsm_near_band_levels() {
+	return CLAMP((int)GLOBAL_GET_CACHED(int, "rendering/fellow/shadows/virtual/near_band_levels"), 0, VSM_MAX_LEVELS);
+}
+
 // Milestone 259: the sun's shadows through the map soft as its cascades' are (a light with an angular size and a shadow
 // blur, the soft shadow filter's quality above hard): a blocker search within this distance's (metres, along the light)
 // worth of the light's angular size, a penumbra from the blockers' height over the receiver. 0: sharp.
@@ -141,7 +154,8 @@ struct VSMFrame {
 	int32_t h_top_fixed = 0;
 	int32_t cam_h_fixed = 0;
 	float cam_h_frac = 0.0f;
-	// levels * VSM_WINDOW^2 entries: 0 none; else the physical page + 1, | VSM_ENTRY_STATIC_DRAWN, | VSM_ENTRY_DRAWN.
+	// levels * VSM_WINDOW^2 entries: 0 none; else the physical page + 1, | VSM_ENTRY_STATIC_DRAWN, | VSM_ENTRY_DRAWN,
+	// | VSM_ENTRY_STATIC_ONLY.
 	LocalVector<uint32_t> table;
 	LocalVector<uint32_t> clear_pages; // physical pages whose static layer is drawn again this frame (cleared before)
 	LocalVector<uint32_t> copy_pages; // physical pages made again this frame (their static layer copied, then drawn over)
@@ -238,6 +252,7 @@ struct VSMStats {
 	SafeNumeric<uint64_t> update_usec; // the scene cull's part, the last frame
 	SafeNumeric<uint64_t> coarse; // milestone 258: the coarse pages kept resident, the last frame
 	SafeNumeric<uint64_t> cascades_skipped; // frames whose cascades the map replaced (since start)
+	SafeNumeric<uint64_t> band; // milestone 260: the near band's pages kept resident, the last frame
 };
 
 inline VSMStats &vsm_stats() {

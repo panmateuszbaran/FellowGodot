@@ -1235,6 +1235,7 @@ public:
 	struct FellowVSMPage {
 		uint32_t phys = 0;
 		uint64_t used_frame = 0; // last asked for
+		bool dyn = false; // milestone 260: its page read holds dynamic casters
 	};
 	struct FellowVSMCandidate {
 		RenderGeometryInstance *geometry = nullptr;
@@ -1266,6 +1267,8 @@ public:
 		bool coarse_complete = false; // milestone 258: every coarse page resident (drawn) this frame
 		uint32_t stable_frames = 0; // frames since the state began (a new state: nothing resident)
 		Transform3D cam_history[4]; // the view's camera the last frames (cam_history[frame % 4])
+		int band_levels = 0; // milestone 260: the near band's levels kept resident (and complete with the coarse ones)
+		real_t band_reach = 0; // its finest level's reach (m)
 	};
 	HashMap<RID, FellowVSMState *> fellow_vsm_states; // by viewport
 	struct CullData;
