@@ -3740,8 +3740,13 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 /* FellowEngine: SDFGI follows the scene (docs/decisions/0397-sdfgi-follows-changes.md) */
 
 bool RendererSceneCull::_fellow_gi_relevant(const Instance *p_instance) {
-	// Voxelized by SDFGI (static GI mode), not skinned or with blend shapes (they move every frame: stock's way).
-	return p_instance->scenario != nullptr && ((1 << p_instance->base_type) & RSE::INSTANCE_GEOMETRY_MASK) && p_instance->baked_light && !p_instance->mesh_instance.is_valid();
+	// Voxelized by SDFGI (static GI mode), not skinned or with blend shapes (they move every frame: stock's way), not
+	// particles (their boxes follow the weather, their light is not SDFGI's), not under a metre (a bird, a cup, a barrel:
+	// too small to change SDFGI's light noticeably, and often moving; a box not placed yet is judged when it is).
+	if (p_instance->scenario == nullptr || !((1 << p_instance->base_type) & RSE::INSTANCE_GEOMETRY_MASK) || p_instance->base_type == RSE::INSTANCE_PARTICLES || !p_instance->baked_light || p_instance->mesh_instance.is_valid()) {
+		return false;
+	}
+	return !p_instance->transformed_aabb.has_volume() || p_instance->transformed_aabb.get_longest_axis_size() >= 1.0f;
 }
 
 // An instance whose changes were logged three times within 600 frames changes too often to follow (a prop carried, a
@@ -3798,8 +3803,10 @@ void RendererSceneCull::_fellow_gi_material_changed(Instance *p_instance) {
 
 void RendererSceneCull::_fellow_gi_log(Instance *p_instance, const AABB &p_aabb, uint64_t p_frame) {
 	Scenario *scenario = p_instance->scenario;
-	// (boxes under half a metre: too small to change SDFGI's light noticeably)
-	if (scenario == nullptr || !p_aabb.has_volume() || p_aabb.get_longest_axis_size() < 0.5f) {
+	// (an instance under a metre: too small to change SDFGI's light noticeably; judged by its own box, not by the boxes
+	// it had while moving)
+	const AABB &own = p_instance->transformed_aabb.has_volume() ? p_instance->transformed_aabb : p_aabb;
+	if (scenario == nullptr || !p_aabb.has_volume() || own.get_longest_axis_size() < 1.0f) {
 		return;
 	}
 	Scenario::FellowGIChange ev;

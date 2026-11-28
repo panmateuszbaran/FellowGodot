@@ -20,7 +20,7 @@ plan: GI at night — the light of the windows and the fire bounced.
   changed — moved, added, removed, its material changed, or a material's parameter values changed in place (which
   stock tells no one: the windows' lamp share, an emission's energy) — once the change has stayed put for 30 frames,
   and each view's SDFGI voxelizes the cascades they touch again, one every 8 frames, its probes keeping their history.
-  An instance changing too often goes quiet for 30 s; boxes under half a metre are left out; changes older than a
+  An instance changing too often goes quiet for 30 s; particles and instances under a metre (birds) are left out; changes older than a
   cascade are ignored (no refresh at startup).
 * Checked on lavapipe: an emissive-windows lab (the ground in front of windows lit 30 frames after the start: 10.4
   levels off, 46.8 on, 48.2 with the windows lit from the start); the rooftops' square at night (`--lite=1`): the lit

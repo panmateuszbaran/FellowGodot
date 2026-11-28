@@ -18,8 +18,8 @@ Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.m
 - Decision 0397 (`sdfgi/follow_changes`, off). SDFGI's cascades voxelized again where the static GI geometry changed
   after they were made — moved, added, removed, its material changed, a material's parameter values changed in place
   (the windows lit at night, which stock SDFGI never sees) — once the change has stayed put for 30 frames, one cascade
-  every 8 frames, the probes keeping their history; an instance changing too often quiet for 30 s, boxes under half a
-  metre left out. On lavapipe: the windows lit at night warm the facades and the ground round them, the day's bounce
+  every 8 frames, the probes keeping their history; an instance changing too often quiet for 30 s, particles and
+  instances under a metre left out. On lavapipe: the windows lit at night warm the facades and the ground round them, the day's bounce
   no longer kept on the walls at night.
 
 ## Milestone 255 — virtual shadow maps for the sun (2026-11-28)

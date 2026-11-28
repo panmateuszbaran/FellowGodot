@@ -32,8 +32,8 @@ moves (a door, a cart pushed), appears or is removed: its old light stays until 
   instance update, no shadow cache event).
 * **What is not logged.** An instance logged three times within 600 frames is quiet at its fourth change, for 1800
   frames (a door swung again and again, a lamp switched on and off by a script): its changes are put off and logged as
-  one when that ends, or when it leaves its scenario. Boxes under half a metre are not logged (a cup, a bird: too small to change SDFGI's
-  light noticeably). An instance added is logged once placed, not as a change of its own; its first frames' updates
+  one when that ends, or when it leaves its scenario. Instances under a metre (their own box) are not logged (a bird, a cup, a barrel: too
+  small to change SDFGI's light noticeably, and often moving), nor particles (their boxes follow the weather). An instance added is logged once placed, not as a change of its own; its first frames' updates
   (its materials' uniform sets made after it was placed, before it was drawn) carry the same first frame drawn and are
   not logged.
 * **Each view's SDFGI marks the cascades the boxes touch stale** (given the changes since that view's last render,
