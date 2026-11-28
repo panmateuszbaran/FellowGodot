@@ -10,7 +10,8 @@
 // the dynamic casters are drawn over them.
 // MODE_MARK: the pages the view's pixels look up, from the depth pre-pass: each pixel's level as the colour passes
 // choose it (fellow_vsm_shadow() in scene_forward_clustered.glsl), its page and the pages its filter and normal offset
-// reach, as bits (levels * 64 * 64, level by level, row by row), read back for the scene cull.
+// reach (and the soft shadows' search level's, milestone 259), as bits (levels * 64 * 64, level by level, row by row),
+// read back for the scene cull.
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
@@ -85,7 +86,7 @@ struct FellowVSMHeader {
 	int h_top_fixed;
 	int cam_h_fixed;
 	float cam_h_frac;
-	float pad;
+	float soft_radius;
 	vec4 axis_x;
 	vec4 axis_y;
 	vec4 axis_z;
@@ -147,6 +148,24 @@ void main() {
 	for (int y = a.y; y <= b.y; y++) {
 		for (int x = a.x; x <= b.x; x++) {
 			mark(l, ivec2(x, y));
+		}
+	}
+	// Milestone 259: the soft shadows' blocker search (fellow_vsm_soft()): its level's pages within its radius, a texel
+	// and the normal offset to spare.
+	float radius = vsm.header.soft_radius;
+	if (radius > 0.0) {
+		int ls = clamp(int(ceil(log2(max(radius / (16.0 * texel0), 1e-8)))), l, levels - 1);
+		if (ls > l) {
+			float ts = texel0 * exp2(float(ls));
+			vec2 tcs = vsm.header.origin[ls].xy + vec2(dot(vsm.header.axis_x.xyz, vertex), dot(vsm.header.axis_y.xyz, vertex)) / ts;
+			float reach = radius / ts + 2.0;
+			ivec2 sa = ivec2(floor(tcs - reach)) >> 7;
+			ivec2 sb = ivec2(floor(tcs + reach)) >> 7;
+			for (int y = sa.y; y <= sb.y; y++) {
+				for (int x = sa.x; x <= sb.x; x++) {
+					mark(ls, ivec2(x, y));
+				}
+			}
 		}
 	}
 }

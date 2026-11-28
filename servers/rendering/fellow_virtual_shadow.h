@@ -105,6 +105,16 @@ inline bool vsm_replace_cascades() {
 	return GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/virtual/replace_cascades");
 }
 
+// Milestone 259: the sun's shadows through the map soft as its cascades' are (a light with an angular size and a shadow
+// blur, the soft shadow filter's quality above hard): a blocker search within this distance's (metres, along the light)
+// worth of the light's angular size, a penumbra from the blockers' height over the receiver. 0: sharp.
+inline float vsm_soft_distance() {
+	if (!GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/virtual/soft")) {
+		return 0.0f;
+	}
+	return MAX(0.0f, (float)GLOBAL_GET_CACHED(float, "rendering/fellow/shadows/virtual/soft_search_distance"));
+}
+
 // What the scene cull hands the renderer for one view and frame.
 struct VSMFrame {
 	bool active = false;

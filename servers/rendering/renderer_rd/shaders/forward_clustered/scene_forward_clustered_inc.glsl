@@ -875,7 +875,7 @@ struct FellowVSMHeader {
 	int h_top_fixed; // the passes' cameras' height towards the light (fixed point)
 	int cam_h_fixed; // the view's camera's (fixed point, rounded)
 	float cam_h_frac; // and what was rounded away (fixed point units)
-	float pad;
+	float soft_radius; // milestone 259: the soft shadows' blocker search radius (m; 0: sharp)
 	vec4 axis_x; // the light's axes in the view's view space (z towards the light)
 	vec4 axis_y;
 	vec4 axis_z;

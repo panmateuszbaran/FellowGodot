@@ -59,7 +59,7 @@ public:
 		int32_t h_top_fixed = 0;
 		int32_t cam_h_fixed = 0;
 		float cam_h_frac = 0.0f;
-		float pad = 0.0f;
+		float soft_radius = 0.0f; // milestone 259: the soft shadows' blocker search radius (m; 0: sharp)
 		float axis_x[4] = {};
 		float axis_y[4] = {};
 		float axis_z[4] = {};

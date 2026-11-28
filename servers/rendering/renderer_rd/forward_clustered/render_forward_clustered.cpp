@@ -5464,6 +5464,7 @@ void RenderForwardClustered::_fellow_vsm_begin(RenderDataRD *p_render_data) {
 	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
 	// The light's index in the frame's directional lights, as LightStorage::update_light_buffers() numbers them.
 	int light_index = -1;
+	RID light_base;
 	uint32_t count = 0;
 	for (uint32_t i = 0; i < (uint32_t)p_render_data->lights->size(); i++) {
 		RID li = (*p_render_data->lights)[i];
@@ -5476,6 +5477,7 @@ void RenderForwardClustered::_fellow_vsm_begin(RenderDataRD *p_render_data) {
 		}
 		if (li == f->light_instance) {
 			light_index = int(count);
+			light_base = base;
 			break;
 		}
 		count++;
@@ -5539,6 +5541,15 @@ void RenderForwardClustered::_fellow_vsm_begin(RenderDataRD *p_render_data) {
 	h.h_top_fixed = f->h_top_fixed;
 	h.cam_h_fixed = f->cam_h_fixed;
 	h.cam_h_frac = f->cam_h_frac;
+	// Milestone 259: the soft shadows' blocker search radius, as the shader's: the light's angular size and blur (soft
+	// as its cascades are: an angular size and a blur, whatever the filter's quality).
+	{
+		const float angular = light_storage->light_get_param(light_base, RSE::LIGHT_PARAM_SIZE);
+		const float blur = light_storage->light_get_param(light_base, RSE::LIGHT_PARAM_SHADOW_BLUR);
+		if (angular > 0.0f && blur > 0.0f) {
+			h.soft_radius = Fellow::vsm_soft_distance() * Math::tan(Math::deg_to_rad(angular)) * blur;
+		}
+	}
 	const Basis cb = p_render_data->scene_data->cam_transform.basis.orthonormalized();
 	const Vector3 vx = cb.xform_inv(f->axis_x);
 	const Vector3 vy = cb.xform_inv(f->axis_y);

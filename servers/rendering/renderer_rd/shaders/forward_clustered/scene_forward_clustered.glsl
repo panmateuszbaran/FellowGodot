@@ -1322,12 +1322,102 @@ uint fellow_vsm_entry(int p_level, ivec2 p_page) {
 	return fellow_vsm.table[uint(p_level) * 4096u + uint(p_page.y) * 64u + uint(p_page.x)];
 }
 
+// Milestone 259 (soft shadows): the highest caster's height (fixed point, relative to the camera's rounded height;
+// -1e30: none) of the texel at a light-space position (metres from the camera along the light's x and y axes) on level
+// p_level, else on the next coarser level whose page there is resident, up to p_last; false where none is. r_centre:
+// that texel's centre (the same units), r_texel: its size (m).
+bool fellow_vsm_texel(int p_level, int p_last, vec2 p_xy, out float r_height, out vec2 r_centre, out float r_texel) {
+	for (int l = p_level; l <= p_last; l++) {
+		float t = fellow_vsm.header.texel0 * exp2(float(l));
+		vec2 tc = fellow_vsm.header.origin[l].xy + p_xy / t;
+		ivec2 k = ivec2(floor(tc));
+		uint e = fellow_vsm_entry(l, k >> 7);
+		if (e == 0u) {
+			continue;
+		}
+		uint phys = (e & 0x00ffffffu) - 1u;
+		uint pool_pages = fellow_vsm.header.pool_pages;
+		ivec2 pt = ivec2(int(phys % pool_pages), int(phys / pool_pages)) * 128 + (k & 127);
+		uint s = texelFetch(usampler2D(fellow_vsm_pool, SAMPLER_NEAREST_CLAMP), pt, 0).r;
+		r_height = s != 0u ? float(int(s - 0x80000000u) - fellow_vsm.header.cam_h_fixed) : -1e30;
+		r_centre = (vec2(k) + 0.5 - fellow_vsm.header.origin[l].xy) * t;
+		r_texel = t;
+		return true;
+	}
+	return false;
+}
+
+// Milestone 259: the sun's soft shadow through the virtual shadow map, PCSS's way (as the cascades' soft shadows, with
+// a parallel light's penumbra, decision 0005's): a blocker search within header.soft_radius (the search distance times the light's
+// angular size) on the level whose texel is a sixteenth of it, the blockers' mean height over the receiver's plane times
+// p_tan the penumbra's radius (at most the search's), filtered on the pixel's own level (or, for a penumbra four of the
+// search level's texels or wider, on that level). -1 where no blocker is found or the penumbra is under a texel and a
+// half of the pixel's level: the sharp filter then. Each tap compares with the receiver's plane at its texel's centre,
+// less a bias of that texel; a tap whose pages are missing takes a coarser level's.
+float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own, int p_last, float p_tan, float p_taa_frame_count) {
+	float radius = fellow_vsm.header.soft_radius;
+	float texel0 = fellow_vsm.header.texel0;
+	int ls = clamp(int(ceil(log2(max(radius / (16.0 * texel0), 1e-8)))), p_own, p_last);
+	float t_own = texel0 * exp2(float(p_own));
+	vec3 p = p_vertex + p_normal_bias * t_own;
+	vec2 pxy = vec2(dot(fellow_vsm.header.axis_x.xyz, p), dot(fellow_vsm.header.axis_y.xyz, p));
+	float ph = fellow_vsm.header.cam_h_frac + dot(fellow_vsm.header.axis_z.xyz, p) * 1024.0;
+	mat2 rotation;
+	{
+		float r = quick_hash(gl_FragCoord.xy + vec2(p_taa_frame_count * 5.588238)) * 2.0 * M_PI;
+		float sr = sin(r);
+		float cr = cos(r);
+		rotation = mat2(vec2(cr, -sr), vec2(sr, cr));
+	}
+	uint n = sc_directional_penumbra_shadow_samples();
+	float above = 0.0;
+	float blockers = 0.0;
+	for (uint i = 0u; i < n; i++) {
+		vec2 o = (rotation * scene_data_block.data.directional_penumbra_shadow_kernel[i].xy) * radius;
+		float hgt;
+		vec2 c;
+		float t;
+		if (!fellow_vsm_texel(ls, p_last, pxy + o, hgt, c, t)) {
+			continue;
+		}
+		float d = hgt - (ph + dot(p_slope, c - pxy) * 1024.0);
+		if (d > t * 1024.0 + 2.0) {
+			above += d;
+			blockers += 1.0;
+		}
+	}
+	if (blockers == 0.0) {
+		return -1.0;
+	}
+	float w = min(above / (blockers * 1024.0) * p_tan, radius);
+	if (w < 1.5 * t_own) {
+		return -1.0;
+	}
+	int lf = w >= 4.0 * texel0 * exp2(float(ls)) ? ls : p_own;
+	float lit = 0.0;
+	float taps = 0.0;
+	for (uint i = 0u; i < n; i++) {
+		vec2 o = (rotation * scene_data_block.data.directional_penumbra_shadow_kernel[i].xy) * w;
+		float hgt;
+		vec2 c;
+		float t;
+		if (!fellow_vsm_texel(lf, p_last, pxy + o, hgt, c, t)) {
+			continue;
+		}
+		float hp = ph + dot(p_slope, c - pxy) * 1024.0 + t * 1024.0 + 2.0;
+		lit += hgt > hp ? 0.0 : 1.0;
+		taps += 1.0;
+	}
+	return taps > 0.0 ? lit / taps : -1.0;
+}
+
 // The light reaching a point (view space) through the virtual shadow map: a box filter two texels wide on the finest
 // level a pixel there asks for whose pages under the filter are resident, else on a coarser one; -1 where no level has
 // them (the cascades then). Each texel's height is compared with the receiver's plane there (its geometric normal:
 // the pool holds each texel's height at its centre), less a bias of a texel. p_normal_bias: the geometric normal,
-// shortened on faces turned from the light (the lookup moved along it by a texel).
-float fellow_vsm_shadow(vec3 p_vertex, vec3 p_geo_normal, vec3 p_normal_bias) {
+// shortened on faces turned from the light (the lookup moved along it by a texel). p_soft_tan: the light's angular size's
+// tangent times its shadow blur where its shadows are soft (milestone 259: fellow_vsm_soft() first), else 0.
+float fellow_vsm_shadow(vec3 p_vertex, vec3 p_geo_normal, vec3 p_normal_bias, float p_soft_tan, float p_taa_frame_count) {
 	float z = -p_vertex.z;
 	if (z > fellow_vsm.header.max_distance) {
 		return -1.0;
@@ -1348,6 +1438,13 @@ float fellow_vsm_shadow(vec3 p_vertex, vec3 p_geo_normal, vec3 p_normal_bias) {
 	int coarse_from = int((fellow_vsm.header.flags >> 8) & 0xffu);
 	bool cascades = (fellow_vsm.header.flags & 2u) != 0u;
 	int l_own = l;
+	if (p_soft_tan > 0.0 && fellow_vsm.header.soft_radius > 0.0) {
+		int last = cascades ? max(l_own, min(levels - 1, coarse_from - 1)) : levels - 1;
+		float soft = fellow_vsm_soft(p_vertex, p_normal_bias, slope, l_own, last, p_soft_tan, p_taa_frame_count);
+		if (soft >= 0.0) {
+			return soft;
+		}
+	}
 	for (; l < levels; l++) {
 		if (cascades && l > l_own && l >= coarse_from) {
 			break;
@@ -3502,7 +3599,8 @@ void fragment_shader(in SceneData scene_data) {
 					float fellow_vsm_s = -1.0;
 #if !defined(USE_VERTEX_LIGHTING) && !defined(USE_MULTIVIEW)
 					if (sc_fellow_vsm_sun() && i == fellow_vsm.header.light_index) {
-						fellow_vsm_s = fellow_vsm_shadow(vertex, geo_normal, base_normal_bias);
+						float fellow_soft_tan = sc_use_directional_soft_shadows() ? directional_lights.data[i].softshadow_angle * directional_lights.data[i].soft_shadow_scale : 0.0;
+						fellow_vsm_s = fellow_vsm_shadow(vertex, geo_normal, base_normal_bias, fellow_soft_tan, scene_data.taa_frame_count);
 					}
 #endif
 

@@ -6,12 +6,16 @@ extends SceneTree
 ##
 ##   godot --path showcase --rendering-driver vulkan --resolution 1280x720 -s res://tools/vsm_look.gd -- \
 ##       --out=<dir> [--views=row,near,far,top] [--settle=12] [--vsm=1] [--setting=<a project setting>=<value>]...
-##       [--atlas=4096] [--split=0.1] [--move=1] [--scatter=10000] [--settle_first=40]
+##       [--atlas=4096] [--split=0.1] [--move=1] [--scatter=10000] [--settle_first=40] [--sun_size=2.5] [--blur=1]
+##       [--taa=1]
 ##
 ## --scatter=N: N more boxes scattered over 400 x 400 m (the scene cull's time for many instances);
 ## --vsm=1: rendering/fellow/shadows/virtual/enabled on; --atlas: the directional shadow atlas's size (the cascades';
 ## 16384 with --split=0.02 and one split makes a reference near the camera); --move=1: the ball swings (a dynamic
-## caster) between frames.
+## caster) between frames. --sun_size: the sun's angular size (degrees; 0, the default: sharp shadows) with its shadow
+## blur (--blur, 1) — milestone 259's soft shadows; --taa=1: the viewport's TAA (the soft filters' noise averaged).
+## The showcase's clouds are turned off (their shadows drift with the wall clock: pictures of one view would differ
+## from run to run); --clouds=1 keeps them.
 
 const VIEWS := {
 	"row": [Vector3(0.6, 1.7, 0.0), Vector3(0.0, 0.6, -40.0), 70.0], # from, to, field of view
@@ -22,6 +26,8 @@ const VIEWS := {
 	"room": [Vector3(-12.0, 1.6, -4.0), Vector3(-12.0, 0.3, -12.0), 60.0],
 	# Milestone 258: turned round from the row (with --scatter, boxes the other views did not see).
 	"back": [Vector3(0.6, 1.7, 0.0), Vector3(0.0, 0.6, 40.0), 70.0],
+	# Milestone 259: a 5 m mast's and a raised board's shadows (penumbrae from contact to 5 m).
+	"soft": [Vector3(5.5, 3.0, 5.5), Vector3(1.0, 0.0, -1.0), 60.0],
 }
 const DISTANCES := [2.0, 5.0, 10.0, 20.0, 40.0, 80.0, 150.0]
 
@@ -94,6 +100,20 @@ func _build(p_root: Node3D) -> void:
 		var b := _mesh(p_root, ball, Vector3(x + 4.4, 0.6, -d), dark)
 		if d == 5.0:
 			_ball = b
+	# Milestone 259: a mast 5 m high, 8 cm thick, and a board 1.2 m square 2 m up on a 4 cm leg.
+	var mast := CylinderMesh.new()
+	mast.top_radius = 0.04
+	mast.bottom_radius = 0.04
+	mast.height = 5.0
+	_mesh(p_root, mast, Vector3(2.5, 2.5, 2.5), dark)
+	var leg := CylinderMesh.new()
+	leg.top_radius = 0.02
+	leg.bottom_radius = 0.02
+	leg.height = 2.0
+	_mesh(p_root, leg, Vector3(3.5, 1.0, 1.0), dark)
+	var board := BoxMesh.new()
+	board.size = Vector3(1.2, 0.05, 1.2)
+	_mesh(p_root, board, Vector3(3.5, 2.0, 1.0), dark)
 	# The room: 6 x 6 m inside, walls 0.3 m thick overlapping at the corners, 3 m high, a slab roof over them; a door
 	# 1.2 x 2.2 m in its front (+Z) wall, at x = -12, z = -7 .. -13.
 	var wall := _mat(Color(0.8, 0.78, 0.74))
@@ -119,6 +139,8 @@ func _init() -> void:
 	var settle := 12
 	var settle_first := -1 # (milestone 258: the first view's frames; the others' --settle: a cut's first frames)
 	var move := false
+	if not OS.get_cmdline_user_args().has("--clouds=1"):
+		ProjectSettings.set_setting("rendering/fellow/post/clouds/enabled", false)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out = a.get_slice("=", 1)
@@ -139,11 +161,20 @@ func _init() -> void:
 			ProjectSettings.set_setting(kv.get_slice("=", 0), str_to_var(kv.get_slice("=", 1)))
 	var split := -1.0
 	var scatter := 0
+	var sun_size := 0.0
+	var blur := 1.0
+	var taa := false
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--split="):
 			split = float(a.get_slice("=", 1))
 		elif a.begins_with("--scatter="):
 			scatter = int(a.get_slice("=", 1))
+		elif a.begins_with("--sun_size="):
+			sun_size = float(a.get_slice("=", 1))
+		elif a.begins_with("--blur="):
+			blur = float(a.get_slice("=", 1))
+		elif a == "--taa=1":
+			taa = true
 	DirAccess.make_dir_recursive_absolute(out)
 
 	var root := Node3D.new()
@@ -155,6 +186,10 @@ func _init() -> void:
 	var grey := _mat(Color(0.5, 0.5, 0.5))
 	for i in scatter:
 		_mesh(root, small, Vector3(rng.randf_range(-200.0, 200.0), 0.5, rng.randf_range(-300.0, 100.0)), grey)
+	var the_sun: DirectionalLight3D = root.get_node("Sun")
+	the_sun.light_angular_distance = sun_size
+	the_sun.shadow_blur = blur
+	get_root().use_taa = taa
 	if split > 0.0:
 		var sun: DirectionalLight3D = root.get_node("Sun")
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL

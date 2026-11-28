@@ -15,7 +15,7 @@ struct FellowVSMHeader {
 	int h_top_fixed;
 	int cam_h_fixed; // the view's camera's height towards the light (fixed point, rounded)
 	float cam_h_frac; // and what was rounded away (fixed point units)
-	float pad;
+	float soft_radius;
 	vec4 axis_x; // the light's axes in view space (z towards the light)
 	vec4 axis_y;
 	vec4 axis_z;

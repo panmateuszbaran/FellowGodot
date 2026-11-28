@@ -302,6 +302,8 @@ void Fellow::register_settings() {
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/shadows/virtual/max_new_pages_per_frame", PROPERTY_HINT_RANGE, "1,4096,1"), 512);
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/coarse_texel_size", PROPERTY_HINT_RANGE, "0,8,0.01,suffix:m"), 0.5); // milestone 258
 	GLOBAL_DEF("rendering/fellow/shadows/virtual/replace_cascades", true); // milestone 258
+	GLOBAL_DEF("rendering/fellow/shadows/virtual/soft", true); // milestone 259
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/soft_search_distance", PROPERTY_HINT_RANGE, "0,200,0.1,suffix:m"), 20.0); // milestone 259
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/geometry/cluster_min_surface_triangles", PROPERTY_HINT_RANGE, "256,1048576,1"), 32768);
 	GLOBAL_DEF("rendering/fellow/lights/enabled", true);
 	GLOBAL_DEF("rendering/fellow/lights/cluster_depth_slices", true);
