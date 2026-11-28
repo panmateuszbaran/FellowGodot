@@ -308,6 +308,10 @@ private:
 		RID next_pass;
 		SelfList<Material> update_element;
 		uint32_t fellow_version = 0; // texture streaming: bumped by set_param, set_shader, set_next_pass
+		// FellowEngine (decision 0397): the frame its parameters' values last changed, and whether that change waits to
+		// be told to SDFGI (a value changed again within 30 frames is told once it has stayed put).
+		uint64_t fellow_gi_change_frame = 0;
+		bool fellow_gi_pending = false;
 
 		Dependency dependency;
 
@@ -321,6 +325,9 @@ private:
 
 	SelfList<Material>::List material_update_list;
 	Mutex material_update_list_mutex;
+	LocalVector<RID> fellow_gi_pending_materials; // decision 0397
+	void _fellow_gi_parameters_changed(Material *p_material);
+	void _fellow_gi_flush_pending();
 
 	static void _material_uniform_set_erased(void *p_material);
 

@@ -689,7 +689,8 @@ public:
 		// voxelized again.
 		uint32_t fellow_stale = 0;
 		uint32_t fellow_frames_since_refresh = 0;
-		void fellow_note_changes(const AABB *p_boxes, uint32_t p_count, bool p_all);
+		uint64_t fellow_voxelized_frame[SDFGI::MAX_CASCADES] = {}; // each cascade's last whole voxelization
+		void fellow_note_changes(const AABB *p_boxes, const uint64_t *p_frames, uint32_t p_count, bool p_all);
 
 		virtual void configure(RenderSceneBuffersRD *p_render_buffers) override {}
 		virtual void free_data() override;

@@ -313,6 +313,10 @@ func _init() -> void:
 			_cam.current = true
 		await process_frame
 		_record(i)
+		if i % 60 == 0 and ProjectSettings.get_setting("rendering/fellow/sdfgi/follow_changes", false):
+			# Milestone 256 (decision 0397): SDFGI following the scene, its changes and refreshes so far, each second.
+			var fst: Dictionary = RenderingServer.fellow_get_stats()
+			print("climb_look: sdfgi follow t=%.0f changes=%s refreshes=%s" % [i / 60.0, fst.get("sdfgi_follow_changes"), fst.get("sdfgi_follow_refreshes")])
 		if _passes and i >= _skip:
 			var rd := RenderingServer.get_rendering_device()
 			var n := rd.get_captured_timestamps_count() if rd else 0
@@ -349,6 +353,14 @@ func _init() -> void:
 				pos[str(k).trim_prefix("shadow_pos_cache_")] = st[k]
 		print("climb_look: shadows %d frames: %.1f draws, %.0f primitives a frame; positional cache %s" % [_shadow_frames,
 				float(_shadow_draws) / _shadow_frames, float(_shadow_prims) / _shadow_frames, pos])
+	if ProjectSettings.get_setting("rendering/fellow/sdfgi/follow_changes", false):
+		# Milestone 256: SDFGI following the scene (decision 0397): the changes logged and the cascades voxelized again.
+		var gst: Dictionary = RenderingServer.fellow_get_stats()
+		print("climb_look: sdfgi follow changes=%s refreshes=%s" % [gst.get("sdfgi_follow_changes"), gst.get("sdfgi_follow_refreshes")])
+		if OS.is_stdout_verbose():
+			# With --verbose the engine prints each change's instance id: the scene's geometry by id, to read them.
+			for gi in root.find_children("*", "GeometryInstance3D", true, false):
+				print("climb_look: gi id %d %s" % [gi.get_instance_id(), root.get_path_to(gi)])
 	if ProjectSettings.get_setting("rendering/fellow/shadows/virtual/enabled", false):
 		# Milestone 255: the virtual shadow map's pages and the scene cull's time for them, the last frame (decision 0396).
 		var vst: Dictionary = RenderingServer.fellow_get_stats()

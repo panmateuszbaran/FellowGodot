@@ -345,6 +345,9 @@ inline uint64_t transfer_staging_trim_idle_usec() {
 // such a material notifies its users: RendererSceneCull then updates the instances without a shadow cache event.
 bool &texture_stream_swap_active();
 bool &material_change_is_texture_swap();
+// Set on the render thread while a material whose parameter values changed in place tells its users for SDFGI's sake
+// alone (decision 0397): RendererSceneCull logs the instances' boxes for SDFGI, the renderers ignore it.
+bool &material_change_is_gi_only();
 inline bool physics_pair_prefilter() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/physics/pair_prefilter");
 }

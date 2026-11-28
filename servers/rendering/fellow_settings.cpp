@@ -544,6 +544,11 @@ bool &Fellow::material_change_is_texture_swap() {
 	return swap;
 }
 
+bool &Fellow::material_change_is_gi_only() {
+	static thread_local bool gi_only = false;
+	return gi_only;
+}
+
 bool Fellow::raytracing_active() {
 	// Decided once: the mesh buffers created from then on carry the acceleration structure input usage or not.
 	static std::atomic<int> state{ -1 };

@@ -26,21 +26,26 @@ fence's slats and poles lose their shadows' shape or come out as smears; decisio
 * **Only the pages looked up.** After the depth pre-pass a compute pass takes each pixel's view position, the level its
   size asks for (`ceil(log2(size / texel_size) + lod_bias)`, the size a pixel spans at its depth), its page and the
   pages its filter and normal offset reach, as bits; they are read back asynchronously (a few frames late). The scene
-  cull allocates the requested pages that are not resident in a physical pool (`pool_size` 4096: 1024 pages, 64 MB,
-  R32UI), coarse levels first, at most `max_new_pages_per_frame` a frame, evicting pages not asked for in 8 frames,
+  cull allocates the requested pages that are not resident in a physical pool (`pool_size` 4096: 1024 pages, R32UI;
+  two such pools since milestone 256, 128 MB), coarse levels first, at most `max_new_pages_per_frame` a frame, evicting pages not asked for in 8 frames,
   oldest first; pages leaving their level's window are freed.
-* **Drawn once, kept.** A page is drawn when it is allocated, when a static caster that covered it changed or left (the
-  invalidation events of the shadow caches, decision 0004), and every frame while a dynamic caster covers it now or
-  covered it last frame (moved, animated, skinned, a material moving vertices, changed in the last few frames; casters
-  moved only by the wind not on levels with texels of 5 cm or more, decision 0125's reasoning). Each frame's drawn
-  pages are cleared (compute), then drawn by one shadow pass per region of 16 × 16 pages of a level holding some
-  (their bounding rectangle, at most 2048 × 2048 texels): an orthographic camera at the level's window corner, the
-  casters whose light-space boxes touch a drawn page of the region (a summed-area table of the drawn pages), into an
-  empty framebuffer; the fragment finds its texel's page and `imageAtomicMax`es its height into the pool where the page
-  is drawn this frame (`MODE_FELLOW_VSM`: the scene shader's depth variant with the pool as an image, a pipeline
-  version after the colour passes', compiled when first needed). The passes go through the batched shadow lists
-  (decision 0016) with the stock directional passes; HLOD proxies and members and instance ranges are drawn on the
-  levels whose distances they cover.
+* **Drawn once, kept; the static apart from the dynamic** (milestone 256). Each physical page has a static layer
+  (pool A) and the page read (pool B), as Unreal keeps them. The static layer is drawn when the page is allocated and
+  when a static caster that covered it changed or left (the invalidation events of the shadow caches, decision 0004),
+  or a caster over it stopped being dynamic; it holds the static casters only. The page read is made again whenever
+  its static layer was drawn and every frame while a dynamic caster covers it now or covered it last frame (moved,
+  animated, skinned, a material moving vertices, changed in the last few frames; casters moved only by the wind are
+  static on levels with texels of 5 cm or more, decision 0125's reasoning): its static layer copied (compute), the
+  dynamic casters drawn over it. Each frame the static layers to draw are cleared (compute), then the shadow passes:
+  first the static ones, one per region of 16 × 16 pages of a level holding static layers to draw (their bounding
+  rectangle, at most 2048 × 2048 texels), then the copy, then the dynamic ones over the regions with pages to make
+  again. A pass is an orthographic camera at the level's window corner drawing, into an empty framebuffer, the casters
+  of its kind whose light-space boxes touch one of its pages (a summed-area table of them); the fragment finds its
+  texel's page and `imageAtomicMax`es its height into the pass's pool where the page table marks the page as drawn by
+  passes of its kind (`MODE_FELLOW_VSM`: the scene shader's depth variant with the pool as an image and the kind's bit,
+  a pipeline version after the colour passes', compiled when first needed). The passes go through the batched shadow
+  lists (decision 0016) with the stock directional passes; HLOD proxies and members and instance ranges are drawn on
+  the levels whose distances they cover.
 * **Shading.** In the colour passes (a specialization bit) the light's shadow is looked up on the finest level a pixel
   asks for whose pages under its filter are resident, else a coarser one, else the cascades: a box filter two texels
   wide (9 texels), each texel's height compared with the receiver's plane at the texel's centre (its slope from the
@@ -77,14 +82,27 @@ balls at 2-150 m under a sun 32° high; the rooftops' square, `weathering_look.g
   room of overlapping walls shows none. The geometry is the showcase's to fix.
 * The image regression suite (the setting off): 48 of 48 scenes exact.
 
-Not measured on a GPU (the owner: no GPU for now): the passes' and the lookups' cost, and whether the cascades can be
-dropped where the pages cover the view.
+## Checks (RTX 5070 Ti Laptop, 1920 × 1080, the showcase's square by day with its people, 14 s, two runs each)
+
+* Milestone 255's map (one pool: a page drawn whole, its static casters with its dynamic ones, whenever a dynamic
+  caster was over it): of 170 resident pages 147 drawn every frame (the people walk over most of the square), the
+  shadow passes 1918 → 7566 draws a frame; GPU 9.23-9.29 → 10.79-10.90 ms, the render thread 3.21-3.26 →
+  4.52-4.57 ms. The demo's run and climb (20 s): GPU 6.87 → 10.03 ms.
+* Milestone 256's (static layers kept apart, the dynamic casters alone drawn over the copies): draws 1920 → 2381 a
+  frame; GPU 9.20-9.28 → 8.81-8.98 ms (the opaque pass 2.80 → 2.39 ms: a pixel's 9 texels of one page in place of the
+  cascades' soft filter, quality Medium, and their blend between slices; the shadow passes 1.45 → 2.03 ms), the render thread 3.15-3.19 → 3.74-3.77 ms
+  (the scene cull's scan and the passes' lists, 0.47-0.57 ms). The demo: GPU 7.85-7.86 → 7.78-7.84 ms, its p95
+  9.61-9.64 → 10.23-10.32 ms (a cut allocates and draws hundreds of pages at once), the render thread 2.85-2.89 →
+  3.64-3.67 ms.
+
+Not measured: whether the cascades can be dropped where the pages cover the view.
 
 ![Stock's cascades and the virtual shadow map](../showcase/virtual_shadows_m255.jpg)
 
 ## Decision
 
-KEEP as an option (off): it changes the image, and its cost on a GPU is not known yet. Open:
+KEEP as an option (off): it changes the image. On the RTX it costs nothing on the GPU (the frame a little faster by day,
+the same in the demo, a slower p95 through cuts) and about 0.6-0.8 ms of the render thread. Open:
 
 * The cascades are still drawn for the pixels without pages; with the pages resident almost everywhere they could be
   reduced to one coarse cascade (the time a virtual shadow map should save).

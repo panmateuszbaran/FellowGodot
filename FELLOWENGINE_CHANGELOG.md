@@ -9,6 +9,19 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 256 — virtual shadows on the RTX; SDFGI follows the scene (2026-11-28)
+
+- Decision 0396 on the RTX: milestone 255's map drew every page a person walked over whole (147 of 170 pages a frame
+  on the square, GPU 9.2 → 10.9 ms). Each page now keeps its static casters' layer apart (a second 64 MB pool): the page
+  read is the static layer copied with the dynamic casters drawn over it. The square by day: GPU 9.20-9.28 →
+  8.81-8.98 ms, the render thread +0.6 ms; the demo the same GPU time, p95 9.6 → 10.3 ms.
+- Decision 0397 (`sdfgi/follow_changes`, off). SDFGI's cascades voxelized again where the static GI geometry changed
+  after they were made — moved, added, removed, its material changed, a material's parameter values changed in place
+  (the windows lit at night, which stock SDFGI never sees) — once the change has stayed put for 30 frames, one cascade
+  every 8 frames, the probes keeping their history; an instance changing too often quiet for 30 s, boxes under half a
+  metre left out. On lavapipe: the windows lit at night warm the facades and the ground round them, the day's bounce
+  no longer kept on the walls at night.
+
 ## Milestone 255 — virtual shadow maps for the sun (2026-11-28)
 
 - Decision 0396 (`shadows/virtual/enabled`, off). The sun's shadow as Unreal keeps it: clipmap levels of 128 × 128 texel

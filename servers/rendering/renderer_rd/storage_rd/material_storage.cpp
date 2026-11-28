@@ -30,17 +30,19 @@
 
 #include "material_storage.h"
 
-#include "servers/rendering/fellow_settings.h"
-#include "servers/rendering/fellow_texture_streaming.h"
-
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/io/resource_loader.h"
 #include "core/math/projection.h"
 #include "core/templates/local_vector.h"
+#include "servers/rendering/fellow_gi_follow.h"
+#include "servers/rendering/fellow_settings.h"
+#include "servers/rendering/fellow_texture_streaming.h"
+#include "servers/rendering/renderer_compositor.h"
 #include "servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h"
 #include "servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.h"
 #include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
+#include "servers/rendering/rendering_server_globals.h"
 #include "servers/rendering/storage/variant_converters.h"
 
 using namespace RendererRD;
@@ -2463,6 +2465,7 @@ void MaterialStorage::_update_queued_materials() {
 		Material *material = E->self();
 		copy.remove(E);
 		bool uniforms_changed = false;
+		const bool fellow_values = material->uniform_dirty; // decision 0397
 
 		if (material->data) {
 			uniforms_changed = material->data->update_parameters(material->params, material->uniform_dirty, material->texture_dirty);
@@ -2475,9 +2478,49 @@ void MaterialStorage::_update_queued_materials() {
 			Fellow::material_change_is_texture_swap() = material->fellow_swap_only; // FellowEngine (decision 0222)
 			material->dependency.changed_notify(Dependency::DEPENDENCY_CHANGED_MATERIAL);
 			Fellow::material_change_is_texture_swap() = false;
+		} else if (fellow_values && material->data && material->shader_type == SHADER_TYPE_3D && Fellow::sdfgi_follow_changes()) {
+			_fellow_gi_parameters_changed(material); // decision 0397: only the values in its buffer changed
 		}
 		material->fellow_swap_only = false;
 	}
+	_fellow_gi_flush_pending();
+}
+
+// FellowEngine (decision 0397): a spatial material's parameter values changed in place (its uniform set kept, so its
+// users are not told): SDFGI's cascades hold its albedo and emission, so the instances using it are told, as a change
+// that matters to GI alone (no shadow cache event, no update of the instance), once its values have stayed put for 30
+// frames (a value animated by a script, a lamp fading in: told once, when it is done).
+void MaterialStorage::_fellow_gi_parameters_changed(Material *p_material) {
+	p_material->fellow_gi_change_frame = RSG::rasterizer->get_frame_number();
+	if (!p_material->fellow_gi_pending) {
+		p_material->fellow_gi_pending = true;
+		fellow_gi_pending_materials.push_back(p_material->self);
+	}
+}
+
+void MaterialStorage::_fellow_gi_flush_pending() {
+	if (fellow_gi_pending_materials.is_empty()) {
+		return;
+	}
+	const uint64_t frame = RSG::rasterizer->get_frame_number();
+	uint32_t kept = 0;
+	for (uint32_t i = 0; i < fellow_gi_pending_materials.size(); i++) {
+		Material *material = material_owner.get_or_null(fellow_gi_pending_materials[i]);
+		if (!material) {
+			continue;
+		}
+		if (material->fellow_gi_change_frame + 30 > frame) {
+			fellow_gi_pending_materials[kept++] = fellow_gi_pending_materials[i];
+			continue;
+		}
+		material->fellow_gi_pending = false;
+		if (Fellow::sdfgi_follow_changes()) {
+			Fellow::material_change_is_gi_only() = true;
+			material->dependency.changed_notify(Dependency::DEPENDENCY_CHANGED_MATERIAL);
+			Fellow::material_change_is_gi_only() = false;
+		}
+	}
+	fellow_gi_pending_materials.resize(kept);
 }
 
 RID MaterialStorage::material_allocate() {

@@ -10878,14 +10878,14 @@ void RenderForwardClustered::sub_surface_scattering_set_scale(float p_scale, flo
 
 RenderForwardClustered *RenderForwardClustered::singleton = nullptr;
 
-void RenderForwardClustered::fellow_sdfgi_changed(const Ref<RenderSceneBuffers> &p_render_buffers, const AABB *p_boxes, uint32_t p_count, bool p_all) {
+void RenderForwardClustered::fellow_sdfgi_changed(const Ref<RenderSceneBuffers> &p_render_buffers, const AABB *p_boxes, const uint64_t *p_frames, uint32_t p_count, bool p_all) {
 	Ref<RenderSceneBuffersRD> rb = p_render_buffers;
 	if (rb.is_null() || !rb->has_custom_data(RB_SCOPE_SDFGI)) {
 		return;
 	}
 	Ref<RendererRD::GI::SDFGI> sdfgi = rb->get_custom_data(RB_SCOPE_SDFGI);
 	if (sdfgi.is_valid()) {
-		sdfgi->fellow_note_changes(p_boxes, p_count, p_all);
+		sdfgi->fellow_note_changes(p_boxes, p_frames, p_count, p_all);
 	}
 }
 
@@ -11802,6 +11802,9 @@ void RenderForwardClustered::_update_dirty_geometry_pipelines() {
 }
 
 void RenderForwardClustered::_geometry_instance_dependency_changed(Dependency::DependencyChangedNotification p_notification, DependencyTracker *p_tracker) {
+	if (p_notification == Dependency::DEPENDENCY_CHANGED_MATERIAL && Fellow::material_change_is_gi_only()) {
+		return; // FellowEngine (decision 0397): for SDFGI alone, nothing of the instance's draw changed
+	}
 	switch (p_notification) {
 		case Dependency::DEPENDENCY_CHANGED_MATERIAL:
 		case Dependency::DEPENDENCY_CHANGED_MESH:

@@ -1757,7 +1757,7 @@ public:
 	/* SDFGI UPDATE */
 
 	virtual void sdfgi_update(const Ref<RenderSceneBuffers> &p_render_buffers, RID p_environment, const Vector3 &p_world_position) override;
-	virtual void fellow_sdfgi_changed(const Ref<RenderSceneBuffers> &p_render_buffers, const AABB *p_boxes, uint32_t p_count, bool p_all) override; // decision 0397
+	virtual void fellow_sdfgi_changed(const Ref<RenderSceneBuffers> &p_render_buffers, const AABB *p_boxes, const uint64_t *p_frames, uint32_t p_count, bool p_all) override; // decision 0397
 	virtual int sdfgi_get_pending_region_count(const Ref<RenderSceneBuffers> &p_render_buffers) const override;
 	virtual AABB sdfgi_get_pending_region_bounds(const Ref<RenderSceneBuffers> &p_render_buffers, int p_region) const override;
 	virtual uint32_t sdfgi_get_pending_region_cascade(const Ref<RenderSceneBuffers> &p_render_buffers, int p_region) const override;

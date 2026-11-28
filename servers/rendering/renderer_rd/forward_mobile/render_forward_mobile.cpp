@@ -31,6 +31,7 @@
 #include "render_forward_mobile.h"
 
 #include "core/config/project_settings.h"
+#include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
 #include "servers/rendering/renderer_rd/storage_rd/mesh_storage.h"
@@ -3487,6 +3488,9 @@ void RenderForwardMobile::_update_dirty_geometry_pipelines() {
 }
 
 void RenderForwardMobile::_geometry_instance_dependency_changed(Dependency::DependencyChangedNotification p_notification, DependencyTracker *p_tracker) {
+	if (p_notification == Dependency::DEPENDENCY_CHANGED_MATERIAL && Fellow::material_change_is_gi_only()) {
+		return; // FellowEngine (decision 0397): for SDFGI alone, nothing of the instance's draw changed
+	}
 	switch (p_notification) {
 		case Dependency::DEPENDENCY_CHANGED_MATERIAL:
 		case Dependency::DEPENDENCY_CHANGED_MESH:

@@ -40,12 +40,12 @@
 #include "core/templates/rid_owner.h"
 #include "core/templates/self_list.h"
 #include "servers/rendering/fellow_parallel.h"
+#include "servers/rendering/fellow_settings.h"
+#include "servers/rendering/fellow_virtual_shadow.h"
 #include "servers/rendering/instance_uniforms.h"
 #include "servers/rendering/renderer_scene_occlusion_cull.h"
 #include "servers/rendering/renderer_scene_render.h"
 #include "servers/rendering/rendering_method.h"
-#include "servers/rendering/fellow_settings.h"
-#include "servers/rendering/fellow_virtual_shadow.h"
 #include "servers/rendering/rendering_server_globals.h"
 #include "servers/rendering/rendering_server_types.h"
 #include "servers/rendering/storage/utilities.h"
@@ -531,7 +531,14 @@ public:
 
 		// FellowEngine directional shadow cache: frame of the last change that can affect this instance's shadow.
 		uint64_t fellow_change_frame = 0;
-		uint64_t fellow_gi_change_frame = 0; // decision 0397: its last change logged for SDFGI (or put off)
+		uint64_t fellow_gi_change_frame = 0; // decision 0397: its last change (logged for SDFGI or put off)
+		uint64_t fellow_gi_event_frame = 0; // the first frame drawn with its pending update's cause (0: none pending)
+		uint64_t fellow_gi_added_frame = 0; // the first frame drawn with it placed
+		AABB fellow_gi_pending_box; // the boxes it had while its changes were put off (fellow_gi_unsettled)
+		bool fellow_gi_pending = false;
+		uint64_t fellow_gi_logged_frame = 0; // the start of its window of 600 frames of changes logged
+		uint32_t fellow_gi_logged_count = 0; // changes logged in it
+		uint64_t fellow_gi_quiet_until = 0; // changing too often: not logged until then
 		// FellowEngine (decision 0222): the pending update has a cause that can change the instance's shadow (all but
 		// a streamed texture's swap in a material whose shadows do not read it).
 		bool fellow_shadow_relevant_update = false;
@@ -554,6 +561,10 @@ public:
 				} break;
 				case Dependency::DEPENDENCY_CHANGED_MULTIMESH_VISIBLE_INSTANCES:
 				case Dependency::DEPENDENCY_CHANGED_MATERIAL: {
+					if (p_notification == Dependency::DEPENDENCY_CHANGED_MATERIAL && Fellow::material_change_is_gi_only()) {
+						singleton->_fellow_gi_material_changed(instance); // decision 0397
+						break;
+					}
 					singleton->_instance_queue_update(instance, false, true, !(p_notification == Dependency::DEPENDENCY_CHANGED_MATERIAL && Fellow::material_change_is_texture_swap()));
 				} break;
 				case Dependency::DEPENDENCY_CHANGED_MESH:
@@ -672,6 +683,7 @@ public:
 	};
 
 	mutable SelfList<Instance>::List _instance_update_list;
+	mutable bool fellow_in_scene_update = false; // decision 0397: update() runs (in the frame's draw, after begin_frame)
 	void _instance_queue_update(Instance *p_instance, bool p_update_aabb, bool p_update_dependencies = false, bool p_shadow_relevant = true) const;
 
 	struct InstanceGeometryData : public InstanceBaseData {
@@ -1268,7 +1280,11 @@ public:
 	};
 	HashMap<RID, FellowGISeen> fellow_gi_seen; // by viewport: the changes its SDFGI was given
 	static bool _fellow_gi_relevant(const Instance *p_instance);
-	static void _fellow_gi_log(Instance *p_instance, const AABB &p_aabb);
+	static void _fellow_gi_log(Instance *p_instance, const AABB &p_aabb, uint64_t p_frame = 0);
+	static bool _fellow_gi_allowed(Instance *p_instance, uint64_t p_frame);
+	static void _fellow_gi_material_changed(Instance *p_instance);
+	static void _fellow_gi_defer(Instance *p_instance, const AABB &p_aabb);
+	static AABB _fellow_gi_take_pending(Instance *p_instance, const AABB &p_aabb);
 	void _fellow_gi_changes_for_view(Scenario *p_scenario, RID p_viewport, const Ref<RenderSceneBuffers> &p_render_buffers);
 
 	/* FellowEngine directional shadow cache (docs/decisions/0004-directional-shadow-cache.md) */

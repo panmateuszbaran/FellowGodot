@@ -534,6 +534,11 @@ void RendererSceneCull::scenario_add_viewport_visibility_mask(RID p_scenario, RI
 void RendererSceneCull::_instance_queue_update(Instance *p_instance, bool p_update_aabb, bool p_update_dependencies, bool p_shadow_relevant) const {
 	if (p_shadow_relevant) {
 		p_instance->fellow_shadow_relevant_update = true; // FellowEngine (decision 0222)
+		if (p_instance->fellow_gi_event_frame == 0) {
+			// Decision 0397: the first frame drawn with the change: this one while its draw updates the scene (a
+			// material's values changed before its render), else the next.
+			p_instance->fellow_gi_event_frame = RSG::rasterizer->get_frame_number() + (fellow_in_scene_update ? 0 : 1);
+		}
 	}
 	if (p_update_aabb) {
 		p_instance->update_aabb = true;
@@ -843,11 +848,15 @@ void RendererSceneCull::instance_set_scenario(RID p_instance, RID p_scenario) {
 
 	if (instance->scenario) {
 		instance->scenario->instances.remove(&instance->scenario_item);
-		instance->scenario->fellow_gi_unsettled.erase(instance); // decision 0397
 
 		if (instance->indexer_id.is_valid()) {
 			_unpair_instance(instance);
 		}
+		// Decision 0397: leaving its scenario, what it had put off is logged now (it cannot wait).
+		if (instance->scenario->fellow_gi_unsettled.erase(instance) && instance->fellow_gi_pending && Fellow::sdfgi_follow_changes()) {
+			_fellow_gi_log(instance, _fellow_gi_take_pending(instance, instance->transformed_aabb));
+		}
+		instance->fellow_gi_pending = false;
 
 		switch (instance->base_type) {
 			case RSE::INSTANCE_LIGHT: {
@@ -1849,22 +1858,29 @@ void RendererSceneCull::instance_geometry_get_shader_parameter_list(RID p_instan
 
 void RendererSceneCull::_update_instance(Instance *p_instance) const {
 	p_instance->version++;
-	// FellowEngine: SDFGI follows the scene (decision 0397): a GI instance's box before and after the change, unless it
-	// is moving (changed in the last 30 frames: its box is logged once it stays put).
+	// FellowEngine: SDFGI follows the scene (decision 0397): a GI instance added is logged once placed; changed, its
+	// boxes before and after are logged once it has stayed put (_fellow_gi_changes_for_view).
 	bool fellow_gi_after = false;
 	if (Fellow::sdfgi_follow_changes() && _fellow_gi_relevant(p_instance) && (p_instance->fellow_shadow_relevant_update || p_instance->array_index < 0)) {
 		const uint64_t frame = RSG::rasterizer->get_frame_number();
-		if (p_instance->fellow_gi_change_frame != 0 && p_instance->fellow_gi_change_frame + 30 > frame) {
-			p_instance->scenario->fellow_gi_unsettled.insert(p_instance);
+		const uint64_t event_frame = p_instance->fellow_gi_event_frame != 0 ? p_instance->fellow_gi_event_frame : frame;
+		if (p_instance->array_index < 0) {
+			fellow_gi_after = true; // added (its box once placed; not counted as a change of its own)
+			p_instance->fellow_gi_added_frame = event_frame;
+		} else if (event_frame <= p_instance->fellow_gi_added_frame) {
+			fellow_gi_after = true; // part of its addition (its materials made after it was placed, before it was drawn)
 		} else {
-			if (p_instance->array_index >= 0) {
-				_fellow_gi_log(p_instance, p_instance->transformed_aabb);
-			}
-			fellow_gi_after = true;
+			// Changed: its box before joins the ones to log, logged with its box once it has stayed put for 30 frames
+			// (a move, a door swinging, a cart pushed: one refresh when it is done, not one a frame).
+			_fellow_gi_defer(p_instance, p_instance->transformed_aabb);
 		}
-		p_instance->fellow_gi_change_frame = frame;
+		if (p_instance->array_index >= 0) {
+			p_instance->fellow_gi_change_frame = frame;
+		}
 	}
 	const AABB fellow_gi_before = p_instance->transformed_aabb;
+	const uint64_t fellow_gi_event_frame = p_instance->fellow_gi_event_frame;
+	p_instance->fellow_gi_event_frame = 0;
 	if (p_instance->fellow_shadow_relevant_update) {
 		_fellow_shadow_instance_changed(p_instance); // before the transformed AABB changes: log the cached position
 	}
@@ -2182,7 +2198,7 @@ void RendererSceneCull::_update_instance(Instance *p_instance) const {
 	pair.pair();
 
 	if (fellow_gi_after && !(p_instance->transformed_aabb == fellow_gi_before)) {
-		_fellow_gi_log(p_instance, p_instance->transformed_aabb); // decision 0397
+		_fellow_gi_log(p_instance, p_instance->transformed_aabb, fellow_gi_event_frame); // decision 0397
 	}
 	p_instance->prev_transformed_aabb = p_instance->transformed_aabb;
 }
@@ -2192,7 +2208,13 @@ void RendererSceneCull::_unpair_instance(Instance *p_instance) {
 		return; //nothing to do
 	}
 	if (Fellow::sdfgi_follow_changes() && _fellow_gi_relevant(p_instance)) {
-		_fellow_gi_log(p_instance, p_instance->transformed_aabb); // leaves the scenario (decision 0397)
+		// Leaves the scene (hidden, its base or scenario changed): its box (decision 0397); put off when it changes too
+		// often (instance_set_scenario logs what is put off when the instance leaves its scenario).
+		if (_fellow_gi_allowed(p_instance, RSG::rasterizer->get_frame_number())) {
+			_fellow_gi_log(p_instance, _fellow_gi_take_pending(p_instance, p_instance->transformed_aabb));
+		} else {
+			_fellow_gi_defer(p_instance, p_instance->transformed_aabb);
+		}
 	}
 
 	_fellow_shadow_instance_changed(p_instance); // leaves the scenario: must disappear from shadow caches
@@ -3722,17 +3744,73 @@ bool RendererSceneCull::_fellow_gi_relevant(const Instance *p_instance) {
 	return p_instance->scenario != nullptr && ((1 << p_instance->base_type) & RSE::INSTANCE_GEOMETRY_MASK) && p_instance->baked_light && !p_instance->mesh_instance.is_valid();
 }
 
-void RendererSceneCull::_fellow_gi_log(Instance *p_instance, const AABB &p_aabb) {
+// An instance whose changes were logged three times within 600 frames changes too often to follow (a prop carried, a
+// script's animation): not logged for the next 1800 frames.
+bool RendererSceneCull::_fellow_gi_allowed(Instance *p_instance, uint64_t p_frame) {
+	if (p_frame < p_instance->fellow_gi_quiet_until) {
+		return false;
+	}
+	if (p_instance->fellow_gi_logged_frame == 0 || p_instance->fellow_gi_logged_frame + 600 <= p_frame) {
+		p_instance->fellow_gi_logged_frame = p_frame; // (a new window of 600 frames)
+		p_instance->fellow_gi_logged_count = 0;
+	}
+	if (p_instance->fellow_gi_logged_count >= 3) {
+		// A fourth change within 600 frames: quiet for 1800 (its changes put off, logged as one when it ends).
+		p_instance->fellow_gi_quiet_until = p_frame + 1800;
+		return false;
+	}
+	p_instance->fellow_gi_logged_count++;
+	return true;
+}
+
+// A change put off (the instance moving, or quiet): the box it had joins the ones to log when it is logged.
+void RendererSceneCull::_fellow_gi_defer(Instance *p_instance, const AABB &p_aabb) {
+	if (p_instance->scenario == nullptr) {
+		return;
+	}
+	if (p_aabb.has_volume()) {
+		p_instance->fellow_gi_pending_box = p_instance->fellow_gi_pending ? p_instance->fellow_gi_pending_box.merge(p_aabb) : p_aabb;
+		p_instance->fellow_gi_pending = true;
+	}
+	p_instance->scenario->fellow_gi_unsettled.insert(p_instance);
+}
+
+AABB RendererSceneCull::_fellow_gi_take_pending(Instance *p_instance, const AABB &p_aabb) {
+	if (!p_instance->fellow_gi_pending) {
+		return p_aabb;
+	}
+	p_instance->fellow_gi_pending = false;
+	return p_aabb.has_volume() ? p_instance->fellow_gi_pending_box.merge(p_aabb) : p_instance->fellow_gi_pending_box;
+}
+
+// A material's parameter values changed in place (MaterialStorage tells its users once the values have stayed put):
+// the instance's box, as it is, for SDFGI; nothing else about the instance changed.
+void RendererSceneCull::_fellow_gi_material_changed(Instance *p_instance) {
+	if (!Fellow::sdfgi_follow_changes() || !p_instance->scenario || p_instance->array_index < 0 || !_fellow_gi_relevant(p_instance)) {
+		return;
+	}
+	if (_fellow_gi_allowed(p_instance, RSG::rasterizer->get_frame_number())) {
+		_fellow_gi_log(p_instance, _fellow_gi_take_pending(p_instance, p_instance->transformed_aabb));
+	} else {
+		_fellow_gi_defer(p_instance, p_instance->transformed_aabb);
+	}
+}
+
+void RendererSceneCull::_fellow_gi_log(Instance *p_instance, const AABB &p_aabb, uint64_t p_frame) {
 	Scenario *scenario = p_instance->scenario;
-	if (scenario == nullptr || !p_aabb.has_volume()) {
+	// (boxes under half a metre: too small to change SDFGI's light noticeably)
+	if (scenario == nullptr || !p_aabb.has_volume() || p_aabb.get_longest_axis_size() < 0.5f) {
 		return;
 	}
 	Scenario::FellowGIChange ev;
 	ev.aabb = p_aabb;
 	ev.seq = ++scenario->fellow_gi_change_seq;
-	ev.frame = RSG::rasterizer->get_frame_number();
+	// The first frame drawn with the change (a cascade voxelized in it or later holds it already).
+	const uint64_t frame = RSG::rasterizer->get_frame_number();
+	ev.frame = p_frame != 0 ? p_frame : frame;
 	scenario->fellow_gi_changes.push_back(ev);
 	Fellow::sdfgi_follow_stats().changes.increment();
+	print_verbose(vformat("SDFGI follows the scene: a change logged at frame %d (instance id %d, first drawn in frame %d, box %s).", (int64_t)frame, (int64_t)p_instance->object_id, (int64_t)ev.frame, String(p_aabb)));
 }
 
 // The changes since this view's SDFGI was last given them (all of them when some were forgotten since); the instances
@@ -3749,13 +3827,16 @@ void RendererSceneCull::_fellow_gi_changes_for_view(Scenario *p_scenario, RID p_
 	if (!p_scenario->fellow_gi_unsettled.is_empty()) {
 		LocalVector<Instance *> settled;
 		for (Instance *inst : p_scenario->fellow_gi_unsettled) {
-			if (inst->fellow_gi_change_frame + 30 <= frame) {
+			if (inst->fellow_gi_change_frame + 30 <= frame && frame >= inst->fellow_gi_quiet_until) {
 				settled.push_back(inst);
 			}
 		}
 		for (Instance *inst : settled) {
-			p_scenario->fellow_gi_unsettled.erase(inst);
-			_fellow_gi_log(inst, inst->transformed_aabb);
+			if (_fellow_gi_allowed(inst, frame)) {
+				p_scenario->fellow_gi_unsettled.erase(inst);
+				// (its box now, if it is still in the scene, with the boxes it had meanwhile)
+				_fellow_gi_log(inst, _fellow_gi_take_pending(inst, inst->indexer_id.is_valid() ? inst->transformed_aabb : AABB()));
+			}
 		}
 	}
 	FellowGISeen *seen = fellow_gi_seen.getptr(p_viewport);
@@ -3770,14 +3851,17 @@ void RendererSceneCull::_fellow_gi_changes_for_view(Scenario *p_scenario, RID p_
 	} else {
 		const bool all = seen->seq < p_scenario->fellow_gi_dropped_seq;
 		thread_local LocalVector<AABB> boxes;
+		thread_local LocalVector<uint64_t> frames;
 		boxes.clear();
+		frames.clear();
 		for (const Scenario::FellowGIChange &ev : p_scenario->fellow_gi_changes) {
 			if (ev.seq > seen->seq) {
 				boxes.push_back(ev.aabb);
+				frames.push_back(ev.frame);
 			}
 		}
 		if (all || !boxes.is_empty()) {
-			scene_render->fellow_sdfgi_changed(p_render_buffers, boxes.ptr(), boxes.size(), all);
+			scene_render->fellow_sdfgi_changed(p_render_buffers, boxes.ptr(), frames.ptr(), boxes.size(), all);
 		}
 		seen->seq = p_scenario->fellow_gi_change_seq;
 		seen->frame = frame;
@@ -6608,7 +6692,9 @@ void RendererSceneCull::update() {
 	if (fellow_markers) {
 		RENDER_TIMESTAMP("FellowEngine Dirty Instances");
 	}
+	fellow_in_scene_update = true; // decision 0397
 	update_dirty_instances();
+	fellow_in_scene_update = false;
 	if (fellow_markers) {
 		RENDER_TIMESTAMP("FellowEngine Particle Colliders");
 	}
