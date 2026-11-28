@@ -204,7 +204,9 @@ void FellowClouds::process(const Params &p_params) {
 	}
 	u.precip[0] = CLAMP(p_params.precipitation, 0.0f, 1.0f);
 	u.precip[1] = p_params.snow ? 1.0f : 0.0f;
-	u.precip[2] = p_params.light_scale; // milestone 257
+	u.light[0] = p_params.light.r; // milestone 257
+	u.light[1] = p_params.light.g;
+	u.light[2] = p_params.light.b;
 	RD::get_singleton()->buffer_update(ubo, 0, sizeof(UBO), &u);
 	RD::Uniform u_params(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, ubo);
 

@@ -80,7 +80,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/post/clouds/detail", true); // decision 0310: fine steps inside the clouds, deeper erosion, the powder term
 	GLOBAL_DEF("rendering/fellow/post/clouds/realism", true); // decision 0324: finer octaves, the sky's light through the clouds, the aerial perspective
 	GLOBAL_DEF("rendering/fellow/post/clouds/domes", true); // milestone 257: domes over the footprints, not walls
-	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/post/clouds/light_scale", PROPERTY_HINT_RANGE, "0,20,0.01"), 1.0); // milestone 257
+	GLOBAL_DEF(PropertyInfo(Variant::COLOR, "rendering/fellow/post/clouds/light_color", PROPERTY_HINT_COLOR_NO_ALPHA), Color(1, 1, 1)); // milestone 257
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/post/clouds/shadows", PROPERTY_HINT_RANGE, "0,1,0.01"), 1.0); // decision 0133
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/post/clouds/sky_light", PROPERTY_HINT_RANGE, "0,1,0.01"), 1.0); // decision 0133
 	GLOBAL_DEF("rendering/fellow/post/atmosphere/enabled", false); // decision 0108

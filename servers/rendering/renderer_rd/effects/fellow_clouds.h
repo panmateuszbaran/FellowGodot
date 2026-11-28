@@ -80,7 +80,7 @@ public:
 		// Rain shafts (decision 0135): the rain's rate (0..1), and whether it snows.
 		float precipitation = 0.0f;
 		bool snow = false;
-		float light_scale = 1.0f; // milestone 257: the clouds' scattered light scaled (not the air in front of them)
+		Color light = Color(1, 1, 1); // milestone 257: the clouds' scattered light multiplied by it (not the air in front)
 	};
 
 	// The clouds' shadow map (decision 0133): the sun's light through the layer over the ground around the camera.
@@ -132,6 +132,7 @@ private:
 		float shadow[4]; // the shadow map's centre x, z (m), side (m), the ground's height (m)
 		float precip[4]; // rain shafts: the rain's rate, 1 when it snows
 		float field[4]; // decision 0211: the world's x, z (km) at the planet-centred frame's top
+		float light[4]; // milestone 257: the clouds' scattered light multiplied by this colour (rgb)
 	}; // 320 bytes
 
 	FellowCloudsShaderRD shader;

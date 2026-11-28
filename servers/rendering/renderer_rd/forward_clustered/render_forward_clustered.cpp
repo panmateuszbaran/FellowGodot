@@ -5153,7 +5153,7 @@ void RenderForwardClustered::_fellow_process_clouds(RenderDataRD *p_render_data,
 	params.detail = Fellow::clouds_detail();
 	params.realism = Fellow::clouds_realism(); // decision 0324
 	params.domes = Fellow::clouds_domes(); // milestone 257
-	params.light_scale = Fellow::clouds_light_scale();
+	params.light = Fellow::clouds_light_color();
 	params.history_valid = fellow_clouds_history;
 	// A lightning flash in the clouds (decision 0131), exposed as the scene's lights are.
 	if (RendererRD::FellowWeather *weather = RendererRD::FellowWeather::get_singleton_if_exists()) {
