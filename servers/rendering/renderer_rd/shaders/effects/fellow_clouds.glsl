@@ -210,8 +210,11 @@ float weather_field(vec3 q) {
 	float w = textureLod(shape_noise, wq, 0.0).r;
 	float wn = (w - 0.70) * (1.0 / (0.14 * 3.46)) + 0.5;
 	if (params.flags.w >= 2) {
-		float o2 = textureLod(shape_noise, wq * 4.0 + vec3(0.37, 0.5, 0.11), 0.0).g;
-		float o3 = textureLod(shape_noise, wq * 16.0 + vec3(0.13, 0.25, 0.71), 0.0).b;
+		// (Milestone 257, with the domes: the finer octaves in three dimensions — flat, they were the same at every
+		// height and fluted the clouds' sides with vertical streaks.)
+		vec3 wf = params.flags.w == 3 ? q * (params.shape.x * WEATHER_SCALE) : wq;
+		float o2 = textureLod(shape_noise, wf * 4.0 + vec3(0.37, 0.5, 0.11), 0.0).g;
+		float o3 = textureLod(shape_noise, wf * 16.0 + vec3(0.13, 0.25, 0.71), 0.0).b;
 		wn = (wn + (o2 - 0.47) * 0.35 + (o3 - 0.47) * 0.16) * (1.0 / 1.06);
 	}
 	return clamp(wn, 0.0, 1.0);
@@ -272,7 +275,10 @@ float cloud_density_lod(vec3 p, bool p_detail, float p_distance, bool p_sharp) {
 		top = 0.03 + 0.97 * sqrt(x * (2.0 - x));
 		profile = smoothstep(0.0, 0.05, h) * smoothstep(top, top * DOME_CARVE, h);
 	}
-	float c = remap(base * profile, 1.0 - local_coverage, 1.0, 0.0, 1.0) * local_coverage;
+	// (Milestone 257, the domes: the shape noise thresholded by the profile and the coverage, as Schneider's — where the
+	// profile thins, at the domes' tops and rims, only the noise's crests stay: bulges. Thresholding the product, the
+	// noise's narrow spread (0.55-1) moved the surface by a few per cent of the height: flat, smooth tops.)
+	float c = params.flags.w == 3 ? remap(base, 1.0 - profile * local_coverage, 1.0, 0.0, 1.0) * local_coverage : remap(base * profile, 1.0 - local_coverage, 1.0, 0.0, 1.0) * local_coverage;
 	if (c <= 0.0) {
 		return 0.0;
 	}

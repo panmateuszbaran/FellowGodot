@@ -11,6 +11,7 @@ extends SceneTree
 ##   godot --path showcase --rendering-driver vulkan --resolution 1280x720 --fixed-fps 30 -s res://tools/sky_look.gd -- \
 ##       --out=<dir> [--views=sun,side,away,up,zenith,sat] [--settle=40]
 ##
+## --night=1 (milestone 257): the night over it (rooftops_night.gd).
 ## Writes <dir>/<view>.png; with --frames=<n> also the n frames after it (<dir>/<view>_<i>.png: the clouds' stability
 ## from frame to frame).
 
@@ -102,6 +103,13 @@ func _init() -> void:
 	plane.material = ground_mat
 	ground.mesh = plane
 	sc.add_child(ground)
+	if "--night=1" in OS.get_cmdline_user_args():
+		# Milestone 257: the night (rooftops_night.gd reads --night=1 itself: the moon up, the sky's light gone); pass
+		# --env=tonemap_exposure=<...> for the eye under the moon.
+		var night := Node.new()
+		night.name = "Night"
+		night.set_script(load("res://scripts/rooftops_night.gd"))
+		sc.add_child(night)
 	sc.set_script(load("res://scripts/rooftops.gd"))
 	for k in scene_props:
 		sc.set(k, scene_props[k])
