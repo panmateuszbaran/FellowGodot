@@ -41,7 +41,7 @@ layout(set = 0, binding = 0, std140) uniform Params {
 	vec4 flash; // a lightning flash (decision 0131): its position relative to the camera (m), the radius it lights (m)
 	vec4 flash_color; // its light (colour * energy); w: 1 when there is one
 	vec4 shadow; // the clouds' shadow map (decision 0133): its centre x, z (m), its side (m), the ground's height (m)
-	vec4 precip; // rain shafts (decision 0135): the rain's rate (0..1), 1 when it snows
+	vec4 precip; // rain shafts (decision 0135): the rain's rate (0..1), 1 when it snows; z: the clouds' light scale (milestone 257)
 	vec4 field; // xy: the world's x, z (km) at the planet-centred frame's top, (0, PLANET_RADIUS, 0) (decision 0211)
 }
 params;
@@ -707,6 +707,7 @@ void main() {
 			}
 		}
 	}
+	L *= params.precip.z; // milestone 257: the clouds' light scaled (post/clouds/light_scale), not the air's below
 	if (params.flags.w >= 2 && atmosphere && depth_weight > 0.0) {
 		// Decision 0324: the aerial perspective — the air between the camera and the clouds (at their mean distance)
 		// dims and blues their light and lays its own in-scattered light over them: a share of the sky's in-scattering

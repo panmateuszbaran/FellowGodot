@@ -80,6 +80,7 @@ public:
 		// Rain shafts (decision 0135): the rain's rate (0..1), and whether it snows.
 		float precipitation = 0.0f;
 		bool snow = false;
+		float light_scale = 1.0f; // milestone 257: the clouds' scattered light scaled (not the air in front of them)
 	};
 
 	// The clouds' shadow map (decision 0133): the sun's light through the layer over the ground around the camera.

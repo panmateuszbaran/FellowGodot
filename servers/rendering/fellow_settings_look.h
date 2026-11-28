@@ -103,6 +103,12 @@ inline bool clouds_domes() {
 inline bool clouds_enabled() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/clouds/enabled");
 }
+// Milestone 257: the light the clouds scatter (the sun's and the sky's on them) this many times what the sky's sun
+// gives them, the air in front of them as it is: a scene whose sky's sun is dimmed for its stars at night lights its
+// clouds by the moon as by day.
+inline float clouds_light_scale() {
+	return MAX(0.0f, (float)GLOBAL_GET_CACHED(float, "rendering/fellow/post/clouds/light_scale"));
+}
 inline float clouds_coverage() {
 	return GLOBAL_GET_CACHED(float, "rendering/fellow/post/clouds/coverage");
 }
