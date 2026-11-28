@@ -379,6 +379,7 @@ func _room() -> void:
 	for s in [-1.0, 1.0]:
 		_box("beam", Vector3(s * (ROOM_X - 0.08), ROOM_TOP - 0.3, (ROOM_BACK + ROOM_FRONT) * 0.5), Vector3(0.16, 0.16, ROOM_FRONT - ROOM_BACK))
 	_commit("Room")
+	_front_shadow()
 
 
 ## The front wall's inside (facing into the room) round the arches: a grid split at their edges, the cells in an
@@ -431,6 +432,70 @@ func _front_wall() -> void:
 			var p: Vector3 = pts[i]
 			var q: Vector3 = pts[i + 1]
 			_tri("wall", corner, p, q, Vector2(corner.dot(u), corner.y), Vector2(p.dot(u), p.y), Vector2(q.dot(u), q.y), n)
+
+
+## Milestone 258: the front's shadow. The building's arch reveals end at ROOM_FRONT and the room's front wall begins
+## there: where they meet, gaps of millimetres let the sun through in dashes on the floor, which the virtual shadow map's
+## 2 mm texels show (decision 0396; the cascades blurred them away). A slab casting shadows only, round the arches from
+## a few centimetres inside the room to 30 cm into the building's wall, closes them.
+func _front_shadow() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var z0 := ROOM_FRONT - 0.04
+	var z1 := ROOM_FRONT + 0.3
+	var add_prism := func(p_pts: Array) -> void:
+		# A convex polygon (x, y) extruded from z0 to z1: its two faces and its sides.
+		var n := p_pts.size()
+		for i in range(1, n - 1):
+			for z in [z0, z1]:
+				st.add_vertex(Vector3(p_pts[0].x, p_pts[0].y, z))
+				st.add_vertex(Vector3(p_pts[i].x, p_pts[i].y, z))
+				st.add_vertex(Vector3(p_pts[i + 1].x, p_pts[i + 1].y, z))
+		for i in n:
+			var a: Vector2 = p_pts[i]
+			var b: Vector2 = p_pts[(i + 1) % n]
+			for v in [Vector3(a.x, a.y, z0), Vector3(b.x, b.y, z0), Vector3(b.x, b.y, z1), Vector3(a.x, a.y, z0), Vector3(b.x, b.y, z1), Vector3(a.x, a.y, z1)]:
+				st.add_vertex(v)
+	var xs := [-ROOM_X - 0.3, ROOM_X + 0.3]
+	var ys := [-FLOOR, ROOM_TOP + 0.3]
+	for a in _arches:
+		xs.append_array([a[0], a[1]])
+		ys.append(a[2])
+	xs.sort()
+	ys.sort()
+	for i in xs.size() - 1:
+		for k in ys.size() - 1:
+			var xa: float = xs[i]
+			var xb: float = xs[i + 1]
+			var ya: float = ys[k]
+			var yb: float = ys[k + 1]
+			if xb - xa < 1e-4 or yb - ya < 1e-4:
+				continue
+			var inside := false
+			for a in _arches:
+				if (xa + xb) * 0.5 > a[0] and (xa + xb) * 0.5 < a[1] and (ya + yb) * 0.5 < a[2]:
+					inside = true
+			if not inside:
+				add_prism.call([Vector2(xa, ya), Vector2(xb, ya), Vector2(xb, yb), Vector2(xa, yb)])
+	for a in _arches:
+		# (the spandrels over each arch's round head, as _front_wall() fills them)
+		var r: float = (a[1] - a[0]) * 0.5
+		var xm: float = (a[0] + a[1]) * 0.5
+		var zs: float = a[2] - r
+		var seg := 12
+		for i in seg:
+			var corner := Vector2(a[1], a[2]) if i < seg / 2 else Vector2(a[0], a[2])
+			var p := Vector2(xm + r * cos(PI * i / seg), zs + r * sin(PI * i / seg))
+			var q := Vector2(xm + r * cos(PI * (i + 1) / seg), zs + r * sin(PI * (i + 1) / seg))
+			add_prism.call([corner, p, q])
+	var mi := MeshInstance3D.new()
+	mi.name = "FrontShadow"
+	mi.mesh = st.commit()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	var mat := StandardMaterial3D.new()
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED # (its faces wound either way)
+	mi.material_override = mat
+	_rn.add_child(mi)
 
 
 # ------------------------------------------------------------------ the fireplace
