@@ -3577,11 +3577,17 @@
 		<member name="rendering/fellow/post/clouds/detail" type="bool" setter="" getter="" default="true">
 			The clouds' detail (decision 0310): the ray marches in coarse steps through the clear air and in fine ones (from 25 m near the camera) once inside a cloud, where the detail noise erodes the edges more deeply, and the sunlit side's thin edges are darkened (the powder term) as cumulus' are: billows and wisps instead of smooth blobs. Off: decision 0109's 64 even steps.
 		</member>
+		<member name="rendering/fellow/post/clouds/domes" type="bool" setter="" getter="" default="true">
+			With [code]post/clouds/realism[/code] (milestone 257, decision 0398): each cloud stands as a dome over its footprint — its top over a ground point rising from the footprint's rim as a dome's, the tallest where the weather field peaks, its base flat and broad — and the shape noise is thresholded by the height profile and the coverage (Schneider's form), so that where a dome thins only the noise's crests stay: cumulus bulges. The weather field's finer octaves vary with height, the cauliflower and turbulence octaves are lighter and the light march does not see the finest. Off: milestone 182's clouds (their footprints extruded: tops at a third of the layer at the rims, flat walls fluted by vertical streaks). Changes the image. Read every frame.
+		</member>
 		<member name="rendering/fellow/post/clouds/enabled" type="bool" setter="" getter="" default="false">
 			Volumetric clouds over the sky's pixels (ray-marched at half resolution, temporal), lit through the atmosphere when it is on, with their shadows on the scene. A FellowWeather3D sets their coverage and density. Decision 0109.
 		</member>
 		<member name="rendering/fellow/post/clouds/interleaved" type="bool" setter="" getter="" default="true">
 			A quarter of the clouds' pixels traced per frame, the rest from the history: about a quarter of the cost. Decision 0115.
+		</member>
+		<member name="rendering/fellow/post/clouds/light_color" type="Color" setter="" getter="" default="Color(1, 1, 1, 1)">
+			The light the clouds scatter (the sun's and the sky's on them) multiplied by this colour (milestone 257, decision 0398; values above 1 brighten it), the air in front of them as it is. White: as the sky's sun gives it. A scene that dims its sky's sun for the stars at night can light its clouds by a brighter, bluer moon (the showcase's night: its moon's colour times 5). Read every frame.
 		</member>
 		<member name="rendering/fellow/post/clouds/realism" type="bool" setter="" getter="" default="true">
 			The clouds' realism (decision 0324; with [code]post/clouds/detail[/code]): their edges' noise warped and eroded by two finer octaves (cauliflower of 40-150 m, turbulence of 10-40 m) where they are thin and as far as they are a pixel or more; the light march's first samples within a hundred metres with them; the sky's light through the cloud above; less of the sun diffused deep into them (their shaded sides lit by the sky); and the aerial perspective from the atmosphere's tables (the air between the camera and the clouds dims, blues and veils them) instead of a fade. Off: decision 0310's clouds.

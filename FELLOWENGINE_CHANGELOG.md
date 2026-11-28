@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 257 — the clouds (2026-11-28)
+
+- Decision 0398 (`post/clouds/domes`, on with the realism). The owner: the clouds look poor. On the RTX they stood as
+  their footprints extruded — walls 0.66 km high at their rims, flat tops, towers over narrow footprints — fluted by
+  vertical streaks (the weather field's finer octaves the same at every height). Now each cloud is a dome over its
+  footprint, its top rising from the rim, the shape noise thresholded Schneider's way so that the domes' thin parts
+  keep only its crests (bulges); the finer octaves vary with height, the cauliflower and turbulence lighter (no foam
+  at 1080p). The clouds' pass on the RTX +0.1-0.18 ms. `post/clouds/light_color` multiplies the clouds' light; the
+  rooftops' night lights them by a brighter, bluer moon (they had been dark grey smoke over the navy sky).
+  `docs/showcase/clouds_m257.jpg`.
+
 ## Milestone 256 — virtual shadows on the RTX; SDFGI follows the scene (2026-11-28)
 
 - Decision 0396 on the RTX: milestone 255's map drew every page a person walked over whole (147 of 170 pages a frame
