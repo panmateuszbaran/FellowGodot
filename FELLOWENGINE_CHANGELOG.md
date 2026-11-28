@@ -20,7 +20,9 @@ Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.m
   (the windows lit at night, which stock SDFGI never sees) — once the change has stayed put for 30 frames, one cascade
   every 8 frames, the probes keeping their history; an instance changing too often quiet for 30 s, particles and
   instances under a metre left out. On lavapipe: the windows lit at night warm the facades and the ground round them, the day's bounce
-  no longer kept on the walls at night.
+  no longer kept on the walls at night. On the RTX: 4 cascades voxelized again when the night has fallen, none at
+  rest, the frame times within the noise (a first version, logging the square's landing birds, had added 3.5 ms to
+  the p95).
 
 ## Milestone 255 — virtual shadow maps for the sun (2026-11-28)
 

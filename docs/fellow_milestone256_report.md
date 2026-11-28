@@ -1,6 +1,6 @@
 # FellowEngine — milestone 256 report (virtual shadows on the RTX; SDFGI follows the scene)
 
-Status: **IN PROGRESS** (2026-11-28). Branch `fellow/geometry`. Decisions 0396, 0397.
+Status: **FINAL** (2026-11-28). Branch `fellow/geometry`. Decisions 0396, 0397.
 
 The owner: where are we short of Unreal Engine and of AAA? Milestone 255 gave the sun virtual shadow maps; this one
 measures them on the RTX (the owner: use the GPU if needed), fixes what that showed, and takes the next step of the
@@ -27,6 +27,12 @@ plan: GI at night — the light of the windows and the fire bounced.
   windows and arches warm the facades and the ground round them, and the day's bounce kept on the walls is gone
   (`docs/showcase/sdfgi_follow_m256.jpg`: off, on, the difference ×4).
 
+* On the RTX: the first version voxelized about five cascades a second through a nightfall (p95 10.6 → 14 ms) — the
+  square's birds, each landing logged (found with `--verbose`, which prints each change's instance id). Without them:
+  8 cascades as the scene comes up, 4 when the night has fallen, none otherwise; the frame times within the laptop's
+  noise, off and on.
+
 ![SDFGI following the night: off, on, the difference](showcase/sdfgi_follow_m256.jpg)
 
-Next: the follow's cost on the RTX through a nightfall, then hair.
+Next: the clouds (the owner: they look poor), then the cascades dropped where the virtual shadow map covers the view,
+then hair.

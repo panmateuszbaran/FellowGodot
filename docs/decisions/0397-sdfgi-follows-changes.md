@@ -57,6 +57,23 @@ moves (a door, a cart pushed), appears or is removed: its old light stays until 
   osteria's view, up to 75 around a window).
 * The regression suite (off): exact.
 
+## Checks (RTX 5070 Ti Laptop, 1920 × 1080, the showcase's square with its people)
+
+* The first version (milestone 256's first run: boxes under half a metre left out, a change logged at once and again
+  when it stayed put): the night falling over 20 s, 124 cascades voxelized again in 26 s, about five a second all
+  along — the frame's p95 10.6 → 13.9-14.1 ms (a cascade voxelized again is a spike of about 4 ms). A run with
+  `--verbose` named them: the square's birds, each landing logged with its box merged along its flight (0.6 m birds,
+  32 m boxes). Instances are now judged by their own box (under a metre left out), particles are left out.
+* Now: the night falling (26 s, two runs each, off and on alternating): 12 cascades voxelized again (8 in the first
+  second as the scene comes up, 4 when the windows' lamp share has stayed put 30 frames after the night has fallen:
+  the town's houses and the city's logged then, 74 changes); GPU 9.63-9.85 → 9.85-10.06 ms, p95 11.52-11.57 →
+  11.46-11.61 ms, the render thread 3.38-3.47 → 3.39-3.56 ms. The square by day (14 s after 4 s): 8 cascades in the
+  first second, none after; GPU 8.86-9.60 → 8.77-10.19 ms, p95 9.87-10.55 → 9.77-12.04 ms (the laptop's first round
+  hotter: the second round's pair 8.86 / 8.77 ms, p95 9.87 / 9.77). No cost at rest.
+* The night's pictures (frame 1500, the square across and the osteria's door at 1080p): the windows' light on the
+  facades is too small at these distances under the night's exposure to show (0.97 levels darker on average, the
+  smoke and the people's places otherwise).
+
 ## Decision
 
 KEEP as an option (off): it changes the image wherever the scene changes after SDFGI placed its cascades.
