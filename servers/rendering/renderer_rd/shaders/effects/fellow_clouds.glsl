@@ -307,15 +307,18 @@ float cloud_density_lod(vec3 p, bool p_detail, float p_distance, bool p_sharp) {
 			float tops = clamp(h * 4.0, 0.0, 1.0);
 			float f1 = detail_fbm(qd);
 			c = remap(c, mix(f1, 1.0 - f1, tops) * 0.45, 1.0, 0.0, 1.0);
+			// (Milestone 257, the domes: their surfaces are mostly thin cloud, where these octaves act — at their full
+			// weights the cauliflower and the turbulence covered the domes in a white foam; less of them, the billows read.)
+			const bool domes = params.flags.w == 3;
 			float w2 = smoothstep(25.0, 12.0, p_distance);
 			if (c > 0.0 && w2 > 0.0) {
 				float f2 = detail_fbm(qd * 4.0 + warp * 0.5);
-				c += (mix(f2, 1.0 - f2, tops) - 0.5) * 0.5 * w2 * (1.0 - smoothstep(0.3, 0.7, c));
+				c += (mix(f2, 1.0 - f2, tops) - 0.5) * (domes ? 0.35 : 0.5) * w2 * (1.0 - smoothstep(0.3, 0.7, c));
 			}
 			float w3 = smoothstep(6.0, 3.0, p_distance);
 			if (c > 0.0 && w3 > 0.0) {
 				float f3 = detail_fbm(qd * 16.0 - warp);
-				c += (mix(f3, 1.0 - f3, tops) - 0.5) * 0.3 * w3 * (1.0 - smoothstep(0.15, 0.45, c));
+				c += (mix(f3, 1.0 - f3, tops) - 0.5) * (domes ? 0.12 : 0.3) * w3 * (1.0 - smoothstep(0.15, 0.45, c));
 			}
 			return clamp(c * sharp, 0.0, 1.0) * params.layer.w;
 		}
@@ -453,7 +456,9 @@ void integrate_sample_real(vec3 p, float p_density, float dt, float p_distance, 
 	for (int j = 0; j < 8; j++) {
 		lt += ls;
 		// (the far ones the shapes' smooth density: summed, the sharp edges' steps had drawn contours)
-		od += cloud_density_lod(p + sun * (lt - ls * 0.5), j < 4, p_distance, j < 4) * EXTINCTION * ls;
+		// (Milestone 257, the domes: the light samples without the turbulence's octave — the light diffuses over tens of
+		// metres in a cloud, so its finest bumps do not shade one another; shaded by it, the domes were speckled.)
+		od += cloud_density_lod(p + sun * (lt - ls * 0.5), j < 4, params.flags.w == 3 ? max(p_distance, 6.0) : p_distance, j < 4) * EXTINCTION * ls;
 		if (j == 3) {
 			od_near = od;
 		}

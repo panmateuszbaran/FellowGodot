@@ -127,10 +127,13 @@ func _follow_sun() -> void:
 	var e := deg_to_rad(sky_up)
 	var d := Vector3(flat.x * cos(e), sin(e), flat.y * cos(e))
 	_sky_sun.global_basis = Basis.looking_at(-d, Vector3.UP)
-	_sky_sun.light_color = sky_sun_color
+	# (milestone 257) The moon's light (no air reddening it: _air_share 0) its own colour for the sky and the clouds too:
+	# white, the clouds under it had been neutral grey shapes in a blue night — smoke.
+	var sky_color := sky_sun_color if _air_share > 0.0 else _sun_color
+	_sky_sun.light_color = sky_color
 	const Y := Vector3(0.2126, 0.7152, 0.0722)
 	var own := _sun_color.srgb_to_linear()
-	var sky := sky_sun_color.srgb_to_linear()
+	var sky := sky_color.srgb_to_linear()
 	var keep := Vector3(own.r, own.g, own.b).dot(Y) / maxf(Vector3(sky.r, sky.g, sky.b).dot(Y), 1e-4)
 	_sky_sun.light_energy = (_sun.light_energy if _sky_energy < 0.0 else _sky_energy) * sky_brightness * keep
 	_sky_sun.light_angular_distance = _sun.light_angular_distance
