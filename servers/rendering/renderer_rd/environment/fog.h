@@ -194,6 +194,9 @@ private:
 			float cam_rotation[12];
 			float to_prev_view[16];
 			float radiance_inverse_xform[12];
+
+			uint32_t fellow_vsm_active; // milestone 258: the view's virtual shadow map read for its light
+			uint32_t fellow_vsm_pad[3];
 		};
 
 		VolumetricFogProcessShaderRD process_shader;
@@ -205,6 +208,10 @@ private:
 		RID fellow_spec_pipelines[VOLUMETRIC_FOG_PROCESS_SHADER_MAX][8];
 
 	} volumetric_fog;
+
+	// Milestone 258: placeholders for the virtual shadow map's bindings where it is not in use (made when first needed).
+	RID fellow_vsm_dummy_pool;
+	RID fellow_vsm_dummy_buffer;
 
 	Vector3i _point_get_position_in_froxel_volume(const Vector3 &p_point, float fog_end, const Vector2 &fog_near_size, const Vector2 &fog_far_size, float volumetric_fog_detail_spread, const Vector3 &fog_size, const Transform3D &p_cam_transform);
 
@@ -337,6 +344,8 @@ public:
 
 		RID sdfgi_uniform_set;
 		RID sky_uniform_set;
+		RID fellow_vsm_pool_bound; // milestone 258: what the process sets were made with
+		RID fellow_vsm_buffer_bound;
 
 		int last_shadow_filter = -1;
 
@@ -370,6 +379,10 @@ public:
 		RID area_light_atlas;
 		RID directional_shadow_depth;
 		RID directional_light_buffer;
+		// Milestone 258: the view's virtual shadow map (its pages read and its header and table) when it is in use.
+		bool fellow_vsm_active = false;
+		RID fellow_vsm_pool;
+		RID fellow_vsm_buffer;
 
 		// Objects related to our render buffer
 		Ref<VolumetricFog> vfog;

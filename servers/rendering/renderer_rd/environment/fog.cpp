@@ -339,6 +339,14 @@ ALBEDO = vec3(1.0);
 
 void Fog::free_fog_shader() {
 	MaterialStorage *material_storage = MaterialStorage::get_singleton();
+	if (fellow_vsm_dummy_pool.is_valid()) {
+		RD::get_singleton()->free_rid(fellow_vsm_dummy_pool); // milestone 258
+		fellow_vsm_dummy_pool = RID();
+	}
+	if (fellow_vsm_dummy_buffer.is_valid()) {
+		RD::get_singleton()->free_rid(fellow_vsm_dummy_buffer);
+		fellow_vsm_dummy_buffer = RID();
+	}
 	for (int i = 0; i < VolumetricFogShader::VOLUMETRIC_FOG_PROCESS_SHADER_MAX; i++) {
 		volumetric_fog.process_pipelines[i].free();
 		for (int j = 0; j < 8; j++) {
@@ -806,6 +814,32 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 		RD::get_singleton()->compute_list_end();
 	}
 
+	// Milestone 258: the virtual shadow map's pages and table (placeholders when it is not in use); the process sets made
+	// again when they change.
+	const bool fellow_vsm_on = p_settings.fellow_vsm_active && p_settings.fellow_vsm_pool.is_valid() && p_settings.fellow_vsm_buffer.is_valid();
+	if (!fellow_vsm_dummy_pool.is_valid()) {
+		RD::TextureFormat tf;
+		tf.format = RD::DATA_FORMAT_R32_UINT;
+		tf.width = 1;
+		tf.height = 1;
+		tf.usage_bits = RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_UPDATE_BIT;
+		Vector<uint8_t> zero;
+		zero.resize(4);
+		zero.fill(0);
+		fellow_vsm_dummy_pool = RD::get_singleton()->texture_create(tf, RD::TextureView(), { zero });
+		Vector<uint8_t> zeros;
+		zeros.resize(512);
+		zeros.fill(0);
+		fellow_vsm_dummy_buffer = RD::get_singleton()->storage_buffer_create(512, zeros);
+	}
+	const RID fellow_vsm_pool = fellow_vsm_on ? p_settings.fellow_vsm_pool : fellow_vsm_dummy_pool;
+	const RID fellow_vsm_buffer = fellow_vsm_on ? p_settings.fellow_vsm_buffer : fellow_vsm_dummy_buffer;
+	if (fog->fellow_vsm_pool_bound != fellow_vsm_pool || fog->fellow_vsm_buffer_bound != fellow_vsm_buffer) {
+		fog->sync_gi_dependent_sets_validity(true);
+		fog->fellow_vsm_pool_bound = fellow_vsm_pool;
+		fog->fellow_vsm_buffer_bound = fellow_vsm_buffer;
+	}
+
 	bool gi_dependent_sets_valid = fog->sync_gi_dependent_sets_validity();
 	if (!fog->copy_uniform_set.is_null() && !RD::get_singleton()->uniform_set_is_valid(fog->copy_uniform_set)) {
 		fog->copy_uniform_set = RID();
@@ -1017,6 +1051,22 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 			copy_uniforms.push_back(u);
 		}
 
+		// Milestone 258: the virtual shadow map (the density passes read it).
+		{
+			RD::Uniform u;
+			u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+			u.binding = 22;
+			u.append_id(fellow_vsm_pool);
+			uniforms.push_back(u);
+		}
+		{
+			RD::Uniform u;
+			u.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
+			u.binding = 23;
+			u.append_id(fellow_vsm_buffer);
+			uniforms.push_back(u);
+		}
+
 		if (fog->copy_uniform_set.is_valid() && RD::get_singleton()->uniform_set_is_valid(fog->copy_uniform_set)) {
 			RD::get_singleton()->free_rid(fog->copy_uniform_set);
 		}
@@ -1181,6 +1231,8 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 	Basis sky_transform = RendererSceneRenderRD::get_singleton()->environment_get_sky_orientation(p_settings.env);
 	sky_transform = sky_transform.inverse() * p_cam_transform.basis;
 	RendererRD::MaterialStorage::store_transform_3x3(sky_transform, params.radiance_inverse_xform);
+	params.fellow_vsm_active = fellow_vsm_on ? 1u : 0u; // milestone 258
+	params.fellow_vsm_pad[0] = params.fellow_vsm_pad[1] = params.fellow_vsm_pad[2] = 0;
 
 	RD::get_singleton()->draw_command_begin_label("Render Volumetric Fog");
 

@@ -1343,7 +1343,15 @@ float fellow_vsm_shadow(vec3 p_vertex, vec3 p_geo_normal, vec3 p_normal_bias) {
 	// The receiver's plane: its height's slope across the light (metres per metre), steep planes bounded.
 	vec3 n = vec3(dot(ax, p_geo_normal), dot(ay, p_geo_normal), dot(az, p_geo_normal));
 	vec2 slope = clamp(-n.xy / max(n.z, 0.2), vec2(-5.0), vec2(5.0));
+	// Milestone 258: the coarse levels (kept resident around the camera) stand in for a pixel's missing pages only where
+	// the cascades are not drawn; where they are, the cascades are the finer fallback.
+	int coarse_from = int((fellow_vsm.header.flags >> 8) & 0xffu);
+	bool cascades = (fellow_vsm.header.flags & 2u) != 0u;
+	int l_own = l;
 	for (; l < levels; l++) {
+		if (cascades && l > l_own && l >= coarse_from) {
+			break;
+		}
 		float t = texel0 * exp2(float(l));
 		vec3 p = p_vertex + p_normal_bias * t;
 		vec2 tc = fellow_vsm.header.origin[l].xy + vec2(dot(ax, p), dot(ay, p)) / t;

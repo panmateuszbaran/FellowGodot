@@ -1263,10 +1263,15 @@ public:
 		HashMap<RenderGeometryInstance *, Rect2> dynamic_prev; // dynamic casters' boxes last frame
 		LocalVector<PagedArray<RenderGeometryInstance *> *> pass_lists; // one per pass (regions of a level's pages)
 		LocalVector<FellowVSMCandidate> candidates;
+		bool coarse_complete = false; // milestone 258: every coarse page resident (drawn) this frame
+		uint32_t stable_frames = 0; // frames since the state began (a new state: nothing resident)
+		Transform3D cam_history[4]; // the view's camera the last frames (cam_history[frame % 4])
 	};
 	HashMap<RID, FellowVSMState *> fellow_vsm_states; // by viewport
 	struct CullData;
 	Fellow::VSMFrame fellow_vsm_frame;
+	bool fellow_vsm_skip_cascades = false; // milestone 258: this render's cascades of the map's light not drawn
+	bool _fellow_vsm_can_replace_cascades(Instance *p_light, RID p_viewport, const Ref<RenderSceneBuffers> &p_render_buffers, RID p_environment, RID p_reflection_probe, const Transform3D &p_cam_transform) const;
 	uint32_t fellow_vsm_next_state_id = 1;
 	void _fellow_vsm_update(const CullData &p_cull_data, Instance *p_light, RID p_viewport, const Ref<RenderSceneBuffers> &p_render_buffers, const Transform3D &p_cam_transform);
 	void _fellow_vsm_free(RID p_viewport);
@@ -1448,6 +1453,7 @@ public:
 
 			} cascades[RendererSceneRender::MAX_DIRECTIONAL_LIGHT_CASCADES]; //max 4 cascades
 			uint32_t cascade_count;
+			bool fellow_skip = false; // milestone 258: the virtual shadow map stands in: no casters culled, no passes
 
 		} shadows[RendererSceneRender::MAX_DIRECTIONAL_LIGHTS];
 

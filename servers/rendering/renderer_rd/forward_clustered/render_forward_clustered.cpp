@@ -4535,6 +4535,10 @@ void RenderForwardClustered::_update_volumetric_fog(Ref<RenderSceneBuffersRD> p_
 		settings.area_light_atlas = RendererRD::TextureStorage::get_singleton()->area_light_atlas_get_texture();
 		settings.directional_shadow_depth = RendererRD::LightStorage::get_singleton()->directional_shadow_get_texture();
 		settings.directional_light_buffer = RendererRD::LightStorage::get_singleton()->get_directional_light_buffer();
+		// Milestone 258: the view's virtual shadow map, its light's shadow in the fog (decision 0399).
+		settings.fellow_vsm_active = fellow_vsm_active && fellow_vsm_pool_read.is_valid() && fellow_vsm != nullptr;
+		settings.fellow_vsm_pool = settings.fellow_vsm_active ? fellow_vsm_pool_read : RID();
+		settings.fellow_vsm_buffer = settings.fellow_vsm_active ? fellow_vsm->get_buffer() : RID();
 
 		settings.vfog = fog;
 		settings.cluster_builder = rb_data->cluster_builder;
@@ -5434,6 +5438,13 @@ RID RenderForwardClustered::_fellow_process_contact_shadow(RenderDataRD *p_rende
 // FellowEngine virtual shadow maps (decision 0396): this render's pool (the render buffers'), the frame's header and
 // table (where the pool does not hold what the scene cull's state thinks resident, only the pages drawn this frame are
 // looked up, and the cull is told to start over), the shader group of the passes.
+// Milestone 258: whether this view's pixels mark their pages (as _fellow_vsm_begin() and the depth pre-pass decide: one
+// view, the forward renderer's buffers, 320 x 240 or more, no MSAA, the pre-pass on).
+bool RenderForwardClustered::fellow_vsm_marks(const Ref<RenderSceneBuffers> &p_render_buffers) const {
+	Ref<RenderSceneBuffersRD> rb = p_render_buffers;
+	return rb.is_valid() && rb->get_view_count() == 1 && rb->has_custom_data(RB_SCOPE_FORWARD_CLUSTERED) && rb->get_internal_size().x * rb->get_internal_size().y >= 320 * 240 && rb->get_msaa_3d() == RSE::VIEWPORT_MSAA_DISABLED && bool(GLOBAL_GET_CACHED(bool, "rendering/driver/depth_prepass/enable"));
+}
+
 void RenderForwardClustered::_fellow_vsm_begin(RenderDataRD *p_render_data) {
 	fellow_vsm_active = false;
 	fellow_vsm_pool = RID();
@@ -5519,7 +5530,8 @@ void RenderForwardClustered::_fellow_vsm_begin(RenderDataRD *p_render_data) {
 	const Projection &proj = p_render_data->scene_data->cam_projection;
 	const Size2i size = rb->get_internal_size();
 	const bool orthogonal = proj.is_orthogonal();
-	h.flags = orthogonal ? 1u : 0u;
+	// (milestone 258: bit 1 the cascades drawn this frame; bits 8-15 the first coarse level)
+	h.flags = (orthogonal ? 1u : 0u) | (f->cascades_drawn ? 2u : 0u) | (uint32_t(CLAMP(f->coarse_from, 0, 255)) << 8);
 	h.footprint = 2.0f / (MAX(float(CMP_EPSILON), Math::abs(float(proj.columns[1][1]))) * float(MAX(1, size.y)));
 	h.texel0 = f->texel0;
 	h.lod_bias = f->lod_bias;
@@ -5756,6 +5768,10 @@ bool RenderForwardClustered::_fellow_begin_gas(RenderDataRD *p_render_data, cons
 	fp.sun_shadow = lighting.has_sun && lighting.sun_shadow && Fellow::enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/fluid/gas_scene_shadows");
 	fp.directional_lights = RendererRD::LightStorage::get_singleton()->get_directional_light_buffer();
 	fp.shadow_atlas = RendererRD::LightStorage::get_singleton()->directional_shadow_get_texture();
+	if (fellow_vsm_active && fellow_vsm_pool_read.is_valid() && fellow_vsm != nullptr) {
+		fp.vsm_pool = fellow_vsm_pool_read; // milestone 258
+		fp.vsm_buffer = fellow_vsm->get_buffer();
+	}
 	return gas->begin_frame(fp);
 }
 

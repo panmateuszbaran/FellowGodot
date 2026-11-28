@@ -3179,6 +3179,39 @@ void RendererSceneCull::_fellow_shadow_cache_gc(uint64_t p_frame, bool p_free_al
 
 /* FellowEngine virtual shadow maps (docs/decisions/0396-virtual-shadow-maps.md) */
 
+// Milestone 258: whether this render's cascades of p_light can be left undrawn — the map has every coarse page resident
+// from the last frame for this view, its state has lasted (its pages asked for and drawn), the light has not turned,
+// the camera has stayed within 2 degrees and half a metre of where it is over the last four frames (the pages a view
+// asks for arrive a few frames late: after a turn or a cut the new pixels' pages are missing, and the coarse levels'
+// half-metre texels lose small casters' shadows, where the cascades have them), and the renderer marks this view's
+// pages. (The volumetric fog reads the map too.)
+bool RendererSceneCull::_fellow_vsm_can_replace_cascades(Instance *p_light, RID p_viewport, const Ref<RenderSceneBuffers> &p_render_buffers, RID p_environment, RID p_reflection_probe, const Transform3D &p_cam_transform) const {
+	if (!Fellow::vsm_enabled() || !Fellow::vsm_replace_cascades() || Fellow::vsm_coarse_texel() <= 0.0f || p_reflection_probe.is_valid() || !p_viewport.is_valid() || p_render_buffers.is_null() || !scene_render->fellow_vsm_supported() || !scene_render->fellow_vsm_marks(p_render_buffers)) {
+		return false;
+	}
+	FellowVSMState *const *stp = fellow_vsm_states.getptr(p_viewport);
+	if (stp == nullptr) {
+		return false;
+	}
+	const FellowVSMState *st = *stp;
+	const InstanceLightData *light = static_cast<const InstanceLightData *>(p_light->base_data);
+	const Basis lb = p_light->transform.basis.orthonormalized();
+	const Vector3 az = lb.get_column(Vector3::AXIS_Z).normalized();
+	const Vector3 ax = lb.get_column(Vector3::AXIS_X).normalized();
+	if (!(st->coarse_complete && st->stable_frames >= 8 && st->light_instance == light->instance && st->last_frame + 1 >= RSG::rasterizer->get_frame_number() && st->axis_z.dot(az) >= 0.999999f && st->axis_x.dot(ax) >= 0.999999f)) {
+		return false;
+	}
+	const Vector3 forward = -p_cam_transform.basis.get_column(Vector3::AXIS_Z).normalized();
+	const real_t cos_limit = Math::cos(Math::deg_to_rad(real_t(2.0)));
+	for (int i = 0; i < 4; i++) {
+		const Transform3D &h = st->cam_history[i];
+		if ((-h.basis.get_column(Vector3::AXIS_Z).normalized()).dot(forward) < cos_limit || h.origin.distance_to(p_cam_transform.origin) > real_t(0.5)) {
+			return false;
+		}
+	}
+	return true;
+}
+
 void RendererSceneCull::_fellow_vsm_free(RID p_viewport) {
 	FellowVSMState **st = fellow_vsm_states.getptr(p_viewport);
 	if (st == nullptr) {
@@ -3285,8 +3318,12 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 			st->free_phys[i] = total - 1 - i; // (popped from the back: page 0 first)
 		}
 		st->dynamic_prev.clear();
+		st->stable_frames = 0;
+		st->coarse_complete = false;
 	}
 	st->last_frame = frame;
+	st->stable_frames++;
+	st->cam_history[frame & 3] = p_cam_transform;
 
 	f.active = true;
 	f.frame = frame;
@@ -3359,6 +3396,40 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 			Fellow::vsm_stats().requested.set(count);
 		}
 	}
+
+	// Milestone 258: the coarse levels' pages within the shadow's max distance of the camera (a disc across the light),
+	// whatever the view asked for — once the state has lasted two frames (a light turning every frame starts it over
+	// each frame: its coarse pages would be drawn each frame for nothing).
+	const float coarse_texel = (st->stable_frames >= 2 && scene_render->fellow_vsm_marks(p_render_buffers)) ? Fellow::vsm_coarse_texel() : 0.0f;
+	int coarse_from = levels;
+	if (coarse_texel > 0.0f) {
+		coarse_from = levels - 1;
+		while (coarse_from > 0 && double(texel0) * double(1 << (coarse_from - 1)) >= double(coarse_texel)) {
+			coarse_from--;
+		}
+	}
+	const double coarse_reach = double(MAX(f.max_distance, 1.0f));
+	auto coarse_rect = [&](int p_level, int32_t r_rect[4]) {
+		const double s = page_size[p_level];
+		r_rect[0] = MAX(int32_t(Math::floor((cu - coarse_reach) / s)), f.window[p_level][0]);
+		r_rect[1] = MAX(int32_t(Math::floor((cv - coarse_reach) / s)), f.window[p_level][1]);
+		r_rect[2] = MIN(int32_t(Math::floor((cu + coarse_reach) / s)), f.window[p_level][0] + W - 1);
+		r_rect[3] = MIN(int32_t(Math::floor((cv + coarse_reach) / s)), f.window[p_level][1] + W - 1);
+	};
+	uint32_t coarse_count = 0;
+	for (int l = coarse_from; l < levels; l++) {
+		int32_t rc[4];
+		coarse_rect(l, rc);
+		for (int32_t y = rc[1]; y <= rc[3]; y++) {
+			for (int32_t x = rc[0]; x <= rc[2]; x++) {
+				st->requested[l].insert(Vector2i(x, y), 1);
+				coarse_count++;
+			}
+		}
+	}
+	f.coarse_from = coarse_from;
+	f.cascades_drawn = !fellow_vsm_skip_cascades;
+	Fellow::vsm_stats().coarse.set(coarse_count);
 
 	// Dirty pages by level, in window coordinates: bit 0 the static layer is drawn again (new pages, static casters that
 	// changed), bit 1 the page is made again from its static layer and the dynamic casters over it.
@@ -3442,6 +3513,22 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 			}
 		}
 	}
+
+	// (milestone 258) Every coarse page resident: the map can stand in for the cascades from the next frame.
+	bool coarse_complete = coarse_count > 0;
+	for (int l = coarse_from; l < levels && coarse_complete; l++) {
+		int32_t rc[4];
+		coarse_rect(l, rc);
+		for (int32_t y = rc[1]; y <= rc[3] && coarse_complete; y++) {
+			for (int32_t x = rc[0]; x <= rc[2]; x++) {
+				if (!st->pages[l].has(Vector2i(x, y))) {
+					coarse_complete = false;
+					break;
+				}
+			}
+		}
+	}
+	st->coarse_complete = coarse_complete;
 
 	// Invalidation events (static casters that changed or left): their old boxes' pages, every level.
 	const uint64_t static_frames = (uint64_t)Fellow::directional_shadow_cache_static_frames();
@@ -3564,8 +3651,8 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		const Rect2 now(cd.u0, cd.v0, cd.u1 - cd.u0, cd.v1 - cd.v0);
 		const Rect2 *prev = st->dynamic_prev.getptr(cd.geometry);
 		for (int l = 0; l < levels; l++) {
-			if (!dynamic_at(cd, l)) {
-				continue;
+			if (!dynamic_at(cd, l) || l >= coarse_from) {
+				continue; // (milestone 258: no dynamic casters on the coarse levels)
 			}
 			mark_rect(l, cd.u0, cd.v0, cd.u1, cd.v1, DIRTY_DYNAMIC);
 			if (prev != nullptr) {
@@ -3685,8 +3772,8 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 				pass_count++;
 			}
 			for (const FellowVSMCandidate &cd : st->candidates) {
-				if (dynamic_at(cd, l) != (kind == 1)) {
-					continue;
+				if (dynamic_at(cd, l) != (kind == 1) || (kind == 1 && l >= coarse_from)) {
+					continue; // (milestone 258: the coarse levels hold the static casters alone)
 				}
 				const int x0 = MAX(int(Math::floor(cd.u0 / s)) - f.window[l][0], 0);
 				const int y0 = MAX(int(Math::floor(cd.v0 / s)) - f.window[l][1], 0);
@@ -5082,6 +5169,9 @@ void RendererSceneCull::_scene_cull(CullData &cull_data, InstanceCullResult &cul
 				fellow_caster_diagonal2 = Vector3(b[3] - b[0], b[4] - b[1], b[5] - b[2]).length_squared();
 			}
 			for (uint32_t j = 0; j < cull_data.cull->shadow_count; j++) {
+				if (cull_data.cull->shadows[j].fellow_skip) {
+					continue; // milestone 258
+				}
 				for (uint32_t k = 0; k < cull_data.cull->shadows[j].cascade_count; k++) {
 					Cull::Shadow::Cascade &cascade = cull_data.cull->shadows[j].cascades[k];
 					if (fellow_caster_diagonal2 >= 0.0) {
@@ -5336,6 +5426,7 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
 	// directional lights
 	{
 		cull.shadow_count = 0;
+		fellow_vsm_skip_cascades = false; // milestone 258
 
 		Vector<Instance *> lights_with_shadow;
 
@@ -5363,6 +5454,9 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
 
 		RSG::light_storage->set_directional_shadow_count(lights_with_shadow.size());
 		fellow_vsm_light = lights_with_shadow.is_empty() ? nullptr : lights_with_shadow[0];
+		// Milestone 258: the cascades of the light the virtual shadow map serves not drawn while its coarse pages are
+		// all resident (from the last frame, the light unturned since).
+		fellow_vsm_skip_cascades = fellow_vsm_light != nullptr && _fellow_vsm_can_replace_cascades(fellow_vsm_light, p_viewport, p_render_buffers, p_environment, p_reflection_probe, p_camera_data->main_transform);
 
 		// FellowEngine directional shadow cache: only for the main render of a viewport, one shadowed directional
 		// light (square cascade rects) and square split layouts (orthogonal or 4 splits).
@@ -5426,6 +5520,19 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
 
 		for (int i = 0; i < lights_with_shadow.size() && i < RendererSceneRender::MAX_DIRECTIONAL_LIGHTS; i++) {
 			_fellow_shadow_cache_decide(i, fellow_frame, p_visible_layers, scenario);
+			cull.shadows[i].fellow_skip = i == 0 && fellow_vsm_skip_cascades;
+			if (cull.shadows[i].fellow_skip) {
+				// (milestone 258: not drawn — as stock, and the cache's cascades not kept: drawn again, they are rebuilt)
+				for (uint32_t k = 0; k < cull.shadows[i].cascade_count; k++) {
+					cull.shadows[i].cascades[k].fellow_mode = FELLOW_CASCADE_STOCK;
+					if (fellow_cascade_work[i][k].cache != nullptr) {
+						for (FellowDirShadowCache::Cascade &cs : fellow_cascade_work[i][k].cache->cascades) {
+							cs.valid = false;
+						}
+					}
+				}
+				Fellow::vsm_stats().cascades_skipped.increment();
+			}
 		}
 
 		if (fellow_cache_on) {
@@ -5605,8 +5712,8 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
 				const Cull::Shadow::Cascade &c = cull.shadows[i].cascades[j];
 				//			print_line("shadow " + itos(i) + " cascade " + itos(j) + " elements: " + itos(c.cull_result.size()));
 				RSG::light_storage->light_instance_set_shadow_transform(cull.shadows[i].light_instance, c.projection, c.transform, c.zfar, c.split, j, c.shadow_texel_size, c.bias_scale, c.range_begin, c.uv_scale);
-				if (max_shadows_used == MAX_UPDATE_SHADOWS) {
-					continue;
+				if (max_shadows_used == MAX_UPDATE_SHADOWS || cull.shadows[i].fellow_skip) {
+					continue; // (milestone 258: the virtual shadow map stands in for them)
 				}
 				render_shadow_data[max_shadows_used].light = cull.shadows[i].light_instance;
 				render_shadow_data[max_shadows_used].pass = j;

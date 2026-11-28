@@ -300,6 +300,8 @@ void Fellow::register_settings() {
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/shadows/virtual/pool_size", PROPERTY_HINT_ENUM, "2048:2048,4096:4096,8192:8192,16384:16384"), 4096);
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/lod_bias", PROPERTY_HINT_RANGE, "-2,4,0.25"), 0.0);
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/shadows/virtual/max_new_pages_per_frame", PROPERTY_HINT_RANGE, "1,4096,1"), 512);
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/coarse_texel_size", PROPERTY_HINT_RANGE, "0,8,0.01,suffix:m"), 0.5); // milestone 258
+	GLOBAL_DEF("rendering/fellow/shadows/virtual/replace_cascades", true); // milestone 258
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/geometry/cluster_min_surface_triangles", PROPERTY_HINT_RANGE, "256,1048576,1"), 32768);
 	GLOBAL_DEF("rendering/fellow/lights/enabled", true);
 	GLOBAL_DEF("rendering/fellow/lights/cluster_depth_slices", true);
@@ -746,6 +748,8 @@ Dictionary Fellow::get_stats_dictionary() {
 		d["shadows_virtual_passes"] = Fellow::vsm_stats().passes.get();
 		d["shadows_virtual_requested_pages"] = Fellow::vsm_stats().requested.get();
 		d["shadows_virtual_update_usec"] = Fellow::vsm_stats().update_usec.get();
+		d["shadows_virtual_coarse_pages"] = Fellow::vsm_stats().coarse.get(); // milestone 258
+		d["shadows_virtual_cascades_skipped"] = Fellow::vsm_stats().cascades_skipped.get();
 		d["geometry_cluster_dag_prepare_usec"] = cs.prepare_usec.get(); // decision 0384
 		d["geometry_cluster_dag_parallel_walks"] = cs.parallel_walks.get();
 		d["geometry_cluster_dag_cache_hits"] = cs.cache_hits.get();

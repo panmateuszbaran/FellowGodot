@@ -6,7 +6,7 @@ extends SceneTree
 ##
 ##   godot --path showcase --rendering-driver vulkan --resolution 1280x720 -s res://tools/vsm_look.gd -- \
 ##       --out=<dir> [--views=row,near,far,top] [--settle=12] [--vsm=1] [--setting=<a project setting>=<value>]...
-##       [--atlas=4096] [--split=0.1] [--move=1] [--scatter=10000]
+##       [--atlas=4096] [--split=0.1] [--move=1] [--scatter=10000] [--settle_first=40]
 ##
 ## --scatter=N: N more boxes scattered over 400 x 400 m (the scene cull's time for many instances);
 ## --vsm=1: rendering/fellow/shadows/virtual/enabled on; --atlas: the directional shadow atlas's size (the cascades';
@@ -20,6 +20,8 @@ const VIEWS := {
 	"top": [Vector3(2.0, 6.0, -8.0), Vector3(-1.0, 0.0, -12.0), 60.0],
 	# A closed room of thick walls, its door towards the camera: no light inside but through the door.
 	"room": [Vector3(-12.0, 1.6, -4.0), Vector3(-12.0, 0.3, -12.0), 60.0],
+	# Milestone 258: turned round from the row (with --scatter, boxes the other views did not see).
+	"back": [Vector3(0.6, 1.7, 0.0), Vector3(0.0, 0.6, 40.0), 70.0],
 }
 const DISTANCES := [2.0, 5.0, 10.0, 20.0, 40.0, 80.0, 150.0]
 
@@ -115,6 +117,7 @@ func _init() -> void:
 	var out := "user://vsm_look"
 	var views := PackedStringArray(VIEWS.keys())
 	var settle := 12
+	var settle_first := -1 # (milestone 258: the first view's frames; the others' --settle: a cut's first frames)
 	var move := false
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
@@ -123,6 +126,8 @@ func _init() -> void:
 			views = a.get_slice("=", 1).split(",")
 		elif a.begins_with("--settle="):
 			settle = int(a.get_slice("=", 1))
+		elif a.begins_with("--settle_first="):
+			settle_first = int(a.get_slice("=", 1))
 		elif a == "--vsm=1":
 			ProjectSettings.set_setting("rendering/fellow/shadows/virtual/enabled", true)
 		elif a.begins_with("--atlas="):
@@ -159,11 +164,14 @@ func _init() -> void:
 	get_root().add_child(root)
 	cam.make_current()
 
+	var first := true
 	for v in views:
 		var spec: Array = VIEWS[v]
 		cam.fov = spec[2]
 		cam.look_at_from_position(spec[0], spec[1])
-		for i in settle:
+		var frames := settle_first if first and settle_first >= 0 else settle
+		first = false
+		for i in frames:
 			if move and _ball:
 				_ball.position.x = 2.9 + sin(float(i) * 0.7) * 0.5
 			await process_frame

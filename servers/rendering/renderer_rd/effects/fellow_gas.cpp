@@ -139,7 +139,38 @@ FellowGas::FellowGas() {
 	nearest_sampler = RD::get_singleton()->sampler_create(ss);
 }
 
+RID FellowGas::_fellow_vsm_dummy_pool() {
+	if (!fellow_vsm_dummy_pool.is_valid()) {
+		RD::TextureFormat tf;
+		tf.format = RD::DATA_FORMAT_R32_UINT;
+		tf.width = 1;
+		tf.height = 1;
+		tf.usage_bits = RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_UPDATE_BIT;
+		Vector<uint8_t> zero;
+		zero.resize(4);
+		zero.fill(0);
+		fellow_vsm_dummy_pool = RD::get_singleton()->texture_create(tf, RD::TextureView(), { zero });
+	}
+	return fellow_vsm_dummy_pool;
+}
+
+RID FellowGas::_fellow_vsm_dummy_buffer() {
+	if (!fellow_vsm_dummy_buffer.is_valid()) {
+		Vector<uint8_t> zeros;
+		zeros.resize(512);
+		zeros.fill(0);
+		fellow_vsm_dummy_buffer = RD::get_singleton()->storage_buffer_create(512, zeros);
+	}
+	return fellow_vsm_dummy_buffer;
+}
+
 FellowGas::~FellowGas() {
+	if (fellow_vsm_dummy_pool.is_valid()) {
+		RD::get_singleton()->free_rid(fellow_vsm_dummy_pool);
+	}
+	if (fellow_vsm_dummy_buffer.is_valid()) {
+		RD::get_singleton()->free_rid(fellow_vsm_dummy_buffer);
+	}
 	for (KeyValue<uint32_t, Volume> &kv : volumes) {
 		_free_volume_textures(kv.value);
 	}
@@ -1113,6 +1144,9 @@ bool FellowGas::begin_frame(const FrameParams &p_frame) {
 	u.counts[1] = 384;
 	u.counts[2] = int32_t(p_frame.frame & 0x7fffffff);
 	u.counts[3] = (p_frame.has_sun && p_frame.sun_shadow && p_frame.directional_lights.is_valid() && p_frame.shadow_atlas.is_valid()) ? 1 : 0;
+	if (u.counts[3] != 0 && p_frame.vsm_pool.is_valid() && p_frame.vsm_buffer.is_valid()) {
+		u.counts[3] |= 2; // milestone 258: the virtual shadow map's pages
+	}
 	for (uint32_t i = 0; i < candidates.size(); i++) {
 		const Volume &v = volumes[candidates[i].id];
 		const RenderParams &r = v.render;
@@ -1267,6 +1301,10 @@ void FellowGas::render(RID p_color, RID p_depth, RID p_trace, RID p_trace_depth)
 		RID atlas = frame.shadow_atlas.is_valid() ? frame.shadow_atlas : RendererRD::TextureStorage::get_singleton()->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE);
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 9, Vector<RID>({ linear_sampler, atlas })));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER, 10, linear_sampler));
+		// Milestone 258: the virtual shadow map (placeholders without it: a 1 x 1 texture and the light buffer, never read).
+		const bool vsm = frame.vsm_pool.is_valid() && frame.vsm_buffer.is_valid();
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 11, vsm ? frame.vsm_pool : _fellow_vsm_dummy_pool()));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 12, vsm ? frame.vsm_buffer : _fellow_vsm_dummy_buffer()));
 		RID set = UniformSetCacheRD::get_singleton()->get_cache_vec(shader, 0, uniforms);
 		RD::ComputeListID list = RD::get_singleton()->compute_list_begin();
 		RD::get_singleton()->compute_list_bind_compute_pipeline(list, render_pipelines[trace_mode]);

@@ -193,6 +193,9 @@ public:
 		bool sun_shadow = false; // the sun's shadow map darkens the smoke (directional light 0 casts shadows)
 		RID directional_lights; // LightStorage's directional light buffer
 		RID shadow_atlas; // the directional shadow atlas
+		// Milestone 258: the view's virtual shadow map (its pages read, its header and table) when it is in use.
+		RID vsm_pool;
+		RID vsm_buffer;
 		Size2i size;
 		uint32_t frame = 0;
 	};
@@ -453,6 +456,11 @@ private:
 	RID linear_sampler; // clamped in u, v and w
 	RID linear_mip_sampler;
 	RID nearest_sampler;
+	// Milestone 258: placeholders for the virtual shadow map's bindings (made when first needed).
+	RID fellow_vsm_dummy_pool;
+	RID fellow_vsm_dummy_buffer;
+	RID _fellow_vsm_dummy_pool();
+	RID _fellow_vsm_dummy_buffer();
 	Size2i trace_size;
 
 	HashMap<uint32_t, Volume> volumes;

@@ -1788,6 +1788,7 @@ public:
 
 	virtual bool fellow_directional_shadow_cache_supported() const override { return true; }
 	virtual bool fellow_vsm_supported() const override { return true; } // decision 0396
+	virtual bool fellow_vsm_marks(const Ref<RenderSceneBuffers> &p_render_buffers) const override; // milestone 258
 	virtual void fellow_vsm_set_frame(const Fellow::VSMFrame *p_frame) override { fellow_vsm_frame = p_frame; }
 	virtual void fellow_directional_shadow_cache_free(int64_t p_cache_id) override;
 	virtual bool fellow_directional_shadow_cache_take_lost(int64_t p_cache_id) override;

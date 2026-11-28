@@ -8,6 +8,10 @@
 #pragma use_vulkan_memory_model
 #endif
 
+#ifdef MODE_DENSITY
+#extension GL_EXT_samplerless_texture_functions : enable // milestone 258: the virtual shadow map's pool read by texel
+#endif
+
 #if defined(MODE_DENSITY) && defined(FELLOW_FOG_SHAPE)
 // FellowEngine (rendering/fellow/postfx/fog_light_loop 2-3, decision 0053): 2 x 2 x 16 froxels per workgroup (a warp:
 // 2 x 2 x 8), whose screen area is about one cluster tile, instead of 4 x 4 x 4 (a warp: 4 x 4 x 2, four to five tiles).
@@ -208,6 +212,11 @@ layout(set = 0, binding = 15, std140) uniform Params {
 	mat4 to_prev_view;
 
 	mat3 radiance_inverse_xform;
+
+	uint fellow_vsm_active; // milestone 258: the view's virtual shadow map (fellow_vsm) is in use this frame
+	uint fellow_vsm_pad0;
+	uint fellow_vsm_pad1;
+	uint fellow_vsm_pad2;
 }
 params;
 #ifndef MODE_COPY
@@ -237,6 +246,14 @@ layout(set = 0, binding = 20) uniform texture2D sky_texture;
 #endif // MODE_COPY
 
 layout(set = 0, binding = 21) uniform texture2D area_light_atlas;
+
+#ifdef MODE_DENSITY
+// Milestone 258: the view's virtual shadow map, its light's shadow in the fog (so that its cascades can go undrawn).
+#define FELLOW_VSM_SET 0
+#define FELLOW_VSM_POOL_BINDING 22
+#define FELLOW_VSM_BUFFER_BINDING 23
+#include "../fellow_vsm_volume_inc.glsl"
+#endif
 
 float get_depth_at_pos(float cell_depth_size, int z) {
 	float d = float(z) * cell_depth_size + cell_depth_size * 0.5; //center of voxels
@@ -307,6 +324,7 @@ const vec3 halton_map[TEMPORAL_FRAMES] = vec3[](
 
 // Higher values will make light in volumetric fog fade out sooner when it's occluded by shadow.
 const float INV_FOG_FADE = 10.0;
+
 
 void main() {
 	vec3 fog_cell_size = 1.0 / vec3(params.fog_volume_size);
@@ -450,7 +468,18 @@ void main() {
 			if (directional_lights.data[i].volumetric_fog_energy > 0.001) {
 				vec3 shadow_attenuation = vec3(1.0);
 
-				if (directional_lights.data[i].shadow_opacity > 0.001) {
+				// Milestone 258: the light the virtual shadow map serves, from its pages where it has them.
+				float fellow_vsm_s = -1.0;
+				if (params.fellow_vsm_active != 0u && i == fellow_vsm.header.light_index && directional_lights.data[i].shadow_opacity > 0.001) {
+					fellow_vsm_s = fellow_vsm_volume_shadow(view_pos, fellow_vsm_cell_size(view_pos, params.screen_size.x / float(params.fog_volume_size.x)), INV_FOG_FADE);
+					if (fellow_vsm_s < 0.0 && !fellow_vsm_cascades_drawn()) {
+						fellow_vsm_s = 1.0; // (its cascades not drawn this frame: no shadow known there)
+					}
+				}
+				if (fellow_vsm_s >= 0.0) {
+					float shadow = mix(fellow_vsm_s, 1.0, smoothstep(directional_lights.data[i].fade_from, directional_lights.data[i].fade_to, view_pos.z));
+					shadow_attenuation = mix(vec3(1.0 - directional_lights.data[i].shadow_opacity), vec3(1.0), shadow);
+				} else if (directional_lights.data[i].shadow_opacity > 0.001) {
 					float depth_z = -view_pos.z;
 
 					vec4 pssm_coord;

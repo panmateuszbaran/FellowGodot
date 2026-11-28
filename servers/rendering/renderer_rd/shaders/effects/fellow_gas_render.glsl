@@ -4,6 +4,10 @@
 
 #VERSION_DEFINES
 
+#ifdef MODE_TRACE
+#extension GL_EXT_samplerless_texture_functions : enable // milestone 258: the virtual shadow map's pool read by texel
+#endif
+
 // FellowEngine gas volumes: rendering (docs/decisions/0118-gas-rendering.md). The simulation is fellow_gas_sim.glsl.
 //
 // MODE_LIGHT      per volume, at half its resolution: the optical depth towards the sun (the smoke's self-shadow,
@@ -245,14 +249,27 @@ layout(set = 0, binding = 8, std140) uniform DirectionalLights {
 }
 directional_lights;
 layout(set = 0, binding = 9) uniform sampler2D directional_shadow_atlas;
+// Milestone 258: the view's virtual shadow map (decision 0399), the sun's shadow on the smoke where it has it.
+#define FELLOW_VSM_SET 0
+#define FELLOW_VSM_POOL_BINDING 11
+#define FELLOW_VSM_BUFFER_BINDING 12
+#include "../fellow_vsm_volume_inc.glsl"
 
 // The sun's shadow map at a point (the first directional light, as Godot's volumetric fog samples it: the cascade by
 // view depth, a soft exponential comparison, faded out where the shadow ends).
 float sun_shadow(vec3 p_world) {
-	if (params.counts.w == 0) {
+	if ((params.counts.w & 1) == 0) {
 		return 1.0;
 	}
 	vec4 v = params.view * vec4(p_world, 1.0);
+	if ((params.counts.w & 2) != 0 && fellow_vsm.header.light_index == 0u) {
+		// (milestone 258: a trace pixel is two of the view's across)
+		float s = fellow_vsm_volume_shadow(v.xyz, fellow_vsm_cell_size(v.xyz, 2.0), 10.0);
+		if (s >= 0.0 || !fellow_vsm_cascades_drawn()) {
+			s = s < 0.0 ? 1.0 : mix(s, 1.0, smoothstep(directional_lights.data[0].fade_from, directional_lights.data[0].fade_to, v.z));
+			return mix(1.0 - directional_lights.data[0].shadow_opacity, 1.0, s);
+		}
+	}
 	float depth_z = -v.z;
 	vec4 pssm;
 	float z_range;

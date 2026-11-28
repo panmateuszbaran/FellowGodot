@@ -92,6 +92,19 @@ inline int vsm_max_new_pages() {
 	return MAX(1, (int)GLOBAL_GET_CACHED(int, "rendering/fellow/shadows/virtual/max_new_pages_per_frame"));
 }
 
+// Milestone 258: the levels whose texel is at least this (metres) keep every page within the shadow's max distance of
+// the camera resident, whatever the view asks for (0: none) — a pixel whose own pages are not there yet (a turn, a cut,
+// a transparent surface) finds one of them instead of the cascades. Dynamic casters are not drawn on them.
+inline float vsm_coarse_texel() {
+	return MAX(0.0f, (float)GLOBAL_GET_CACHED(float, "rendering/fellow/shadows/virtual/coarse_texel_size"));
+}
+
+// Milestone 258: with the coarse pages, the light's cascades are not drawn while every coarse page is resident (the
+// views the map serves; not with volumetric fog, which reads the cascades).
+inline bool vsm_replace_cascades() {
+	return GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/virtual/replace_cascades");
+}
+
 // What the scene cull hands the renderer for one view and frame.
 struct VSMFrame {
 	bool active = false;
@@ -133,6 +146,10 @@ struct VSMFrame {
 	};
 	LocalVector<Pass> passes; // the static passes, then from first_dynamic_pass the dynamic ones
 	uint32_t first_dynamic_pass = 0;
+	// Milestone 258: the first coarse level (levels: none) — a pixel's fallback when its own pages are missing, used
+	// over the cascades only where they are not drawn (cascades_drawn false: the map replaces them this frame).
+	int coarse_from = 0;
+	bool cascades_drawn = true;
 	// Counters for fellow_get_stats().
 	uint32_t resident = 0;
 	uint32_t drawn = 0;
@@ -209,6 +226,8 @@ struct VSMStats {
 	SafeNumeric<uint64_t> passes;
 	SafeNumeric<uint64_t> requested;
 	SafeNumeric<uint64_t> update_usec; // the scene cull's part, the last frame
+	SafeNumeric<uint64_t> coarse; // milestone 258: the coarse pages kept resident, the last frame
+	SafeNumeric<uint64_t> cascades_skipped; // frames whose cascades the map replaced (since start)
 };
 
 inline VSMStats &vsm_stats() {

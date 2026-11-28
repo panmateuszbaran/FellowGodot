@@ -331,6 +331,8 @@ public:
 	// were forgotten), before sdfgi_update().
 	virtual void fellow_sdfgi_changed(const Ref<RenderSceneBuffers> &p_render_buffers, const AABB *p_boxes, const uint64_t *p_frames, uint32_t p_count, bool p_all) {}
 	virtual bool fellow_vsm_supported() const { return false; }
+	// Milestone 258: the renderer marks this view's pages (the map's whole: one view, not too small, no MSAA).
+	virtual bool fellow_vsm_marks(const Ref<RenderSceneBuffers> &p_render_buffers) const { return false; }
 	virtual void fellow_vsm_set_frame(const Fellow::VSMFrame *p_frame) {}
 	virtual void fellow_directional_shadow_cache_free(int64_t p_cache_id) {}
 	// True (once) if the renderer lost a cache's content (e.g. atlas format change); all its cascades must rebuild.
