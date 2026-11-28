@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 258 — the virtual shadow map stands in for the cascades (2026-11-28)
+
+- Decision 0399 (`shadows/virtual/coarse_texel_size` 0.5 m, `shadows/virtual/replace_cascades` on, with the map). The
+  map's coarse levels keep every page within the shadow's max distance resident (static casters only), and the sun's
+  cascades are neither culled nor drawn while every coarse page is resident and the camera is still (within 2° and
+  0.5 m over 4 frames: after a turn or a cut the new pixels' pages arrive a few frames late, and the cascades shade
+  them meanwhile). The volumetric fog and the gas volumes' smoke read the map's pages too. The same pictures; on the
+  RTX the square by day GPU 9.80 → 8.75-8.90 ms (9.95 ms without the map: the map now costs less than the cascades
+  alone), the demo 8.27 → 7.26 ms.
+
 ## Milestone 257 — the clouds (2026-11-28)
 
 - Decision 0398 (`post/clouds/domes`, on with the realism). The owner: the clouds look poor. On the RTX they stood as

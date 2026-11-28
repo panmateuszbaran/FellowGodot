@@ -6,7 +6,9 @@ Status: **KEEP**, on wherever the virtual shadow map is on (`shadows/virtual/ena
 (`_fellow_vsm_update`: the coarse pages; `_fellow_vsm_can_replace_cascades`; the cascades' culling and passes skipped,
 `Cull::Shadow::fellow_skip`), `servers/rendering/fellow_virtual_shadow.h`, `render_forward_clustered.cpp`
 (`fellow_vsm_marks`, the header's flags), `scene_forward_clustered.glsl` (`fellow_vsm_shadow`: the coarse levels'
-fallback) · Check: `showcase/tools/vsm_look.gd` (`--settle_first`, the view `back`), `weathering_look.gd --timing=1`
+fallback), `shaders/fellow_vsm_volume_inc.glsl` (new: the map read by volumes), `volumetric_fog_process.glsl` and
+`environment/fog.{h,cpp}`, `fellow_gas_render.glsl` and `effects/fellow_gas.{h,cpp}` · Check:
+`showcase/tools/vsm_look.gd` (`--settle_first`, the view `back`), `climb_look.gd` on the RTX
 
 ## Problem
 
@@ -30,9 +32,14 @@ late, so after a turn or a cut the new pixels have none, and the cascades shaded
   coarse pages would be drawn each frame for nothing).
 * **The cascades not drawn** (`replace_cascades`) while the map covers the view: every coarse page resident the last
   frame, the map at least 8 frames old, the light unturned, the camera within 2° and half a metre of where it was over
-  the last four frames, no volumetric fog in the environment (it reads the cascades). Their casters are not culled,
-  their passes not drawn, their transforms still set; the directional shadow cache's cascades are let go (drawn again,
-  they are rebuilt).
+  the last four frames. Their casters are not culled, their passes not drawn, their transforms still set; the
+  directional shadow cache's cascades are let go (drawn again, they are rebuilt).
+* **The volumes read the map too.** The volumetric fog and the gas volumes' smoke had taken the sun's shadow from the
+  cascades (the showcase's dust low over the town is a fog volume, its shafts under the roofs; the brazier's and the
+  chimneys' smoke). Both now read the map where it has the page (`fellow_vsm_volume_inc.glsl`: one texel's highest
+  caster against the point, faded as the cascades' volumes fade it, on the level a froxel or a trace pixel asks for,
+  else a coarser one): the cascades where they are drawn and the map has no page, no shadow where they are not drawn
+  and nothing has (beyond the map's max distance, where the cascades fade it out anyway).
 * **The shader's fallback.** A pixel whose own pages are missing takes a coarser level's; the coarse levels stand in
   only where the cascades are not drawn (a bit in the map's header) — where they are drawn, they are the finer
   fallback, as before.
@@ -46,10 +53,27 @@ late, so after a turn or a cut the new pixels have none, and the cascades shaded
   version) the first two frames after the turn lost the boxes' shadows (the coarse levels' half-metre texels and a
   texel's bias hide a half-metre box's shadow): 22 466 pixels different, the error against the settled picture 1.91 →
   2.57 levels; from the third frame the same.
-* Timings: see below.
+* The rooftops' square (`weathering_look.gd --lite=1`, its fog volume and the osteria's smoke reading the map): 26
+  pixels within a level of the cascades drawn, the osteria's room 5 261 pixels up to 6 levels (transparent surfaces:
+  they mark no pages, and take the coarse levels for the cascades).
+* The image regression suite (the map off): 48 of 48 scenes exact.
+
+## Checks (RTX 5070 Ti Laptop, 1920 × 1080, the showcase; the map on with the cascades kept and replaced, alternating)
+
+* The square by day with its people (14 s after 4 s, two runs each): the cascades skipped 1 072 frames of 1 080 (all
+  but the first eight). Shadow draws 2 837 → 1 805 a frame (the map off: 1 919); the shadow passes 2.20-2.23 →
+  1.42 ms (the map off: 1.67 ms); GPU 9.80-9.86 → 8.75-8.90 ms (the map off: 9.95 ms); the render thread 4.10-4.17 →
+  3.56-3.59 ms (the map off: 3.40 ms).
+* The demo's run and climb (20 s, its cameras following the climber): skipped 1 192 frames of 1 200 — the cameras move
+  less than the stillness rule's bound. GPU 8.27 → 7.26 ms, p95 10.41 → 8.86 ms, the render thread 4.24 → 3.35 ms;
+  shadow draws 2 290 → 1 117.
+* Pictures: the square kept against replaced differs as two runs with the cascades kept differ (pixels over 24 levels
+  4 600-4 700 against 3 893: the smoke's simulation); the demo every 30th frame: 0.20-0.31 levels on average, at most
+  505 pixels over 24 levels (the dust's haze in a street), the shadows the same.
 
 ## Decision
 
-KEEP on with the map: the same pictures, the cascades' work gone while the camera is still or moving slowly. Open:
-the cascades are still drawn through turns and cuts (marking the pages on the GPU in the frame that shades them, as
-Unreal does, would end that); the cost on the RTX is not measured (the owner: no GPU for now).
+KEEP on with the map: the same pictures, and the virtual shadow map now costs less than the cascades alone did — on the
+RTX the square's frame 9.95 ms without it, 8.75-8.90 ms with it. Open: the cascades are still drawn through fast turns
+and cuts (marking the pages on the GPU in the frame that shades them, as Unreal does, would end that); the map is still
+off by default (the showcase can turn it on).
