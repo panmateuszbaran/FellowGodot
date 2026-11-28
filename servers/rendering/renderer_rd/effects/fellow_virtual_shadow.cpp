@@ -45,7 +45,7 @@ FellowVirtualShadow::~FellowVirtualShadow() {
 	if (empty_framebuffer.is_valid() && rd->framebuffer_is_valid(empty_framebuffer)) {
 		rd->free_rid(empty_framebuffer);
 	}
-	for (RID *rid : { &buffer, &request_buffer, &clear_buffer, &dummy_pool }) {
+	for (RID *rid : { &buffer, &request_buffer, &clear_buffer, &copy_buffer, &dummy_pool, &pass_buffers[0], &pass_buffers[1] }) {
 		if (rid->is_valid()) {
 			rd->free_rid(*rid);
 		}
@@ -62,9 +62,10 @@ void FellowVirtualShadow::_compile() {
 	Vector<String> modes;
 	modes.push_back("\n#define MODE_CLEAR\n");
 	modes.push_back("\n#define MODE_MARK\n");
+	modes.push_back("\n#define MODE_COPY\n");
 	shader.initialize(modes);
 	shader_version = shader.version_create();
-	for (int i = 0; i < 2; i++) {
+	for (int i = 0; i < 3; i++) {
 		pipelines[i] = RD::get_singleton()->compute_pipeline_create(shader.version_get_shader(shader_version, i));
 	}
 	compiled = true;
@@ -148,6 +149,57 @@ void FellowVirtualShadow::clear_pages(RID p_pool, uint32_t p_pool_pages, const L
 	rd->compute_list_dispatch(list, PAGE / 8, PAGE / 8, p_pages.size());
 	rd->compute_list_end();
 	rd->draw_command_end_label();
+}
+
+void FellowVirtualShadow::set_copy_list(const LocalVector<uint32_t> &p_pages) {
+	copy_count = p_pages.size();
+	if (p_pages.is_empty()) {
+		return;
+	}
+	RD *rd = RD::get_singleton();
+	if (copy_capacity < p_pages.size()) {
+		if (copy_buffer.is_valid()) {
+			rd->free_rid(copy_buffer);
+		}
+		copy_capacity = MAX(1024u, Math::nearest_power_of_2_templated(p_pages.size()));
+		copy_buffer = rd->storage_buffer_create(copy_capacity * 4);
+	}
+	rd->buffer_update(copy_buffer, 0, p_pages.size() * 4, p_pages.ptr());
+}
+
+void FellowVirtualShadow::copy_pages(RID p_pool_static, RID p_pool_read, uint32_t p_pool_pages) {
+	if (copy_count == 0) {
+		return;
+	}
+	_compile();
+	RD *rd = RD::get_singleton();
+	UniformSetCacheRD *uniform_set_cache = UniformSetCacheRD::get_singleton();
+	ERR_FAIL_NULL(uniform_set_cache);
+	ClearPush push;
+	memset(&push, 0, sizeof(push));
+	push.pool_pages = p_pool_pages;
+	push.count = copy_count;
+	rd->draw_command_begin_label("FellowEngine VSM Copy Pages");
+	RID shader_rd = shader.version_get_shader(shader_version, 2);
+	RD::ComputeListID list = rd->compute_list_begin();
+	rd->compute_list_bind_compute_pipeline(list, pipelines[2]);
+	RD::Uniform u_static(RD::UNIFORM_TYPE_IMAGE, 0, p_pool_static);
+	RD::Uniform u_list(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, copy_buffer);
+	RD::Uniform u_read(RD::UNIFORM_TYPE_IMAGE, 2, p_pool_read);
+	rd->compute_list_bind_uniform_set(list, uniform_set_cache->get_cache(shader_rd, 0, u_static, u_list, u_read), 0);
+	rd->compute_list_set_push_constant(list, &push, sizeof(push));
+	rd->compute_list_dispatch(list, PAGE / 8, PAGE / 8, copy_count);
+	rd->compute_list_end();
+	rd->draw_command_end_label();
+}
+
+RID FellowVirtualShadow::get_pass_buffer(bool p_dynamic) {
+	RID &b = pass_buffers[p_dynamic ? 1 : 0];
+	if (b.is_null()) {
+		const uint32_t data[4] = { p_dynamic ? (1u << 29) : (1u << 30), 0u, 0u, 0u }; // Fellow::VSM_ENTRY_DRAWN, _STATIC_DRAWN
+		b = RD::get_singleton()->uniform_buffer_create(16, Span<uint8_t>((const uint8_t *)data, 16));
+	}
+	return b;
 }
 
 void FellowVirtualShadow::mark(RID p_depth, const Size2i &p_size, const Projection &p_projection, const Callable &p_callback) {

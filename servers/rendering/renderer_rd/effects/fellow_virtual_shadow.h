@@ -83,14 +83,18 @@ private:
 
 	FellowVirtualShadowShaderRD shader;
 	RID shader_version;
-	RID pipelines[2]; // clear, mark
+	RID pipelines[3]; // clear, mark, copy
 	bool compiled = false;
 	RID buffer; // header + table
 	RID request_buffer;
 	RID clear_buffer;
 	uint32_t clear_capacity = 0;
+	RID copy_buffer;
+	uint32_t copy_capacity = 0;
+	RID pass_buffers[2]; // the passes' drawn bit: the static layers', the pages read's
 	RID dummy_pool; // 1 x 1, for the passes that do not read the pool
 	RID empty_framebuffer; // the passes' (no attachments)
+	uint32_t copy_count = 0;
 
 	void _compile();
 
@@ -102,6 +106,12 @@ public:
 	void upload(const Header &p_header, const uint32_t *p_table, uint32_t p_levels);
 	// Empties the pool's physical pages p_pages (before they are drawn again).
 	void clear_pages(RID p_pool, uint32_t p_pool_pages, const LocalVector<uint32_t> &p_pages);
+	// The list of pages copy_pages() copies (uploaded before the frame's shadow passes).
+	void set_copy_list(const LocalVector<uint32_t> &p_pages);
+	// The static layers of the pages set_copy_list() named, copied into the pool read.
+	void copy_pages(RID p_pool_static, RID p_pool_read, uint32_t p_pool_pages);
+	// A pass's drawn bit (binding 59 of its render pass uniform set): p_dynamic the pages read's, else the static layers'.
+	RID get_pass_buffer(bool p_dynamic);
 	// Marks the pages the depth buffer's pixels look up (with this frame's header); the request bits go to p_callback (a
 	// Callable taking a PackedByteArray first) once the GPU has done it.
 	void mark(RID p_depth, const Size2i &p_size, const Projection &p_projection, const Callable &p_callback);

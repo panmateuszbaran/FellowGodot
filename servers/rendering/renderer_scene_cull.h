@@ -378,6 +378,18 @@ public:
 		uint64_t fellow_shadow_event_seq = 0;
 		uint64_t fellow_shadow_events_dropped_seq = 0; // events up to this sequence number were forgotten (decision 0373)
 
+		// FellowEngine: SDFGI follows the scene (decision 0397): world boxes of GI instances that changed (before and
+		// after), for the views' SDFGI; instances changed again while moving, logged once they stay put.
+		struct FellowGIChange {
+			AABB aabb;
+			uint64_t seq = 0;
+			uint64_t frame = 0;
+		};
+		LocalVector<FellowGIChange> fellow_gi_changes;
+		uint64_t fellow_gi_change_seq = 0;
+		uint64_t fellow_gi_dropped_seq = 0; // changes up to this sequence number were forgotten
+		HashSet<Instance *> fellow_gi_unsettled;
+
 		Scenario() {
 			indexers[INDEXER_GEOMETRY].set_index(INDEXER_GEOMETRY);
 			indexers[INDEXER_VOLUMES].set_index(INDEXER_VOLUMES);
@@ -519,6 +531,7 @@ public:
 
 		// FellowEngine directional shadow cache: frame of the last change that can affect this instance's shadow.
 		uint64_t fellow_change_frame = 0;
+		uint64_t fellow_gi_change_frame = 0; // decision 0397: its last change logged for SDFGI (or put off)
 		// FellowEngine (decision 0222): the pending update has a cause that can change the instance's shadow (all but
 		// a streamed texture's swap in a material whose shadows do not read it).
 		bool fellow_shadow_relevant_update = false;
@@ -1246,6 +1259,17 @@ public:
 	void _fellow_vsm_update(const CullData &p_cull_data, Instance *p_light, RID p_viewport, const Ref<RenderSceneBuffers> &p_render_buffers, const Transform3D &p_cam_transform);
 	void _fellow_vsm_free(RID p_viewport);
 	static void _fellow_vsm_sync_instance_data(Instance *p_instance);
+
+	/* FellowEngine: SDFGI follows the scene (docs/decisions/0397-sdfgi-follows-changes.md) */
+	struct FellowGISeen {
+		Scenario *scenario = nullptr;
+		uint64_t seq = 0;
+		uint64_t frame = 0;
+	};
+	HashMap<RID, FellowGISeen> fellow_gi_seen; // by viewport: the changes its SDFGI was given
+	static bool _fellow_gi_relevant(const Instance *p_instance);
+	static void _fellow_gi_log(Instance *p_instance, const AABB &p_aabb);
+	void _fellow_gi_changes_for_view(Scenario *p_scenario, RID p_viewport, const Ref<RenderSceneBuffers> &p_render_buffers);
 
 	/* FellowEngine directional shadow cache (docs/decisions/0004-directional-shadow-cache.md) */
 

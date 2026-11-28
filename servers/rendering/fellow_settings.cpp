@@ -35,6 +35,7 @@
 #include "core/variant/dictionary.h"
 #include "servers/rendering/fellow_cluster_dag_settings.h"
 #include "servers/rendering/fellow_depth_fit.h"
+#include "servers/rendering/fellow_gi_follow.h"
 #include "servers/rendering/fellow_hitch_sampler.h"
 #include "servers/rendering/fellow_memory_counters.h"
 #include "servers/rendering/fellow_parallel.h"
@@ -138,6 +139,8 @@ void Fellow::register_settings() {
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/sdfgi/screen_gather_rays", PROPERTY_HINT_RANGE, "8,64,1"), 16); // rays per screen probe and frame
 	GLOBAL_DEF("rendering/fellow/sdfgi/screen_gather_filter", true); // the probes' light averaged over their neighbours on the same surface before the pixels read it
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/sdfgi/screen_gather_history", PROPERTY_HINT_RANGE, "1,64,1"), 16); // frames a probe's light is averaged over (where its surface stays in view)
+	GLOBAL_DEF("rendering/fellow/sdfgi/follow_changes", false); // decision 0397: cascades voxelized again where static GI geometry or its materials changed
+	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/sdfgi/follow_interval", PROPERTY_HINT_RANGE, "1,120,1"), 8); // frames between two cascades' refreshes
 	GLOBAL_DEF("rendering/fellow/sdfgi/screen_gather_persistent", true); // a probe keeps its point and its history while that point stays in view in its tile (milestone 168)
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/sdfgi/screen_gather_pixel_history", PROPERTY_HINT_RANGE, "1,32,1"), 8); // frames a pixel's gathered light is averaged over where its surface point stays in view, followed by the camera's motion (1: none; milestone 191)
 	GLOBAL_DEF("rendering/fellow/raytracing/gi_screen_gather", false); // decision 0308: with DDGI's screen pass, the first bounce traced per screen probe (sdfgi/screen_gather_* tile, rays, history, filter), DDGI's probes for the further bounces; no sky leak then
@@ -729,6 +732,8 @@ Dictionary Fellow::get_stats_dictionary() {
 		d["shadows_depth_fit_renders"] = Fellow::depth_fit_stats().fitted_renders.get(); // decision 0388
 		d["shadows_depth_fit_near_mm"] = Fellow::depth_fit_stats().last_near_mm.get();
 		d["shadows_depth_fit_far_mm"] = Fellow::depth_fit_stats().last_far_mm.get();
+		d["sdfgi_follow_changes"] = Fellow::sdfgi_follow_stats().changes.get(); // decision 0397
+		d["sdfgi_follow_refreshes"] = Fellow::sdfgi_follow_stats().refreshes.get();
 		d["shadows_virtual_resident_pages"] = Fellow::vsm_stats().resident.get(); // decision 0396
 		d["shadows_virtual_drawn_pages"] = Fellow::vsm_stats().drawn.get();
 		d["shadows_virtual_passes"] = Fellow::vsm_stats().passes.get();

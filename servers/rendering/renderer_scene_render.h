@@ -328,6 +328,9 @@ public:
 	virtual bool fellow_directional_shadow_cache_supported() const { return false; }
 	// FellowEngine virtual shadow maps (decision 0396): the renderers that draw them; the frame's, set by the scene cull
 	// before render_scene() (nullptr: none), read during it.
+	// FellowEngine: SDFGI follows the scene (decision 0397): boxes that changed since the view's last render (p_all: some
+	// were forgotten), before sdfgi_update().
+	virtual void fellow_sdfgi_changed(const Ref<RenderSceneBuffers> &p_render_buffers, const AABB *p_boxes, uint32_t p_count, bool p_all) {}
 	virtual bool fellow_vsm_supported() const { return false; }
 	virtual void fellow_vsm_set_frame(const Fellow::VSMFrame *p_frame) {}
 	virtual void fellow_directional_shadow_cache_free(int64_t p_cache_id) {}

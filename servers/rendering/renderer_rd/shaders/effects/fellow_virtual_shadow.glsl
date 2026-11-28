@@ -5,7 +5,9 @@
 #VERSION_DEFINES
 
 // FellowEngine virtual shadow maps (docs/decisions/0396-virtual-shadow-maps.md).
-// MODE_CLEAR: the physical pages drawn this frame, emptied (0: no caster) before their passes.
+// MODE_CLEAR: the physical pages whose static layer is drawn this frame, emptied (0: no caster) before their passes.
+// MODE_COPY: the pages made again this frame: their static layer (pool A) copied into the pages read (pool B), before
+// the dynamic casters are drawn over them.
 // MODE_MARK: the pages the view's pixels look up, from the depth pre-pass: each pixel's level as the colour passes
 // choose it (fellow_vsm_shadow() in scene_forward_clustered.glsl), its page and the pages its filter and normal offset
 // reach, as bits (levels * 64 * 64, level by level, row by row), read back for the scene cull.
@@ -36,6 +38,35 @@ void main() {
 	uint phys = clear_list.pages[i];
 	ivec2 base = ivec2(int(phys % params.pool_pages), int(phys / params.pool_pages)) * 128;
 	imageStore(pool, base + ivec2(gl_GlobalInvocationID.xy), uvec4(0u));
+}
+
+#endif
+
+#ifdef MODE_COPY
+
+layout(r32ui, set = 0, binding = 0) uniform restrict readonly uimage2D pool_static;
+layout(r32ui, set = 0, binding = 2) uniform restrict writeonly uimage2D pool_read;
+
+layout(set = 0, binding = 1, std430) buffer restrict readonly CopyList {
+	uint pages[];
+}
+copy_list;
+
+layout(push_constant, std430) uniform Params {
+	uint pool_pages;
+	uint count;
+	uint pad[2];
+}
+params;
+
+void main() {
+	uint i = gl_GlobalInvocationID.z;
+	if (i >= params.count) {
+		return;
+	}
+	uint phys = copy_list.pages[i];
+	ivec2 p = ivec2(int(phys % params.pool_pages), int(phys / params.pool_pages)) * 128 + ivec2(gl_GlobalInvocationID.xy);
+	imageStore(pool_read, p, imageLoad(pool_static, p));
 }
 
 #endif

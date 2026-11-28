@@ -32,6 +32,7 @@
 
 #include "core/config/project_settings.h"
 #include "core/math/geometry_3d.h"
+#include "servers/rendering/fellow_gi_follow.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
 #include "servers/rendering/renderer_rd/environment/fog.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
@@ -1242,6 +1243,54 @@ void GI::SDFGI::update(RID p_env, const Vector3 &p_world_position) {
 			if (dirty_volume > (safe_volume / 2)) {
 				//more than half the volume is dirty, make all dirty so its only rendered once
 				cascade.dirty_regions = SDFGI::Cascade::DIRTY_ALL;
+			}
+		}
+	}
+
+	// FellowEngine: SDFGI follows the scene (decision 0397). A cascade voxelized whole by the scroll is no longer stale;
+	// otherwise, while no cascade scrolls and follow_interval frames have passed since the last, the finest stale
+	// cascade is voxelized again (whole: its light relit, its probes keep their history).
+	if (Fellow::sdfgi_follow_changes()) {
+		bool scrolling = false;
+		for (uint32_t i = 0; i < cascades.size(); i++) {
+			if (cascades[i].dirty_regions == SDFGI::Cascade::DIRTY_ALL) {
+				fellow_stale &= ~(1u << i);
+			}
+			scrolling = scrolling || cascades[i].dirty_regions != Vector3i();
+		}
+		fellow_frames_since_refresh++;
+		if (fellow_stale != 0 && !scrolling && fellow_frames_since_refresh >= uint32_t(Fellow::sdfgi_follow_interval())) {
+			for (uint32_t i = 0; i < cascades.size(); i++) {
+				if (fellow_stale & (1u << i)) {
+					cascades[i].dirty_regions = SDFGI::Cascade::DIRTY_ALL;
+					fellow_stale &= ~(1u << i);
+					fellow_frames_since_refresh = 0;
+					Fellow::sdfgi_follow_stats().refreshes.increment();
+					break;
+				}
+			}
+		}
+	} else {
+		fellow_stale = 0;
+	}
+}
+
+// FellowEngine: SDFGI follows the scene (docs/decisions/0397-sdfgi-follows-changes.md). The cascades whose volume one
+// of the changed boxes touches (all of them when changes were forgotten) are marked stale.
+void GI::SDFGI::fellow_note_changes(const AABB *p_boxes, uint32_t p_count, bool p_all) {
+	for (uint32_t i = 0; i < cascades.size(); i++) {
+		if (p_all) {
+			fellow_stale |= 1u << i;
+			continue;
+		}
+		const SDFGI::Cascade &c = cascades[i];
+		AABB bounds;
+		bounds.position = Vector3((Vector3i(1, 1, 1) * -int32_t(cascade_size >> 1) + c.position)) * c.cell_size * Vector3(1, 1.0 / y_mult, 1);
+		bounds.size = Vector3(1, 1, 1) * float(cascade_size) * c.cell_size * Vector3(1, 1.0 / y_mult, 1);
+		for (uint32_t b = 0; b < p_count; b++) {
+			if (bounds.intersects(p_boxes[b])) {
+				fellow_stale |= 1u << i;
+				break;
 			}
 		}
 	}

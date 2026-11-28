@@ -251,7 +251,7 @@ private:
 
 	void _update_render_base_uniform_set();
 	RID _setup_sdfgi_render_pass_uniform_set(RID p_albedo_texture, RID p_emission_texture, RID p_emission_aniso_texture, RID p_geom_facing_texture, const RendererRD::MaterialStorage::Samplers &p_samplers, uint32_t p_uniform_buffer_index);
-	RID _setup_render_pass_uniform_set(RenderListType p_render_list, const RenderDataRD *p_render_data, RID p_radiance_texture, const RendererRD::MaterialStorage::Samplers &p_samplers, uint32_t p_uniform_buffer_index, bool p_use_directional_shadow_atlas = false, bool p_fellow_vsm_pass = false);
+	RID _setup_render_pass_uniform_set(RenderListType p_render_list, const RenderDataRD *p_render_data, RID p_radiance_texture, const RendererRD::MaterialStorage::Samplers &p_samplers, uint32_t p_uniform_buffer_index, bool p_use_directional_shadow_atlas = false, uint8_t p_fellow_vsm_pass = 0);
 
 	struct BestFitNormal {
 		BestFitNormalShaderRD shader;
@@ -569,7 +569,8 @@ private:
 			float fellow_scale = 1.0;
 			float fellow_bias = 0.0;
 			float fellow_clamp_max = 0.9999f; // 1: a positional face copied as it is (decision 0373)
-			bool fellow_vsm = false; // decision 0396: a pass into the virtual shadow map's pages
+			uint8_t fellow_vsm = 0; // decision 0396: a pass into the virtual shadow map's static layers (1) or pages read (2)
+			bool fellow_vsm_copy = false; // (with fellow_copy) the static layers copied into the pages read
 
 			// FellowEngine mesh clusters: world-space planes of the shadow camera's volume (no near plane when casters
 			// are pancaked).
@@ -1539,9 +1540,10 @@ private:
 	RendererRD::FellowVirtualShadow *fellow_vsm = nullptr;
 	const Fellow::VSMFrame *fellow_vsm_frame = nullptr;
 	bool fellow_vsm_active = false;
-	bool fellow_vsm_append = false; // _render_shadow_append(): the pass appended is a virtual shadow map's
+	uint8_t fellow_vsm_append = 0; // _render_shadow_append(): the pass appended is a virtual shadow map's (1 static, 2 dynamic)
 	float fellow_vsm_footprint = 0.0f;
-	RID fellow_vsm_pool;
+	RID fellow_vsm_pool; // the static layers (pool A)
+	RID fellow_vsm_pool_read; // the pages read (pool B)
 	struct FellowVSMPool {
 		RID texture;
 		uint32_t state_id = 0;
@@ -1755,6 +1757,7 @@ public:
 	/* SDFGI UPDATE */
 
 	virtual void sdfgi_update(const Ref<RenderSceneBuffers> &p_render_buffers, RID p_environment, const Vector3 &p_world_position) override;
+	virtual void fellow_sdfgi_changed(const Ref<RenderSceneBuffers> &p_render_buffers, const AABB *p_boxes, uint32_t p_count, bool p_all) override; // decision 0397
 	virtual int sdfgi_get_pending_region_count(const Ref<RenderSceneBuffers> &p_render_buffers) const override;
 	virtual AABB sdfgi_get_pending_region_bounds(const Ref<RenderSceneBuffers> &p_render_buffers, int p_region) const override;
 	virtual uint32_t sdfgi_get_pending_region_cascade(const Ref<RenderSceneBuffers> &p_render_buffers, int p_region) const override;

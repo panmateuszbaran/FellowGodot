@@ -5434,6 +5434,7 @@ RID RenderForwardClustered::_fellow_process_contact_shadow(RenderDataRD *p_rende
 void RenderForwardClustered::_fellow_vsm_begin(RenderDataRD *p_render_data) {
 	fellow_vsm_active = false;
 	fellow_vsm_pool = RID();
+	fellow_vsm_pool_read = RID();
 	const Fellow::VSMFrame *f = fellow_vsm_frame;
 	Ref<RenderSceneBuffersRD> rb = p_render_data->render_buffers;
 	const StringName scope = SNAME("fellow_vsm");
@@ -5476,10 +5477,14 @@ void RenderForwardClustered::_fellow_vsm_begin(RenderDataRD *p_render_data) {
 	if (rb->has_texture(scope, name) && rb->get_texture_format(scope, name).width != uint32_t(side)) {
 		rb->clear_context(scope);
 	}
-	if (!rb->has_texture(scope, name)) {
-		rb->create_texture(scope, name, RD::DATA_FORMAT_R32_UINT, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT, RD::TEXTURE_SAMPLES_1, Size2i(side, side));
+	const StringName name_read = SNAME("pool_read");
+	if (!rb->has_texture(scope, name) || !rb->has_texture(scope, name_read)) {
+		rb->clear_context(scope);
+		rb->create_texture(scope, name, RD::DATA_FORMAT_R32_UINT, RD::TEXTURE_USAGE_STORAGE_BIT, RD::TEXTURE_SAMPLES_1, Size2i(side, side));
+		rb->create_texture(scope, name_read, RD::DATA_FORMAT_R32_UINT, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT, RD::TEXTURE_SAMPLES_1, Size2i(side, side));
 	}
 	const RID pool = rb->get_texture(scope, name);
+	const RID pool_read = rb->get_texture(scope, name_read);
 
 	const ObjectID buffers = rb->get_instance_id();
 	if (fellow_vsm_pools.size() > 32 && !fellow_vsm_pools.has(buffers)) {
@@ -5491,8 +5496,8 @@ void RenderForwardClustered::_fellow_vsm_begin(RenderDataRD *p_render_data) {
 	if (pool_info.texture != pool || pool_info.state_id != f->state_id) {
 		bool masked = false;
 		for (uint32_t &e : table) {
-			if (e != 0 && !(e & Fellow::VSM_ENTRY_DRAWN)) {
-				e = 0;
+			if (e != 0 && !(e & Fellow::VSM_ENTRY_STATIC_DRAWN)) {
+				e = 0; // (a page made again only from its old static layer would read garbage too)
 				masked = true;
 			}
 		}
@@ -5540,6 +5545,7 @@ void RenderForwardClustered::_fellow_vsm_begin(RenderDataRD *p_render_data) {
 		ERR_FAIL_COND(scene_shader.default_shader_fellow_vsm_rd.is_null());
 	}
 	fellow_vsm_pool = pool;
+	fellow_vsm_pool_read = pool_read;
 	fellow_vsm_active = true;
 	fellow_vsm_footprint = h.footprint;
 }
@@ -5583,7 +5589,7 @@ void RenderForwardClustered::_fellow_vsm_readback(const Vector<uint8_t> &p_data,
 // at its level's window corner (view x, y: the window's texels times the level's texel) at the passes' top.
 void RenderForwardClustered::_fellow_vsm_append_passes(RenderDataRD *p_render_data) {
 	const Fellow::VSMFrame *f = fellow_vsm_frame;
-	if (!fellow_vsm_active || f == nullptr || f->passes.is_empty()) {
+	if (!fellow_vsm_active || f == nullptr || (f->passes.is_empty() && f->copy_pages.is_empty())) {
 		return;
 	}
 	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
@@ -5599,7 +5605,30 @@ void RenderForwardClustered::_fellow_vsm_append_passes(RenderDataRD *p_render_da
 	const float lod_distance_multiplier = p_render_data->scene_data->cam_projection.get_lod_multiplier();
 	Basis basis;
 	basis.set_columns(f->axis_x, f->axis_y, f->axis_z);
-	for (const Fellow::VSMFrame::Pass &pass : f->passes) {
+	bool copied = false;
+	for (uint32_t pi = 0; pi <= f->passes.size(); pi++) {
+		if (!copied && (pi == f->passes.size() || f->passes[pi].dynamic)) {
+			// The pages made again: their static layers (just drawn) copied into the pages read, before the dynamic casters.
+			copied = true;
+			if (!f->copy_pages.is_empty()) {
+				SceneState::ShadowPass copy_pass;
+				copy_pass.fellow_copy = true;
+				copy_pass.fellow_vsm_copy = true;
+				copy_pass.element_from = 0;
+				copy_pass.element_count = 0;
+				copy_pass.pass_mode = PASS_MODE_SHADOW;
+				copy_pass.lod_distance_multiplier = 0.0;
+				copy_pass.screen_mesh_lod_threshold = 0.0;
+				copy_pass.clear_depth = false;
+				copy_pass.flip_cull = false;
+				copy_pass.uniform_buffer_index = uint32_t(f->pool_pages); // (the pool's pages a side)
+				scene_state.shadow_passes.push_back(copy_pass);
+			}
+		}
+		if (pi == f->passes.size()) {
+			break;
+		}
+		const Fellow::VSMFrame::Pass &pass = f->passes[pi];
 		const int l = pass.level;
 		const double t = double(f->texel0) * double(1 << l);
 		const double ou = f->window_origin[l][0];
@@ -5616,9 +5645,9 @@ void RenderForwardClustered::_fellow_vsm_append_passes(RenderDataRD *p_render_da
 		Projection proj;
 		proj.set_orthogonal(real_t(x0), real_t(x1), real_t(y0), real_t(y1), 0.0, real_t(depth));
 		const Rect2i rect(0, 0, (pass.page_max[0] - pass.page_min[0] + 1) * Fellow::VSM_PAGE, (pass.page_max[1] - pass.page_min[1] + 1) * Fellow::VSM_PAGE);
-		fellow_vsm_append = true;
+		fellow_vsm_append = pass.dynamic ? 2 : 1;
 		_render_shadow_append(fb, *pass.instances, proj, cam, real_t(depth), 0, 0, reverse_cull_face, false, false, true, lod_distance_multiplier, p_render_data->scene_data->screen_mesh_lod_threshold, rect, true, false, false, false, p_render_data->render_info, viewport_size, p_render_data->scene_data->cam_transform);
-		fellow_vsm_append = false;
+		fellow_vsm_append = 0;
 	}
 }
 
@@ -6743,10 +6772,13 @@ void RenderForwardClustered::_pre_opaque_render(RenderDataRD *p_render_data, boo
 
 	// FellowEngine virtual shadow maps (decision 0396): the pages drawn this frame emptied, then their passes drawn with
 	// the shadows.
-	const bool fellow_vsm_passes = fellow_vsm_active && fellow_vsm_frame != nullptr && !fellow_vsm_frame->passes.is_empty();
-	if (fellow_vsm_active && fellow_vsm_frame != nullptr && !fellow_vsm_frame->clear_pages.is_empty()) {
-		RENDER_TIMESTAMP("FellowEngine VSM Clear Pages");
-		fellow_vsm->clear_pages(fellow_vsm_pool, uint32_t(fellow_vsm_frame->pool_pages), fellow_vsm_frame->clear_pages);
+	const bool fellow_vsm_passes = fellow_vsm_active && fellow_vsm_frame != nullptr && (!fellow_vsm_frame->passes.is_empty() || !fellow_vsm_frame->copy_pages.is_empty());
+	if (fellow_vsm_active && fellow_vsm_frame != nullptr) {
+		if (!fellow_vsm_frame->clear_pages.is_empty()) {
+			RENDER_TIMESTAMP("FellowEngine VSM Clear Pages");
+			fellow_vsm->clear_pages(fellow_vsm_pool, uint32_t(fellow_vsm_frame->pool_pages), fellow_vsm_frame->clear_pages);
+		}
+		fellow_vsm->set_copy_list(fellow_vsm_frame->copy_pages);
 	}
 
 	bool render_shadows = p_render_data->directional_shadows.size() || p_render_data->shadows.size() || fellow_vsm_passes;
@@ -9443,6 +9475,10 @@ void RenderForwardClustered::_render_shadow_end() {
 	RD::get_singleton()->draw_command_begin_label("Shadow Render");
 
 	for (SceneState::ShadowPass &shadow_pass : scene_state.shadow_passes) {
+		if (shadow_pass.fellow_copy && shadow_pass.fellow_vsm_copy) {
+			fellow_vsm->copy_pages(fellow_vsm_pool, fellow_vsm_pool_read, shadow_pass.uniform_buffer_index); // decision 0396
+			continue;
+		}
 		if (shadow_pass.fellow_copy) {
 			fellow_shadow_cache->copy(shadow_pass.fellow_source, shadow_pass.framebuffer, shadow_pass.rect, shadow_pass.fellow_source_offset, shadow_pass.fellow_scale, shadow_pass.fellow_bias, shadow_pass.fellow_clamp_max);
 			continue;
@@ -9454,7 +9490,7 @@ void RenderForwardClustered::_render_shadow_end() {
 		render_list_parameters.fellow_cluster_dag = shadow_pass.fellow_cluster_dag;
 		render_list_parameters.fellow_lod_eye = shadow_pass.fellow_lod_eye;
 		render_list_parameters.fellow_lod_distance_bias = shadow_pass.fellow_lod_distance_bias;
-		render_list_parameters.fellow_vsm = shadow_pass.fellow_vsm; // decision 0396
+		render_list_parameters.fellow_vsm = shadow_pass.fellow_vsm != 0; // decision 0396
 		_fellow_multimesh_cull_params(1, RENDER_LIST_SECONDARY, shadow_pass.element_from, render_list_parameters);
 		_render_list_with_draw_list(&render_list_parameters, shadow_pass.framebuffer, shadow_pass.clear_depth ? RD::DRAW_CLEAR_DEPTH : RD::DRAW_DEFAULT_ALL, Vector<Color>(), 0.0f, 0, shadow_pass.rect);
 	}
@@ -9947,7 +9983,7 @@ void RenderForwardClustered::_update_render_base_uniform_set() {
 	}
 }
 
-RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_render_list, const RenderDataRD *p_render_data, RID p_radiance_texture, const RendererRD::MaterialStorage::Samplers &p_samplers, uint32_t p_uniform_buffer_index, bool p_use_directional_shadow_atlas, bool p_fellow_vsm_pass) {
+RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_render_list, const RenderDataRD *p_render_data, RID p_radiance_texture, const RendererRD::MaterialStorage::Samplers &p_samplers, uint32_t p_uniform_buffer_index, bool p_use_directional_shadow_atlas, uint8_t p_fellow_vsm_pass) {
 	RendererRD::TextureStorage *texture_storage = RendererRD::TextureStorage::get_singleton();
 	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
 
@@ -10522,7 +10558,7 @@ RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_rend
 		RD::Uniform u_pool;
 		u_pool.binding = 56;
 		u_pool.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
-		u_pool.append_id(colour_pass && fellow_vsm_active && fellow_vsm_pool.is_valid() ? fellow_vsm_pool : fellow_vsm->get_dummy_pool());
+		u_pool.append_id(colour_pass && fellow_vsm_active && fellow_vsm_pool_read.is_valid() ? fellow_vsm_pool_read : fellow_vsm->get_dummy_pool());
 		uniforms.push_back(u_pool);
 		RD::Uniform u_table;
 		u_table.binding = 57;
@@ -10530,12 +10566,19 @@ RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_rend
 		u_table.append_id(fellow_vsm->get_buffer());
 		uniforms.push_back(u_table);
 		if (p_fellow_vsm_pass) {
+			// (1: the static layers, pool A; 2: the pages read, pool B)
+			const RID target = p_fellow_vsm_pass == 2 ? fellow_vsm_pool_read : fellow_vsm_pool;
 			RD::Uniform u_image;
 			u_image.binding = 58;
 			u_image.uniform_type = RD::UNIFORM_TYPE_IMAGE;
-			u_image.append_id(fellow_vsm_pool);
+			u_image.append_id(target);
 			uniforms.push_back(u_image);
-			ERR_FAIL_COND_V(scene_shader.default_shader_fellow_vsm_rd.is_null() || fellow_vsm_pool.is_null(), RID());
+			RD::Uniform u_pass;
+			u_pass.binding = 59;
+			u_pass.uniform_type = RD::UNIFORM_TYPE_UNIFORM_BUFFER;
+			u_pass.append_id(fellow_vsm->get_pass_buffer(p_fellow_vsm_pass == 2));
+			uniforms.push_back(u_pass);
+			ERR_FAIL_COND_V(scene_shader.default_shader_fellow_vsm_rd.is_null() || target.is_null(), RID());
 			return UniformSetCacheRD::get_singleton()->get_cache_vec(scene_shader.default_shader_fellow_vsm_rd, RENDER_PASS_UNIFORM_SET, uniforms);
 		}
 	}
@@ -10834,6 +10877,17 @@ void RenderForwardClustered::sub_surface_scattering_set_scale(float p_scale, flo
 }
 
 RenderForwardClustered *RenderForwardClustered::singleton = nullptr;
+
+void RenderForwardClustered::fellow_sdfgi_changed(const Ref<RenderSceneBuffers> &p_render_buffers, const AABB *p_boxes, uint32_t p_count, bool p_all) {
+	Ref<RenderSceneBuffersRD> rb = p_render_buffers;
+	if (rb.is_null() || !rb->has_custom_data(RB_SCOPE_SDFGI)) {
+		return;
+	}
+	Ref<RendererRD::GI::SDFGI> sdfgi = rb->get_custom_data(RB_SCOPE_SDFGI);
+	if (sdfgi.is_valid()) {
+		sdfgi->fellow_note_changes(p_boxes, p_count, p_all);
+	}
+}
 
 void RenderForwardClustered::sdfgi_update(const Ref<RenderSceneBuffers> &p_render_buffers, RID p_environment, const Vector3 &p_world_position) {
 	Ref<RenderSceneBuffersRD> rb = p_render_buffers;

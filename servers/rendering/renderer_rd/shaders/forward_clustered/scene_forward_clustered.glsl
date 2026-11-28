@@ -4618,7 +4618,7 @@ void fragment_shader(in SceneData scene_data) {
 
 #ifdef MODE_FELLOW_VSM
 	// FellowEngine virtual shadow maps (decision 0396): this fragment's height towards the light into its texel's page,
-	// where the page is drawn this frame. The pass's camera sits at its level's window corner (view x, y: the window's
+	// where the pass draws the page this frame (its static layer, or the page read). The pass's camera sits at its level's window corner (view x, y: the window's
 	// texels times the level's texel), at the passes' top (h_top_fixed).
 	{
 		float fellow_t = 2.0 / (projection_matrix[0][0] * scene_data.viewport_size.x); // (projection_matrix: scene_data's)
@@ -4627,7 +4627,7 @@ void fragment_shader(in SceneData scene_data) {
 		if (all(greaterThanEqual(fellow_texel, ivec2(0))) && all(lessThan(fellow_texel, ivec2(64 * 128)))) {
 			ivec2 fellow_page = fellow_texel >> 7;
 			uint fellow_entry = fellow_vsm.table[uint(fellow_l) * 4096u + uint(fellow_page.y) * 64u + uint(fellow_page.x)];
-			if ((fellow_entry & (1u << 30)) != 0u) {
+			if ((fellow_entry & fellow_vsm_pass.drawn_bit.x) != 0u) {
 				uint fellow_phys = (fellow_entry & 0x00ffffffu) - 1u;
 				uint fellow_pool_pages = fellow_vsm.header.pool_pages;
 				ivec2 fellow_pt = ivec2(int(fellow_phys % fellow_pool_pages), int(fellow_phys / fellow_pool_pages)) * 128 + (fellow_texel & 127);

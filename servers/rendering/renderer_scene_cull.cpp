@@ -37,6 +37,7 @@
 #include "core/object/worker_thread_pool.h"
 #include "core/os/os.h"
 #include "servers/rendering/fellow_depth_fit.h"
+#include "servers/rendering/fellow_gi_follow.h"
 #include "servers/rendering/fellow_positional_shadow_cache.h"
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/fellow_texture_streaming.h"
@@ -842,6 +843,7 @@ void RendererSceneCull::instance_set_scenario(RID p_instance, RID p_scenario) {
 
 	if (instance->scenario) {
 		instance->scenario->instances.remove(&instance->scenario_item);
+		instance->scenario->fellow_gi_unsettled.erase(instance); // decision 0397
 
 		if (instance->indexer_id.is_valid()) {
 			_unpair_instance(instance);
@@ -1847,6 +1849,22 @@ void RendererSceneCull::instance_geometry_get_shader_parameter_list(RID p_instan
 
 void RendererSceneCull::_update_instance(Instance *p_instance) const {
 	p_instance->version++;
+	// FellowEngine: SDFGI follows the scene (decision 0397): a GI instance's box before and after the change, unless it
+	// is moving (changed in the last 30 frames: its box is logged once it stays put).
+	bool fellow_gi_after = false;
+	if (Fellow::sdfgi_follow_changes() && _fellow_gi_relevant(p_instance) && (p_instance->fellow_shadow_relevant_update || p_instance->array_index < 0)) {
+		const uint64_t frame = RSG::rasterizer->get_frame_number();
+		if (p_instance->fellow_gi_change_frame != 0 && p_instance->fellow_gi_change_frame + 30 > frame) {
+			p_instance->scenario->fellow_gi_unsettled.insert(p_instance);
+		} else {
+			if (p_instance->array_index >= 0) {
+				_fellow_gi_log(p_instance, p_instance->transformed_aabb);
+			}
+			fellow_gi_after = true;
+		}
+		p_instance->fellow_gi_change_frame = frame;
+	}
+	const AABB fellow_gi_before = p_instance->transformed_aabb;
 	if (p_instance->fellow_shadow_relevant_update) {
 		_fellow_shadow_instance_changed(p_instance); // before the transformed AABB changes: log the cached position
 	}
@@ -2163,12 +2181,18 @@ void RendererSceneCull::_update_instance(Instance *p_instance) const {
 
 	pair.pair();
 
+	if (fellow_gi_after && !(p_instance->transformed_aabb == fellow_gi_before)) {
+		_fellow_gi_log(p_instance, p_instance->transformed_aabb); // decision 0397
+	}
 	p_instance->prev_transformed_aabb = p_instance->transformed_aabb;
 }
 
 void RendererSceneCull::_unpair_instance(Instance *p_instance) {
 	if (!p_instance->indexer_id.is_valid()) {
 		return; //nothing to do
+	}
+	if (Fellow::sdfgi_follow_changes() && _fellow_gi_relevant(p_instance)) {
+		_fellow_gi_log(p_instance, p_instance->transformed_aabb); // leaves the scenario (decision 0397)
 	}
 
 	_fellow_shadow_instance_changed(p_instance); // leaves the scenario: must disappear from shadow caches
@@ -3170,6 +3194,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	f.active = false;
 	f.passes.clear();
 	f.clear_pages.clear();
+	f.copy_pages.clear();
 	const uint64_t frame = RSG::rasterizer->get_frame_number();
 
 	// States of viewports no longer drawn.
@@ -3313,11 +3338,14 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		}
 	}
 
-	// Dirty pages by level, in window coordinates.
+	// Dirty pages by level, in window coordinates: bit 0 the static layer is drawn again (new pages, static casters that
+	// changed), bit 1 the page is made again from its static layer and the dynamic casters over it.
 	LocalVector<uint8_t> dirty;
 	dirty.resize(size_t(levels) * W * W);
 	memset(dirty.ptr(), 0, dirty.size());
-	auto mark_rect = [&](int p_level, real_t p_u0, real_t p_v0, real_t p_u1, real_t p_v1) {
+	constexpr uint8_t DIRTY_STATIC = 1;
+	constexpr uint8_t DIRTY_DYNAMIC = 2;
+	auto mark_rect = [&](int p_level, real_t p_u0, real_t p_v0, real_t p_u1, real_t p_v1, uint8_t p_bits) {
 		const double s = page_size[p_level];
 		const int x0 = MAX(int(Math::floor(p_u0 / s)) - f.window[p_level][0], 0);
 		const int y0 = MAX(int(Math::floor(p_v0 / s)) - f.window[p_level][1], 0);
@@ -3326,7 +3354,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		uint8_t *d = dirty.ptr() + size_t(p_level) * W * W;
 		for (int y = y0; y <= y1; y++) {
 			for (int x = x0; x <= x1; x++) {
-				d[y * W + x] = 1;
+				d[y * W + x] |= p_bits;
 			}
 		}
 	};
@@ -3387,7 +3415,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 				np.phys = phys;
 				np.used_frame = frame;
 				st->pages[l].insert(E.key, np);
-				dirty[size_t(l) * W * W + size_t(ry) * W + rx] = 1;
+				dirty[size_t(l) * W * W + size_t(ry) * W + rx] |= DIRTY_STATIC;
 				allocated++;
 			}
 		}
@@ -3405,7 +3433,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		const real_t eu = Math::abs(ax.x) * e.x + Math::abs(ax.y) * e.y + Math::abs(ax.z) * e.z;
 		const real_t ev_ = Math::abs(ay.x) * e.x + Math::abs(ay.y) * e.y + Math::abs(ay.z) * e.z;
 		for (int l = 0; l < levels; l++) {
-			mark_rect(l, u - eu, v - ev_, u + eu, v + ev_);
+			mark_rect(l, u - eu, v - ev_, u + eu, v + ev_, DIRTY_STATIC);
 		}
 	}
 	st->last_event_seq = scenario->fellow_shadow_event_seq;
@@ -3501,8 +3529,12 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		return true;
 	};
 
-	// Dynamic casters: their pages now and where they were (moved, animated, or no longer there).
+	// Dynamic casters: their pages made again from the static layer, now and where they were (moved, animated, gone).
+	// One that is no longer dynamic (static again, or gone): its static layers drawn again (it is in them from now on).
 	const float wind_static_texel = 0.05f; // decision 0125's spirit: the wind's sway is lost in texels this coarse
+	auto dynamic_at = [&](const FellowVSMCandidate &p_c, int p_level) -> bool {
+		return p_c.dynamic && !(p_c.wind_far && texel0 * float(1 << p_level) >= wind_static_texel);
+	};
 	for (const FellowVSMCandidate &cd : st->candidates) {
 		if (!cd.dynamic) {
 			continue;
@@ -3510,12 +3542,12 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		const Rect2 now(cd.u0, cd.v0, cd.u1 - cd.u0, cd.v1 - cd.v0);
 		const Rect2 *prev = st->dynamic_prev.getptr(cd.geometry);
 		for (int l = 0; l < levels; l++) {
-			if (cd.wind_far && texel0 * float(1 << l) >= wind_static_texel) {
+			if (!dynamic_at(cd, l)) {
 				continue;
 			}
-			mark_rect(l, cd.u0, cd.v0, cd.u1, cd.v1);
+			mark_rect(l, cd.u0, cd.v0, cd.u1, cd.v1, DIRTY_DYNAMIC);
 			if (prev != nullptr) {
-				mark_rect(l, prev->position.x, prev->position.y, prev->position.x + prev->size.x, prev->position.y + prev->size.y);
+				mark_rect(l, prev->position.x, prev->position.y, prev->position.x + prev->size.x, prev->position.y + prev->size.y, DIRTY_DYNAMIC);
 			}
 		}
 		dynamic_now.insert(cd.geometry, now);
@@ -3523,13 +3555,15 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	for (const KeyValue<RenderGeometryInstance *, Rect2> &E : st->dynamic_prev) {
 		if (!dynamic_now.has(E.key)) {
 			for (int l = 0; l < levels; l++) {
-				mark_rect(l, E.value.position.x, E.value.position.y, E.value.position.x + E.value.size.x, E.value.position.y + E.value.size.y);
+				mark_rect(l, E.value.position.x, E.value.position.y, E.value.position.x + E.value.size.x, E.value.position.y + E.value.size.y, DIRTY_STATIC);
 			}
 		}
 	}
 	st->dynamic_prev = dynamic_now;
 
-	// The table, the pages drawn, the passes.
+	// The table, the pages drawn, the passes: per level the static passes over the regions with static layers drawn
+	// again (the static casters), then (after the renderer copies each such page's static layer into the page read)
+	// the dynamic passes over the regions with pages made again (the dynamic casters).
 	f.table.resize(size_t(levels) * W * W);
 	memset(f.table.ptr(), 0, f.table.size() * sizeof(uint32_t));
 	uint32_t resident = 0;
@@ -3538,105 +3572,132 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	constexpr int RN = W / R; // regions a side
 	LocalVector<int> sat;
 	sat.resize(size_t(W + 1) * (W + 1));
+	LocalVector<uint8_t> d1;
+	d1.resize(size_t(W) * W);
+	LocalVector<Fellow::VSMFrame::Pass> dynamic_passes;
 	for (int l = 0; l < levels; l++) {
 		uint8_t *d = dirty.ptr() + size_t(l) * W * W;
-		bool any = false;
+		uint8_t any = 0;
 		for (const KeyValue<Vector2i, FellowVSMPage> &E : st->pages[l]) {
 			const int rx = E.key.x - f.window[l][0];
 			const int ry = E.key.y - f.window[l][1];
 			uint32_t entry = E.value.phys + 1;
 			resident++;
-			if (d[ry * W + rx]) {
-				entry |= Fellow::VSM_ENTRY_DRAWN;
+			uint8_t bits = d[ry * W + rx];
+			if (bits & DIRTY_STATIC) {
+				bits |= DIRTY_DYNAMIC; // (made again from its new static layer)
+				entry |= Fellow::VSM_ENTRY_STATIC_DRAWN;
 				f.clear_pages.push_back(E.value.phys);
-				any = true;
 			}
+			if (bits & DIRTY_DYNAMIC) {
+				entry |= Fellow::VSM_ENTRY_DRAWN;
+				f.copy_pages.push_back(E.value.phys);
+			}
+			any |= bits;
 			f.table[size_t(l) * W * W + size_t(ry) * W + rx] = entry;
 		}
 		if (!any) {
 			continue;
 		}
-		// (dirty marks on pages not resident are dropped)
-		for (int i = 0; i < W * W; i++) {
-			d[i] = (f.table[size_t(l) * W * W + i] & Fellow::VSM_ENTRY_DRAWN) ? 1 : 0;
-		}
-		// Summed-area table of the drawn pages: a caster is drawn where its box covers one.
-		memset(sat.ptr(), 0, sat.size() * sizeof(int));
-		for (int y = 0; y < W; y++) {
-			for (int x = 0; x < W; x++) {
-				sat[size_t(y + 1) * (W + 1) + x + 1] = int(d[y * W + x]) + sat[size_t(y) * (W + 1) + x + 1] + sat[size_t(y + 1) * (W + 1) + x] - sat[size_t(y) * (W + 1) + x];
+		const double s = page_size[l];
+		for (int kind = 0; kind < 2; kind++) {
+			// (dirty marks on pages not resident are dropped)
+			const uint32_t want = kind == 0 ? Fellow::VSM_ENTRY_STATIC_DRAWN : Fellow::VSM_ENTRY_DRAWN;
+			bool some = false;
+			for (int i = 0; i < W * W; i++) {
+				d1[i] = (f.table[size_t(l) * W * W + i] & want) ? 1 : 0;
+				some = some || d1[i];
 			}
-		}
-		auto drawn_in = [&](int p_x0, int p_y0, int p_x1, int p_y1) -> int {
-			return sat[size_t(p_y1 + 1) * (W + 1) + p_x1 + 1] - sat[size_t(p_y0) * (W + 1) + p_x1 + 1] - sat[size_t(p_y1 + 1) * (W + 1) + p_x0] + sat[size_t(p_y0) * (W + 1) + p_x0];
-		};
-		// A pass per region of R x R pages with drawn pages, over their bounding rectangle.
-		int region_pass[RN * RN];
-		for (int r = 0; r < RN * RN; r++) {
-			region_pass[r] = -1;
-			const int gx = (r % RN) * R;
-			const int gy = (r / RN) * R;
-			int32_t mn[2] = { INT32_MAX, INT32_MAX };
-			int32_t mx[2] = { INT32_MIN, INT32_MIN };
-			for (int y = gy; y < gy + R; y++) {
-				for (int x = gx; x < gx + R; x++) {
-					if (d[y * W + x]) {
-						mn[0] = MIN(mn[0], x);
-						mn[1] = MIN(mn[1], y);
-						mx[0] = MAX(mx[0], x);
-						mx[1] = MAX(mx[1], y);
-					}
+			if (!some) {
+				continue;
+			}
+			// Summed-area table of the pages drawn: a caster is drawn where its box covers one.
+			memset(sat.ptr(), 0, sat.size() * sizeof(int));
+			for (int y = 0; y < W; y++) {
+				for (int x = 0; x < W; x++) {
+					sat[size_t(y + 1) * (W + 1) + x + 1] = int(d1[y * W + x]) + sat[size_t(y) * (W + 1) + x + 1] + sat[size_t(y + 1) * (W + 1) + x] - sat[size_t(y) * (W + 1) + x];
 				}
 			}
-			if (mn[0] == INT32_MAX) {
-				continue;
-			}
-			if (st->pass_lists.size() <= pass_count) {
-				PagedArray<RenderGeometryInstance *> *list = memnew(PagedArray<RenderGeometryInstance *>);
-				list->set_page_pool(&geometry_instance_cull_page_pool);
-				st->pass_lists.push_back(list);
-			}
-			PagedArray<RenderGeometryInstance *> *list = st->pass_lists[pass_count];
-			list->clear();
-			region_pass[r] = int(f.passes.size());
-			Fellow::VSMFrame::Pass pass;
-			pass.level = l;
-			pass.page_min[0] = mn[0];
-			pass.page_min[1] = mn[1];
-			pass.page_max[0] = mx[0];
-			pass.page_max[1] = mx[1];
-			pass.instances = list;
-			f.passes.push_back(pass);
-			pass_count++;
-		}
-		const double s = page_size[l];
-		for (const FellowVSMCandidate &cd : st->candidates) {
-			const int x0 = MAX(int(Math::floor(cd.u0 / s)) - f.window[l][0], 0);
-			const int y0 = MAX(int(Math::floor(cd.v0 / s)) - f.window[l][1], 0);
-			const int x1 = MIN(int(Math::floor(cd.u1 / s)) - f.window[l][0], W - 1);
-			const int y1 = MIN(int(Math::floor(cd.v1 / s)) - f.window[l][1], W - 1);
-			if (x0 > x1 || y0 > y1 || drawn_in(x0, y0, x1, y1) == 0 || !in_level(cd, l)) {
-				continue;
-			}
-			for (int ry = y0 / R; ry <= y1 / R; ry++) {
-				for (int rx = x0 / R; rx <= x1 / R; rx++) {
-					const int pi = region_pass[ry * RN + rx];
-					if (pi < 0) {
-						continue;
+			auto drawn_in = [&](int p_x0, int p_y0, int p_x1, int p_y1) -> int {
+				return sat[size_t(p_y1 + 1) * (W + 1) + p_x1 + 1] - sat[size_t(p_y0) * (W + 1) + p_x1 + 1] - sat[size_t(p_y1 + 1) * (W + 1) + p_x0] + sat[size_t(p_y0) * (W + 1) + p_x0];
+			};
+			// A pass per region of R x R pages with pages drawn, over their bounding rectangle.
+			LocalVector<Fellow::VSMFrame::Pass> &out = kind == 0 ? f.passes : dynamic_passes;
+			int region_pass[RN * RN];
+			for (int r = 0; r < RN * RN; r++) {
+				region_pass[r] = -1;
+				const int gx = (r % RN) * R;
+				const int gy = (r / RN) * R;
+				int32_t mn[2] = { INT32_MAX, INT32_MAX };
+				int32_t mx[2] = { INT32_MIN, INT32_MIN };
+				for (int y = gy; y < gy + R; y++) {
+					for (int x = gx; x < gx + R; x++) {
+						if (d1[y * W + x]) {
+							mn[0] = MIN(mn[0], x);
+							mn[1] = MIN(mn[1], y);
+							mx[0] = MAX(mx[0], x);
+							mx[1] = MAX(mx[1], y);
+						}
 					}
-					const Fellow::VSMFrame::Pass &pass = f.passes[pi];
-					const int ix0 = MAX(x0, pass.page_min[0]);
-					const int iy0 = MAX(y0, pass.page_min[1]);
-					const int ix1 = MIN(x1, pass.page_max[0]);
-					const int iy1 = MIN(y1, pass.page_max[1]);
-					if (ix0 <= ix1 && iy0 <= iy1 && drawn_in(ix0, iy0, ix1, iy1) > 0) {
-						pass.instances->push_back(cd.geometry);
+				}
+				if (mn[0] == INT32_MAX) {
+					continue;
+				}
+				if (st->pass_lists.size() <= pass_count) {
+					PagedArray<RenderGeometryInstance *> *list = memnew(PagedArray<RenderGeometryInstance *>);
+					list->set_page_pool(&geometry_instance_cull_page_pool);
+					st->pass_lists.push_back(list);
+				}
+				PagedArray<RenderGeometryInstance *> *list = st->pass_lists[pass_count];
+				list->clear();
+				region_pass[r] = int(out.size());
+				Fellow::VSMFrame::Pass pass;
+				pass.level = l;
+				pass.dynamic = kind == 1;
+				pass.page_min[0] = mn[0];
+				pass.page_min[1] = mn[1];
+				pass.page_max[0] = mx[0];
+				pass.page_max[1] = mx[1];
+				pass.instances = list;
+				out.push_back(pass);
+				pass_count++;
+			}
+			for (const FellowVSMCandidate &cd : st->candidates) {
+				if (dynamic_at(cd, l) != (kind == 1)) {
+					continue;
+				}
+				const int x0 = MAX(int(Math::floor(cd.u0 / s)) - f.window[l][0], 0);
+				const int y0 = MAX(int(Math::floor(cd.v0 / s)) - f.window[l][1], 0);
+				const int x1 = MIN(int(Math::floor(cd.u1 / s)) - f.window[l][0], W - 1);
+				const int y1 = MIN(int(Math::floor(cd.v1 / s)) - f.window[l][1], W - 1);
+				if (x0 > x1 || y0 > y1 || drawn_in(x0, y0, x1, y1) == 0 || !in_level(cd, l)) {
+					continue;
+				}
+				for (int ry = y0 / R; ry <= y1 / R; ry++) {
+					for (int rx = x0 / R; rx <= x1 / R; rx++) {
+						const int pi = region_pass[ry * RN + rx];
+						if (pi < 0) {
+							continue;
+						}
+						const Fellow::VSMFrame::Pass &pass = out[pi];
+						const int ix0 = MAX(x0, pass.page_min[0]);
+						const int iy0 = MAX(y0, pass.page_min[1]);
+						const int ix1 = MIN(x1, pass.page_max[0]);
+						const int iy1 = MIN(y1, pass.page_max[1]);
+						if (ix0 <= ix1 && iy0 <= iy1 && drawn_in(ix0, iy0, ix1, iy1) > 0) {
+							pass.instances->push_back(cd.geometry);
+						}
 					}
 				}
 			}
 		}
 	}
-	// Passes left without casters still clear their pages (cleared before the passes): nothing to draw.
+	// The static passes first, then the dynamic ones; passes left without casters dropped (their pages are cleared or
+	// copied all the same).
+	for (const Fellow::VSMFrame::Pass &pass : dynamic_passes) {
+		f.passes.push_back(pass);
+	}
+	f.first_dynamic_pass = 0;
 	for (uint32_t i = 0; i < f.passes.size();) {
 		if (f.passes[i].instances->size() == 0) {
 			f.passes.remove_at(i);
@@ -3644,11 +3705,114 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 			i++;
 		}
 	}
+	while (f.first_dynamic_pass < f.passes.size() && !f.passes[f.first_dynamic_pass].dynamic) {
+		f.first_dynamic_pass++;
+	}
 	f.resident = resident;
-	f.drawn = f.clear_pages.size();
+	f.drawn = f.copy_pages.size();
 	Fellow::vsm_stats().resident.set(resident);
 	Fellow::vsm_stats().drawn.set(f.drawn);
 	Fellow::vsm_stats().passes.set(f.passes.size());
+}
+
+/* FellowEngine: SDFGI follows the scene (docs/decisions/0397-sdfgi-follows-changes.md) */
+
+bool RendererSceneCull::_fellow_gi_relevant(const Instance *p_instance) {
+	// Voxelized by SDFGI (static GI mode), not skinned or with blend shapes (they move every frame: stock's way).
+	return p_instance->scenario != nullptr && ((1 << p_instance->base_type) & RSE::INSTANCE_GEOMETRY_MASK) && p_instance->baked_light && !p_instance->mesh_instance.is_valid();
+}
+
+void RendererSceneCull::_fellow_gi_log(Instance *p_instance, const AABB &p_aabb) {
+	Scenario *scenario = p_instance->scenario;
+	if (scenario == nullptr || !p_aabb.has_volume()) {
+		return;
+	}
+	Scenario::FellowGIChange ev;
+	ev.aabb = p_aabb;
+	ev.seq = ++scenario->fellow_gi_change_seq;
+	ev.frame = RSG::rasterizer->get_frame_number();
+	scenario->fellow_gi_changes.push_back(ev);
+	Fellow::sdfgi_follow_stats().changes.increment();
+}
+
+// The changes since this view's SDFGI was last given them (all of them when some were forgotten since); the instances
+// that stopped moving logged first; changes no view has to see any more forgotten.
+void RendererSceneCull::_fellow_gi_changes_for_view(Scenario *p_scenario, RID p_viewport, const Ref<RenderSceneBuffers> &p_render_buffers) {
+	const uint64_t frame = RSG::rasterizer->get_frame_number();
+	if (!Fellow::sdfgi_follow_changes()) {
+		fellow_gi_seen.clear();
+		p_scenario->fellow_gi_changes.clear();
+		p_scenario->fellow_gi_unsettled.clear();
+		p_scenario->fellow_gi_dropped_seq = p_scenario->fellow_gi_change_seq;
+		return;
+	}
+	if (!p_scenario->fellow_gi_unsettled.is_empty()) {
+		LocalVector<Instance *> settled;
+		for (Instance *inst : p_scenario->fellow_gi_unsettled) {
+			if (inst->fellow_gi_change_frame + 30 <= frame) {
+				settled.push_back(inst);
+			}
+		}
+		for (Instance *inst : settled) {
+			p_scenario->fellow_gi_unsettled.erase(inst);
+			_fellow_gi_log(inst, inst->transformed_aabb);
+		}
+	}
+	FellowGISeen *seen = fellow_gi_seen.getptr(p_viewport);
+	if (seen == nullptr || seen->scenario != p_scenario) {
+		// A view new to the scenario: its SDFGI is voxelized from the scene as it is now.
+		FellowGISeen s;
+		s.scenario = p_scenario;
+		s.seq = p_scenario->fellow_gi_change_seq;
+		s.frame = frame;
+		fellow_gi_seen[p_viewport] = s;
+		seen = fellow_gi_seen.getptr(p_viewport);
+	} else {
+		const bool all = seen->seq < p_scenario->fellow_gi_dropped_seq;
+		thread_local LocalVector<AABB> boxes;
+		boxes.clear();
+		for (const Scenario::FellowGIChange &ev : p_scenario->fellow_gi_changes) {
+			if (ev.seq > seen->seq) {
+				boxes.push_back(ev.aabb);
+			}
+		}
+		if (all || !boxes.is_empty()) {
+			scene_render->fellow_sdfgi_changed(p_render_buffers, boxes.ptr(), boxes.size(), all);
+		}
+		seen->seq = p_scenario->fellow_gi_change_seq;
+		seen->frame = frame;
+	}
+	// Views not drawn for 120 frames forgotten; changes every view drawn since has had forgotten (at most 600 frames).
+	uint64_t oldest = p_scenario->fellow_gi_change_seq;
+	LocalVector<RID> gone;
+	for (const KeyValue<RID, FellowGISeen> &E : fellow_gi_seen) {
+		if (E.value.frame + 120 < frame) {
+			gone.push_back(E.key);
+		} else if (E.value.scenario == p_scenario) {
+			oldest = MIN(oldest, E.value.seq);
+		}
+	}
+	for (const RID &vp : gone) {
+		fellow_gi_seen.erase(vp);
+	}
+	uint32_t keep_from = 0;
+	while (keep_from < p_scenario->fellow_gi_changes.size()) {
+		const Scenario::FellowGIChange &ev = p_scenario->fellow_gi_changes[keep_from];
+		if (ev.seq > oldest) {
+			if (ev.frame + 600 >= frame) {
+				break;
+			}
+			p_scenario->fellow_gi_dropped_seq = MAX(p_scenario->fellow_gi_dropped_seq, ev.seq); // a view has not seen it
+		}
+		keep_from++;
+	}
+	if (keep_from > 0) {
+		const uint32_t n = p_scenario->fellow_gi_changes.size() - keep_from;
+		for (uint32_t i = 0; i < n; i++) {
+			p_scenario->fellow_gi_changes[i] = p_scenario->fellow_gi_changes[keep_from + i];
+		}
+		p_scenario->fellow_gi_changes.resize(n);
+	}
 }
 
 void RendererSceneCull::_fellow_shadow_events_gc(Scenario *p_scenario, uint64_t p_frame) {
@@ -4991,6 +5155,9 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
 
 	if (p_reflection_probe.is_null()) {
 		//no rendering code here, this is only to set up what needs to be done, request regions, etc.
+		if (scenario && p_viewport.is_valid() && (Fellow::sdfgi_follow_changes() || !fellow_gi_seen.is_empty())) {
+			_fellow_gi_changes_for_view(scenario, p_viewport, p_render_buffers); // decision 0397
+		}
 		scene_render->sdfgi_update(p_render_buffers, p_environment, camera_position); //update conditions for SDFGI (whether its used or not)
 	}
 

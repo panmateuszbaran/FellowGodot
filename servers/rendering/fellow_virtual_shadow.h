@@ -55,7 +55,10 @@ static constexpr int VSM_WINDOW = 64; // pages per level side (a level spans 819
 static constexpr int VSM_MAX_LEVELS = 16;
 static constexpr int VSM_REGION = 16; // pages per pass side at most (a pass draws at most 2048 x 2048 texels)
 static constexpr float VSM_DEPTH_SCALE = 1024.0f; // the pool's depths: heights towards the light in 1/1024 m
-static constexpr uint32_t VSM_ENTRY_DRAWN = 1u << 30; // a page table entry's page is drawn this frame
+// A page table entry: the physical page + 1, and whether this frame draws the page's static layer again (pool A: the
+// static casters) and makes the page read (pool B) again (its static layer copied, the dynamic casters drawn over it).
+static constexpr uint32_t VSM_ENTRY_STATIC_DRAWN = 1u << 30;
+static constexpr uint32_t VSM_ENTRY_DRAWN = 1u << 29;
 static constexpr uint32_t VSM_ENTRY_PHYS_MASK = 0x00ffffffu;
 
 // On: the first shadowed directional light's shadow from the virtual shadow map where its pages are resident, from
@@ -115,18 +118,21 @@ struct VSMFrame {
 	int32_t h_top_fixed = 0;
 	int32_t cam_h_fixed = 0;
 	float cam_h_frac = 0.0f;
-	// levels * VSM_WINDOW^2 entries: 0 none; else the physical page + 1, | VSM_ENTRY_DRAWN if drawn this frame.
+	// levels * VSM_WINDOW^2 entries: 0 none; else the physical page + 1, | VSM_ENTRY_STATIC_DRAWN, | VSM_ENTRY_DRAWN.
 	LocalVector<uint32_t> table;
-	LocalVector<uint32_t> clear_pages; // physical pages drawn this frame (cleared before)
+	LocalVector<uint32_t> clear_pages; // physical pages whose static layer is drawn again this frame (cleared before)
+	LocalVector<uint32_t> copy_pages; // physical pages made again this frame (their static layer copied, then drawn over)
 	// A pass draws the casters of a rectangle of one level's window (window page coordinates, at most VSM_REGION
 	// pages a side) into its pages drawn this frame.
 	struct Pass {
 		int level = 0;
+		bool dynamic = false; // into the pages read (the dynamic casters), else into the static layers
 		int32_t page_min[2] = {};
 		int32_t page_max[2] = {}; // inclusive
 		PagedArray<RenderGeometryInstance *> *instances = nullptr;
 	};
-	LocalVector<Pass> passes;
+	LocalVector<Pass> passes; // the static passes, then from first_dynamic_pass the dynamic ones
+	uint32_t first_dynamic_pass = 0;
 	// Counters for fellow_get_stats().
 	uint32_t resident = 0;
 	uint32_t drawn = 0;

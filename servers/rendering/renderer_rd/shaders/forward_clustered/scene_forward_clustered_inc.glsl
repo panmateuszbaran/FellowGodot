@@ -884,12 +884,17 @@ struct FellowVSMHeader {
 layout(set = 1, binding = 56) uniform utexture2D fellow_vsm_pool;
 layout(set = 1, binding = 57, std430) restrict readonly buffer FellowVSMBuffer {
 	FellowVSMHeader header;
-	uint table[]; // levels * 64 * 64: 0 none, else the physical page + 1 (| 1 << 30: drawn this frame)
+	uint table[]; // levels * 64 * 64: 0 none, else the physical page + 1 (| 1 << 30, 1 << 29: drawn this frame)
 }
 fellow_vsm;
 #ifdef MODE_FELLOW_VSM
-// The pass draws into the pool: binding 56 is a placeholder in its passes.
+// The pass draws into a pool (the static layers, or the pages read): binding 56 is a placeholder in its passes; the
+// page table's bit of the pages it draws (VSM_ENTRY_STATIC_DRAWN or VSM_ENTRY_DRAWN) in drawn_bit.x.
 layout(r32ui, set = 1, binding = 58) uniform restrict uimage2D fellow_vsm_pool_image;
+layout(set = 1, binding = 59, std140) uniform FellowVSMPass {
+	uvec4 drawn_bit;
+}
+fellow_vsm_pass;
 #endif
 
 #endif

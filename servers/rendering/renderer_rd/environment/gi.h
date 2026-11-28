@@ -685,6 +685,12 @@ public:
 		int32_t cascade_dynamic_light_count[SDFGI::MAX_CASCADES]; //used dynamically
 		RID integrate_sky_uniform_set;
 
+		// FellowEngine: SDFGI follows the scene (decision 0397): cascades a change touched (bits), frames since one was
+		// voxelized again.
+		uint32_t fellow_stale = 0;
+		uint32_t fellow_frames_since_refresh = 0;
+		void fellow_note_changes(const AABB *p_boxes, uint32_t p_count, bool p_all);
+
 		virtual void configure(RenderSceneBuffersRD *p_render_buffers) override {}
 		virtual void free_data() override;
 		~SDFGI();
