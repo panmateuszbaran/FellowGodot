@@ -23,9 +23,10 @@ var moon_sky_share := 0.1
 var sky_night := 0.12
 ## (milestone 257) The clouds' light under the moon this many times the sky's sun's, in the moon's colour
 ## (post/clouds/light_color): the sky's sun is white and dimmed to a tenth of the moon for the stars, and the clouds under
-## it had been dark neutral grey shapes — smoke — where a moonlit cloud is brighter than the night sky round it, as blue
-## as the scene's moonlight. Tools: --night_set=clouds:<s>.
+## it had been dark neutral grey shapes — smoke — where a moonlit cloud is brighter than the night sky round it, and as
+## blue as the night (MOON_CLOUDS). Tools: --night_set=clouds:<s>.
 var moon_cloud_light := 5.0
+const MOON_CLOUDS := Color(0.45, 0.58, 1.0) # (their tint: the moon's, deepened as the night sky's blue around them)
 const SUNSET_COLOR := Color(1.0, 0.52, 0.3) # the sun's light at the horizon
 const WINDOW_LAMPS := 0.55 # the share of the rooms with a lamp on at night
 const WINDOW_DAYLIGHT := 0.05 # the moonlight through the windows
@@ -193,7 +194,7 @@ func _apply() -> void:
 		var under := deg_to_rad(-SUNSET_UNDER)
 		_sky_mat.set_shader_parameter("moon_sun", Vector3(_sun_flat.x * cos(under), sin(under), _sun_flat.y * cos(under)))
 	# (milestone 257) the clouds' light under the moon, as the moon rises
-	var cloud_light := Color(1, 1, 1).lerp(MOON_COLOR * moon_cloud_light, smoothstep(SUNSET_SHARE, 1.0, _t))
+	var cloud_light := Color(1, 1, 1).lerp(MOON_CLOUDS * moon_cloud_light, smoothstep(SUNSET_SHARE, 1.0, _t))
 	ProjectSettings.set_setting("rendering/fellow/post/clouds/light_color", cloud_light)
 	if _glass:
 		_glass.set("lamp_share", lerpf(_glass_lamps, WINDOW_LAMPS, night))
