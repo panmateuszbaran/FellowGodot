@@ -94,6 +94,11 @@ inline bool clouds_detail() {
 inline bool clouds_realism() {
 	return GLOBAL_GET_CACHED(bool, "rendering/fellow/post/clouds/realism");
 }
+// Milestone 257 (with the realism): the clouds stand as domes over their footprints — broad flat bases, their tops
+// rising from the rims and carved into bulges — instead of the footprints extruded with walls.
+inline bool clouds_domes() {
+	return GLOBAL_GET_CACHED(bool, "rendering/fellow/post/clouds/domes");
+}
 // post/clouds/* (decision 0109): volumetric clouds over the sky (a visual feature, off by default).
 inline bool clouds_enabled() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/clouds/enabled");

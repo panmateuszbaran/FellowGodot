@@ -56,6 +56,8 @@ vec3 field_position(vec3 p) {
 #define PLANET_RADIUS 6360.0
 #define EXTINCTION 40.0 // per km at density 1 (clouds' extinction coefficient, about 0.04 per metre)
 #define WEATHER_SCALE 0.4 // the weather's frequency relative to the shapes'
+#define DOME_SPAN 0.8 // milestone 257: the share of the coverage over which a footprint's top rises to the layer's
+#define DOME_CARVE 0.5 // the share of a dome's height below which the shape noise does not carve it
 
 float hash13(vec3 p) {
 	p = fract(p * 0.1031);
@@ -207,7 +209,7 @@ float weather_field(vec3 q) {
 	vec3 wq = vec3(q.x, 0.0, q.z) * params.shape.x * WEATHER_SCALE;
 	float w = textureLod(shape_noise, wq, 0.0).r;
 	float wn = (w - 0.70) * (1.0 / (0.14 * 3.46)) + 0.5;
-	if (params.flags.w == 2) {
+	if (params.flags.w >= 2) {
 		float o2 = textureLod(shape_noise, wq * 4.0 + vec3(0.37, 0.5, 0.11), 0.0).g;
 		float o3 = textureLod(shape_noise, wq * 16.0 + vec3(0.13, 0.25, 0.71), 0.0).b;
 		wn = (wn + (o2 - 0.47) * 0.35 + (o3 - 0.47) * 0.16) * (1.0 / 1.06);
@@ -240,13 +242,14 @@ float cloud_density_lod(vec3 p, bool p_detail, float p_distance, bool p_sharp) {
 	// The weather: where the clouds stand, a 2D field (the shape noise's Perlin-Worley, about 16 km across its period)
 	// spread to about [0, 1] (its mean 0.70 and deviation 0.14); the clouds cover where it exceeds 1 - coverage, the
 	// more the further (local coverage, from 0 at their rims to 1 in their middles).
-	float local_coverage = clamp((weather_field(q) - (1.0 - params.layer.z)) * 2.0, 0.0, 1.0);
+	float wf = weather_field(q);
+	float local_coverage = clamp((wf - (1.0 - params.layer.z)) * 2.0, 0.0, 1.0);
 	if (local_coverage <= 0.0) {
 		return 0.0;
 	}
 	vec3 qs = q;
 	vec3 warp_field = vec3(0.0);
-	if (params.flags.w == 2) {
+	if (params.flags.w >= 2) {
 		// Decision 0324: the shapes' coordinates warped by a smooth field (the detail noise over 10 km; typically
 		// ±200 m across, ±70 m up): the noise's round cells into irregular, sheared outlines. (The edges' warp below is
 		// the same field.)
@@ -259,6 +262,16 @@ float cloud_density_lod(vec3 p, bool p_detail, float p_distance, bool p_sharp) {
 	// Flat bottoms; the tops rounded and the higher the denser the clouds stand (cumulus).
 	float top = 0.3 + 0.7 * local_coverage;
 	float profile = smoothstep(0.0, 0.08, h) * smoothstep(top, top * 0.3, h);
+	if (params.flags.w == 3) {
+		// Milestone 257: a cloud stands as a dome over its footprint — its top over a ground point rising from the rim
+		// as a dome's (the footprint's depth, the weather field over its threshold, as the distance in from the rim:
+		// sqrt(x (2 - x))), the tallest only where the field peaks — its base flat and broad, its upper part carved by
+		// the shape noise into bulges. (The tops at 0.3 of the layer at the rims had stood the footprints up as walls:
+		// clouds like boxes and, over narrow footprints, towers.)
+		float x = clamp((wf - (1.0 - params.layer.z)) / max(params.layer.z * DOME_SPAN, 0.05), 0.0, 1.0);
+		top = 0.03 + 0.97 * sqrt(x * (2.0 - x));
+		profile = smoothstep(0.0, 0.05, h) * smoothstep(top, top * DOME_CARVE, h);
+	}
 	float c = remap(base * profile, 1.0 - local_coverage, 1.0, 0.0, 1.0) * local_coverage;
 	if (c <= 0.0) {
 		return 0.0;
@@ -267,8 +280,8 @@ float cloud_density_lod(vec3 p, bool p_detail, float p_distance, bool p_sharp) {
 	// density ramp at the edges made this much steeper (three times at the bottoms, the wisps, eight at the tops), the
 	// inside even. The ramp had spread the edge over 100-200 m of thin cloud — a soft, cottony halo, 40 pixels wide on
 	// a cloud overhead.
-	float sharp = params.flags.w == 2 && p_sharp ? mix(3.0, 8.0, clamp(h * 4.0, 0.0, 1.0)) : 1.0;
-	if (!p_detail && params.flags.w == 2) {
+	float sharp = params.flags.w >= 2 && p_sharp ? mix(3.0, 8.0, clamp(h * 4.0, 0.0, 1.0)) : 1.0;
+	if (!p_detail && params.flags.w >= 2) {
 		return min(c * sharp, 1.0) * params.layer.w;
 	}
 	if (p_detail) {
@@ -276,7 +289,7 @@ float cloud_density_lod(vec3 p, bool p_detail, float p_distance, bool p_sharp) {
 		// Decision 0310: with the detail, the noise's features 150-600 m (a 2.5 km period): at 60-250 m they were a pixel
 		// or less on clouds 5 to 15 km away.
 		vec3 qd = q * params.shape.y * (params.flags.w != 0 ? 0.4 : 1.0);
-		if (params.flags.w == 2) {
+		if (params.flags.w >= 2) {
 			// Decision 0324: the clouds' realism. The edges' noise warped by the shapes' field (typically ±50 m at the
 			// bottoms, ±25 m at the tops: ragged, wispy bases), eroded by its billows of 150-600 m (decision 0310's), then
 			// bumped in and out by two finer octaves — cauliflower of 40-150 m, turbulence of 10-40 m — where the cloud
@@ -633,7 +646,7 @@ void main() {
 				t += dt_coarse;
 				continue;
 			}
-			bool real = params.flags.w == 2;
+			bool real = params.flags.w >= 2;
 			// Decision 0324: finer steps for the finer octaves (12 m near the camera, 21 m at 3 km).
 			float dt = min(real ? 0.012 + t * 0.003 : 0.025 + t * 0.004, dt_coarse);
 			float density = cloud_density_lod(p, true, real ? t * lod_scale : 1e4, true);
@@ -683,7 +696,7 @@ void main() {
 			}
 		}
 	}
-	if (params.flags.w == 2 && atmosphere && depth_weight > 0.0) {
+	if (params.flags.w >= 2 && atmosphere && depth_weight > 0.0) {
 		// Decision 0324: the aerial perspective — the air between the camera and the clouds (at their mean distance)
 		// dims and blues their light and lays its own in-scattered light over them: a share of the sky's in-scattering
 		// along the ray (to the atmosphere's top), as much as the air's optical depth to the clouds is of the whole ray's
@@ -822,7 +835,7 @@ void main() {
 	}
 	vec2 uv = (vec2(pos) + 0.5) / vec2(params.sizes.zw);
 	vec4 c;
-	if (params.flags.w == 2) {
+	if (params.flags.w >= 2) {
 		// Decision 0324: the half-resolution clouds upsampled by Catmull-Rom (nine bilinear taps), clamped to their
 		// 2 x 2 texels (no ringing): bilinear had blurred their edges over three or four pixels — soft, near, out of
 		// focus.
