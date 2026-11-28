@@ -18,6 +18,8 @@ Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.m
   them meanwhile). The volumetric fog and the gas volumes' smoke read the map's pages too. The same pictures; on the
   RTX the square by day GPU 9.80 → 8.75-8.90 ms (9.95 ms without the map: the map now costs less than the cascades
   alone), the demo 8.27 → 7.26 ms.
+- The showcase turns the virtual shadow map on; its osteria gets a shadow-only slab behind its front (the millimetre
+  gaps decision 0396 found).
 
 ## Milestone 257 — the clouds (2026-11-28)
 

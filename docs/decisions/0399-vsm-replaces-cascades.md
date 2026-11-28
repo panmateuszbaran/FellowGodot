@@ -75,5 +75,7 @@ late, so after a turn or a cut the new pixels have none, and the cascades shaded
 
 KEEP on with the map: the same pictures, and the virtual shadow map now costs less than the cascades alone did — on the
 RTX the square's frame 9.95 ms without it, 8.75-8.90 ms with it. Open: the cascades are still drawn through fast turns
-and cuts (marking the pages on the GPU in the frame that shades them, as Unreal does, would end that); the map is still
-off by default (the showcase can turn it on).
+and cuts (marking the pages on the GPU in the frame that shades them, as Unreal does, would end that). The map stays off
+by default in the engine (it changes the image); the showcase turns it on from this milestone (`showcase/project.godot`),
+with a shadow-only slab behind its osteria's front (`rooftops_osteria.gd`: decision 0396's millimetre gaps where the
+arches' reveals meet the room's front wall; on the RTX's views of the osteria no dashes either way).

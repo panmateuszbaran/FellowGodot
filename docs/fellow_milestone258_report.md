@@ -22,5 +22,8 @@ late). On the RTX that made the map a little dearer in shadow passes than the ca
   The render thread −0.55 ms (+0.17 ms over the map off). The demo's run and climb: GPU 8.27 → 7.26 ms, p95 10.41 →
   8.86 ms (the cascades skipped 1 192 frames of 1 200: its cameras move gently). Pictures within run-to-run noise.
 * The regression suite 48/48 exact (the map off).
+* **The showcase turns the map on** (`showcase/project.godot`): sharper shadows at every distance and a faster frame.
+  The osteria gets a shadow-only slab behind its front, closing the millimetre gaps where the arches' reveals meet the
+  room's wall (decision 0396's dashes of sunlight on its floor).
 
-Next: the map on in the showcase (the osteria's millimetre gaps first, decision 0396), then hair.
+Next: hair.
