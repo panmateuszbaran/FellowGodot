@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 267 — the smoke's ambient light bounced from the ground (2026-11-29)
+
+- Decision 0409 (`fluid/gas_ambient_bounce`, off; the showcase on). Decision 0408's open point: in a building's shade
+  the gas was lit by the sky alone while the walls round it had SDFGI's bounce. Now the light from below is at least
+  the sunlit ground's, and the ambient light is scattered on inside the smoke as the sun's is: the showcase's chimneys
+  need twice the sky's light instead of six times for a pale wisp (`docs/showcase/smoke_bounce_m267.jpg`).
+
 ## Milestone 266 — the showcase's chimney smoke and its pressure solve (2026-11-29)
 
 - Decision 0408 (the showcase's settings). The square's right-hand chimney puffed dark two-lobed plumes against the sky:

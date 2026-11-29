@@ -123,7 +123,9 @@ the node places at the fire lights the scene. Without such a node nothing of it 
 | `flame_temperature_limit` (0: none; 2200 K above ambient where burning objects feed the volume) | the combustion makes no cell hotter (the fuel left burns further on): burning objects' fuel cannot run the gas away (0120) |
 
 Project settings: `fluid/enabled` (the simulation), `fluid/gas_rendering` (the drawing), `fluid/gas_scene_shadows`
-(the sun's shadow map on the smoke, on); for measurements: `fluid/gas_solver` (0 the node's solver, 1 SOR, 2
+(the sun's shadow map on the smoke, on), `fluid/gas_ambient_bounce` (milestone 267, decision 0409, off; the showcase
+on: the smoke's ambient light from below the ground lit by the sun and the sky, and scattered on inside the smoke —
+smoke in a building's shade no longer a dark silhouette against the sky); for measurements: `fluid/gas_solver` (0 the node's solver, 1 SOR, 2
 multigrid), `fluid/gas_sparse` (0 the node's, 1 off, 2 on), `fluid/gas_sparse_margin` (0 the node's),
 `fluid/gas_mg_tail_cells` (0: the multigrid's levels of at most that many cells in one workgroup; measured slower,
 0119), `fluid/gas_profile_passes` (a timestamp before each group of a step's passes).

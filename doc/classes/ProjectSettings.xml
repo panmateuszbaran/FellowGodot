@@ -3250,6 +3250,9 @@
 		<member name="rendering/fellow/fluid/enabled" type="bool" setter="" getter="" default="true">
 			FellowEngine's simulations: FellowWater3D's waves, FellowShallowWater3D, FellowRain3D's wet surfaces and ripples, FellowGasVolume3D and FellowBurnable3D. Off: the nodes stay, nothing is simulated.
 		</member>
+		<member name="rendering/fellow/fluid/gas_ambient_bounce" type="bool" setter="" getter="" default="false">
+			Milestone 267 (decision 0409): the smoke's ambient light from below is the ground lit by the sun and the sky (an albedo of a quarter) where the sky's radiance has only its horizon, and the ambient light is scattered on inside the smoke (Wrenninge's octaves, as the sun's): smoke in a building's shade lit as the shaded walls round it, not a dark silhouette against the sky. Off by default (Fire Lab's and the regression suite's look); the showcase has it on. Read every frame. Decision 0409.
+		</member>
 		<member name="rendering/fellow/fluid/gas_batch_steps" type="bool" setter="" getter="" default="true">
 			The gas volumes' steps of one physics frame recorded together: each volume's passes queued, then the k-th pass of every volume in one compute list (the volumes share no resource a pass writes), so that the render thread and the render graph handle a step's worth of compute lists instead of one per pass and volume. The same passes in the same order for each volume: exact. Off records each pass in its own compute list as before; not while [code]gas_profile_passes[/code] times them. Milestone 220.
 		</member>

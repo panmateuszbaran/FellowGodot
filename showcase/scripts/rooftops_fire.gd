@@ -204,10 +204,10 @@ func _chimney(p_downwind: Vector3) -> void:
 	_volume.set("closed_faces", 0)
 	_volume.set("wind_rate", 0.3)
 	_volume.set("smoke_color", Color(0.82, 0.82, 0.84))
-	# Milestone 266: the sky's light on the plume six times the default — in the bell tower's shade on the square the
-	# plume took a sixth of the sky's light and showed as dark two-lobed puffs against it (the gas's ambient is the sky
-	# alone, without the sunlit roofs' bounce or the smoke's own multiple scattering of it); lit so, a pale wisp.
-	_volume.set("ambient_strength", 6.0)
+	# Milestone 266: in the bell tower's shade on the square the plume took a sixth of the sky's light and showed as dark
+	# two-lobed puffs against it (six times the sky's light made it a pale wisp). Milestone 267: with the ground's bounce
+	# and the ambient's multiple scattering (fluid/gas_ambient_bounce, on in the showcase) twice is enough.
+	_volume.set("ambient_strength", 2.0)
 	_volume.set("sleep_offscreen", 1.0) # (milestone 217: asleep a second after it leaves the view — no fire light here)
 	_emitter = _source(0.25) # (in the flue, under the cap: the smoke comes out from under it)
 	_emitter.set("shape", 0) # a sphere in the flue
