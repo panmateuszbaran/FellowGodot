@@ -760,6 +760,14 @@ Dictionary Fellow::get_stats_dictionary() {
 		d["shadows_virtual_band_pages"] = Fellow::vsm_stats().band.get(); // milestone 260
 		d["shadows_virtual_scan_usec"] = Fellow::vsm_stats().scan_usec.get(); // milestone 263
 		d["shadows_virtual_movers_held"] = Fellow::vsm_stats().movers_held.get();
+		d["shadows_virtual_movers"] = Fellow::vsm_stats().movers.get();
+		d["shadows_virtual_drawn_new"] = Fellow::vsm_stats().drawn_new.get();
+		d["shadows_virtual_drawn_static"] = Fellow::vsm_stats().drawn_static.get();
+		d["shadows_virtual_drawn_dyn_fine"] = Fellow::vsm_stats().drawn_dyn_fine.get();
+		d["shadows_virtual_drawn_dyn_mid"] = Fellow::vsm_stats().drawn_dyn_mid.get();
+		d["shadows_virtual_drawn_dyn_coarse"] = Fellow::vsm_stats().drawn_dyn_coarse.get();
+		d["shadows_virtual_static_draws"] = Fellow::vsm_stats().static_draws.get();
+		d["shadows_virtual_dynamic_draws"] = Fellow::vsm_stats().dynamic_draws.get();
 		d["shadows_virtual_instances"] = Fellow::vsm_stats().instances.get();
 		d["shadows_virtual_candidates"] = Fellow::vsm_stats().candidates.get();
 		d["geometry_cluster_dag_prepare_usec"] = cs.prepare_usec.get(); // decision 0384

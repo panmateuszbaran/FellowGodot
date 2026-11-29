@@ -3555,6 +3555,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 				allocated++;
 			}
 		}
+		Fellow::vsm_stats().drawn_new.set(allocated);
 	}
 
 	// (milestone 258) Every coarse page resident: the map can stand in for the cascades from the next frame (milestone 260:
@@ -3704,10 +3705,12 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	// as it is then.
 	const double mover_far = double(Fellow::vsm_mover_interval_distance());
 	uint32_t movers_held = 0;
+	uint32_t movers = 0;
 	for (const FellowVSMCandidate &cd : st->candidates) {
 		if (!cd.dynamic) {
 			continue;
 		}
+		movers++;
 		const Rect2 now(cd.u0, cd.v0, cd.u1 - cd.u0, cd.v1 - cd.v0);
 		const Rect2 *prev = st->dynamic_prev.getptr(cd.geometry);
 		if (mover_far > 0.0 && prev != nullptr) {
@@ -3741,6 +3744,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	}
 	st->dynamic_prev = dynamic_now;
 	Fellow::vsm_stats().movers_held.set(movers_held);
+	Fellow::vsm_stats().movers.set(movers);
 
 	// The table, the pages drawn, the passes: per level the static passes over the regions with static layers drawn
 	// again (the static casters), then (after the renderer copies each such page's static layer into the page read)
@@ -3756,6 +3760,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	LocalVector<uint8_t> d1;
 	d1.resize(size_t(W) * W);
 	LocalVector<Fellow::VSMFrame::Pass> dynamic_passes;
+	uint32_t drawn_dyn[3] = { 0, 0, 0 }; // (milestone 263: pages made again for their dynamic casters alone, levels 0-2, 3-5, 6+)
 	for (int l = 0; l < levels; l++) {
 		uint8_t *d = dirty.ptr() + size_t(l) * W * W;
 		uint8_t any = 0;
@@ -3783,6 +3788,9 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 			if (bits & DIRTY_DYNAMIC) {
 				if (!static_only) {
 					entry |= Fellow::VSM_ENTRY_DRAWN;
+				}
+				if (!(bits & DIRTY_STATIC)) {
+					drawn_dyn[MIN(l / 3, 2)]++;
 				}
 				f.copy_pages.push_back(E.value.phys);
 				E.value.dyn = !static_only;
@@ -3910,6 +3918,16 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	Fellow::vsm_stats().resident.set(resident);
 	Fellow::vsm_stats().drawn.set(f.drawn);
 	Fellow::vsm_stats().passes.set(f.passes.size());
+	Fellow::vsm_stats().drawn_static.set(f.clear_pages.size());
+	Fellow::vsm_stats().drawn_dyn_fine.set(drawn_dyn[0]);
+	Fellow::vsm_stats().drawn_dyn_mid.set(drawn_dyn[1]);
+	Fellow::vsm_stats().drawn_dyn_coarse.set(drawn_dyn[2]);
+	uint64_t static_draws = 0, dynamic_draws = 0;
+	for (const Fellow::VSMFrame::Pass &pass : f.passes) {
+		(pass.dynamic ? dynamic_draws : static_draws) += pass.instances->size();
+	}
+	Fellow::vsm_stats().static_draws.set(static_draws);
+	Fellow::vsm_stats().dynamic_draws.set(dynamic_draws);
 }
 
 /* FellowEngine: SDFGI follows the scene (docs/decisions/0397-sdfgi-follows-changes.md) */
