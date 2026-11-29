@@ -3614,6 +3614,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	const real_t ay_abs[3] = { Math::abs(ay.x), Math::abs(ay.y), Math::abs(ay.z) };
 	const real_t az_abs[3] = { Math::abs(az.x), Math::abs(az.y), Math::abs(az.z) };
 	st->candidates.reserve(scenario->instance_data.size());
+	const uint64_t scan_t0 = OS::get_singleton()->get_ticks_usec(); // (milestone 263: the scan's own time)
 	for (uint32_t i = 0; i < scenario->instance_data.size(); i++) {
 		const InstanceData &idata = scenario->instance_data[i];
 		const uint32_t base_type = idata.flags & InstanceData::FLAG_BASE_TYPE_MASK;
@@ -3663,6 +3664,9 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		cd.hlod = hlod;
 		st->candidates.push_back(cd);
 	}
+	Fellow::vsm_stats().scan_usec.set(OS::get_singleton()->get_ticks_usec() - scan_t0);
+	Fellow::vsm_stats().instances.set(scenario->instance_data.size());
+	Fellow::vsm_stats().candidates.set(st->candidates.size());
 
 	// A level's nearest distance (from the requests' footprint): where an HLOD hands over and instance ranges end.
 	float level_begin[Fellow::VSM_MAX_LEVELS];

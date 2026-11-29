@@ -258,6 +258,9 @@ struct VSMStats {
 	SafeNumeric<uint64_t> coarse; // milestone 258: the coarse pages kept resident, the last frame
 	SafeNumeric<uint64_t> cascades_skipped; // frames whose cascades the map replaced (since start)
 	SafeNumeric<uint64_t> band; // milestone 260: the near band's pages kept resident, the last frame
+	SafeNumeric<uint64_t> scan_usec; // milestone 263: the scan of the scenario's instances for casters, the last frame
+	SafeNumeric<uint64_t> instances; // the scenario's instances scanned
+	SafeNumeric<uint64_t> candidates; // the casters near enough to the window found
 };
 
 inline VSMStats &vsm_stats() {

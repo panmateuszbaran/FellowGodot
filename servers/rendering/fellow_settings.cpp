@@ -757,6 +757,9 @@ Dictionary Fellow::get_stats_dictionary() {
 		d["shadows_virtual_coarse_pages"] = Fellow::vsm_stats().coarse.get(); // milestone 258
 		d["shadows_virtual_cascades_skipped"] = Fellow::vsm_stats().cascades_skipped.get();
 		d["shadows_virtual_band_pages"] = Fellow::vsm_stats().band.get(); // milestone 260
+		d["shadows_virtual_scan_usec"] = Fellow::vsm_stats().scan_usec.get(); // milestone 263
+		d["shadows_virtual_instances"] = Fellow::vsm_stats().instances.get();
+		d["shadows_virtual_candidates"] = Fellow::vsm_stats().candidates.get();
 		d["geometry_cluster_dag_prepare_usec"] = cs.prepare_usec.get(); // decision 0384
 		d["geometry_cluster_dag_parallel_walks"] = cs.parallel_walks.get();
 		d["geometry_cluster_dag_cache_hits"] = cs.cache_hits.get();
