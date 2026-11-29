@@ -125,6 +125,11 @@ inline float vsm_min_caster_texels() {
 	return MAX(0.0f, (float)GLOBAL_GET_CACHED(float, "rendering/fellow/shadows/virtual/min_caster_texels"));
 }
 
+// Milestone 268: under a temporal filter the soft shadows' filter takes every other tap of its kernel.
+inline bool vsm_soft_half_taps_temporal() {
+	return GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/virtual/soft_half_taps_temporal");
+}
+
 // Milestone 263: the pages under the near band no pixel asks for any more hold the static casters alone, as the band's.
 inline bool vsm_unasked_static() {
 	return GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/virtual/unasked_static");

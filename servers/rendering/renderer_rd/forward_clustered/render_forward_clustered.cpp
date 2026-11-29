@@ -5537,6 +5537,13 @@ void RenderForwardClustered::_fellow_vsm_begin(RenderDataRD *p_render_data) {
 	// (milestone 258: bit 1 the cascades drawn this frame; bits 8-15 the first coarse level)
 	h.flags = (orthogonal ? 1u : 0u) | (f->cascades_drawn ? 2u : 0u) | (uint32_t(CLAMP(f->coarse_from, 0, 255)) << 8);
 	h.flags |= uint32_t(CLAMP((int)GLOBAL_GET_CACHED(int, "rendering/fellow/debug/vsm_soft_variant"), 0, 7)) << 16; // decision 0400's experiments
+	// Milestone 268 (decision 0410): under a temporal filter (TAA, FSR 2/3, MetalFX's) the soft filter takes every other
+	// tap of its kernel — its rotation turns every frame, and the frames between fill in the rest (bit 17).
+	const RSE::ViewportScaling3DMode scaling = rb->get_scaling_3d_mode();
+	const bool temporal = rb->get_use_taa() || scaling == RSE::VIEWPORT_SCALING_3D_MODE_FSR2 || scaling == RSE::VIEWPORT_SCALING_3D_MODE_METALFX_TEMPORAL;
+	if (temporal && Fellow::vsm_soft_half_taps_temporal()) {
+		h.flags |= 1u << 17;
+	}
 	h.footprint = 2.0f / (MAX(float(CMP_EPSILON), Math::abs(float(proj.columns[1][1]))) * float(MAX(1, size.y)));
 	h.texel0 = f->texel0;
 	h.lod_bias = f->lod_bias;
