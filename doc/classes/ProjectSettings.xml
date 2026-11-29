@@ -4066,6 +4066,9 @@
 		<member name="rendering/fellow/shadows/virtual/max_new_pages_per_frame" type="int" setter="" getter="" default="512">
 			With shadows/virtual/enabled: at most this many pages allocated (and drawn for the first time) a frame, coarse levels first; the others are shaded by a coarser level or the cascades until their turn. Bounds the cost of a cut or a fast turn. Read every frame. Decision 0396.
 		</member>
+		<member name="rendering/fellow/shadows/virtual/min_caster_texels" type="float" setter="" getter="" default="1.0">
+			With shadows/virtual/enabled (milestone 264, decision 0406): a caster whose box across the light (its shadow's extent) spans fewer than this many of a level's texels is not drawn on that level, and its moving, appearing or settling does not make that level's pages drawn again — a bird's shadow on the half-metre coarse levels, a person's eyes on the centimetre ones. 0: every caster on every level. Read every frame. Decision 0406.
+		</member>
 		<member name="rendering/fellow/shadows/virtual/near_band_levels" type="int" setter="" getter="" default="5">
 			With shadows/virtual/near_band_ratio (milestone 260, decision 0401): how many levels under the coarse ones the near band keeps (5: with 2 mm texels and 0.5 m coarse ones, the levels of 1.6 to 25.6 cm). Read every frame. Decision 0401.
 		</member>

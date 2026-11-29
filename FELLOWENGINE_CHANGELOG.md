@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 264 — casters under a texel left off the shadow map's level (2026-11-29)
+
+- Decision 0406 (`shadows/virtual/min_caster_texels` 1, with the map). Most of the map's static layers drawn a frame
+  were coarse pages (64 m and more) drawn again because a small caster had settled or moved — a landed bird, a set-down
+  prop — each drawing every static caster over the page. A caster whose shadow spans less than a texel of a level is no
+  longer drawn on it, nor do its changes draw that level's pages again. On the RTX the static draws halve (the square
+  198 → 101 a frame), the shadow passes 0.11-0.23 ms less in every view; the pictures the same.
+
 ## Milestone 263 — the shadow pages no pixel asks for any more (2026-11-29)
 
 - Decision 0405 (`shadows/virtual/unasked_static` on, with the map). The map's drawn pages taken apart (new
