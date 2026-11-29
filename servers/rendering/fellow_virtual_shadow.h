@@ -118,6 +118,11 @@ inline int vsm_near_band_levels() {
 	return CLAMP((int)GLOBAL_GET_CACHED(int, "rendering/fellow/shadows/virtual/near_band_levels"), 0, VSM_MAX_LEVELS);
 }
 
+// Milestone 262: the transparent pass's surfaces (not in the depth pre-pass) mark the pages they look up.
+inline bool vsm_mark_transparent() {
+	return GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/virtual/mark_transparent");
+}
+
 // Milestone 259: the sun's shadows through the map soft as its cascades' are (a light with an angular size and a shadow
 // blur, the soft shadow filter's quality above hard): a blocker search within this distance's (metres, along the light)
 // worth of the light's angular size, a penumbra from the blockers' height over the receiver. 0: sharp.

@@ -1523,6 +1523,57 @@ float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own
 	return taps > 0.0 ? lit / taps : -1.0;
 }
 
+// Milestone 262 (decision 0403): a transparent surface's pixel (not in the depth pre-pass, whose pixels the mark pass
+// reads) marks the pages it looks up as the mark pass would (fellow_virtual_shadow.glsl's MODE_MARK): its level's pages
+// under its filter and normal offset, and the soft shadows' search level's within the search radius.
+void fellow_vsm_mark_page(int p_level, ivec2 p_page) {
+	if (any(lessThan(p_page, ivec2(0))) || any(greaterThanEqual(p_page, ivec2(64)))) {
+		return;
+	}
+	uint index = uint(p_level) * 4096u + uint(p_page.y) * 64u + uint(p_page.x);
+	uint bit = 1u << (index & 31u);
+	if ((fellow_vsm_requests.bits[index >> 5] & bit) == 0u) {
+		atomicOr(fellow_vsm_requests.bits[index >> 5], bit);
+	}
+}
+
+void fellow_vsm_mark(vec3 p_vertex) {
+	float z = -p_vertex.z;
+	if (z > fellow_vsm.header.max_distance) {
+		return;
+	}
+	int levels = int(fellow_vsm.header.levels);
+	float texel0 = fellow_vsm.header.texel0;
+	float size = bool(fellow_vsm.header.flags & 1u) ? fellow_vsm.header.footprint : z * fellow_vsm.header.footprint;
+	int l = clamp(int(ceil(log2(max(size / texel0, 1e-8)) + fellow_vsm.header.lod_bias)), 0, levels - 1);
+	vec2 xy = vec2(dot(fellow_vsm.header.axis_x.xyz, p_vertex), dot(fellow_vsm.header.axis_y.xyz, p_vertex));
+	float t = texel0 * exp2(float(l));
+	vec2 tc = fellow_vsm.header.origin[l].xy + xy / t;
+	ivec2 a = ivec2(floor(tc - 4.5)) >> 7;
+	ivec2 b = ivec2(floor(tc + 4.5)) >> 7;
+	for (int y = a.y; y <= b.y; y++) {
+		for (int x = a.x; x <= b.x; x++) {
+			fellow_vsm_mark_page(l, ivec2(x, y));
+		}
+	}
+	float radius = fellow_vsm.header.soft_radius;
+	if (radius > 0.0) {
+		int ls = clamp(int(ceil(log2(max(radius / (16.0 * texel0), 1e-8)))), l, levels - 1);
+		if (ls > l) {
+			float ts = texel0 * exp2(float(ls));
+			vec2 tcs = fellow_vsm.header.origin[ls].xy + xy / ts;
+			float reach = radius / ts + 2.0;
+			ivec2 sa = ivec2(floor(tcs - reach)) >> 7;
+			ivec2 sb = ivec2(floor(tcs + reach)) >> 7;
+			for (int y = sa.y; y <= sb.y; y++) {
+				for (int x = sa.x; x <= sb.x; x++) {
+					fellow_vsm_mark_page(ls, ivec2(x, y));
+				}
+			}
+		}
+	}
+}
+
 // The light reaching a point (view space) through the virtual shadow map: a box filter two texels wide on the finest
 // level a pixel there asks for whose pages under the filter are resident, else on a coarser one; -1 where no level has
 // them (the cascades then). Each texel's height is compared with the receiver's plane there (its geometric normal:
@@ -3711,6 +3762,9 @@ void fragment_shader(in SceneData scene_data) {
 					float fellow_vsm_s = -1.0;
 #if !defined(USE_VERTEX_LIGHTING) && !defined(USE_MULTIVIEW)
 					if (sc_fellow_vsm_sun() && i == fellow_vsm.header.light_index) {
+						if (sc_fellow_vsm_mark_alpha()) {
+							fellow_vsm_mark(vertex); // (milestone 262: a transparent surface's pages)
+						}
 						float fellow_soft_tan = sc_use_directional_soft_shadows() ? directional_lights.data[i].softshadow_angle * directional_lights.data[i].soft_shadow_scale : 0.0;
 						fellow_vsm_s = fellow_vsm_shadow(vertex, geo_normal, base_normal_bias, fellow_soft_tan, scene_data.taa_frame_count);
 					}

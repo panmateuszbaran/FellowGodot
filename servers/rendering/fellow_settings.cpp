@@ -306,6 +306,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/vsm_soft_variant", PROPERTY_HINT_RANGE, "0,7,1"), 0); // milestone 259's experiments
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/near_band_ratio", PROPERTY_HINT_RANGE, "0,64,0.5"), 8.0); // milestone 260
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/shadows/virtual/near_band_levels", PROPERTY_HINT_RANGE, "0,8,1"), 5); // milestone 260
+	GLOBAL_DEF("rendering/fellow/shadows/virtual/mark_transparent", true); // milestone 262
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/soft_search_distance", PROPERTY_HINT_RANGE, "0,200,0.1,suffix:m"), 20.0); // milestone 259
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/geometry/cluster_min_surface_triangles", PROPERTY_HINT_RANGE, "256,1048576,1"), 32768);
 	GLOBAL_DEF("rendering/fellow/lights/enabled", true);

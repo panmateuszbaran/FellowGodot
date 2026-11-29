@@ -26,7 +26,7 @@ const VIEWS := {
 	"room": [Vector3(-12.0, 1.6, -4.0), Vector3(-12.0, 0.3, -12.0), 60.0],
 	# Milestone 258: turned round from the row (with --scatter, boxes the other views did not see).
 	"back": [Vector3(0.6, 1.7, 0.0), Vector3(0.0, 0.6, 40.0), 70.0],
-	# Milestone 259: a 5 m mast's and a raised board's shadows (penumbrae from contact to 5 m).
+	# Milestone 259: a 5 m mast's and a raised board's shadows (penumbrae from contact to 5 m); milestone 262 a glass slab.
 	"soft": [Vector3(5.5, 3.0, 5.5), Vector3(1.0, 0.0, -1.0), 60.0],
 }
 const DISTANCES := [2.0, 5.0, 10.0, 20.0, 40.0, 80.0, 150.0]
@@ -114,6 +114,13 @@ func _build(p_root: Node3D) -> void:
 	var board := BoxMesh.new()
 	board.size = Vector3(1.2, 0.05, 1.2)
 	_mesh(p_root, board, Vector3(3.5, 2.0, 1.0), dark)
+	# Milestone 262: a glass slab under the board, 1 m up (transparent: not in the depth pre-pass).
+	var glass := BoxMesh.new()
+	glass.size = Vector3(1.6, 0.02, 1.6)
+	var gm := _mat(Color(0.8, 0.9, 1.0, 0.45))
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.roughness = 0.2
+	_mesh(p_root, glass, Vector3(3.9, 1.0, 1.4), gm)
 	# The room: 6 x 6 m inside, walls 0.3 m thick overlapping at the corners, 3 m high, a slab roof over them; a door
 	# 1.2 x 2.2 m in its front (+Z) wall, at x = -12, z = -7 .. -13.
 	var wall := _mat(Color(0.8, 0.78, 0.74))

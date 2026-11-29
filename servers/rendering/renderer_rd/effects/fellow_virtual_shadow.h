@@ -93,6 +93,7 @@ private:
 	uint32_t copy_capacity = 0;
 	RID pass_buffers[2]; // the passes' drawn bit: the static layers', the pages read's
 	RID dummy_pool; // 1 x 1, for the passes that do not read the pool
+	RID dummy_requests; // milestone 262: binding 60 of the passes that do not mark pages
 	RID empty_framebuffer; // the passes' (no attachments)
 	uint32_t copy_count = 0;
 
@@ -112,9 +113,14 @@ public:
 	void copy_pages(RID p_pool_static, RID p_pool_read, uint32_t p_pool_pages);
 	// A pass's drawn bit (binding 59 of its render pass uniform set): p_dynamic the pages read's, else the static layers'.
 	RID get_pass_buffer(bool p_dynamic);
-	// Marks the pages the depth buffer's pixels look up (with this frame's header); the request bits go to p_callback (a
-	// Callable taking a PackedByteArray first) once the GPU has done it.
-	void mark(RID p_depth, const Size2i &p_size, const Projection &p_projection, const Callable &p_callback);
+	// Marks the pages the depth buffer's pixels look up (with this frame's header), into the request buffer.
+	void mark(RID p_depth, const Size2i &p_size, const Projection &p_projection);
+	// Milestone 262: the request buffer (binding 60 of the transparent pass, whose surfaces mark theirs after mark()), and
+	// a placeholder for the other passes.
+	RID get_request_buffer();
+	RID get_dummy_requests();
+	// The request bits go to p_callback (a Callable taking a PackedByteArray first) once the GPU has done the marks.
+	void read_requests(const Callable &p_callback);
 
 	FellowVirtualShadow();
 	~FellowVirtualShadow();

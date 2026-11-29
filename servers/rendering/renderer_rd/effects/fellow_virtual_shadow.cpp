@@ -45,7 +45,7 @@ FellowVirtualShadow::~FellowVirtualShadow() {
 	if (empty_framebuffer.is_valid() && rd->framebuffer_is_valid(empty_framebuffer)) {
 		rd->free_rid(empty_framebuffer);
 	}
-	for (RID *rid : { &buffer, &request_buffer, &clear_buffer, &copy_buffer, &dummy_pool, &pass_buffers[0], &pass_buffers[1] }) {
+	for (RID *rid : { &buffer, &request_buffer, &clear_buffer, &copy_buffer, &dummy_pool, &dummy_requests, &pass_buffers[0], &pass_buffers[1] }) {
 		if (rid->is_valid()) {
 			rd->free_rid(*rid);
 		}
@@ -202,12 +202,28 @@ RID FellowVirtualShadow::get_pass_buffer(bool p_dynamic) {
 	return b;
 }
 
-void FellowVirtualShadow::mark(RID p_depth, const Size2i &p_size, const Projection &p_projection, const Callable &p_callback) {
+RID FellowVirtualShadow::get_request_buffer() {
+	if (request_buffer.is_null()) {
+		request_buffer = RD::get_singleton()->storage_buffer_create(REQUEST_WORDS * 4);
+	}
+	return request_buffer;
+}
+
+RID FellowVirtualShadow::get_dummy_requests() {
+	if (dummy_requests.is_null()) {
+		dummy_requests = RD::get_singleton()->storage_buffer_create(16);
+	}
+	return dummy_requests;
+}
+
+void FellowVirtualShadow::read_requests(const Callable &p_callback) {
+	RD::get_singleton()->buffer_get_data_async(get_request_buffer(), p_callback, 0, REQUEST_WORDS * 4);
+}
+
+void FellowVirtualShadow::mark(RID p_depth, const Size2i &p_size, const Projection &p_projection) {
 	_compile();
 	RD *rd = RD::get_singleton();
-	if (request_buffer.is_null()) {
-		request_buffer = rd->storage_buffer_create(REQUEST_WORDS * 4);
-	}
+	get_request_buffer();
 	rd->buffer_clear(request_buffer, 0, REQUEST_WORDS * 4);
 
 	UniformSetCacheRD *uniform_set_cache = UniformSetCacheRD::get_singleton();
@@ -242,6 +258,4 @@ void FellowVirtualShadow::mark(RID p_depth, const Size2i &p_size, const Projecti
 	rd->compute_list_dispatch_threads(list, p_size.x, p_size.y, 1);
 	rd->compute_list_end();
 	rd->draw_command_end_label();
-
-	rd->buffer_get_data_async(request_buffer, p_callback, 0, REQUEST_WORDS * 4);
 }

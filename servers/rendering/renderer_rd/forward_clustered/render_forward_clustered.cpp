@@ -588,6 +588,7 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 			pipeline_specialization.fellow_cloud_shadow = 0; // decision 0133: colour pass code
 			pipeline_specialization.fellow_vsm_sun = 0; // decision 0396: colour pass code
 			pipeline_specialization.fellow_vsm_quad = 0;
+			pipeline_specialization.fellow_vsm_mark_alpha = 0;
 		}
 
 		pipeline_key.color_pass_flags = 0;
@@ -5592,7 +5593,17 @@ void RenderForwardClustered::_fellow_vsm_mark(const RenderDataRD *p_render_data)
 		windows.write[l * 2] = f->window[l][0];
 		windows.write[l * 2 + 1] = f->window[l][1];
 	}
-	fellow_vsm->mark(rb->get_depth_texture(0), rb->get_internal_size(), _fellow_jittered_projection(p_render_data), callable_mp_static(&RenderForwardClustered::_fellow_vsm_readback).bind(uint64_t(rb->get_instance_id()), f->frame, f->state_id, f->levels, fellow_vsm_footprint, windows));
+	_fellow_vsm_read_requests(); // (one left over: a render without its transparent pass)
+	fellow_vsm->mark(rb->get_depth_texture(0), rb->get_internal_size(), _fellow_jittered_projection(p_render_data));
+	fellow_vsm_pending_requests = callable_mp_static(&RenderForwardClustered::_fellow_vsm_readback).bind(uint64_t(rb->get_instance_id()), f->frame, f->state_id, f->levels, fellow_vsm_footprint, windows);
+}
+
+// Milestone 262: the request bits read back once the transparent pass's surfaces have marked theirs too.
+void RenderForwardClustered::_fellow_vsm_read_requests() {
+	if (fellow_vsm_pending_requests.is_valid() && fellow_vsm) {
+		fellow_vsm->read_requests(fellow_vsm_pending_requests);
+	}
+	fellow_vsm_pending_requests = Callable();
 }
 
 void RenderForwardClustered::_fellow_vsm_readback(const Vector<uint8_t> &p_data, uint64_t p_buffers, uint64_t p_frame, uint32_t p_state_id, int p_levels, float p_footprint, const PackedInt32Array &p_windows) {
@@ -8254,6 +8265,8 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	rp_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_ALPHA, p_render_data, radiance_texture, samplers, transparent_pass_uniform_buffer_index, true);
 	// DDGI (decision 0083): the transparent surfaces read the screen pass's irradiance (that of the surface behind them).
 	SceneShaderForwardClustered::ShaderSpecialization fellow_alpha_specialization = base_specialization;
+	// Milestone 262 (decision 0403): the transparent surfaces mark the virtual shadow map's pages they look up.
+	fellow_alpha_specialization.fellow_vsm_mark_alpha = fellow_vsm_active && fellow_vsm_pending_requests.is_valid() && Fellow::vsm_mark_transparent();
 	fellow_alpha_specialization.fellow_ddgi_screen = fellow_ddgi_screen.is_valid();
 	fellow_alpha_specialization.fellow_wetness = false; // decision 0124: opaque materials only
 
@@ -8273,6 +8286,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	if (fellow_prepare_flips != 0) {
 		_fellow_prepare_request(); // decision 0068
 	}
+	_fellow_vsm_read_requests(); // (milestone 262)
 
 	RD::get_singleton()->draw_command_end_label();
 
@@ -10598,6 +10612,12 @@ RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_rend
 		u_table.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
 		u_table.append_id(fellow_vsm->get_buffer());
 		uniforms.push_back(u_table);
+		// Milestone 262: the request bits, written by the transparent pass's surfaces (a placeholder elsewhere).
+		RD::Uniform u_requests;
+		u_requests.binding = 60;
+		u_requests.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
+		u_requests.append_id(p_render_list == RENDER_LIST_ALPHA && colour_pass && fellow_vsm_active ? fellow_vsm->get_request_buffer() : fellow_vsm->get_dummy_requests());
+		uniforms.push_back(u_requests);
 		if (p_fellow_vsm_pass) {
 			// (1: the static layers, pool A; 2: the pages read, pool B)
 			const RID target = p_fellow_vsm_pass == 2 ? fellow_vsm_pool_read : fellow_vsm_pool;

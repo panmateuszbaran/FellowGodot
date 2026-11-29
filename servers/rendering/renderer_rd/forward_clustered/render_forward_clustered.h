@@ -1551,6 +1551,8 @@ private:
 	HashMap<ObjectID, FellowVSMPool> fellow_vsm_pools;
 	void _fellow_vsm_begin(RenderDataRD *p_render_data);
 	void _fellow_vsm_mark(const RenderDataRD *p_render_data);
+	Callable fellow_vsm_pending_requests; // milestone 262: read back after the transparent pass (its surfaces mark too)
+	void _fellow_vsm_read_requests();
 	void _fellow_vsm_append_passes(RenderDataRD *p_render_data);
 	static void _fellow_vsm_readback(const Vector<uint8_t> &p_data, uint64_t p_buffers, uint64_t p_frame, uint32_t p_state_id, int p_levels, float p_footprint, const PackedInt32Array &p_windows);
 	void _fellow_depth_fit_reduce(const RenderDataRD *p_render_data);

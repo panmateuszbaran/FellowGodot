@@ -324,6 +324,10 @@ bool sc_fellow_vsm_quad() {
 	return ((sc_packed_2() >> 12) & 1U) != 0;
 }
 
+bool sc_fellow_vsm_mark_alpha() {
+	return ((sc_packed_2() >> 13) & 1U) != 0;
+}
+
 // FellowEngine DDGI (decision 0083): the colour passes take the ambient light from the probe volume.
 bool sc_fellow_ddgi() {
 	return ((sc_packed_2() >> 2) & 1U) != 0;
@@ -901,6 +905,12 @@ layout(set = 1, binding = 59, std140) uniform FellowVSMPass {
 }
 fellow_vsm_pass;
 #endif
+// Milestone 262: the pages the view looks up, as bits (fellow_virtual_shadow.glsl's MODE_MARK): the transparent pass's
+// surfaces (not in the depth pre-pass) mark theirs too (a placeholder buffer in the other passes).
+layout(set = 1, binding = 60, std430) restrict buffer FellowVSMRequests {
+	uint bits[];
+}
+fellow_vsm_requests;
 
 #endif
 
