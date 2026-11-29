@@ -15,4 +15,7 @@ Status: **FINAL** (2026-11-29). Branch `fellow/geometry`. Decisions 0410 (its Re
 * **Larger virtual shadow map pools**: at 1440p the orbit fills the 1 024-page pool (5.6 pages allocated a frame
   instead of 1.3 with 6 144 or 8 192 texels a side), but no pool size changes the frame measurably at 1080p or 1440p
   (two rounds each; the runs' spread is about a millisecond): the default stays 4 096.
+* The square and the hay cart at the start of the night (milestone 258's binary, the chimneys as they were) and after
+  it (`docs/showcase/night_m258_m269.jpg`, left and right): the shadows soft from the sun's size, the chimney's dark
+  puffs gone, the brazier's fire and smoke another of its states.
 * The regression suite 48/48 exact.
