@@ -4087,6 +4087,9 @@
 		<member name="rendering/fellow/shadows/virtual/soft" type="bool" setter="" getter="" default="true">
 			With shadows/virtual/enabled (milestone 259, decision 0400): the sun's shadow through the virtual shadow map soft as its cascades' are (the light's angular size and shadow blur, as the cascades' soft shadows take them): a blocker search within shadows/virtual/soft_search_distance's worth of the angular size on the level whose texel is a sixteenth of that radius (its pages marked with the pixel's own), the penumbra from the blockers' mean height over the receiver's plane (a parallel light's: sharp at contact, wider farther from the caster), filtered on the level whose texel is an eighth of it. Off: sharp at every distance (milestone 255's). Read every frame. Decision 0400.
 		</member>
+		<member name="rendering/fellow/shadows/virtual/soft_half_taps_temporal" type="bool" setter="" getter="" default="true">
+			With shadows/virtual/soft (milestone 268, decision 0410): where the view has a temporal filter (TAA, FSR 2 or 3, MetalFX's temporal upscaler) the soft shadows' filter takes every other tap of its kernel: its rotation turns every frame and the frames between fill in the rest (on the RTX the square's opaque pass 3.65 -> 3.50 ms; under TAA the penumbrae's grain differs pixel by pixel, their look the same). Off: every tap. Read every frame. Decision 0410.
+		</member>
 		<member name="rendering/fellow/shadows/virtual/soft_search_distance" type="float" setter="" getter="" default="20.0">
 			With shadows/virtual/soft (milestone 259, decision 0400): how far above a receiver (metres, along the light) a caster is looked for; a caster higher than this softens as one this high. The search radius is this times the tangent of the light's angular size times its shadow blur (the showcase's sun, 2.5 degrees with a blur of 1.2: 1.05 m). Read every frame. Decision 0400.
 		</member>

@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 268 — the soft shadows' filter under a temporal filter (2026-11-29)
+
+- Decision 0410 (`shadows/virtual/soft_half_taps_temporal` on, with the map's soft shadows). Where the view has TAA, FSR
+  2/3 or MetalFX's temporal upscaler the soft shadows' filter takes every other tap of its kernel (its rotation turns
+  every frame; the frames between fill in the rest): the penumbrae's grain differs pixel by pixel, their look the same.
+  On the RTX the square's opaque pass −0.2 ms, the orbit's −0.35 ms.
+
 ## Milestone 267 — the smoke's ambient light bounced from the ground (2026-11-29)
 
 - Decision 0409 (`fluid/gas_ambient_bounce`, off; the showcase on). Decision 0408's open point: in a building's shade
