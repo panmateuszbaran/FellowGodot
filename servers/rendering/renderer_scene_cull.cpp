@@ -3699,12 +3699,6 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	auto dynamic_at = [&](const FellowVSMCandidate &p_c, int p_level) -> bool {
 		return p_c.dynamic && !(p_c.wind_far && texel0 * float(1 << p_level) >= wind_static_texel);
 	};
-	// Milestone 263: a dynamic caster farther than mover_interval_distance across the light from the camera has its pages
-	// made again one frame in 2 (beyond twice the distance one in 4), staggered by caster; held, its pages keep its last
-	// pose and its box is the one last marked (where its old shadow is). A page made again for another caster draws it
-	// as it is then.
-	const double mover_far = double(Fellow::vsm_mover_interval_distance());
-	uint32_t movers_held = 0;
 	uint32_t movers = 0;
 	for (const FellowVSMCandidate &cd : st->candidates) {
 		if (!cd.dynamic) {
@@ -3713,17 +3707,6 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		movers++;
 		const Rect2 now(cd.u0, cd.v0, cd.u1 - cd.u0, cd.v1 - cd.v0);
 		const Rect2 *prev = st->dynamic_prev.getptr(cd.geometry);
-		if (mover_far > 0.0 && prev != nullptr) {
-			const double du = 0.5 * double(cd.u0 + cd.u1) - cu;
-			const double dv = 0.5 * double(cd.v0 + cd.v1) - cv;
-			const double d2 = du * du + dv * dv;
-			const uint64_t interval = d2 > 4.0 * mover_far * mover_far ? 4 : (d2 > mover_far * mover_far ? 2 : 1);
-			if (interval > 1 && (frame + (uint64_t(uintptr_t(cd.geometry)) >> 6)) % interval != 0) {
-				dynamic_now.insert(cd.geometry, *prev);
-				movers_held++;
-				continue;
-			}
-		}
 		for (int l = 0; l < levels; l++) {
 			if (!dynamic_at(cd, l) || l >= coarse_from) {
 				continue; // (milestone 258: no dynamic casters on the coarse levels)
@@ -3743,7 +3726,6 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		}
 	}
 	st->dynamic_prev = dynamic_now;
-	Fellow::vsm_stats().movers_held.set(movers_held);
 	Fellow::vsm_stats().movers.set(movers);
 
 	// The table, the pages drawn, the passes: per level the static passes over the regions with static layers drawn
@@ -3761,6 +3743,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	d1.resize(size_t(W) * W);
 	LocalVector<Fellow::VSMFrame::Pass> dynamic_passes;
 	uint32_t drawn_dyn[3] = { 0, 0, 0 }; // (milestone 263: pages made again for their dynamic casters alone, levels 0-2, 3-5, 6+)
+	const bool unasked_static = Fellow::vsm_unasked_static();
 	for (int l = 0; l < levels; l++) {
 		uint8_t *d = dirty.ptr() + size_t(l) * W * W;
 		uint8_t any = 0;
@@ -3771,9 +3754,10 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 			resident++;
 			uint8_t bits = d[ry * W + rx];
 			// Milestone 260: a page of the near band no pixel asks for holds the static casters alone (as the coarse levels'):
-			// made again from its static layer once, when it held dynamic casters.
+			// made again from its static layer once, when it held dynamic casters. Milestone 263: so does a page of a finer
+			// level no pixel asks for any more (kept from earlier frames) — a pixel looks up its own level and coarser ones.
 			bool static_only = l >= coarse_from;
-			if (l >= band_from && l < coarse_from) {
+			if (l < coarse_from && (l >= band_from || unasked_static)) {
 				const uint8_t *rq = st->requested[l].getptr(E.key);
 				static_only = rq == nullptr || !(*rq & 1);
 			}
