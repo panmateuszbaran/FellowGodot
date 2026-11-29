@@ -264,13 +264,20 @@ struct VSMStats {
 	SafeNumeric<uint64_t> cascades_skipped; // frames whose cascades the map replaced (since start)
 	SafeNumeric<uint64_t> band; // milestone 260: the near band's pages kept resident, the last frame
 	SafeNumeric<uint64_t> movers; // milestone 263: the dynamic casters found, the last frame
+	SafeNumeric<uint64_t> movers_gone; // dynamic casters gone since the frame before (static again, or gone): static layers drawn
+	SafeNumeric<uint64_t> static_events; // static casters' changes taken (their boxes' static layers drawn), the last frame
 	SafeNumeric<uint64_t> drawn_new; // milestone 263: pages allocated (drawn for the first time), the last frame
 	SafeNumeric<uint64_t> drawn_static; // pages whose static layer was drawn (new ones among them), the last frame
+	SafeNumeric<uint64_t> drawn_static_fine; // of them levels 0-2
+	SafeNumeric<uint64_t> drawn_static_mid; // levels 3-5
+	SafeNumeric<uint64_t> drawn_static_coarse; // levels 6 and over
 	SafeNumeric<uint64_t> drawn_dyn_fine; // pages made again for their dynamic casters alone, levels 0-2, the last frame
 	SafeNumeric<uint64_t> drawn_dyn_mid; // levels 3-5
 	SafeNumeric<uint64_t> drawn_dyn_coarse; // levels 6 and over
 	SafeNumeric<uint64_t> static_draws; // the casters drawn by the static passes (one per pass a caster is in), the last frame
 	SafeNumeric<uint64_t> dynamic_draws; // by the dynamic passes
+	SafeNumeric<uint64_t> dynamic_draws_fine; // of them on levels 0-2
+	SafeNumeric<uint64_t> static_draws_coarse; // the static passes' on levels 6 and over
 	SafeNumeric<uint64_t> scan_usec; // milestone 263: the scan of the scenario's instances for casters, the last frame
 	SafeNumeric<uint64_t> instances; // the scenario's instances scanned
 	SafeNumeric<uint64_t> candidates; // the casters near enough to the window found
