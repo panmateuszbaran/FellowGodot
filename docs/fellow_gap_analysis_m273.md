@@ -1,7 +1,7 @@
 # FellowEngine — where it stands after milestone 273
 
 Status: assessment, 2026-11-29 (a follow-up to `fellow_gap_analysis_m239.md`). The owner, the evening before: work
-through the night on the laptop's RTX, until nine at least. Milestones 259-273 were done that night; every number
+through the night on the laptop's RTX, until nine at least. Milestones 259-274 were done that night; every number
 below is from the RTX 5070 Ti Laptop at 1920 × 1080 unless it says lavapipe.
 
 ## 1. The night's milestones
@@ -23,6 +23,7 @@ below is from the RTX 5070 Ti Laptop at 1920 × 1080 unless it says lavapipe.
 | 271 | 0413 REJECT | the night's leak at exit found (the crowd's group dictionaries in cycles, holding the osteria's shelter places) and fixed; the brazier's fuel and soot tried | the night, the rain, the day end clean; the brazier unchanged |
 | 272 | 0414 KEEP (option, the showcase on) | micro-shadows: a material's AO shadows grazing directional light (Uncharted 4's) | the ashlar joints and setts' gaps dark under a grazing sun or moon; the opaque pass the same |
 | 273 | 0414 | micro-shadows from the omni and spot lights too | the lamps' light on the stone at night as the moon's; the opaque pass the same |
+| 274 | 0415 REJECT | the off-screen dynamic casters' pages predicted too | 12 more pages a frame in the orbit, nothing seen; taken out |
 
 Every milestone: a decision record, the regression suite 48/48 exact (on each rendering change's build), the
 changelog, the options; pushed to `fellow/geometry`.
@@ -76,7 +77,8 @@ V-cycles for the old one, as it had), three rounds alternating — the wall cloc
   cascades) — the moon's strength or the stone's normal maps. Micro-shadows (272) darken the joints between them, not
   the flecks on the bumps' tops.
 * A dynamic caster out of view whose shadow is in it (a person behind the camera, a banner above the frame) still has
-  its shadow a few frames late on a view turned back to (decision 0412 predicts the casters in view).
+  its shadow a few frames late on a view turned back to (decision 0412 predicts the casters in view; 0415, milestone
+  274, tried the ones out of it: 12 more pages a frame in the orbit for nothing seen, rejected).
 
 ## 5. Next
 
