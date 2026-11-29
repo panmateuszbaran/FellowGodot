@@ -9,6 +9,12 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 274 — the off-screen casters tried (2026-11-29)
+
+- Decision 0415 (REJECT, taken out): decision 0412's prediction for the dynamic casters out of the view whose shadows
+  may fall in it (their boxes drawn out 20 m along the light meeting the frustum) — 12 more pages a frame in the orbit
+  (its shadow passes +0.15-0.23 ms) for nothing seen on the square turned away and back.
+
 ## Milestone 273 — micro-shadows from the lamps too (2026-11-29)
 
 - Decision 0414's micro-shadows for the omni and spot lights too (Forward+): at night the lamps' light on the showcase's
