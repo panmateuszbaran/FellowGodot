@@ -427,9 +427,8 @@ static func _hair_highlights(p_mat: StandardMaterial3D, p_style: String) -> void
 	p_mat.metallic_specular = HAIR_FLOW_SPECULAR
 
 
-## Milestone 261: the hair cards shaded as hair (people/hair.gdshader, decision 0402): Kajiya and Kay's strand
-## lighting with Scheuermann's two shifted highlights (a white one, a coloured sparkling one), each strand's highlight
-## jittered, the diffuse light wrapped, a glow against the light. Off: milestone 244's anisotropic highlight.
+## Milestone 261: the hair's outline frayed into strands (people/hair.gdshader, decision 0402): milestone 244's light,
+## the coverage broken by a noise across the strands where the hair turns from the view. Off: 244's material.
 static var hair_shading := true
 static var hair_params := {} # (person_look.gd --hair_param=<name>:<value>: the shader's parameters tried)
 static var _hair_shader_res: Shader
@@ -447,6 +446,12 @@ static func _hair_shader(p_mat: StandardMaterial3D, p_style: String, p_tint: Col
 	if hair_flow and not curly and ResourceLoader.exists(path):
 		sm.set_shader_parameter("flow_texture", load(path) as Texture2D)
 		sm.set_shader_parameter("use_flow", true)
+		sm.set_shader_parameter("roughness", HAIR_FLOW_ROUGHNESS)
+		sm.set_shader_parameter("specular", HAIR_FLOW_SPECULAR)
+		sm.set_shader_parameter("anisotropy", HAIR_ANISOTROPY)
+	else:
+		sm.set_shader_parameter("roughness", HAIR_ROUGHNESS)
+		sm.set_shader_parameter("specular", HAIR_SPECULAR)
 	for k in hair_params:
 		sm.set_shader_parameter(k, hair_params[k])
 	return sm
