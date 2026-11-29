@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 266 — the showcase's chimney smoke and its pressure solve (2026-11-29)
+
+- Decision 0408 (the showcase's settings). The square's right-hand chimney puffed dark two-lobed plumes against the sky:
+  in the bell tower's shade the gas takes the sky's light alone (no bounce from the sunlit roofs, no multiple
+  scattering of it). Its `ambient_strength` 6 makes it a pale wisp (`docs/showcase/chimney_m266.jpg`). The gas steps'
+  passes timed: the pressure solve was two thirds of them; the brazier and the chimneys now solve it with one V-cycle
+  (their flames and smoke the same in kind): on the RTX the square's gas steps 2.07-2.09 → 1.47-1.52 ms, its frame
+  0.4-0.6 ms shorter.
+
 ## Milestone 265 — gas no view sees stepped less often (2026-11-29)
 
 - Decision 0407 (`FellowGasVolume3D.unseen_step_interval`, 1 by default). Profiled on the RTX, the showcase's gas steps
