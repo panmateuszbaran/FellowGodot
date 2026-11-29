@@ -1,7 +1,7 @@
 # FellowEngine — where it stands after milestone 273
 
 Status: assessment, 2026-11-29 (a follow-up to `fellow_gap_analysis_m239.md`). The owner, the evening before: work
-through the night on the laptop's RTX, until nine at least. Milestones 259-275 were done that night; every number
+through the night on the laptop's RTX, until nine at least. Milestones 259-277 were done that night; every number
 below is from the RTX 5070 Ti Laptop at 1920 × 1080 unless it says lavapipe.
 
 ## 1. The night's milestones
@@ -24,6 +24,9 @@ below is from the RTX 5070 Ti Laptop at 1920 × 1080 unless it says lavapipe.
 | 272 | 0414 KEEP (option, the showcase on) | micro-shadows: a material's AO shadows grazing directional light (Uncharted 4's) | the ashlar joints and setts' gaps dark under a grazing sun or moon; the opaque pass the same |
 | 273 | 0414 | micro-shadows from the omni and spot lights too | the lamps' light on the stone at night as the moon's; the opaque pass the same |
 | 274 | 0415 REJECT | the off-screen dynamic casters' pages predicted too | 12 more pages a frame in the orbit, nothing seen; taken out |
+| 275 | — | the moon's flecks on the stone looked into; the showcase's scripts checked; ten minutes of the weather and five of the night played | the flecks diffuse (the art's); no errors |
+| 276 | 0416 KEEP | the map's per-frame hash maps reserved and moved, not copied | the same result; within the runs' spread |
+| 277 | 0417 KEEP | the Mobile renderer: subsurface transmittance left undefined | the showcase's people compile and draw under Mobile again (a fault older than the night) |
 
 Every milestone: a decision record, the regression suite 48/48 exact (on each rendering change's build), the
 changelog, the options; pushed to `fellow/geometry`.
@@ -67,7 +70,7 @@ V-cycles for the old one, as it had), three rounds alternating — the wall cloc
 | characters as seen | medium | medium | the hair's shading tried and rejected (261): strands need to be rendered, or authored cards |
 | geometric detail | medium (on paper) | medium | unchanged |
 | materials | medium-small | medium-small | micro-shadows (272-273): the relief's AO shadows grazing light, as Naughty Dog's |
-| tools, platforms, content | large | large | unchanged |
+| tools, platforms, content | large | large | the Mobile renderer draws the showcase's people again (277); the Compatibility renderer not the showcase (its façade shader is high-end only) |
 
 ## 4. Seen on the way (not done)
 

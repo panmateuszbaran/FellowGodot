@@ -9,11 +9,23 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 277 — the mobile renderer compiles the people again (2026-11-29)
+
+- Decision 0417: the mobile shader no longer defines `LIGHT_TRANSMITTANCE_USED` — a material with subsurface
+  transmittance (the showcase's people's skin) had failed to compile there (the light functions took the transmittance,
+  the mobile calls left it out). The showcase under Mobile: no errors.
+
+## Milestone 276 — the prediction's maps moved, not copied (2026-11-29)
+
+- Decision 0416: the virtual shadow map's per-frame maps (the casters seen, the dynamic casters' boxes) reserved and
+  moved into its state instead of copied each frame — the same result; on the RTX within the runs' spread.
+
 ## Milestone 275 — two looks before the morning (2026-11-29)
 
 - The stone's white flecks under the moon are diffuse (the moon's specular at 0 and the roughness limiter off leave
   them): the relief's tops turned to the low moon — the art's to soften. `--night_set=spec:<v>` for the tools.
-- `fellow_agent.py check` over the showcase with the night's last build: its 43 scripts without errors.
+- `fellow_agent.py check` over the showcase with the night's last build: its 43 scripts without errors. Ten minutes of
+  the weather and five of the night on the RTX: no errors.
 
 ## Milestone 274 — the off-screen casters tried (2026-11-29)
 
