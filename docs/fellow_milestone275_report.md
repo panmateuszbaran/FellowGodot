@@ -11,3 +11,9 @@ Status: **FINAL** (2026-11-29). Branch `fellow/geometry`. No decision (no change
 * **`fellow_agent.py check` over the showcase** with the night's last build: its 43 scripts load and run without
   errors (the crowd's of milestone 271 among them); two scenes fail as before — they need a RenderingDevice (the check
   runs without one) and the motion model's weights (not in the repository).
+* **A longer play of the night's end** (the engine's code at the night's end, the showcase as it is now): the weather
+  program for ten minutes (36 000 frames: the wall clock's frame 12.27 ms on average, 13.84 ms at the 95th percentile)
+  and the night for five (11.10 ms, 12.59 ms): no errors in either log.
+* **The people close up under the low sun with micro-shadows** (milestone 272): the person the same; the setts round
+  them darker in their gaps, the ground's relief stronger (4.7 levels on average over the frame) — the strongest the
+  setting changes the showcase; off it is as before.
