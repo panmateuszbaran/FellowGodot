@@ -368,6 +368,8 @@ void FellowGas::volume_free(uint32_t p_id) {
 	}
 	_free_volume_textures(*v);
 	volumes.erase(p_id);
+	MutexLock lock(seen_mutex); // (milestone 265: when it was last seen)
+	seen_usec.erase(p_id);
 }
 
 void FellowGas::volume_reset(uint32_t p_id) {
