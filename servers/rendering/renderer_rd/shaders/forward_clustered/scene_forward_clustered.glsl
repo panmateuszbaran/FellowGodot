@@ -1246,6 +1246,11 @@ vec3 fellow_irid_fresnel = vec3(0.0);
 #define SPECULAR_SCHLICK_GGX
 #endif
 
+// FellowEngine micro-shadows (decision 0414, milestone 273): the material's AO for the omni and spot lights' share,
+// set in main() (1: none).
+#define FELLOW_MICRO_SHADOWS_POSITIONAL
+float fellow_micro_ao = 1.0;
+
 #include "../scene_forward_lights_inc.glsl"
 
 // FellowEngine light tile culling (rendering/fellow/lights/tile_cull, decision 0049): in the opaque colour pass, the
@@ -3352,6 +3357,9 @@ void fragment_shader(in SceneData scene_data) {
 #endif // !USE_LIGHTMAP
 
 	fellow_material_ao = ao;
+	if (bool(scene_data.flags & SCENE_DATA_FLAGS_FELLOW_MICRO_SHADOWS)) {
+		fellow_micro_ao = ao; // (milestone 273: the omni and spot lights' micro-shadows)
+	}
 	if (bool(implementation_data.ss_effects_flags & SCREEN_SPACE_EFFECTS_FLAGS_USE_SSAO)) {
 #ifdef USE_MULTIVIEW
 		float ssao = texture(sampler2DArray(ao_buffer, SAMPLER_LINEAR_CLAMP), vec3(screen_uv, ViewIndex)).r;

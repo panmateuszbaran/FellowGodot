@@ -1555,6 +1555,12 @@ void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 		return;
 	}
 #endif
+#ifdef FELLOW_MICRO_SHADOWS_POSITIONAL
+	// FellowEngine micro-shadows (decision 0414, milestone 273): the material's AO shadows grazing light.
+	if (fellow_micro_ao < 1.0) {
+		shadow *= half(clamp(abs(dot(vec3(normal), light_rel_vec_norm)) + 2.0 * fellow_micro_ao * fellow_micro_ao - 1.0, 0.0, 1.0));
+	}
+#endif
 	light_compute(normal, hvec3(light_rel_vec_norm), eye_vec, size, hvec3(color), false, omni_attenuation * shadow, f0, roughness, metallic, half(FELLOW_LO(specular_amount)), albedo, alpha, screen_uv, energy_compensation,
 #ifdef LIGHT_BACKLIGHT_USED
 			backlight,
@@ -1877,6 +1883,12 @@ void light_process_spot(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 	if (taa_frame_count >= 0.0) {
 		diffuse_light += hvec3(spot_attenuation * shadow * half(0.001));
 		return;
+	}
+#endif
+#ifdef FELLOW_MICRO_SHADOWS_POSITIONAL
+	// FellowEngine micro-shadows (decision 0414, milestone 273): the material's AO shadows grazing light.
+	if (fellow_micro_ao < 1.0) {
+		shadow *= half(clamp(abs(dot(vec3(normal), light_rel_vec_norm)) + 2.0 * fellow_micro_ao * fellow_micro_ao - 1.0, 0.0, 1.0));
 	}
 #endif
 	light_compute(normal, hvec3(light_rel_vec_norm), eye_vec, size, hvec3(color), false, spot_attenuation * shadow, f0, roughness, metallic, half(FELLOW_LS(specular_amount)), albedo, alpha, screen_uv, energy_compensation,
