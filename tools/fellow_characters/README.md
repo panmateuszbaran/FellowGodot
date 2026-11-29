@@ -40,6 +40,12 @@ glTF for the engine (milestone 232, decision 0374).
   for FellowHair3D — roots where the hair covers the scalp, then along the painted strands' direction over the hair's
   surface — written to `<name>_hair.json` beside the `.glb` (`--hair_dump <dir>`: the traced data too, to try the
   tracer alone).
+  Milestone 286 (decision 0426): the head's sphere fitted to the scalp, each guide traced both ways (the lower end
+  kept), a ponytail's guides steered into its tie and on down its tail, roots spread evenly, the guides 1-3 mm above
+  the hair's surface (`trace(above=None)`: 2-8 mm under it, as before); `hair_guides_glb.py <name>.glb [--hair <style>]
+  [--out <json>]` traces them from the exported `.glb` alone (its hair mesh and texture, the body, the head bone's
+  rest), without Blender or MakeHuman's assets — numpy, scipy and Pillow; the json files are made where they are
+  needed, never committed (`showcase/.gitignore`).
 * **Faces** (milestone 245): the spec's `face_shape` (MakeHuman's face modifiers by their label in MPFB's
   `data/targets/target.json`, e.g. `"nose-hump-decr-incr": 0.35`, or a single target such as `"head-oval": 0.4`) and
   `face_asym` (every asymmetry modifier of the face at a random value within it, seeded by the name), loaded before the

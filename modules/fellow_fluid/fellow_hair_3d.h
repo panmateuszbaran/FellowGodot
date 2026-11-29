@@ -129,6 +129,12 @@ private:
 	// The motion.
 	bool simulating = true;
 	float stiffness = 0.35f; // the pull back to the styled shape at the root (it fades to the tip)
+	// Milestone 286: a guide's points from the root on while within hold_distance of the scalp's sphere (its styled shape)
+	// move with the head (hair tied, pinned or lying on it: a ponytail's to its tie); then free over three segments.
+	// 0: off.
+	float hold_distance = 0.0f;
+	LocalVector<float> hold; // guide_count × points: 1 held, 0 free
+	void _update_hold();
 	float damping = 1.5f; // per second
 	float gravity_scale = 1.0f;
 	float wind_scale = 1.0f;
@@ -284,6 +290,8 @@ public:
 	bool is_simulating() const { return simulating; }
 	void set_stiffness(float p_stiffness) { stiffness = CLAMP(p_stiffness, 0.0f, 1.0f); }
 	float get_stiffness() const { return stiffness; }
+	void set_hold_distance(float p_distance);
+	float get_hold_distance() const { return hold_distance; }
 	void set_damping(float p_damping) { damping = MAX(0.0f, p_damping); }
 	float get_damping() const { return damping; }
 	void set_gravity_scale(float p_scale) { gravity_scale = p_scale; }

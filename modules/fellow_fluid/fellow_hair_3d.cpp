@@ -242,6 +242,7 @@ void FellowHair3D::_clear() {
 	x.clear();
 	prev.clear();
 	seg_rest.clear();
+	hold.clear();
 	instance_data.clear();
 	if (multimesh.is_valid()) {
 		multimesh->set_instance_count(0);
@@ -611,6 +612,7 @@ void FellowHair3D::_build() {
 	} else {
 		multimesh->set_custom_aabb(AABB(scalp_center - Vector3(1, 1, 1) * (scalp_radius + length * 1.2f), Vector3(2, 2, 2) * (scalp_radius + length * 1.2f)));
 	}
+	_update_hold();
 	built = true;
 	global_stats.guides = g;
 	global_stats.strands = made;
@@ -979,12 +981,19 @@ void FellowHair3D::_simulate() {
 				q[k] = p[k];
 				p[k] += v + gravity * (dt * dt) + air * dt;
 			}
-			// The styled shape, in the head's space: strongest at the root, none at the tip.
-			if (stiffness > 0.0f) {
+			// The styled shape, in the head's space: strongest at the root, none at the tip; the points held on the head
+			// (hold_distance, milestone 286) with it.
+			if (stiffness > 0.0f || !hold.is_empty()) {
+				const float *held = hold.is_empty() ? nullptr : &hold[i * points];
 				for (int k = 1; k < points; k++) {
 					const float along = float(k) / float(segments);
-					const float pull = stiffness * (1.0f - along) * (1.0f - along);
-					p[k] = p[k].lerp(hx.xform(rest[i * points + k]), pull);
+					float pull = stiffness * (1.0f - along) * (1.0f - along);
+					if (held) {
+						pull = MAX(pull, held[k]);
+					}
+					if (pull > 0.0f) {
+						p[k] = p[k].lerp(hx.xform(rest[i * points + k]), pull);
+					}
 				}
 			}
 			// From the root out (one pass: following the root keeps every length exact): each point at its segment's
@@ -1518,6 +1527,32 @@ PackedVector3Array FellowHair3D::get_guide_rest_points(int p_guide) const {
 	return out;
 }
 
+void FellowHair3D::set_hold_distance(float p_distance) {
+	hold_distance = MAX(0.0f, p_distance);
+	_update_hold();
+}
+
+// Milestone 286: each guide's points from the root on while their styled shape lies within hold_distance of the scalp's
+// sphere, held (1); the next three fading to free (0).
+void FellowHair3D::_update_hold() {
+	hold.clear();
+	if (hold_distance <= 0.0f || points < 2 || rest.size() != guide_root.size() * uint32_t(points)) {
+		return;
+	}
+	const int g = int(guide_root.size());
+	hold.resize(g * points);
+	const float reach = scalp_radius + hold_distance;
+	for (int i = 0; i < g; i++) {
+		int last = 0; // the last point held
+		while (last + 1 < points && rest[i * points + last + 1].distance_to(scalp_center) <= reach) {
+			last++;
+		}
+		for (int k = 0; k < points; k++) {
+			hold[i * points + k] = k <= last ? 1.0f : MAX(0.0f, 1.0f - float(k - last) / 3.0f);
+		}
+	}
+}
+
 #define FELLOW_HAIR_REBUILD_SETTER(m_name, m_type, m_value) \
 	void FellowHair3D::set_##m_name(m_type p_value) { \
 		m_name = m_value; \
@@ -1636,6 +1671,7 @@ void FellowHair3D::_bind_methods() {
 	FELLOW_HAIR_BIND(seed, get_seed)
 	FELLOW_HAIR_BIND(simulating, is_simulating)
 	FELLOW_HAIR_BIND(stiffness, get_stiffness)
+	FELLOW_HAIR_BIND(hold_distance, get_hold_distance)
 	FELLOW_HAIR_BIND(damping, get_damping)
 	FELLOW_HAIR_BIND(gravity_scale, get_gravity_scale)
 	FELLOW_HAIR_BIND(wind_scale, get_wind_scale)
@@ -1680,6 +1716,7 @@ void FellowHair3D::_bind_methods() {
 	ADD_GROUP("Motion", "");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "simulating"), "set_simulating", "is_simulating");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "stiffness", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_stiffness", "get_stiffness");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "hold_distance", PROPERTY_HINT_RANGE, "0,0.2,0.001,or_greater,suffix:m"), "set_hold_distance", "get_hold_distance");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "damping", PROPERTY_HINT_RANGE, "0,20,0.01,or_greater"), "set_damping", "get_damping");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "gravity_scale", PROPERTY_HINT_RANGE, "-2,4,0.01"), "set_gravity_scale", "get_gravity_scale");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "wind_scale", PROPERTY_HINT_RANGE, "0,4,0.01"), "set_wind_scale", "get_wind_scale");

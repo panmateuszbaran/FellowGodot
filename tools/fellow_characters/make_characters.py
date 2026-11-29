@@ -509,7 +509,7 @@ def hair_strands(bpy, root, body, hair_name, path_json, dump=""):
         os.makedirs(dump, exist_ok=True)
         np.savez_compressed(os.path.join(dump, os.path.basename(path_json).replace(".json", ".npz")), tris=tris, uvs=uvs,
                             rgba=rgba, body_verts=bverts, body_normals=bnorm, head_center=centre, head_radius=radius)
-    guides, root_c, tip_c = hair_guides.trace(tris, uvs, rgba, bverts, bnorm, centre, radius)
+    guides, root_c, tip_c, (centre, radius) = hair_guides.trace(tris, uvs, rgba, bverts, bnorm, centre, radius)
     hair_guides.write_json(path_json, guides, root_c, tip_c, centre, radius, True)
     return len(guides)
 

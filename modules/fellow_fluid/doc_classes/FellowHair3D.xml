@@ -99,6 +99,9 @@
 		<member name="guide_shapes" type="PackedVector3Array" setter="set_guide_shapes" getter="get_guide_shapes" default="PackedVector3Array()">
 			A hairstyle's guides given (milestone 244): [member guide_shape_points] points a guide, root first, in the node's space (for example traced from a hair mesh). Each is resampled to [member segments] + 1 points of equal length and is its guide's styled shape; [member guide_count], [member length], [member coverage], [member forehead_angle] and [member scalp_mesh] are then not used. Each strand lies between a guide and the two nearest it along their whole length (not only at their roots: guides on either side of a parting are not paired), anywhere in their triangle by [member spread]. The scalp's sphere ([member scalp_center], [member scalp_radius]) stays the strands' collider.
 		</member>
+		<member name="hold_distance" type="float" setter="set_hold_distance" getter="get_hold_distance" default="0.0">
+			Milestone 286: each guide's points, from the root on, whose styled shape lies within this distance (metres) of the scalp's sphere ([member scalp_center], [member scalp_radius]) move with the head as styled, not simulated; the next three points blend into the simulation. For a hairstyle held to the head (tied, pinned, lying on it: [member guide_shapes] traced from a ponytail whose strands run over the head to its tie): only what hangs from it swings. [code]0[/code]: off (the [member stiffness] pull alone).
+		</member>
 		<member name="length" type="float" setter="set_length" getter="get_length" default="0.32">
 			A guide's length (metres).
 		</member>

@@ -10,7 +10,11 @@ extends SceneTree
 ##   expression held (the built-in ones and "pain"). --sheen=0: the clothes without their sheen (milestone 241).
 ##   --skin=0: the skin without its regions' maps (milestone 243). --light=key: a low sun, a light behind, a dim ambient.
 ##   --strands=1: the hair's strands over its cards (milestone 244, off by default); --flow=0: the hair's highlights
-##   without its flow map. --parts=0: the small parts (eyes, brows, lashes, teeth, tongue) as before milestone 247.
+##   without its flow map. --strands=2 (milestone 286): the strands drawn by the strand rasterizer, not as ribbons;
+##   --strand_sim=0: the strands in their traced shape, not simulated. On a slow renderer (lavapipe) give Godot
+##   `--fixed-fps 60` before -s: each frame then advances 1/60 s — at the renderer's own pace the clouds' shadows moved
+##   tens of metres between frames (a face lit in one picture, shaded in the next) and the clip left the hair behind.
+##   --parts=0: the small parts (eyes, brows, lashes, teeth, tongue) as before milestone 247.
 ##   --view=hair (milestone 261): the head from behind and above, three-quarters.
 ##   --relief=0: the skin without its baked occlusion and micro-relief (milestone 249); --dist=<m>: the face view's
 ##   distance (0.62).
@@ -69,6 +73,11 @@ func _init() -> void:
 			FellowPerson.strand_hair = false
 		elif a == "--strands=1":
 			FellowPerson.strand_hair = true
+		elif a == "--strand_sim=0":
+			FellowPerson.strand_simulated = false
+		elif a == "--strands=2":
+			FellowPerson.strand_hair = true
+			FellowPerson.strand_rasterized = true
 		elif a == "--parts=0":
 			FellowPerson.parts_lod = false
 		elif a == "--relief=0":

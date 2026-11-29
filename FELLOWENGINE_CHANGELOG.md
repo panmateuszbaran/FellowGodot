@@ -9,6 +9,19 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 286 — the people's hair guides traced again (2026-11-29)
+
+- Decision 0426: the tracer of the showcase people's strand guides (`tools/fellow_characters/hair_guides.py`) fits the
+  head's sphere to the scalp (the head bone's estimate stood 3 cm above Giulia's crown: every guide on top ended at its
+  first step), traces each guide both ways and keeps the lower end, steers a ponytail's guides into its tie and on down
+  its tail (they ran down the nape), roots them evenly and lays them 1-3 mm above the hair's surface (under it, the
+  cards hid them); `hair_guides_glb.py` traces them from a person's `.glb` alone, without Blender.
+- `FellowHair3D.hold_distance` (0: off): a guide's points lying on the head move with it; only what hangs from it
+  swings. The showcase's `FellowPerson.strand_rasterized` draws the people's strands with the strand rasterizer over
+  their cards cut by their alpha; the strands stay off (patchier than the painted cards, 3-4 times lighter).
+- `person_look.gd` on lavapipe wants `--fixed-fps 60` (at the renderer's pace the clouds' shadows moved tens of metres
+  between pictures).
+
 ## Milestone 285 — the showcase's walls under Compatibility (2026-11-29)
 
 - Decision 0425: the showcase's façade shader no longer calls `textureQueryLod()` under the Compatibility renderer

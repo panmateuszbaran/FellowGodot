@@ -5,3 +5,5 @@ __pycache__/
 rooftops/textures/
 # Mixamo clips retargeted by tools/blender/mixamo_retarget.py (Mixamo's licence: used, not handed out; milestone 192).
 rooftops/mocap/
+# Hair guides traced from the people's MakeHuman hair (tools/fellow_characters/hair_guides*.py): made where needed.
+people/*_hair.json

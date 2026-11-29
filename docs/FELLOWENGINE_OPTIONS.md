@@ -1123,7 +1123,11 @@ fogs a surface (milestone 281, decision 0421: the environment's fog and the volu
 about the strands, and their depth where they cover half a pixel or more (milestone 280, decision 0420: the gas
 volumes, the transparent pass, TAA and the depth of field see the hair); the ribbons then only cast the shadows. Forward+ only,
 without the viewport's 3D MSAA or XR (otherwise the ribbons, with a configuration warning). `get_stats()` adds
-`strands_drawn`. `hair_check.gd --render_mode=strands`, the regression scene `hair_strands`.
+`strands_drawn`. `hair_check.gd --render_mode=strands`, the regression scene `hair_strands`. Milestone 286 (decision
+0426): `hold_distance` (m, 0: off) — each guide's points from the root on, while their styled shape lies within it of
+the scalp's sphere, move with the head (hair tied, pinned or lying on it); the next three blend into the simulation.
+With the rasterized strands, cards drawn under them should be cut by their alpha (alpha scissor), not blended after a
+depth pre-pass: the strands are composited before the transparent pass and write their depth where dense.
 
 ## Characters up and down steps (milestone 169)
 

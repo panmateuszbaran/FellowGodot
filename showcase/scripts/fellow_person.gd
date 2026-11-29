@@ -116,10 +116,15 @@ static func _small_parts(p_person: Skeleton3D) -> void:
 ## under them, darker (the hair's inner layers, which the strands shade), and are what is left of it far away
 ## (STRAND_LOD: the strands thin out beyond it).
 static var strand_hair := false # (milestone 244: FellowHair3D with traced guides — not yet better than the cards at play distances)
+## Milestone 286: the strands drawn by the strand rasterizer (FellowHair3D.render_mode STRANDS, decision 0418) instead
+## of its ribbons (which then cast the shadows only).
+static var strand_rasterized := false
+static var strand_simulated := true # (milestone 286: off, the strands keep their traced shape — person_look.gd --strand_sim=0)
 const STRANDS := 24000
 const STRAND_LOD := 3.0 # m
 const STRAND_SIMULATION := 12.0 # m
 const CARD_UNDER := 0.75 # the cards' albedo under the strands
+const STRAND_HOLD := 0.05 # m (milestone 286: the strands within it of the head move with it — FellowHair3D.hold_distance)
 static var _hair_cache := {}
 
 static func _strands(p_person: Skeleton3D, p_json: String, p_tint: Color, p_player: bool) -> void:
@@ -172,6 +177,7 @@ static func _strands(p_person: Skeleton3D, p_json: String, p_tint: Color, p_play
 	hair.set("spread", 1.0)
 	hair.set("length_variation", 0.15)
 	hair.set("stiffness", 0.7)
+	hair.set("hold_distance", STRAND_HOLD)
 	hair.set("lod_distance", STRAND_LOD)
 	hair.set("simulation_distance", STRAND_SIMULATION)
 	var rc: Array = data["root_color"]
@@ -181,6 +187,10 @@ static func _strands(p_person: Skeleton3D, p_json: String, p_tint: Color, p_play
 	hair.set("root_width", 0.2)
 	hair.set("tip_width", 0.08)
 	hair.set("self_shadow", 0.6 if p_player else 0.0)
+	if strand_rasterized:
+		hair.set("render_mode", 1) # FellowHair3D.RENDER_MODE_STRANDS
+	if not strand_simulated:
+		hair.set("simulating", false)
 	att.add_child(hair)
 	# The cards under the strands, darker.
 	for mi in p_person.find_children("*", "MeshInstance3D", true, false):
@@ -189,6 +199,12 @@ static func _strands(p_person: Skeleton3D, p_json: String, p_tint: Color, p_play
 			var mat := m.get_surface_override_material(i) as StandardMaterial3D
 			if mat and mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS:
 				mat.albedo_color *= Color(CARD_UNDER, CARD_UNDER, CARD_UNDER)
+				if strand_rasterized:
+					# (milestone 286: the rasterized strands are composited before the transparent pass, and write their
+					# depth where they cover half a pixel: cards drawn after them with a depth pre-pass would be hidden
+					# there, the colour behind them the sky's — cut by their alpha instead, opaque under the strands)
+					mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+					mat.alpha_scissor_threshold = 0.5
 
 
 ## Milestone 234: a face for a person made with the face's shapes (ARKit's 52, MakeHuman's Faceunits): a
