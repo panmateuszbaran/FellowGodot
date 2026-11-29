@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 263 — the shadow pages no pixel asks for any more (2026-11-29)
+
+- Decision 0405 (`shadows/virtual/unasked_static` on, with the map). The map's drawn pages taken apart (new
+  statistics): nearly all are pages made again for the people over them, and a moving camera multiplied those of the
+  finest levels — pages kept resident after their pixels had gone, made again every frame for a person no pixel there
+  looked at. Such a page now holds the static casters alone, as the near band's do, until a pixel asks for it again. On
+  the RTX the hay cart's orbit draws 404 → 169 pages a frame (its shadow passes 2.65-2.77 → 2.38-2.44 ms), the demo
+  499 → 144 (1.17-1.26 → 1.05-1.07 ms); the pictures the same.
+- Decision 0404 (REJECT): distant moving casters' pages made again one frame in 2 or 4 — no frame faster (their pages
+  are few); taken out.
+
 ## Milestone 262 — transparent surfaces ask for their shadow pages (2026-11-29)
 
 - Decision 0403 (`shadows/virtual/mark_transparent` on, with the map). The map's pages were asked for by the depth

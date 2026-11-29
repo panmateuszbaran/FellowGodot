@@ -4087,6 +4087,9 @@
 		<member name="rendering/fellow/shadows/virtual/texel_size" type="float" setter="" getter="" default="0.002">
 			With shadows/virtual/enabled: level 0's texel in metres (level l's is this times 2^l); the finest texel any pixel gets. Read every frame (a change starts the map over). Decision 0396.
 		</member>
+		<member name="rendering/fellow/shadows/virtual/unasked_static" type="bool" setter="" getter="" default="true">
+			With shadows/virtual/enabled (milestone 263, decision 0405): a page of the levels under the near band (the finest ones) that no pixel asks for any more — kept resident from earlier frames until the pool needs it — holds the static casters alone, as the band's pages do: it is not made again every frame for the dynamic casters over it (a pixel looks up its own level and coarser ones, so only a pixel whose own page is missing borrows it, as from the band). Off: every resident page under a dynamic caster made again every frame (milestone 255's). Read every frame. Decision 0405.
+		</member>
 		<member name="rendering/fellow/shadows/wind_cached_from_cascade" type="int" setter="" getter="" default="2">
 			Casters moved only by the wind are cached from this directional cascade on (their far shadows keep the pose of the cache's last build); -1: never. Decision 0125.
 		</member>
