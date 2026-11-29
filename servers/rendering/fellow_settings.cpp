@@ -307,6 +307,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/near_band_ratio", PROPERTY_HINT_RANGE, "0,64,0.5"), 8.0); // milestone 260
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/shadows/virtual/near_band_levels", PROPERTY_HINT_RANGE, "0,8,1"), 5); // milestone 260
 	GLOBAL_DEF("rendering/fellow/shadows/virtual/mark_transparent", true); // milestone 262
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/mover_interval_distance", PROPERTY_HINT_RANGE, "0,200,0.5,suffix:m"), 0.0); // milestone 263
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/soft_search_distance", PROPERTY_HINT_RANGE, "0,200,0.1,suffix:m"), 20.0); // milestone 259
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/geometry/cluster_min_surface_triangles", PROPERTY_HINT_RANGE, "256,1048576,1"), 32768);
 	GLOBAL_DEF("rendering/fellow/lights/enabled", true);
@@ -758,6 +759,7 @@ Dictionary Fellow::get_stats_dictionary() {
 		d["shadows_virtual_cascades_skipped"] = Fellow::vsm_stats().cascades_skipped.get();
 		d["shadows_virtual_band_pages"] = Fellow::vsm_stats().band.get(); // milestone 260
 		d["shadows_virtual_scan_usec"] = Fellow::vsm_stats().scan_usec.get(); // milestone 263
+		d["shadows_virtual_movers_held"] = Fellow::vsm_stats().movers_held.get();
 		d["shadows_virtual_instances"] = Fellow::vsm_stats().instances.get();
 		d["shadows_virtual_candidates"] = Fellow::vsm_stats().candidates.get();
 		d["geometry_cluster_dag_prepare_usec"] = cs.prepare_usec.get(); // decision 0384

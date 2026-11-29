@@ -3698,12 +3698,29 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	auto dynamic_at = [&](const FellowVSMCandidate &p_c, int p_level) -> bool {
 		return p_c.dynamic && !(p_c.wind_far && texel0 * float(1 << p_level) >= wind_static_texel);
 	};
+	// Milestone 263: a dynamic caster farther than mover_interval_distance across the light from the camera has its pages
+	// made again one frame in 2 (beyond twice the distance one in 4), staggered by caster; held, its pages keep its last
+	// pose and its box is the one last marked (where its old shadow is). A page made again for another caster draws it
+	// as it is then.
+	const double mover_far = double(Fellow::vsm_mover_interval_distance());
+	uint32_t movers_held = 0;
 	for (const FellowVSMCandidate &cd : st->candidates) {
 		if (!cd.dynamic) {
 			continue;
 		}
 		const Rect2 now(cd.u0, cd.v0, cd.u1 - cd.u0, cd.v1 - cd.v0);
 		const Rect2 *prev = st->dynamic_prev.getptr(cd.geometry);
+		if (mover_far > 0.0 && prev != nullptr) {
+			const double du = 0.5 * double(cd.u0 + cd.u1) - cu;
+			const double dv = 0.5 * double(cd.v0 + cd.v1) - cv;
+			const double d2 = du * du + dv * dv;
+			const uint64_t interval = d2 > 4.0 * mover_far * mover_far ? 4 : (d2 > mover_far * mover_far ? 2 : 1);
+			if (interval > 1 && (frame + (uint64_t(uintptr_t(cd.geometry)) >> 6)) % interval != 0) {
+				dynamic_now.insert(cd.geometry, *prev);
+				movers_held++;
+				continue;
+			}
+		}
 		for (int l = 0; l < levels; l++) {
 			if (!dynamic_at(cd, l) || l >= coarse_from) {
 				continue; // (milestone 258: no dynamic casters on the coarse levels)
@@ -3723,6 +3740,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		}
 	}
 	st->dynamic_prev = dynamic_now;
+	Fellow::vsm_stats().movers_held.set(movers_held);
 
 	// The table, the pages drawn, the passes: per level the static passes over the regions with static layers drawn
 	// again (the static casters), then (after the renderer copies each such page's static layer into the page read)

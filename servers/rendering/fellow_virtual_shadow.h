@@ -118,6 +118,12 @@ inline int vsm_near_band_levels() {
 	return CLAMP((int)GLOBAL_GET_CACHED(int, "rendering/fellow/shadows/virtual/near_band_levels"), 0, VSM_MAX_LEVELS);
 }
 
+// Milestone 263: beyond this distance (metres, across the light) from the camera a dynamic caster's pages are made
+// again one frame in 2, beyond twice it one in 4 (staggered by caster); 0: every frame.
+inline float vsm_mover_interval_distance() {
+	return MAX(0.0f, (float)GLOBAL_GET_CACHED(float, "rendering/fellow/shadows/virtual/mover_interval_distance"));
+}
+
 // Milestone 262: the transparent pass's surfaces (not in the depth pre-pass) mark the pages they look up.
 inline bool vsm_mark_transparent() {
 	return GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/virtual/mark_transparent");
@@ -258,6 +264,7 @@ struct VSMStats {
 	SafeNumeric<uint64_t> coarse; // milestone 258: the coarse pages kept resident, the last frame
 	SafeNumeric<uint64_t> cascades_skipped; // frames whose cascades the map replaced (since start)
 	SafeNumeric<uint64_t> band; // milestone 260: the near band's pages kept resident, the last frame
+	SafeNumeric<uint64_t> movers_held; // milestone 263: dynamic casters whose pages were not made again, the last frame
 	SafeNumeric<uint64_t> scan_usec; // milestone 263: the scan of the scenario's instances for casters, the last frame
 	SafeNumeric<uint64_t> instances; // the scenario's instances scanned
 	SafeNumeric<uint64_t> candidates; // the casters near enough to the window found

@@ -331,6 +331,12 @@ func _init() -> void:
 			_shadow_draws += RenderingServer.viewport_get_render_info(svp, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
 			_shadow_prims += RenderingServer.viewport_get_render_info(svp, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)
 			_shadow_frames += 1
+			if ProjectSettings.get_setting("rendering/fellow/shadows/virtual/enabled", false):
+				# Milestone 263: the virtual shadow map's counts summed over the frames (their means printed at the end).
+				var vs: Dictionary = RenderingServer.fellow_get_stats()
+				for k in vs:
+					if str(k).begins_with("shadows_virtual"):
+						_vsm_sum[k] = float(_vsm_sum.get(k, 0.0)) + float(vs[k])
 		if _perf and i >= _skip:
 			_perf_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
 			_perf_cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu())
@@ -369,6 +375,11 @@ func _init() -> void:
 			if str(k).begins_with("shadows_virtual"):
 				vparts.append("%s=%s" % [str(k).trim_prefix("shadows_virtual_"), vst[k]])
 		print("climb_look: virtual shadows " + " ".join(vparts))
+		if _shadow_frames > 0 and not _vsm_sum.is_empty():
+			var mparts := PackedStringArray()
+			for k in _vsm_sum:
+				mparts.append("%s=%.1f" % [str(k).trim_prefix("shadows_virtual_"), float(_vsm_sum[k]) / _shadow_frames])
+			print("climb_look: virtual shadows mean " + " ".join(mparts))
 	if _perf and _perf_gpu.size() > 0:
 		var g := Array(_perf_gpu)
 		var c := Array(_perf_cpu)
@@ -603,6 +614,7 @@ var _shadow_info := false # --shadow_info=1 (milestone 231): every frame drawn; 
 var _shadow_draws := 0
 var _shadow_prims := 0
 var _shadow_frames := 0
+var _vsm_sum := {} # milestone 263: the virtual shadow map's counts summed over the measured frames
 var _pass_sum := {}
 var _pass_frames := 0
 var _perf_gpu: PackedFloat64Array = []
