@@ -3236,7 +3236,7 @@
 			The render graph's barriers for a read from a stage the last write was not made visible to (a correctness fix). Decision 0062.
 		</member>
 		<member name="rendering/fellow/debug/vsm_soft_variant" type="int" setter="" getter="" default="0">
-			Diagnostics (milestone 259, decision 0400; the image changes): the virtual shadow map's soft shadows' costs taken apart — bit 0: the blocker search alone, its result dropped for the sharp filter's; bit 1: half the filter's taps; bit 2: the search not shared by pixel quads.
+			Diagnostics (milestone 259, decision 0400; the image changes): the virtual shadow map's soft shadows' costs taken apart — bit 0: the blocker search alone, its result dropped for the sharp filter's; bit 1: half the filter's taps; bit 2: the search not shared by pixel quads; bit 3 (milestone 269, decision 0410): every other blocker-search tap.
 		</member>
 		<member name="rendering/fellow/debug/wait_pipelines" type="bool" setter="" getter="" default="false">
 			Testing: every 3D draw whose specialized pipeline is not compiled yet waits for it instead of drawing with the ubershader (as Movie Maker mode with [code]frame/movie_wait_pipelines[/code]), also with FellowEngine off: pictures that do not depend on how fast the GPU compiles. The image regression suite's [code]--wait-pipelines[/code] (another GPU than lavapipe). Read every frame. Milestone 136.
