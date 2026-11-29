@@ -119,6 +119,12 @@ inline int vsm_near_band_levels() {
 }
 
 // Milestone 262: the transparent pass's surfaces (not in the depth pre-pass) mark the pages they look up.
+// Milestone 264: a caster whose shadow (its box across the light) spans fewer than this many of a level's texels is not
+// drawn on that level, nor do its changes draw that level's pages again; 0: every caster on every level.
+inline float vsm_min_caster_texels() {
+	return MAX(0.0f, (float)GLOBAL_GET_CACHED(float, "rendering/fellow/shadows/virtual/min_caster_texels"));
+}
+
 // Milestone 263: the pages under the near band no pixel asks for any more hold the static casters alone, as the band's.
 inline bool vsm_unasked_static() {
 	return GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/virtual/unasked_static");

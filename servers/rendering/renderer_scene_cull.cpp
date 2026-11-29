@@ -3281,6 +3281,12 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	const RID base = p_light->base;
 	const int levels = Fellow::vsm_levels();
 	const float texel0 = Fellow::vsm_texel_size();
+	// Milestone 264: a caster whose box across the light (its shadow's extent) is under min_caster_texels of a level's
+	// texels is neither drawn on that level nor makes its pages there drawn again when it moves, appears or settles.
+	const float min_caster_texels = Fellow::vsm_min_caster_texels();
+	auto too_small = [&](real_t p_extent, int p_level) -> bool {
+		return min_caster_texels > 0.0f && float(p_extent) < min_caster_texels * texel0 * float(1 << p_level);
+	};
 	const int pool_pages = Fellow::vsm_pool_size() / Fellow::VSM_PAGE;
 	constexpr int W = Fellow::VSM_WINDOW;
 	constexpr int P = Fellow::VSM_PAGE;
@@ -3595,6 +3601,9 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		const real_t eu = Math::abs(ax.x) * e.x + Math::abs(ax.y) * e.y + Math::abs(ax.z) * e.z;
 		const real_t ev_ = Math::abs(ay.x) * e.x + Math::abs(ay.y) * e.y + Math::abs(ay.z) * e.z;
 		for (int l = 0; l < levels; l++) {
+			if (too_small(2 * MAX(eu, ev_), l)) {
+				break; // (coarser levels' texels are larger still)
+			}
 			mark_rect(l, u - eu, v - ev_, u + eu, v + ev_, DIRTY_STATIC);
 		}
 	}
@@ -3710,12 +3719,16 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		movers++;
 		const Rect2 now(cd.u0, cd.v0, cd.u1 - cd.u0, cd.v1 - cd.v0);
 		const Rect2 *prev = st->dynamic_prev.getptr(cd.geometry);
+		const real_t extent = MAX(cd.u1 - cd.u0, cd.v1 - cd.v0);
+		const real_t prev_extent = prev != nullptr ? MAX(prev->size.x, prev->size.y) : real_t(0);
 		for (int l = 0; l < levels; l++) {
 			if (!dynamic_at(cd, l) || l >= coarse_from) {
 				continue; // (milestone 258: no dynamic casters on the coarse levels)
 			}
-			mark_rect(l, cd.u0, cd.v0, cd.u1, cd.v1, DIRTY_DYNAMIC);
-			if (prev != nullptr) {
+			if (!too_small(extent, l)) {
+				mark_rect(l, cd.u0, cd.v0, cd.u1, cd.v1, DIRTY_DYNAMIC);
+			}
+			if (prev != nullptr && !too_small(prev_extent, l)) {
 				mark_rect(l, prev->position.x, prev->position.y, prev->position.x + prev->size.x, prev->position.y + prev->size.y, DIRTY_DYNAMIC);
 			}
 		}
@@ -3725,7 +3738,11 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	for (const KeyValue<RenderGeometryInstance *, Rect2> &E : st->dynamic_prev) {
 		if (!dynamic_now.has(E.key)) {
 			movers_gone++;
+			const real_t extent = MAX(E.value.size.x, E.value.size.y);
 			for (int l = 0; l < levels; l++) {
+				if (too_small(extent, l)) {
+					break;
+				}
 				mark_rect(l, E.value.position.x, E.value.position.y, E.value.position.x + E.value.size.x, E.value.position.y + E.value.size.y, DIRTY_STATIC);
 			}
 		}
@@ -3867,7 +3884,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 				const int y0 = MAX(int(Math::floor(cd.v0 / s)) - f.window[l][1], 0);
 				const int x1 = MIN(int(Math::floor(cd.u1 / s)) - f.window[l][0], W - 1);
 				const int y1 = MIN(int(Math::floor(cd.v1 / s)) - f.window[l][1], W - 1);
-				if (x0 > x1 || y0 > y1 || drawn_in(x0, y0, x1, y1) == 0 || !in_level(cd, l)) {
+				if (x0 > x1 || y0 > y1 || drawn_in(x0, y0, x1, y1) == 0 || !in_level(cd, l) || too_small(MAX(cd.u1 - cd.u0, cd.v1 - cd.v0), l)) {
 					continue;
 				}
 				for (int ry = y0 / R; ry <= y1 / R; ry++) {
