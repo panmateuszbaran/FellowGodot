@@ -586,7 +586,7 @@ void main() {
 	float jitter = fract(52.9829189 * fract(dot(vec2(pos) + 5.588238 * float(int(params.misc.w) & 63), vec2(0.06711056, 0.00583715))));
 	vec3 sun = params.sun_direction.xyz;
 	float cos_theta = dot(d, sun);
-	bool atmosphere = (params.flags.x & 1) != 0;
+	bool atmosphere = params.flags.x != 0;
 	vec3 sky_top = params.ambient_color.rgb;
 	if (atmosphere) {
 		// The sky's light from above (its zenith and mid-elevation radiance, over the upper hemisphere).
@@ -661,11 +661,6 @@ void main() {
 			bool real = params.flags.w >= 2;
 			// Decision 0324: finer steps for the finer octaves (12 m near the camera, 21 m at 3 km).
 			float dt = min(real ? 0.012 + t * 0.003 : 0.025 + t * 0.004, dt_coarse);
-			if ((params.flags.x & 2) != 0 && T < 0.25) {
-				// Milestone 269 (decision 0411): deep in a cloud — under a quarter of the light behind it still showing —
-				// a sample counts for a quarter or less: twice the step.
-				dt = min(dt * 2.0, dt_coarse);
-			}
 			float density = cloud_density_lod(p, true, real ? t * lod_scale : 1e4, true);
 			if (density <= 0.0) {
 				empty++;
