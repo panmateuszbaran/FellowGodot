@@ -1432,6 +1432,11 @@ float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own
 	vec2 org_s = fellow_vsm.header.origin[ls].xy;
 	ivec2 cpage_s = ivec2(floor(org_s + pxy / ts)) >> 7;
 	ivec2 cbase_s = fellow_vsm_page_base(ls, ls, cpage_s);
+	// (header flags bit 19, milestone 269's trial: every other search tap — a quad's pixels 0, 2, 4, 6 then 8, 10)
+	if ((fellow_vsm.header.flags & (1u << 19)) != 0u) {
+		first *= 2u;
+		stride *= 2u;
+	}
 	for (uint i0 = first; i0 < n; i0 += 4u * stride) {
 		vec2 xy[4];
 		[[unroll]] for (uint j = 0u; j < 4u; j++) {

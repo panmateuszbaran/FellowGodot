@@ -5536,7 +5536,7 @@ void RenderForwardClustered::_fellow_vsm_begin(RenderDataRD *p_render_data) {
 	const bool orthogonal = proj.is_orthogonal();
 	// (milestone 258: bit 1 the cascades drawn this frame; bits 8-15 the first coarse level)
 	h.flags = (orthogonal ? 1u : 0u) | (f->cascades_drawn ? 2u : 0u) | (uint32_t(CLAMP(f->coarse_from, 0, 255)) << 8);
-	h.flags |= uint32_t(CLAMP((int)GLOBAL_GET_CACHED(int, "rendering/fellow/debug/vsm_soft_variant"), 0, 7)) << 16; // decision 0400's experiments
+	h.flags |= uint32_t(CLAMP((int)GLOBAL_GET_CACHED(int, "rendering/fellow/debug/vsm_soft_variant"), 0, 15)) << 16; // decision 0400's experiments
 	// Milestone 268 (decision 0410): under a temporal filter (TAA, FSR 2/3, MetalFX's) the soft filter takes every other
 	// tap of its kernel — its rotation turns every frame, and the frames between fill in the rest (bit 17).
 	const RSE::ViewportScaling3DMode scaling = rb->get_scaling_3d_mode();
