@@ -120,6 +120,9 @@ func _init() -> void:
 			_omni_dp_level = true
 		elif a.begins_with("--env_set="):
 			_env_set = a.get_slice("=", 1).split(",")
+		elif a.begins_with("--gas_set="):
+			# (milestone 265: --gas_set=<part of a gas volume's path>:<property>:<value>, e.g. Osteria:sleep_distance:1)
+			_gas_set.append(a.get_slice("=", 1))
 		elif a == "--perf=1":
 			_perf = true
 			_draw_all = true
@@ -192,6 +195,11 @@ func _init() -> void:
 	_skel = _player.get_node("Model/Mannequin/Skeleton3D")
 	_skel.skeleton_updated.connect(_on_posed)
 	await process_frame
+	for gs in _gas_set:
+		for g in sc.find_children("*", "FellowGasVolume3D", true, false):
+			if str(g.get_path()).contains(gs.get_slice(":", 0)):
+				g.set(gs.get_slice(":", 1), str_to_var(gs.get_slice(":", 2)))
+				print("climb_look: gas %s %s = %s" % [g.get_path(), gs.get_slice(":", 1), g.get(gs.get_slice(":", 1))])
 	if _omni_dp != "":
 		# (milestone 219: the shadowed omni lights dual paraboloid — all, the gas volumes' fire lights or the others —
 		# or "cube": every one a cube's, the brazier's too)
@@ -326,6 +334,13 @@ func _init() -> void:
 					var name := rd.get_captured_timestamp_name(k - 1)
 					var dt := float(rd.get_captured_timestamp_gpu_time(k) - rd.get_captured_timestamp_gpu_time(k - 1)) / 1e6
 					_pass_sum[name] = float(_pass_sum.get(name, 0.0)) + dt
+		if i >= _skip and _perf:
+			# Milestone 265: which gas volumes were stepped (awake) in the measured frames.
+			if _gas_nodes.is_empty():
+				_gas_nodes = root.find_children("*", "FellowGasVolume3D", true, false)
+			for g in _gas_nodes:
+				if is_instance_valid(g) and not g.call("is_sleeping"):
+					_gas_awake[str(g.get_path())] = int(_gas_awake.get(str(g.get_path()), 0)) + 1
 		if _shadow_info and i >= _skip:
 			var svp := root.get_viewport_rid()
 			_shadow_draws += RenderingServer.viewport_get_render_info(svp, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
@@ -380,6 +395,9 @@ func _init() -> void:
 			for k in _vsm_sum:
 				mparts.append("%s=%.1f" % [str(k).trim_prefix("shadows_virtual_"), float(_vsm_sum[k]) / _shadow_frames])
 			print("climb_look: virtual shadows mean " + " ".join(mparts))
+	if _perf:
+		for gp in _gas_awake:
+			print("climb_look: gas awake %d frames: %s" % [_gas_awake[gp], gp])
 	if _perf and _perf_gpu.size() > 0:
 		var g := Array(_perf_gpu)
 		var c := Array(_perf_cpu)
@@ -615,6 +633,9 @@ var _shadow_draws := 0
 var _shadow_prims := 0
 var _shadow_frames := 0
 var _vsm_sum := {} # milestone 263: the virtual shadow map's counts summed over the measured frames
+var _gas_set: PackedStringArray = [] # milestone 265: --gas_set=<path part>:<property>:<value>
+var _gas_awake := {} # milestone 265: per gas volume, the measured frames it was stepped in
+var _gas_nodes: Array[Node] = []
 var _pass_sum := {}
 var _pass_frames := 0
 var _perf_gpu: PackedFloat64Array = []
