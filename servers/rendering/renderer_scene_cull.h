@@ -1245,6 +1245,8 @@ public:
 		bool wind_far = false; // moved only by the wind: static on the coarse levels (decision 0125)
 		bool ranged = false; // a visibility range (decision 0272)
 		uint32_t hlod = 0; // InstanceData::FLAG_FELLOW_HLOD_*
+		Vector3 center; // milestone 270: its box's centre and half diagonal (the levels its pixels ask for)
+		real_t radius = 0;
 	};
 	struct FellowVSMState {
 		uint32_t state_id = 0;

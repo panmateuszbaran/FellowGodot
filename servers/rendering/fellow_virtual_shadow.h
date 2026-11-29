@@ -135,6 +135,20 @@ inline bool vsm_unasked_static() {
 	return GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/virtual/unasked_static");
 }
 
+// Milestone 270: the pages under the dynamic casters the camera sees, on the levels the pixels around them ask for, asked
+// for in the frame (not a few frames late, when its requests are read back): a view turned back to, or cut to, has its
+// people's shadows in its first frames.
+inline bool vsm_predict_dynamic() {
+	return GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/virtual/predict_dynamic");
+}
+
+// Milestone 270: a page holding the static casters alone (the near band's, the coarse levels', those no pixel asks for)
+// is marked so in the table (the soft shadows look past it to a coarser level) only while a dynamic caster is over it:
+// without one it is whole.
+inline bool vsm_complete_static_pages() {
+	return GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/virtual/complete_static_pages");
+}
+
 inline bool vsm_mark_transparent() {
 	return GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/virtual/mark_transparent");
 }
@@ -292,6 +306,8 @@ struct VSMStats {
 	SafeNumeric<uint64_t> scan_usec; // milestone 263: the scan of the scenario's instances for casters, the last frame
 	SafeNumeric<uint64_t> instances; // the scenario's instances scanned
 	SafeNumeric<uint64_t> candidates; // the casters near enough to the window found
+	SafeNumeric<uint64_t> predicted_casters; // milestone 270: the dynamic casters the camera sees, their pages asked for, the last frame
+	SafeNumeric<uint64_t> predicted_pages; // the pages so asked for that no pixel had (read back), the last frame
 };
 
 inline VSMStats &vsm_stats() {

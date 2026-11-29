@@ -6,7 +6,7 @@ extends SceneTree
 ##
 ##   godot --path showcase --rendering-driver vulkan --resolution 1280x720 -s res://tools/vsm_look.gd -- \
 ##       --out=<dir> [--views=row,near,far,top] [--settle=12] [--vsm=1] [--setting=<a project setting>=<value>]...
-##       [--atlas=4096] [--split=0.1] [--move=1] [--scatter=10000] [--settle_first=40] [--sun_size=2.5] [--blur=1]
+##       [--atlas=4096] [--split=0.1] [--move=1] [--scatter=10000] [--settle_first=40] [--settle_last=2] [--sun_size=2.5] [--blur=1]
 ##       [--taa=1]
 ##
 ## --scatter=N: N more boxes scattered over 400 x 400 m (the scene cull's time for many instances);
@@ -14,6 +14,9 @@ extends SceneTree
 ## 16384 with --split=0.02 and one split makes a reference near the camera); --move=1: the ball swings (a dynamic
 ## caster) between frames. --sun_size: the sun's angular size (degrees; 0, the default: sharp shadows) with its shadow
 ## blur (--blur, 1) — milestone 259's soft shadows; --taa=1: the viewport's TAA (the soft filters' noise averaged).
+## --settle_first / --settle_last: the first and the last view's frames (the others' --settle); --views=near,top,near
+## --settle_first=100 --settle_last=1: a view turned back to, its first frame (milestone 270; the lab's casters are
+## static from their 60th frame on: directional_cache_static_frames).
 ## The showcase's clouds are turned off (their shadows drift with the wall clock: pictures of one view would differ
 ## from run to run); --clouds=1 keeps them.
 
@@ -157,6 +160,7 @@ func _init() -> void:
 	var views := PackedStringArray(VIEWS.keys())
 	var settle := 12
 	var settle_first := -1 # (milestone 258: the first view's frames; the others' --settle: a cut's first frames)
+	var settle_last := -1 # (milestone 270: the last view's frames — a return to a view, its first frames)
 	var move := false
 	if not OS.get_cmdline_user_args().has("--clouds=1"):
 		ProjectSettings.set_setting("rendering/fellow/post/clouds/enabled", false)
@@ -169,6 +173,8 @@ func _init() -> void:
 			settle = int(a.get_slice("=", 1))
 		elif a.begins_with("--settle_first="):
 			settle_first = int(a.get_slice("=", 1))
+		elif a.begins_with("--settle_last="):
+			settle_last = int(a.get_slice("=", 1))
 		elif a == "--vsm=1":
 			ProjectSettings.set_setting("rendering/fellow/shadows/virtual/enabled", true)
 		elif a == "--vsm=0":
@@ -222,12 +228,16 @@ func _init() -> void:
 	cam.make_current()
 
 	var first := true
+	var vi := 0
 	for v in views:
 		var spec: Array = VIEWS[v]
 		cam.fov = spec[2]
 		cam.look_at_from_position(spec[0], spec[1])
 		var frames := settle_first if first and settle_first >= 0 else settle
+		if vi == views.size() - 1 and settle_last >= 0:
+			frames = settle_last
 		first = false
+		vi += 1
 		for i in frames:
 			if move and _ball:
 				_ball.position.x = 2.9 + sin(float(i) * 0.7) * 0.5

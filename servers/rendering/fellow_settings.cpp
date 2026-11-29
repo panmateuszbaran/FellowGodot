@@ -310,6 +310,8 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/shadows/virtual/mark_transparent", true); // milestone 262
 	GLOBAL_DEF("rendering/fellow/shadows/virtual/unasked_static", true); // milestone 263
 	GLOBAL_DEF("rendering/fellow/shadows/virtual/soft_half_taps_temporal", true); // milestone 268
+	GLOBAL_DEF("rendering/fellow/shadows/virtual/predict_dynamic", true); // milestone 270
+	GLOBAL_DEF("rendering/fellow/shadows/virtual/complete_static_pages", true); // milestone 270
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/min_caster_texels", PROPERTY_HINT_RANGE, "0,8,0.05"), 1.0); // milestone 264
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/soft_search_distance", PROPERTY_HINT_RANGE, "0,200,0.1,suffix:m"), 20.0); // milestone 259
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/geometry/cluster_min_surface_triangles", PROPERTY_HINT_RANGE, "256,1048576,1"), 32768);
@@ -779,6 +781,8 @@ Dictionary Fellow::get_stats_dictionary() {
 		d["shadows_virtual_static_draws_coarse"] = Fellow::vsm_stats().static_draws_coarse.get();
 		d["shadows_virtual_instances"] = Fellow::vsm_stats().instances.get();
 		d["shadows_virtual_candidates"] = Fellow::vsm_stats().candidates.get();
+		d["shadows_virtual_predicted_casters"] = Fellow::vsm_stats().predicted_casters.get(); // milestone 270
+		d["shadows_virtual_predicted_pages"] = Fellow::vsm_stats().predicted_pages.get();
 		d["geometry_cluster_dag_prepare_usec"] = cs.prepare_usec.get(); // decision 0384
 		d["geometry_cluster_dag_parallel_walks"] = cs.parallel_walks.get();
 		d["geometry_cluster_dag_cache_hits"] = cs.cache_hits.get();

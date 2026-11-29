@@ -3427,7 +3427,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		r_rect[2] = MIN(int32_t(Math::floor((cu + coarse_reach) / s)), f.window[p_level][0] + W - 1);
 		r_rect[3] = MIN(int32_t(Math::floor((cv + coarse_reach) / s)), f.window[p_level][1] + W - 1);
 	};
-	// (the requests' bits: 1 a pixel's, 2 the near band's, 4 the coarse levels')
+	// (the requests' bits: 1 a pixel's, 2 the near band's, 4 the coarse levels', 8 predicted (milestone 270))
 	auto request = [&](int p_level, const Vector2i &p_page, uint8_t p_bit) {
 		uint8_t *v = st->requested[p_level].getptr(p_page);
 		if (v != nullptr) {
@@ -3477,6 +3477,85 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		}
 	}
 	Fellow::vsm_stats().band.set(band_count);
+
+	// Milestone 270: the dynamic casters the camera sees this frame (last frame's casters, their boxes then): the pages
+	// under them on the levels the pixels around them ask for (their depths' levels, as the pixels' marks; the soft
+	// shadows' search level, as far as its radius reaches), asked for now. A page no pixel asked for in the requests
+	// read back (a view turned back to, a cut, people walking into the view) is made with them in this frame rather than
+	// a few frames later; a page holding the static casters alone would show none of their shadows until then.
+	uint32_t predicted_casters = 0;
+	uint32_t predicted_pages = 0;
+	if (Fellow::vsm_predict_dynamic() && st->footprint > 0.0f && p_cull_data.camera_matrix != nullptr && !p_cull_data.camera_matrix->is_orthogonal() && !st->candidates.is_empty()) {
+		HashMap<RenderGeometryInstance *, uint32_t> dyn;
+		for (uint32_t i = 0; i < st->candidates.size(); i++) {
+			if (st->candidates[i].dynamic) {
+				dyn.insert(st->candidates[i].geometry, i);
+			}
+		}
+		if (!dyn.is_empty()) {
+			const Vector3 fwd = -p_cam_transform.basis.get_column(Vector3::AXIS_Z).normalized();
+			const float angular = RSG::light_storage->light_get_param(base, RSE::LIGHT_PARAM_SIZE);
+			const float blur = RSG::light_storage->light_get_param(base, RSE::LIGHT_PARAM_SHADOW_BLUR);
+			const float soft_radius = (angular > 0.0f && blur > 0.0f) ? Fellow::vsm_soft_distance() * Math::tan(Math::deg_to_rad(angular)) * blur : 0.0f;
+			const int level_search = soft_radius > 0.0f ? CLAMP(int(Math::ceil(Math::log2(soft_radius / (16.0f * texel0)))), 0, levels - 1) : -1;
+			auto level_at = [&](real_t p_z) -> int {
+				const float size = float(MAX(p_z, real_t(0.01))) * st->footprint;
+				return CLAMP(int(Math::ceil(Math::log2(size / texel0) + f.lod_bias)), 0, levels - 1);
+			};
+			auto predict = [&](int p_level, real_t p_u0, real_t p_v0, real_t p_u1, real_t p_v1) {
+				const double s = page_size[p_level];
+				const int32_t x0 = MAX(int32_t(Math::floor(p_u0 / s)), f.window[p_level][0]);
+				const int32_t y0 = MAX(int32_t(Math::floor(p_v0 / s)), f.window[p_level][1]);
+				const int32_t x1 = MIN(int32_t(Math::floor(p_u1 / s)), f.window[p_level][0] + W - 1);
+				const int32_t y1 = MIN(int32_t(Math::floor(p_v1 / s)), f.window[p_level][1] + W - 1);
+				for (int32_t y = y0; y <= y1; y++) {
+					for (int32_t x = x0; x <= x1; x++) {
+						const Vector2i k(x, y);
+						uint8_t *v = st->requested[p_level].getptr(k);
+						if (v == nullptr) {
+							st->requested[p_level].insert(k, 8);
+							predicted_pages++;
+						} else {
+							if (!(*v & (1 | 8))) {
+								predicted_pages++;
+							}
+							*v |= 8;
+						}
+					}
+				}
+			};
+			const PagedArray<RenderGeometryInstance *> &seen = scene_cull_result.geometry_instances;
+			for (uint64_t i = 0; i < seen.size(); i++) {
+				const uint32_t *ci = dyn.getptr(seen[i]);
+				if (ci == nullptr) {
+					continue;
+				}
+				const FellowVSMCandidate &c = st->candidates[*ci];
+				dyn.erase(seen[i]); // (one geometry, several surfaces drawn)
+				const real_t z = fwd.dot(c.center - co);
+				if (z + c.radius < 0.0 || z - c.radius > real_t(f.max_distance)) {
+					continue;
+				}
+				predicted_casters++;
+				const int l0 = level_at(z - c.radius);
+				const int l1 = MIN(level_at(MIN(z + c.radius, real_t(f.max_distance))), coarse_from - 1);
+				const real_t extent = MAX(c.u1 - c.u0, c.v1 - c.v0);
+				for (int l = l0; l <= l1; l++) {
+					if (too_small(extent, l)) {
+						break;
+					}
+					const real_t m = real_t(4.5 * double(texel0) * double(1 << l)); // (a pixel's marks reach 4.5 texels)
+					predict(l, c.u0 - m, c.v0 - m, c.u1 + m, c.v1 + m);
+				}
+				if (level_search > l1 && level_search < coarse_from && !too_small(extent, level_search)) {
+					const real_t m = real_t(soft_radius) + real_t(2.0 * double(texel0) * double(1 << level_search));
+					predict(level_search, c.u0 - m, c.v0 - m, c.u1 + m, c.v1 + m);
+				}
+			}
+		}
+	}
+	Fellow::vsm_stats().predicted_casters.set(predicted_casters);
+	Fellow::vsm_stats().predicted_pages.set(predicted_pages);
 	f.cascades_drawn = !fellow_vsm_skip_cascades;
 	Fellow::vsm_stats().coarse.set(coarse_count);
 
@@ -3673,6 +3752,10 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		const bool unchanged = frame32 - idata.fellow_change_frame >= static_frames32;
 		cd.dynamic = !(cacheable && unchanged && !(idata.flags & InstanceData::FLAG_FELLOW_SHADOW_NOCACHE));
 		cd.wind_far = cd.dynamic && cacheable && unchanged && !(idata.flags & InstanceData::FLAG_FELLOW_SHADOW_NOCACHE_FAR);
+		if (cd.dynamic) {
+			cd.center = Vector3(cx, cy, cz);
+			cd.radius = Math::sqrt(ex * ex + ey * ey + ez * ez);
+		}
 		cd.ranged = idata.visibility_index != -1;
 		cd.hlod = hlod;
 		st->candidates.push_back(cd);
@@ -3768,6 +3851,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	uint32_t drawn_dyn[3] = { 0, 0, 0 }; // (milestone 263: pages made again for their dynamic casters alone, levels 0-2, 3-5, 6+)
 	uint32_t drawn_st[3] = { 0, 0, 0 }; // (static layers drawn, the same levels)
 	const bool unasked_static = Fellow::vsm_unasked_static();
+	const bool complete_static = Fellow::vsm_complete_static_pages();
 	for (int l = 0; l < levels; l++) {
 		uint8_t *d = dirty.ptr() + size_t(l) * W * W;
 		uint8_t any = 0;
@@ -3777,13 +3861,14 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 			uint32_t entry = E.value.phys + 1;
 			resident++;
 			uint8_t bits = d[ry * W + rx];
+			const bool dynamic_over = (bits & DIRTY_DYNAMIC) != 0; // (milestone 270: a dynamic caster over it, now or the frame before)
 			// Milestone 260: a page of the near band no pixel asks for holds the static casters alone (as the coarse levels'):
 			// made again from its static layer once, when it held dynamic casters. Milestone 263: so does a page of a finer
 			// level no pixel asks for any more (kept from earlier frames) — a pixel looks up its own level and coarser ones.
 			bool static_only = l >= coarse_from;
 			if (l < coarse_from && (l >= band_from || unasked_static)) {
 				const uint8_t *rq = st->requested[l].getptr(E.key);
-				static_only = rq == nullptr || !(*rq & 1);
+				static_only = rq == nullptr || !(*rq & (1 | 8)); // (milestone 270: or predicted)
 			}
 			if (bits & DIRTY_STATIC) {
 				bits |= DIRTY_DYNAMIC; // (made again from its new static layer)
@@ -3804,7 +3889,9 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 				f.copy_pages.push_back(E.value.phys);
 				E.value.dyn = !static_only;
 			}
-			if (static_only) {
+			// Milestone 270: a page holding the static casters alone with no dynamic caster over it is whole (the soft
+			// shadows take it as any other).
+			if (static_only && (dynamic_over || !complete_static)) {
 				entry |= Fellow::VSM_ENTRY_STATIC_ONLY;
 			}
 			any |= bits;
