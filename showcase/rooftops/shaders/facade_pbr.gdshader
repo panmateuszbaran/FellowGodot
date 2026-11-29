@@ -84,7 +84,15 @@ void fragment() {
 	float pdepth = 0.0;
 	vec2 gdx = dFdx(uv_a);
 	vec2 gdy = dFdy(uv_a);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// (textureQueryLod is high-end only: the level from the derivatives, as the hardware computes it isotropically)
+	vec2 hsize = vec2(textureSize(height_tex, 0));
+	vec2 hdx = gdx * hsize;
+	vec2 hdy = gdy * hsize;
+	float hlod = filtered_relief ? max(0.5 * log2(max(max(dot(hdx, hdx), dot(hdy, hdy)), 1e-8)), 0.0) : 0.0;
+#else
 	float hlod = filtered_relief ? max(textureQueryLod(height_tex, uv_a).y, 0.0) : 0.0;
+#endif
 	float pfade = filtered_relief ? 1.0 - smoothstep(1.5, 3.5, hlod) : 1.0;
 	float cdepth = 0.0;
 	if (parallax_depth > 0.0 && !anti_tile) {

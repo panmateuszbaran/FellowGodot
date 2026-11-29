@@ -9,6 +9,11 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 285 — the showcase's walls under Compatibility (2026-11-29)
+
+- Decision 0425: the showcase's façade shader no longer calls `textureQueryLod()` under the Compatibility renderer
+  (high-end only: the walls had failed to compile there); every showcase shader compiles under all three renderers.
+
 ## Milestone 284 — the strands indoors (2026-11-29)
 
 - Decision 0424: the strands' ambient light from SDFGI's probes where its cascades reach (the environment's elsewhere),
