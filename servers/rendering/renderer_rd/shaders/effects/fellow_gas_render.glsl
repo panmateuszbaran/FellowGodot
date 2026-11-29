@@ -249,6 +249,12 @@ layout(set = 0, binding = 8, std140) uniform DirectionalLights {
 }
 directional_lights;
 layout(set = 0, binding = 9) uniform sampler2D directional_shadow_atlas;
+// Milestone 265 (decision 0407): bit i set when a ray reached volume i in front of the depth buffer (read back).
+layout(set = 0, binding = 13, std430) restrict buffer Seen {
+	uint bits;
+}
+seen;
+
 // Milestone 258: the view's virtual shadow map (decision 0399), the sun's shadow on the smoke where it has it.
 #define FELLOW_VSM_SET 0
 #define FELLOW_VSM_POOL_BINDING 11
@@ -344,6 +350,9 @@ void main() {
 		t.y = min(t.y, t_scene);
 		if (t.x >= t.y) {
 			continue;
+		}
+		if ((seen.bits & (1u << uint(i))) == 0u) {
+			atomicOr(seen.bits, 1u << uint(i));
 		}
 		float ds = v.emission.z;
 		int steps = min(int(ceil((t.y - t.x) / ds)), params.counts.y);

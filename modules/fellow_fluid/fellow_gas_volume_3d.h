@@ -100,6 +100,9 @@ private:
 	double offscreen_time = 0.0;
 	bool sleeping = false;
 	bool sleeping_offscreen = false;
+	int unseen_step_interval = 1; // milestone 265: while no view's ray reaches the gas, one physics tick in this many stepped
+	int ticks_owed = 0; // the ticks since the last step (milestone 265)
+	bool unseen = false;
 	int substeps = 1;
 	float time_scale = 1.0f;
 	int prewarm_steps = 0;
@@ -198,7 +201,7 @@ private:
 	Basis _world_to_grid_axes() const; // world vectors (m/s) to the grid's axes (local units)
 	Vector3 _snapped_origin() const;
 	void _configure();
-	void _queue_step(bool p_read_emission);
+	void _queue_step(bool p_read_emission, float p_dt_scale = 1.0f);
 	void _send_render();
 	void _gather_obstacles(void *r_step) const;
 	void _gather_emitters(void *r_step) const;
@@ -236,6 +239,9 @@ public:
 	void set_sleep_offscreen(float p_seconds) { sleep_offscreen = MAX(p_seconds, 0.0f); }
 	float get_sleep_offscreen() const { return sleep_offscreen; }
 	bool is_sleeping() const { return sleeping; }
+	void set_unseen_step_interval(int p_ticks) { unseen_step_interval = CLAMP(p_ticks, 1, 8); }
+	int get_unseen_step_interval() const { return unseen_step_interval; }
+	bool is_unseen() const { return unseen; }
 	void set_substeps(int p_substeps) { substeps = CLAMP(p_substeps, 1, 8); }
 	int get_substeps() const { return substeps; }
 	void set_time_scale(float p_scale) { time_scale = MAX(p_scale, 0.0f); }

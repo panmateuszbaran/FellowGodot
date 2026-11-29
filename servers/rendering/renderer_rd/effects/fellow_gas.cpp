@@ -34,6 +34,7 @@
 
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
+#include "core/os/os.h"
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
@@ -45,6 +46,28 @@ using namespace RendererRD;
 
 FellowGas *FellowGas::singleton = nullptr;
 SafeNumeric<uint32_t> FellowGas::next_id;
+Mutex FellowGas::seen_mutex;
+HashMap<uint32_t, uint64_t> FellowGas::seen_usec;
+
+uint64_t FellowGas::volume_seen_usec(uint32_t p_id) {
+	MutexLock lock(seen_mutex);
+	const uint64_t *t = seen_usec.getptr(p_id);
+	return t ? *t : 0;
+}
+
+void FellowGas::_seen_read(const Vector<uint8_t> &p_data, const PackedInt32Array &p_ids) {
+	if (p_data.size() < 4) {
+		return;
+	}
+	const uint32_t bits = *reinterpret_cast<const uint32_t *>(p_data.ptr());
+	const uint64_t now = OS::get_singleton()->get_ticks_usec();
+	MutexLock lock(seen_mutex);
+	for (int i = 0; i < p_ids.size() && i < 32; i++) {
+		if (bits & (1u << i)) {
+			seen_usec[uint32_t(p_ids[i])] = now;
+		}
+	}
+}
 
 static RID _fellow_gas_tex3d(RD::DataFormat p_format, const Vector3i &p_size, uint32_t p_usage) {
 	RD::TextureFormat tf;
@@ -121,6 +144,7 @@ FellowGas::FellowGas() {
 	zeros.resize(sizeof(RenderUBO));
 	zeros.fill(0);
 	render_ubo = RD::get_singleton()->uniform_buffer_create(sizeof(RenderUBO), zeros);
+	seen_buffer = RD::get_singleton()->storage_buffer_create(16);
 	dummy_3d = _fellow_gas_tex3d(RD::DATA_FORMAT_R16G16B16A16_SFLOAT, Vector3i(1, 1, 1), RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT);
 	RD::get_singleton()->texture_clear(dummy_3d, Color(0, 0, 0, 0), 0, 1, 0, 1);
 
@@ -182,7 +206,7 @@ FellowGas::~FellowGas() {
 	if (burn_ready) {
 		burn_shader.version_free(burn_version);
 	}
-	RID rids[] = { render_ubo, dummy_3d, linear_sampler, linear_mip_sampler, nearest_sampler };
+	RID rids[] = { render_ubo, seen_buffer, dummy_3d, linear_sampler, linear_mip_sampler, nearest_sampler };
 	for (RID r : rids) {
 		if (r.is_valid()) {
 			RD::get_singleton()->free_rid(r);
@@ -1305,7 +1329,9 @@ void FellowGas::render(RID p_color, RID p_depth, RID p_trace, RID p_trace_depth)
 		const bool vsm = frame.vsm_pool.is_valid() && frame.vsm_buffer.is_valid();
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 11, vsm ? frame.vsm_pool : _fellow_vsm_dummy_pool()));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 12, vsm ? frame.vsm_buffer : _fellow_vsm_dummy_buffer()));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 13, seen_buffer)); // milestone 265
 		RID set = UniformSetCacheRD::get_singleton()->get_cache_vec(shader, 0, uniforms);
+		RD::get_singleton()->buffer_clear(seen_buffer, 0, 16);
 		RD::ComputeListID list = RD::get_singleton()->compute_list_begin();
 		RD::get_singleton()->compute_list_bind_compute_pipeline(list, render_pipelines[trace_mode]);
 		RD::get_singleton()->compute_list_bind_uniform_set(list, set, 0);
@@ -1315,6 +1341,12 @@ void FellowGas::render(RID p_color, RID p_depth, RID p_trace, RID p_trace_depth)
 		const int hy1 = MIN((frame_rect.position.y + frame_rect.size.y + 1) / 2, trace_size.y);
 		RD::get_singleton()->compute_list_dispatch_threads(list, MAX(hx1 - hx0, 1), MAX(hy1 - hy0, 1), 1);
 		RD::get_singleton()->compute_list_end();
+		// Milestone 265: which of the traced volumes a ray reached, for their nodes' unseen_step_interval.
+		PackedInt32Array ids;
+		for (uint32_t i = 0; i < frame_volumes.size() && i < MAX_RENDERED; i++) {
+			ids.push_back(int32_t(frame_volumes[i]));
+		}
+		RD::get_singleton()->buffer_get_data_async(seen_buffer, callable_mp_static(&FellowGas::_seen_read).bind(ids), 0, 4);
 	}
 	RENDER_TIMESTAMP("FellowEngine Gas Composite");
 	{

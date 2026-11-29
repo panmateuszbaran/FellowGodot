@@ -562,6 +562,7 @@ func _fireplace() -> void:
 	gas.set("fire_light_smoothing", 0.15)
 	gas.set("fire_light_energy", 1.4)
 	gas.set("sleep_distance", 45.0)
+	gas.set("unseen_step_interval", 3) # (milestone 265: from the square, behind the osteria's walls, a tick in three)
 	gas.position = Vector3(0, hearth, zb + depth * 0.5)
 	_rn.add_child(gas)
 	_fire = gas

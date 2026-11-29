@@ -341,6 +341,8 @@ func _init() -> void:
 			for g in _gas_nodes:
 				if is_instance_valid(g) and not g.call("is_sleeping"):
 					_gas_awake[str(g.get_path())] = int(_gas_awake.get(str(g.get_path()), 0)) + 1
+				if is_instance_valid(g) and g.has_method("is_unseen") and g.call("is_unseen"):
+					_gas_unseen[str(g.get_path())] = int(_gas_unseen.get(str(g.get_path()), 0)) + 1
 		if _shadow_info and i >= _skip:
 			var svp := root.get_viewport_rid()
 			_shadow_draws += RenderingServer.viewport_get_render_info(svp, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
@@ -397,7 +399,7 @@ func _init() -> void:
 			print("climb_look: virtual shadows mean " + " ".join(mparts))
 	if _perf:
 		for gp in _gas_awake:
-			print("climb_look: gas awake %d frames: %s" % [_gas_awake[gp], gp])
+			print("climb_look: gas awake %d frames (unseen %d): %s" % [_gas_awake[gp], _gas_unseen.get(gp, 0), gp])
 	if _perf and _perf_gpu.size() > 0:
 		var g := Array(_perf_gpu)
 		var c := Array(_perf_cpu)
@@ -636,6 +638,7 @@ var _vsm_sum := {} # milestone 263: the virtual shadow map's counts summed over 
 var _gas_set: PackedStringArray = [] # milestone 265: --gas_set=<path part>:<property>:<value>
 var _gas_awake := {} # milestone 265: per gas volume, the measured frames it was stepped in
 var _gas_nodes: Array[Node] = []
+var _gas_unseen := {} # milestone 265: per gas volume, the measured frames no view's ray reached it
 var _pass_sum := {}
 var _pass_frames := 0
 var _perf_gpu: PackedFloat64Array = []

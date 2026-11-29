@@ -70,6 +70,7 @@ func _gas(p_size: Vector3, p_y: float, p_shift: Vector3) -> Node3D:
 	v.set("resolution", resolution)
 	v.set("wind_from_scene", false) # (the scene's, scaled: _process)
 	v.set("sleep_distance", sleep)
+	v.set("unseen_step_interval", 3 if kind == "brazier" else 4) # (milestone 265: hidden by a building, a tick in 3 or 4)
 	v.set("edge_fade", 0.7)
 	v.set("prewarm_steps", 240)
 	v.set("physics_obstacles", false)

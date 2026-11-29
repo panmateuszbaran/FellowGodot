@@ -544,12 +544,12 @@ void FellowGasVolume3D::_gather_obstacles(void *r_step) const {
 	sp.obstacle_count = count;
 }
 
-void FellowGasVolume3D::_queue_step(bool p_read_emission) {
+void FellowGasVolume3D::_queue_step(bool p_read_emission, float p_dt_scale) {
 	FellowGas::StepParams sp;
 	memset(sp.emitters, 0, sizeof(sp.emitters));
 	memset(sp.obstacles, 0, sizeof(sp.obstacles));
 	const double tick = get_physics_process_delta_time();
-	sp.dt = float(tick * time_scale / substeps);
+	sp.dt = float(tick * time_scale / substeps) * p_dt_scale;
 	if (space == SPACE_WORLD) {
 		// The box follows the node by whole cells; the state shifts with it.
 		const Vector3 o = _snapped_origin();
@@ -835,10 +835,25 @@ void FellowGasVolume3D::_notification(int p_what) {
 				sleeping = sleeping_offscreen;
 			}
 			if (sleeping) {
+				ticks_owed = 0;
 				return;
 			}
+			// Milestone 265 (decision 0407): while no view's ray has reached the gas for a quarter of a second (a fire in a
+			// room the camera is outside, smoke behind a building), one tick in unseen_step_interval is stepped, by the
+			// ticks owed: the gas keeps going (its light, its sound, its burning objects), at a fraction of the cost.
+			ticks_owed++;
+			unseen = false;
+			if (unseen_step_interval > 1 && !Engine::get_singleton()->is_editor_hint()) {
+				const uint64_t seen = FellowGas::volume_seen_usec(volume_id);
+				unseen = OS::get_singleton()->get_ticks_usec() - seen > 250000;
+				if (unseen && ticks_owed < unseen_step_interval) {
+					return;
+				}
+			}
+			const float dt_scale = float(ticks_owed);
+			ticks_owed = 0;
 			for (int i = 0; i < substeps; i++) {
-				_queue_step(i == substeps - 1 && (fire_light || sound_enabled)); // the fire's emission: its light, its sound
+				_queue_step(i == substeps - 1 && (fire_light || sound_enabled), dt_scale); // the fire's emission: its light, its sound
 			}
 			// The gas moved: drawn (milestone 52; the editor draws only on a change) — while something emits or burns,
 			// and the 20 s after, as the smoke clears; an empty box asks for nothing.
@@ -1004,6 +1019,9 @@ void FellowGasVolume3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_sleep_offscreen", "seconds"), &FellowGasVolume3D::set_sleep_offscreen);
 	ClassDB::bind_method(D_METHOD("get_sleep_offscreen"), &FellowGasVolume3D::get_sleep_offscreen);
 	ClassDB::bind_method(D_METHOD("is_sleeping"), &FellowGasVolume3D::is_sleeping);
+	ClassDB::bind_method(D_METHOD("set_unseen_step_interval", "ticks"), &FellowGasVolume3D::set_unseen_step_interval);
+	ClassDB::bind_method(D_METHOD("get_unseen_step_interval"), &FellowGasVolume3D::get_unseen_step_interval);
+	ClassDB::bind_method(D_METHOD("is_unseen"), &FellowGasVolume3D::is_unseen);
 	ClassDB::bind_method(D_METHOD("set_substeps", "substeps"), &FellowGasVolume3D::set_substeps);
 	ClassDB::bind_method(D_METHOD("get_substeps"), &FellowGasVolume3D::get_substeps);
 	ClassDB::bind_method(D_METHOD("set_time_scale", "scale"), &FellowGasVolume3D::set_time_scale);
@@ -1132,6 +1150,7 @@ void FellowGasVolume3D::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "simulation_enabled"), "set_simulation_enabled", "is_simulation_enabled");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sleep_distance", PROPERTY_HINT_RANGE, "0,2000,1,or_greater,suffix:m"), "set_sleep_distance", "get_sleep_distance");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sleep_offscreen", PROPERTY_HINT_RANGE, "0,10,0.1,or_greater,suffix:s"), "set_sleep_offscreen", "get_sleep_offscreen");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "unseen_step_interval", PROPERTY_HINT_RANGE, "1,8,1"), "set_unseen_step_interval", "get_unseen_step_interval");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "substeps", PROPERTY_HINT_RANGE, "1,8,1"), "set_substeps", "get_substeps");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "time_scale", PROPERTY_HINT_RANGE, "0,4,0.01"), "set_time_scale", "get_time_scale");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "prewarm_steps", PROPERTY_HINT_RANGE, "0,10000,1"), "set_prewarm_steps", "get_prewarm_steps");

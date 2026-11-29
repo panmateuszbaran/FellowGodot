@@ -439,6 +439,12 @@ private:
 
 	static FellowGas *singleton;
 	static SafeNumeric<uint32_t> next_id;
+	// Milestone 265 (decision 0407): the volumes a view's trace found a ray reaching (in front of the depth buffer), one
+	// bit per traced volume, read back; when each was last seen (any thread).
+	RID seen_buffer;
+	static Mutex seen_mutex;
+	static HashMap<uint32_t, uint64_t> seen_usec;
+	static void _seen_read(const Vector<uint8_t> &p_data, const PackedInt32Array &p_ids);
 
 	FellowGasSimShaderRD sim_shader[2]; // half and full precision
 	RID sim_version[2];
@@ -523,6 +529,9 @@ public:
 	static bool rendering_enabled(); // rendering/fellow/fluid/gas_rendering (and FellowEngine on)
 	static void finalize();
 	static uint32_t allocate_id(); // any thread
+	// Milestone 265: when (OS ticks, usec) a ray of a view last reached the volume in front of the scene's depth (0:
+	// never, or not since it was configured); any thread.
+	static uint64_t volume_seen_usec(uint32_t p_id);
 	static int64_t estimate_vram_bytes(const Vector3i &p_res, bool p_high_precision);
 
 	// Render thread.

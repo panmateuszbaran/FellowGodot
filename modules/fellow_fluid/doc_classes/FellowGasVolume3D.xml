@@ -87,6 +87,12 @@
 				[code]true[/code] while the camera is farther than [member sleep_distance] from the box, or the box has been out of its view for [member sleep_offscreen] seconds: the gas is not stepped.
 			</description>
 		</method>
+		<method name="is_unseen" qualifiers="const">
+			<return type="bool" />
+			<description>
+				[code]true[/code] while [member unseen_step_interval] is over 1 and no view's ray has reached the gas in front of the scene's depth for a quarter of a second: the gas is stepped one physics tick in [member unseen_step_interval].
+			</description>
+		</method>
 		<method name="request_debug_data">
 			<return type="void" />
 			<param index="0" name="what" type="int" />
@@ -260,6 +266,9 @@
 		</member>
 		<member name="turbulence_scale" type="float" setter="set_turbulence_scale" getter="get_turbulence_scale" default="0.4">
 			The turbulence noise's size in metres.
+		</member>
+		<member name="unseen_step_interval" type="int" setter="set_unseen_step_interval" getter="get_unseen_step_interval" default="1">
+			While no view's ray has reached the gas in front of the scene's depth for a quarter of a second — a fire in a room the camera is outside, a plume behind a roof or out of view — the gas is stepped one physics tick in this many, by the time of the ticks between (read back from the views' traces of the volumes: in view of a camera but hidden by walls counts as unseen). It keeps going — its flames' light flickering, its sound, its [FellowBurnable3D]s burning — at a fraction of the cost; a quarter of a second after a ray reaches it again it is stepped every tick. 1: every tick (by default). Not in the editor. Milestone 265, decision 0407.
 		</member>
 		<member name="velocity_texture_enabled" type="bool" setter="set_velocity_texture_enabled" getter="is_velocity_texture_enabled" default="false">
 			Exports the velocity at the cell centres as a [Texture3D] ([method get_velocity_texture]) for a [GPUParticlesAttractorVectorField3D]: sparks and embers carried by the flow.
