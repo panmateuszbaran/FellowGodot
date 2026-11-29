@@ -1117,7 +1117,8 @@ compute rasterizer (`FellowStrands`) as lines of their true width, their coverag
 depth and their light averaged with the nearest strands weighing most, over the opaque surfaces before the gas volumes
 and the transparent pass; lit as the ribbons' material by every directional light (their shadow maps or the virtual
 shadow map's pages, `self_shadow`), up to eight omni and spot lights whose range reaches the hair (milestone 279,
-decision 0419: one tap of their shadow maps) and the environment's ambient light and sky, fogged as the scene shader
+decision 0419: one tap of their shadow maps) and the environment's ambient light and sky (SDFGI's probes where it is
+on, milestone 284, decision 0424), fogged as the scene shader
 fogs a surface (milestone 281, decision 0421: the environment's fog and the volumetric fog); motion vectors written
 about the strands, and their depth where they cover half a pixel or more (milestone 280, decision 0420: the gas
 volumes, the transparent pass, TAA and the depth of field see the hair); the ribbons then only cast the shadows. Forward+ only,

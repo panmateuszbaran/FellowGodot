@@ -44,5 +44,5 @@ The other areas as in m273.
 
 1. On the RTX: `strands_bench.gd` (both modes, 1080p), then the showcase's people with `strand_hair` and the strands,
    and the meadow with `strand_range`; whether the strands become the defaults.
-2. The strands' ambient from SDFGI's probes (indoors).
+2. (Done in milestone 284, decision 0424: the strands' ambient from SDFGI's probes.)
 3. Then m273's list: local lights' shadows the virtual way; the screen gather's contact detail.

@@ -34,6 +34,7 @@
 
 #include "core/config/engine.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
+#include "servers/rendering/renderer_rd/environment/gi.h"
 #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
@@ -84,7 +85,7 @@ FellowStrands::FellowStrands() {
 	modes.push_back("\n#define MODE_ACCUM\n#define FELLOW_RADIANCE_ARRAY\n");
 	modes.push_back("\n#define MODE_COMPOSITE\n");
 	const uint32_t max_directional = RendererRD::LightStorage::get_singleton() ? RendererRD::LightStorage::get_singleton()->get_max_directional_lights() : 8;
-	shader.initialize(modes, "\n#define MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS " + itos(max_directional) + "\n");
+	shader.initialize(modes, "\n#define MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS " + itos(max_directional) + "\n#define SDFGI_OCT_SIZE " + itos(GI::SDFGI::LIGHTPROBE_OCT_SIZE) + "\n");
 	version = shader.version_create();
 	for (int i = 0; i < MODE_MAX; i++) {
 		pipelines[i] = RD::get_singleton()->compute_pipeline_create(shader.version_get_shader(version, i));
@@ -138,7 +139,7 @@ FellowStrands::~FellowStrands() {
 		}
 	}
 	sets.clear();
-	RID rids[] = { frame_ubo, accum, nearest_sampler, linear_sampler, linear_mip_sampler, linear_repeat_sampler, vsm_dummy_pool, vsm_dummy_buffer, velocity_dummy, weather_dummy };
+	RID rids[] = { frame_ubo, accum, nearest_sampler, linear_sampler, linear_mip_sampler, linear_repeat_sampler, vsm_dummy_pool, vsm_dummy_buffer, velocity_dummy, weather_dummy, sdfgi_dummy };
 	for (RID r : rids) {
 		if (r.is_valid()) {
 			RD::get_singleton()->free_rid(r);
@@ -401,6 +402,7 @@ bool FellowStrands::begin_frame(const FrameParams &p_frame) {
 	u.camera_position[3] = 0.5f * float(p_frame.size.y) * Math::abs(p_frame.projection.columns[1][1]);
 	u.lights[0] = p_frame.directional_lights.is_valid() ? int32_t(p_frame.directional_lights_count) : 0;
 	u.lights[1] = p_frame.positional_shadow_atlas.is_valid() ? 1 : 0;
+	u.lights[2] = (p_frame.sdfgi_ubo.is_valid() && p_frame.sdfgi_lightprobes.is_valid() && p_frame.sdfgi_occlusion.is_valid()) ? 1 : 0;
 	u.ambient_color[0] = p_frame.ambient_color.r;
 	u.ambient_color[1] = p_frame.ambient_color.g;
 	u.ambient_color[2] = p_frame.ambient_color.b;
@@ -521,6 +523,17 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 11, frame.spot_lights.is_valid() ? frame.spot_lights : ls->get_spot_light_buffer()));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 12, Vector<RID>({ linear_sampler, frame.positional_shadow_atlas.is_valid() ? frame.positional_shadow_atlas : ts->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_DEPTH) })));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 13, Vector<RID>({ linear_sampler, frame.volumetric_fog.is_valid() ? frame.volumetric_fog : ts->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_3D_WHITE) })));
+			// Decision 0424: SDFGI's probes.
+			const bool sdfgi = frame.sdfgi_ubo.is_valid() && frame.sdfgi_lightprobes.is_valid() && frame.sdfgi_occlusion.is_valid();
+			if (!sdfgi && sdfgi_dummy.is_null()) {
+				Vector<uint8_t> zeros;
+				zeros.resize(512);
+				zeros.fill(0);
+				sdfgi_dummy = rd->uniform_buffer_create(512, zeros);
+			}
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 16, sdfgi ? frame.sdfgi_ubo : sdfgi_dummy));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 17, Vector<RID>({ linear_sampler, sdfgi ? frame.sdfgi_lightprobes : ts->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_2D_ARRAY_WHITE) })));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 18, Vector<RID>({ linear_sampler, sdfgi ? frame.sdfgi_occlusion : ts->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_3D_WHITE) })));
 		}
 		return UniformSetCacheRD::get_singleton()->get_cache_vec(sh, 0, uniforms);
 	};

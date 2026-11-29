@@ -52,7 +52,8 @@ layout(set = 0, binding = 0, std140) uniform Frame {
 	mat4 motion_previous; // the same for the last frame's camera (still relative to this frame's)
 	mat4 sky_xform; // world -> the sky's orientation (3 x 3)
 	vec4 camera_position; // world; w: the projection's scale (pixels per unit of x / w at depth 1: size.y * P[1][1] / 2)
-	ivec4 lights; // x: the directional lights (the scene shader's); y: 1 the positional lights' shadow atlas
+	ivec4 lights; // x: the directional lights (the scene shader's); y: 1 the positional lights' shadow atlas; z: 1 SDFGI's
+	// probes for the ambient light (decision 0424)
 	vec4 ambient_color; // the environment's ambient light; a: the sky's contribution
 	vec4 sky_params; // x 1: ambient light, y 1: from the sky's radiance, z the radiance's factor, w its level
 	vec4 radiance_border; // x border, y 1 - 2 border
@@ -108,6 +109,40 @@ layout(set = 0, binding = 11, std430) restrict readonly buffer SpotLights {
 spot_lights;
 layout(set = 0, binding = 12) uniform sampler2D positional_shadow_atlas;
 layout(set = 0, binding = 13) uniform sampler3D volumetric_fog_texture; // decision 0421
+
+// SDFGI (decision 0424): its probes give the strands' ambient light, as the scene shader's forward GI gives a transparent
+// surface's (scene_forward_gi_inc.glsl's sdfgi_process(), its diffuse part).
+#define SDFGI_MAX_CASCADES 8
+struct SDFVoxelGICascadeData {
+	vec3 position;
+	float to_probe;
+	ivec3 probe_world_offset;
+	float to_cell;
+	vec3 pad;
+	float exposure_normalization;
+};
+layout(set = 0, binding = 16, std140) uniform SDFGI {
+	vec3 grid_size;
+	uint max_cascades;
+	bool use_occlusion;
+	int probe_axis_size;
+	float probe_to_uvw;
+	float normal_bias;
+	vec3 lightprobe_tex_pixel_size;
+	float energy;
+	vec3 lightprobe_uv_offset;
+	float y_mult;
+	vec3 occlusion_clamp;
+	uint pad3;
+	vec3 occlusion_renormalize;
+	uint pad4;
+	vec3 cascade_probe_size;
+	uint pad5;
+	SDFVoxelGICascadeData cascades[SDFGI_MAX_CASCADES];
+}
+sdfgi;
+layout(set = 0, binding = 17) uniform sampler2DArray sdfgi_lightprobe_texture;
+layout(set = 0, binding = 18) uniform sampler3D sdfgi_occlusion_cascades;
 #endif
 
 #if defined(MODE_DEPTH) || defined(MODE_ACCUM)
@@ -371,7 +406,107 @@ float light_shadow(uint li, vec3 p_rel) {
 	return mix(1.0 - directional_lights.data[li].shadow_opacity, 1.0, shadow);
 }
 
-vec3 ambient_light(vec3 p_dir) {
+vec2 sdfgi_octahedron_encode(vec3 n) {
+	n /= (abs(n.x) + abs(n.y) + abs(n.z));
+	if (n.z < 0.0) {
+		vec2 sign_val = vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+		n.xy = (1.0 - abs(n.yx)) * sign_val;
+	}
+	return n.xy * 0.5 + 0.5;
+}
+
+// A cascade's diffuse light at a point (scene_forward_gi_inc.glsl's sdfgi_process(), without the specular), and the
+// blend towards the next cascade (or the environment) at its edge.
+vec3 sdfgi_diffuse(uint cascade, vec3 cascade_pos, vec3 cam_pos, vec3 cam_normal, out float blend) {
+	cascade_pos += cam_normal * sdfgi.normal_bias;
+	vec3 base_pos = floor(cascade_pos);
+	ivec3 probe_base_pos = ivec3(base_pos);
+	ivec3 tex_pos = ivec3(probe_base_pos.xy, int(cascade));
+	tex_pos.x += probe_base_pos.z * sdfgi.probe_axis_size;
+	tex_pos.xy = tex_pos.xy * (SDFGI_OCT_SIZE + 2) + ivec2(1);
+	vec3 diffuse_posf = (vec3(tex_pos) + vec3(sdfgi_octahedron_encode(cam_normal) * float(SDFGI_OCT_SIZE), 0.0)) * sdfgi.lightprobe_tex_pixel_size;
+	vec4 diffuse_accum = vec4(0.0);
+	for (uint j = 0; j < 8; j++) {
+		ivec3 offset = (ivec3(j) >> ivec3(0, 1, 2)) & ivec3(1, 1, 1);
+		ivec3 probe_posi = probe_base_pos + offset;
+		vec3 probe_pos = vec3(probe_posi);
+		vec3 probe_to_pos = cascade_pos - probe_pos;
+		vec3 probe_dir = normalize(-probe_to_pos);
+		vec3 trilinear = vec3(1.0) - abs(probe_to_pos);
+		float weight = trilinear.x * trilinear.y * trilinear.z * max(0.005, dot(cam_normal, probe_dir));
+		if (sdfgi.use_occlusion) {
+			ivec3 occ_indexv = abs((sdfgi.cascades[cascade].probe_world_offset + probe_posi) & ivec3(1, 1, 1)) * ivec3(1, 2, 4);
+			vec4 occ_mask = mix(vec4(0.0), vec4(1.0), equal(ivec4(occ_indexv.x | occ_indexv.y), ivec4(0, 1, 2, 3)));
+			vec3 occ_pos = clamp(cascade_pos, probe_pos - sdfgi.occlusion_clamp, probe_pos + sdfgi.occlusion_clamp) * sdfgi.probe_to_uvw;
+			occ_pos.z += float(cascade);
+			if (occ_indexv.z != 0) {
+				occ_pos.x += 1.0;
+			}
+			occ_pos *= sdfgi.occlusion_renormalize;
+			float occlusion = dot(textureLod(sdfgi_occlusion_cascades, occ_pos, 0.0), occ_mask);
+			weight *= max(occlusion, 0.01);
+		}
+		vec3 pos_uvw = diffuse_posf;
+		pos_uvw.xy += vec2(offset.xy) * sdfgi.lightprobe_uv_offset.xy;
+		pos_uvw.x += float(offset.z) * sdfgi.lightprobe_uv_offset.z;
+		vec3 diffuse = textureLod(sdfgi_lightprobe_texture, pos_uvw, 0.0).rgb;
+		diffuse_accum += vec4(diffuse * weight * sdfgi.cascades[cascade].exposure_normalization, weight);
+	}
+	if (diffuse_accum.a > 0.0) {
+		diffuse_accum.rgb /= diffuse_accum.a;
+	}
+	float blend_from = (float(sdfgi.probe_axis_size - 1) / 2.0) - 2.5;
+	float blend_to = blend_from + 2.0;
+	vec3 inner_pos = cam_pos * sdfgi.cascades[cascade].to_probe;
+	float len = length(inner_pos);
+	inner_pos = abs(normalize(inner_pos));
+	len *= max(inner_pos.x, max(inner_pos.y, inner_pos.z));
+	blend = len >= blend_from ? smoothstep(blend_from, blend_to, len) : 0.0;
+	return diffuse_accum.rgb;
+}
+
+vec3 environment_ambient(vec3 p_dir);
+
+// The ambient light at a point relative to the camera, along a world direction: SDFGI's probes where its cascades reach
+// (decision 0424, blended into the environment's at the last cascade's edge), the environment's elsewhere.
+vec3 ambient_light_at(vec3 p_rel, vec3 p_dir) {
+	vec3 env = environment_ambient(p_dir);
+	if (frame.lights.z == 0) {
+		return env;
+	}
+	vec3 cam_pos = p_rel;
+	vec3 cam_normal = p_dir;
+	cam_pos.y *= sdfgi.y_mult;
+	cam_normal.y *= sdfgi.y_mult;
+	cam_normal = normalize(cam_normal);
+	uint cascade = 0xFFFFFFFFu;
+	vec3 cascade_pos = vec3(0.0);
+	for (uint i = 0u; i < sdfgi.max_cascades; i++) {
+		cascade_pos = (cam_pos - sdfgi.cascades[i].position) * sdfgi.cascades[i].to_probe;
+		if (any(lessThan(cascade_pos, vec3(0.0))) || any(greaterThanEqual(cascade_pos, sdfgi.cascade_probe_size))) {
+			continue;
+		}
+		cascade = i;
+		break;
+	}
+	if (cascade >= SDFGI_MAX_CASCADES) {
+		return env;
+	}
+	float blend;
+	vec3 diffuse = sdfgi_diffuse(cascade, cascade_pos, cam_pos, cam_normal, blend);
+	if (blend > 0.0) {
+		if (cascade == sdfgi.max_cascades - 1u) {
+			diffuse = mix(diffuse, env, blend);
+		} else {
+			float blend2;
+			vec3 cascade_pos2 = (cam_pos - sdfgi.cascades[cascade + 1u].position) * sdfgi.cascades[cascade + 1u].to_probe;
+			diffuse = mix(diffuse, sdfgi_diffuse(cascade + 1u, cascade_pos2, cam_pos, cam_normal, blend2), blend);
+		}
+	}
+	return diffuse;
+}
+
+vec3 environment_ambient(vec3 p_dir) {
 	if (frame.sky_params.x == 0.0) {
 		return vec3(0.0);
 	}
@@ -472,7 +607,7 @@ vec3 shade(StrandRef r, vec3 p_rel, vec3 p_tangent, float p_t) {
 	vec3 albedo = clamp(mix(set_params.root_color.rgb, set_params.tip_color.rgb, smoothstep(0.0, 0.85, p_t)) * (1.0 + v), vec3(0.0), vec3(1.0));
 	float layer = fract(r.seed * 0.6180339 + 0.31);
 	float ao = mix(1.0 - set_params.tip_color.a, 1.0, smoothstep(0.0, 0.5, p_t)) * mix(1.0 - set_params.shade.x, 1.0, sqrt(layer));
-	vec3 light = ambient_light(N) * albedo * ao;
+	vec3 light = ambient_light_at(p_rel, N) * albedo * ao;
 	mat3 view_to_world = transpose(mat3(frame.view));
 	for (uint li = 0u; li < uint(frame.lights.x); li++) {
 		vec3 L = normalize(view_to_world * directional_lights.data[li].direction);

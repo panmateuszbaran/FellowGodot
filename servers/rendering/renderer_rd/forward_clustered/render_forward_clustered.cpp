@@ -5862,6 +5862,15 @@ void RenderForwardClustered::_fellow_render_strands(RenderDataRD *p_render_data,
 		fp.fog_depth_end = environment_get_fog_depth_end(env) > 0.0f ? environment_get_fog_depth_end(env) : fp.z_far;
 		fp.fog_depth_begin = MIN(environment_get_fog_depth_begin(env), fp.fog_depth_end - 0.001f);
 	}
+	// Decision 0424: SDFGI's probes for the strands' ambient light (as the forward GI's transparent surfaces).
+	if (env.is_valid() && environment_get_sdfgi_enabled(env) && get_debug_draw_mode() != RSE::VIEWPORT_DEBUG_DRAW_UNSHADED && p_render_buffers->has_custom_data(RB_SCOPE_SDFGI)) {
+		Ref<RendererRD::GI::SDFGI> sdfgi = p_render_buffers->get_custom_data(RB_SCOPE_SDFGI);
+		if (sdfgi.is_valid() && sdfgi->lightprobe_texture.is_valid() && sdfgi->occlusion_texture.is_valid() && sdfgi_get_ubo().is_valid()) {
+			fp.sdfgi_ubo = sdfgi_get_ubo();
+			fp.sdfgi_lightprobes = sdfgi->lightprobe_texture;
+			fp.sdfgi_occlusion = sdfgi->occlusion_texture;
+		}
+	}
 	if (p_render_buffers->has_custom_data(RB_SCOPE_FOG)) {
 		Ref<RendererRD::Fog::VolumetricFog> fog = p_render_buffers->get_custom_data(RB_SCOPE_FOG);
 		if (fog.is_valid() && fog->fog_map.is_valid()) {

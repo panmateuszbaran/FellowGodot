@@ -78,6 +78,11 @@ func _build() -> void:
 		e.volumetric_fog_enabled = true
 		e.volumetric_fog_density = float(_arg("volumetric_fog", "0.2"))
 		e.volumetric_fog_length = 8.0
+	# Milestone 284 (decision 0424): --room=1 — the head in a room (4 x 3 x 4 m, open towards the sun) lit by SDFGI.
+	if _arg("room", "0") == "1":
+		e.sdfgi_enabled = true
+		e.sdfgi_cascades = 4
+		e.sdfgi_min_cell_size = 0.1
 	env.environment = e
 	root3d.add_child(env)
 	sun = DirectionalLight3D.new()
@@ -195,6 +200,17 @@ func _build() -> void:
 			board.look_at(board.global_position + (head.global_position - lamp.global_position))
 		hair.self_shadow_light = hair.get_path_to(lamp)
 	hair.colliders = [hair.get_path_to(bcs)]
+	if _arg("room", "0") == "1":
+		var wall_mat := _material(Color(0.75, 0.5, 0.35))
+		# Floor, ceiling and three walls; the sun's side (+x) open but for a lintel.
+		for spec in [[Vector3(0, -0.05, 0), Vector3(4, 0.1, 4)], [Vector3(0, 3.05, 0), Vector3(4, 0.1, 4)], [Vector3(-2.05, 1.5, 0), Vector3(0.1, 3, 4)], [Vector3(0, 1.5, -2.05), Vector3(4, 3, 0.1)], [Vector3(0, 1.5, 2.05), Vector3(4, 3, 0.1)], [Vector3(2.05, 2.7, 0), Vector3(0.1, 0.6, 4)]]:
+			var w := MeshInstance3D.new()
+			var bm2 := BoxMesh.new()
+			bm2.size = spec[1]
+			w.mesh = bm2
+			w.set_surface_override_material(0, wall_mat)
+			w.position = spec[0]
+			root3d.add_child(w)
 	# Milestone 280 (decision 0420): --pane=1 — a transparent red pane 0.3 m behind the head (the front view sees the hair
 	# over it: the transparent pass must not draw it over the strands).
 	if _arg("pane", "0") == "1":

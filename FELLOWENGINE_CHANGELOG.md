@@ -9,6 +9,12 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 284 — the strands indoors (2026-11-29)
+
+- Decision 0424: the strands' ambient light from SDFGI's probes where its cascades reach (the environment's elsewhere),
+  as the scene shader's forward GI lights a transparent surface: hair in a room takes the room's bounced light, within
+  1-4 levels of the ribbons on lavapipe.
+
 ## Milestone 283 — the blades in the gusts (2026-11-29)
 
 - Decision 0423: the grass's blades bend and sway in FellowEngine's wind as the plants of a `fellow_wind` material do —

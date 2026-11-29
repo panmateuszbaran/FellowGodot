@@ -96,6 +96,10 @@ public:
 		float z_near = 0.05f;
 		float z_far = 4000.0f;
 		RID volumetric_fog; // its 3D texture, when there is one
+		// Decision 0424: SDFGI's probes for the ambient light (all three, or none).
+		RID sdfgi_ubo;
+		RID sdfgi_lightprobes;
+		RID sdfgi_occlusion;
 		float volumetric_fog_inv_length = 1.0f;
 		float volumetric_fog_detail_spread = 1.0f;
 		Vector3 camera_position;
@@ -187,6 +191,7 @@ private:
 	RID vsm_dummy_buffer;
 	RID velocity_dummy;
 	RID weather_dummy; // decision 0423: a weather block without wind
+	RID sdfgi_dummy; // decision 0424: an SDFGI block (unread without SDFGI)
 	LocalVector<Vector4> light_spheres[2]; // this frame's omni and spot lights (view space, range)
 	LocalVector<uint32_t> light_masks[2];
 	HashMap<uint32_t, Set> sets;
