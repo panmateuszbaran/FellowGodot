@@ -111,6 +111,22 @@ layout(set = 0, binding = 13) uniform sampler3D volumetric_fog_texture; // decis
 #endif
 
 #if defined(MODE_DEPTH) || defined(MODE_ACCUM)
+// FellowEngine's wind (FellowWind3D, decision 0125) as the scene shader has it (decision 0423): the head of its weather
+// block, and its gusts.
+layout(set = 0, binding = 14, std140) uniform FellowWeatherBlock {
+	vec4 params;
+	vec4 occlusion;
+	vec4 occlusion2;
+	vec4 ripples;
+	vec4 wind; // direction x, direction z, speed (m/s), gustiness
+	vec4 wind2; // the gusts' offset along the wind (m), 1 / gust size, flutter, enabled
+	vec4 wind_prev;
+	vec4 wind2_prev;
+	vec4 wind_time; // this frame's and the last frame's time of the wind (s)
+}
+fellow_weather;
+layout(set = 0, binding = 15) uniform sampler2D fellow_wind_gusts;
+
 // One FellowHair3D's strands, or one FellowTerrain3D foliage cell's grass (decision 0422).
 layout(set = 1, binding = 0) uniform sampler2D guides; // the guides' points: rows [half × guides + guide], texelFetch
 layout(set = 1, binding = 1, std430) restrict readonly buffer Strands {
@@ -132,8 +148,9 @@ layout(set = 1, binding = 2, std140) uniform Set {
 	ivec4 lights_a; // the positional lights near the hair: their indices, POSITIONAL_SPOT for a spot light's
 	ivec4 lights_b;
 	ivec4 grass; // decision 0422: x 1 a grass set (blades made from its tufts), y blades a tuft
-	vec4 grass_shape; // x the blades' height (m at scale 1), y a tuft's radius (m at scale 1), z their lean (0-1)
-	vec4 grass_wind; // xyz the sway at the tips (m for a blade of the full height, world), w its frequency (rad/s)
+	vec4 grass_shape; // x the blades' height (m at scale 1), y a tuft's radius (m at scale 1), z their lean (0-1), w their
+	// bend in the wind (decision 0423: the scene shader's WIND_BEND)
+	vec4 grass_wind; // -
 	vec4 grass_range; // x the camera distance the blades end at (m), y the band they fade over (m), z the time, w the
 	// last frame's
 }
@@ -181,6 +198,7 @@ struct StrandRef {
 	vec3 lean;
 	float height;
 	float phase;
+	vec3 tuft; // its tuft's root (the wind's gust and phase: a tuft sways together)
 };
 
 uint strand_hash(uint x) {
@@ -221,7 +239,8 @@ StrandRef strand_ref(int s) {
 		// (leaning out of the tuft more than into it)
 		vec3 lean_dir = normalize(side * cos(lean_angle) + side2 * sin(lean_angle) + (side * cos(angle) + side2 * sin(angle)) * 0.8);
 		r.lean = lean_dir * set_params.grass_shape.z * mix(0.25, 1.0, strand_rand(state));
-		r.phase = strand_rand(state) * 6.2831853 + dot(a.xyz, vec3(0.37, 0.0, 0.53));
+		r.phase = strand_rand(state) * 0.8; // (about the tuft's)
+		r.tuft = a.xyz;
 		r.seed = strand_rand(state) * 100.0;
 		r.share = 1.0;
 		r.g0 = r.g1 = r.g2 = 0;
@@ -244,21 +263,56 @@ StrandRef strand_ref(int s) {
 	r.lean = vec3(0.0);
 	r.height = 0.0;
 	r.phase = 0.0;
+	r.tuft = vec3(0.0);
 	return r;
+}
+
+float fellow_wind_hash(vec2 p_p) {
+	vec3 p3 = fract(vec3(p_p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+// Decision 0423: a blade's tip displaced by FellowEngine's wind as the scene shader's fellow_wind_offset() displaces the
+// top of a plant (the tuft its plant: its gust and phase; the blade its height): bent with the force (the speed's
+// square), softly limited, swaying about that at a frequency of its size, a little across. Horizontal, world.
+vec3 grass_wind_top(StrandRef r, bool p_previous) {
+	vec4 w0 = p_previous ? fellow_weather.wind_prev : fellow_weather.wind;
+	vec4 w1 = p_previous ? fellow_weather.wind2_prev : fellow_weather.wind2;
+	float time = p_previous ? fellow_weather.wind_time.y : fellow_weather.wind_time.x;
+	if (w1.w <= 0.0 || w0.z <= 0.0 || set_params.grass_shape.w <= 0.0) {
+		return vec3(0.0);
+	}
+	const float TWO_PI = 6.2831853;
+	vec2 dir = w0.xy;
+	vec2 side = vec2(-dir.y, dir.x);
+	vec2 guv = vec2((dot(r.tuft.xz, dir) - w1.x) * 0.5, dot(r.tuft.xz, side)) * (w1.y * 0.125);
+	float g = textureLod(fellow_wind_gusts, guv, 0.0).r;
+	float speed = w0.z * max(0.0, 1.0 + w0.w * clamp((g - 0.5) * 3.0, -1.0, 1.0));
+	float force = speed * speed * 0.01;
+	float b = set_params.grass_shape.w * force;
+	b = 0.75 * b / (0.75 + b);
+	float phase = fellow_wind_hash(r.tuft.xz) * TWO_PI + r.phase;
+	float height_w = max(r.height, 1e-3);
+	float freq = clamp(1.0 / sqrt(height_w), 0.15, 3.0);
+	float along = b * (0.75 + 0.25 * sin(TWO_PI * freq * time + phase));
+	float across = b * 0.15 * sin(TWO_PI * freq * 1.37 * time + phase * 1.7);
+	vec2 top = (dir * along + side * across) * height_w;
+	return vec3(top.x, 0.0, top.y);
 }
 
 // A strand's point at t along it (0 root, 1 tip), world: this frame's or the last one's; its direction there in
 // r_tangent.
 vec3 strand_at(StrandRef r, float t, bool p_previous, out vec3 r_tangent) {
 	if (r.grass) {
-		// A blade: up, leaning quadratically, swaying in the wind at its tip (the sway's square along it).
-		float time = p_previous ? set_params.grass_range.w : set_params.grass_range.z;
-		float gust = 0.6 + 0.3 * sin(time * set_params.grass_wind.w + r.phase) + 0.1 * sin(time * set_params.grass_wind.w * 2.7 + r.phase * 1.7);
-		vec3 sway = set_params.grass_wind.xyz * (gust * r.height / max(set_params.grass_shape.x, 1e-4));
-		vec3 bend = r.lean * r.height + sway;
+		// A blade: up, leaning quadratically, bent and swaying in the wind at its tip (as a plant's stem: the bend's
+		// square along it, the stem keeping its length).
+		vec3 bend = r.lean * r.height + grass_wind_top(r, p_previous);
 		vec3 tw = r.up * r.height + 2.0 * bend * t;
 		r_tangent = normalize(tw);
-		return r.root + r.up * (r.height * t) + bend * (t * t);
+		vec3 d = bend * (t * t);
+		float drop = 0.5 * dot(d, d) / max(t * r.height, 0.01);
+		return r.root + r.up * (r.height * t - drop) + d;
 	}
 	int row_base = p_previous ? set_params.info2.z : set_params.info.z;
 	float u = t * r.share;

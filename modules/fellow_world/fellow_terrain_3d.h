@@ -116,7 +116,7 @@ class FellowTerrainFoliage : public Resource {
 	float strand_spread = 0.15f; // m: the tuft's radius at scale 1
 	float strand_width = 4.0f; // mm at the root (the tip a third of it)
 	float strand_lean = 0.35f;
-	float strand_sway = 0.02f; // m at the tip per m/s of the scene's FellowWind3D
+	float strand_bend = 0.3f; // decision 0423: how far the blades bend in FellowEngine's wind (as WIND_BEND)
 	Color strand_root_color = Color(0.06, 0.13, 0.035);
 	Color strand_tip_color = Color(0.42, 0.52, 0.18);
 
@@ -179,8 +179,8 @@ public:
 	float get_strand_width() const { return strand_width; }
 	void set_strand_lean(float p_lean);
 	float get_strand_lean() const { return strand_lean; }
-	void set_strand_sway(float p_metres);
-	float get_strand_sway() const { return strand_sway; }
+	void set_strand_bend(float p_bend);
+	float get_strand_bend() const { return strand_bend; }
 	void set_strand_root_color(const Color &p_color);
 	Color get_strand_root_color() const { return strand_root_color; }
 	void set_strand_tip_color(const Color &p_color);
@@ -366,7 +366,7 @@ private:
 		float strand_spread = 0.1f;
 		float strand_width = 0.003f; // m
 		float strand_lean = 0.35f;
-		float strand_sway = 0.02f;
+		float strand_bend = 0.3f;
 		Color strand_root_color; // linear
 		Color strand_tip_color;
 	};
@@ -427,10 +427,9 @@ private:
 	void _make_foliage_cell_visible(FoliageCell *p_cell);
 	void _make_foliage_cell_strands(FoliageCell *p_cell, const FoliageKind &p_kind); // decision 0422
 	static void _rt_strands_set(uint32_t p_id, PackedByteArray p_tufts, PackedByteArray p_params, AABB p_aabb, uint32_t p_layers);
-	static void _rt_strands_wind(uint32_t p_id, Vector3 p_sway);
 	static void _rt_strands_visible(uint32_t p_id, bool p_visible, uint32_t p_layers);
 	static void _rt_strands_free(uint32_t p_id);
-	Vector3 strand_wind_sent; // the last sway sent to the cells' blades (decision 0422)
+
 	void _free_foliage_cell(FoliageCell *p_cell);
 	static void _generate_foliage_cell(void *p_cell);
 	static float _cell_height(const FoliageCell &p_cell, float p_x, float p_z);

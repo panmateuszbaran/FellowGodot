@@ -50,7 +50,6 @@
 #include "servers/rendering/rendering_server.h"
 
 #include "modules/fellow_fluid/fellow_shared_shaders.h"
-#include "modules/fellow_fluid/fellow_wind_3d.h"
 
 #include <type_traits>
 
@@ -168,7 +167,7 @@ FOLIAGE_SETTER(set_strand_height, float, strand_height, MAX(0.001f, p_value))
 FOLIAGE_SETTER(set_strand_spread, float, strand_spread, MAX(0.0f, p_value))
 FOLIAGE_SETTER(set_strand_width, float, strand_width, MAX(0.001f, p_value))
 FOLIAGE_SETTER(set_strand_lean, float, strand_lean, CLAMP(p_value, 0.0f, 2.0f))
-FOLIAGE_SETTER(set_strand_sway, float, strand_sway, MAX(0.0f, p_value))
+FOLIAGE_SETTER(set_strand_bend, float, strand_bend, CLAMP(p_value, 0.0f, 4.0f))
 FOLIAGE_SETTER(set_strand_root_color, const Color &, strand_root_color, p_value)
 FOLIAGE_SETTER(set_strand_tip_color, const Color &, strand_tip_color, p_value)
 
@@ -229,8 +228,8 @@ void FellowTerrainFoliage::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_strand_width"), &FellowTerrainFoliage::get_strand_width);
 	ClassDB::bind_method(D_METHOD("set_strand_lean", "lean"), &FellowTerrainFoliage::set_strand_lean);
 	ClassDB::bind_method(D_METHOD("get_strand_lean"), &FellowTerrainFoliage::get_strand_lean);
-	ClassDB::bind_method(D_METHOD("set_strand_sway", "metres"), &FellowTerrainFoliage::set_strand_sway);
-	ClassDB::bind_method(D_METHOD("get_strand_sway"), &FellowTerrainFoliage::get_strand_sway);
+	ClassDB::bind_method(D_METHOD("set_strand_bend", "bend"), &FellowTerrainFoliage::set_strand_bend);
+	ClassDB::bind_method(D_METHOD("get_strand_bend"), &FellowTerrainFoliage::get_strand_bend);
 	ClassDB::bind_method(D_METHOD("set_strand_root_color", "color"), &FellowTerrainFoliage::set_strand_root_color);
 	ClassDB::bind_method(D_METHOD("get_strand_root_color"), &FellowTerrainFoliage::get_strand_root_color);
 	ClassDB::bind_method(D_METHOD("set_strand_tip_color", "color"), &FellowTerrainFoliage::set_strand_tip_color);
@@ -265,7 +264,7 @@ void FellowTerrainFoliage::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "strand_spread", PROPERTY_HINT_RANGE, "0,2,0.001,or_greater,suffix:m"), "set_strand_spread", "get_strand_spread");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "strand_width", PROPERTY_HINT_RANGE, "0.001,50,0.01,or_greater,suffix:mm"), "set_strand_width", "get_strand_width");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "strand_lean", PROPERTY_HINT_RANGE, "0,2,0.01"), "set_strand_lean", "get_strand_lean");
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "strand_sway", PROPERTY_HINT_RANGE, "0,1,0.001,or_greater,suffix:m"), "set_strand_sway", "get_strand_sway");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "strand_bend", PROPERTY_HINT_RANGE, "0,4,0.01"), "set_strand_bend", "get_strand_bend");
 	ADD_PROPERTY(PropertyInfo(Variant::COLOR, "strand_root_color", PROPERTY_HINT_COLOR_NO_ALPHA), "set_strand_root_color", "get_strand_root_color");
 	ADD_PROPERTY(PropertyInfo(Variant::COLOR, "strand_tip_color", PROPERTY_HINT_COLOR_NO_ALPHA), "set_strand_tip_color", "get_strand_tip_color");
 }
@@ -1871,7 +1870,7 @@ void FellowTerrain3D::_update_foliage_kinds() {
 				k.strand_spread = f->get_strand_spread();
 				k.strand_width = f->get_strand_width() * 0.001f;
 				k.strand_lean = f->get_strand_lean();
-				k.strand_sway = f->get_strand_sway();
+				k.strand_bend = f->get_strand_bend();
 				k.strand_root_color = f->get_strand_root_color().srgb_to_linear();
 				k.strand_tip_color = f->get_strand_tip_color().srgb_to_linear();
 			}
@@ -2092,6 +2091,7 @@ void FellowTerrain3D::_make_foliage_cell_strands(FoliageCell *p_cell, const Foli
 	u.grass_shape[0] = p_kind.strand_height;
 	u.grass_shape[1] = p_kind.strand_spread;
 	u.grass_shape[2] = p_kind.strand_lean;
+	u.grass_shape[3] = p_kind.strand_bend; // decision 0423: FellowEngine's wind
 	u.grass_range[0] = p_kind.strand_range;
 	u.grass_range[1] = p_kind.strand_band;
 	PackedByteArray params;
@@ -2105,7 +2105,6 @@ void FellowTerrain3D::_make_foliage_cell_strands(FoliageCell *p_cell, const Foli
 	if (!is_visible_in_tree()) {
 		rs->call_on_render_thread(callable_mp_static(&FellowTerrain3D::_rt_strands_visible).bind(p_cell->strands_id, false, uint32_t(render_layer_mask)));
 	}
-	rs->call_on_render_thread(callable_mp_static(&FellowTerrain3D::_rt_strands_wind).bind(p_cell->strands_id, strand_wind_sent));
 }
 
 void FellowTerrain3D::_rt_strands_set(uint32_t p_id, PackedByteArray p_tufts, PackedByteArray p_params, AABB p_aabb, uint32_t p_layers) {
@@ -2116,12 +2115,6 @@ void FellowTerrain3D::_rt_strands_set(uint32_t p_id, PackedByteArray p_tufts, Pa
 	RendererRD::FellowStrands::SetUBO u;
 	memcpy(&u, p_params.ptr(), sizeof(u));
 	fs->set_grass(p_id, p_tufts, u, p_aabb, p_layers);
-}
-
-void FellowTerrain3D::_rt_strands_wind(uint32_t p_id, Vector3 p_sway) {
-	if (RendererRD::FellowStrands *fs = RendererRD::FellowStrands::get_singleton_if_exists()) {
-		fs->set_grass_wind(p_id, p_sway, 1.8f + 0.25f * p_sway.length() * 20.0f);
-	}
 }
 
 void FellowTerrain3D::_rt_strands_visible(uint32_t p_id, bool p_visible, uint32_t p_layers) {
@@ -2222,30 +2215,6 @@ void FellowTerrain3D::_process_foliage(const Vector3 &p_camera) {
 			foliage_retired.remove_at_unordered(i);
 		} else {
 			i++;
-		}
-	}
-	// Decision 0422: the blades' sway from the scene's wind at the camera (sent when it changes).
-	Vector3 sway;
-	bool any_strands = false;
-	for (const FoliageKind &k : foliage_kinds) {
-		any_strands = any_strands || k.strand_range > 0.0f;
-	}
-	if (any_strands) {
-		const FellowWind3D *wind = FellowWind3D::get_active();
-		const Vector3 v = wind ? wind->get_velocity_at(get_global_transform().xform(p_camera)) : Vector3();
-		float sway_per_ms = 0.0f;
-		for (const FoliageKind &k : foliage_kinds) {
-			sway_per_ms = MAX(sway_per_ms, k.strand_range > 0.0f ? k.strand_sway : 0.0f);
-		}
-		sway = v * sway_per_ms;
-		if (sway.distance_to(strand_wind_sent) > 0.002f) {
-			strand_wind_sent = sway;
-			RenderingServer *rs = RenderingServer::get_singleton();
-			for (KeyValue<uint64_t, FoliageCell *> &kv : foliage_cells) {
-				if (kv.value->strands_id != 0) {
-					rs->call_on_render_thread(callable_mp_static(&FellowTerrain3D::_rt_strands_wind).bind(kv.value->strands_id, sway));
-				}
-			}
 		}
 	}
 	if (launched > 0) {

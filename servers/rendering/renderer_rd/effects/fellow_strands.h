@@ -65,8 +65,8 @@ public:
 		int32_t lights[8]; // the positional lights near the hair (decision 0419): their buffers' indices, SPOT_LIGHT for a spot's
 		// Decision 0422: a grass set's (blades made from its tufts on the GPU).
 		int32_t grass[4]; // 1, blades a tuft, -, -
-		float grass_shape[4]; // the blades' height (m at scale 1), a tuft's radius (m at scale 1), their lean (0-1), -
-		float grass_wind[4]; // the sway at the tips (m for a blade of the full height, world), its frequency (rad/s)
+		float grass_shape[4]; // the blades' height (m at scale 1), a tuft's radius (m at scale 1), their lean (0-1), their bend in the wind
+		float grass_wind[4]; // -
 		float grass_range[4]; // the camera distance the blades end at (m), the band they fade over (m), time now, last frame's
 	};
 	static constexpr int32_t SPOT_LIGHT = 0x40000000; // fellow_strands.glsl's POSITIONAL_SPOT
@@ -182,9 +182,11 @@ private:
 	RID nearest_sampler;
 	RID linear_sampler;
 	RID linear_mip_sampler;
+	RID linear_repeat_sampler;
 	RID vsm_dummy_pool;
 	RID vsm_dummy_buffer;
 	RID velocity_dummy;
+	RID weather_dummy; // decision 0423: a weather block without wind
 	LocalVector<Vector4> light_spheres[2]; // this frame's omni and spot lights (view space, range)
 	LocalVector<uint32_t> light_masks[2];
 	HashMap<uint32_t, Set> sets;
@@ -211,9 +213,8 @@ public:
 	void set_frame(uint32_t p_id, RID p_guides, const SetUBO &p_params, const AABB &p_aabb, bool p_visible, uint32_t p_layers);
 	void free_set(uint32_t p_id);
 	// Decision 0422: a grass set — two vec4 a tuft (its root and scale, its up and seed, world), its look and shape in
-	// p_params (grass[0] 1), its box (world); drawn until freed. Its wind each frame with set_grass_wind().
+	// p_params (grass[0] 1), its box (world); drawn until freed. The blades sway in FellowEngine's wind (decision 0423).
 	void set_grass(uint32_t p_id, const Vector<uint8_t> &p_tufts, const SetUBO &p_params, const AABB &p_aabb, uint32_t p_layers);
-	void set_grass_wind(uint32_t p_id, const Vector3 &p_sway, float p_frequency);
 	void set_grass_visible(uint32_t p_id, bool p_visible, uint32_t p_layers);
 	bool has_sets() const { return !sets.is_empty(); }
 

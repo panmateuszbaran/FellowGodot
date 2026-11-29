@@ -1604,12 +1604,13 @@ that on each side of `impostor_distance`, on the GPU (the renderer's `fellow_ins
 resolved by TAA or FSR. Milestone 282 (decision 0422), **grass blades**: `strand_range` (metres, 0: off; Forward+ only)
 — within it each instance is a tuft of grass blades drawn by FellowEngine's strand rasterizer (the hair's, decision
 0418): `strand_blades` (32) a tuft, `strand_height` (0.35 m at scale 1, each 55-100 % of it), `strand_spread` (the
-tuft's radius, 0.15 m), `strand_width` (4 mm at the root, a third at the tip), `strand_lean` (0.35), `strand_sway` (0.02 m
-at the tip per m/s of the scene's `FellowWind3D` at the camera), `strand_root_color`, `strand_tip_color`; lit as hair
+tuft's radius, 0.15 m), `strand_width` (4 mm at the root, a third at the tip), `strand_lean` (0.35), `strand_bend` (0.3,
+milestone 283, decision 0423: the blades bend and sway in FellowEngine's wind as a `fellow_wind` material's plants —
+`WIND_BEND`, each tuft with the gust at its place), `strand_root_color`, `strand_tip_color`; lit as hair
 strands (every light and shadow, the sky, the fog), with motion vectors and their depth. Over the last fifth of the
 range (at most 4 m) the blades thin out and the meshes come in, dithered; within it the meshes only cast the shadows.
 `bench/terrain_check.gd --foliage=1 --grass_strands=<m> [--grass_blades, --grass_width, --grass_spread,
---grass_shadows=0, --grass_view=1, --wind=<m/s>]`.
+--grass_shadows=0, --grass_view=1, --wind=<m/s>]`, `bench/strands_bench.gd`.
 
 Milestone 65 (decision 0173), **regions**: `region_group` (empty: a terrain on its own) makes terrains of one group,
 the same spacing, edge to edge, tiles of one height field — their border vertices drawn from the exact heights, their

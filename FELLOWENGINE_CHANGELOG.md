@@ -9,6 +9,12 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 283 — the blades in the gusts (2026-11-29)
+
+- Decision 0423: the grass's blades bend and sway in FellowEngine's wind as the plants of a `fellow_wind` material do —
+  the gust at each tuft's place, the bend from the speed's square (`FellowTerrainFoliage.strand_bend`, as `WIND_BEND`),
+  a sway at the blade's frequency — so gusts roll over blades and meshes alike. `strand_sway` (milestone 282) is gone.
+
 ## Milestone 282 — grass blades from the strand rasterizer (2026-11-29)
 
 - Decision 0422: `FellowTerrainFoliage.strand_range` — near the camera each instance of a foliage kind is a tuft of

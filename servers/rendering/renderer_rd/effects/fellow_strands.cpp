@@ -33,6 +33,7 @@
 #include "fellow_camera_relative.h"
 
 #include "core/config/engine.h"
+#include "servers/rendering/renderer_rd/effects/fellow_weather.h"
 #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
@@ -113,6 +114,14 @@ FellowStrands::FellowStrands() {
 	linear_sampler = RD::get_singleton()->sampler_create(ss);
 	ss.mip_filter = RD::SAMPLER_FILTER_LINEAR;
 	linear_mip_sampler = RD::get_singleton()->sampler_create(ss);
+	{
+		RD::SamplerState rs;
+		rs.mag_filter = RD::SAMPLER_FILTER_LINEAR;
+		rs.min_filter = RD::SAMPLER_FILTER_LINEAR;
+		rs.repeat_u = RD::SAMPLER_REPEAT_MODE_REPEAT;
+		rs.repeat_v = RD::SAMPLER_REPEAT_MODE_REPEAT;
+		linear_repeat_sampler = RD::get_singleton()->sampler_create(rs); // decision 0423: the wind's gusts (tiling)
+	}
 	ss.mag_filter = RD::SAMPLER_FILTER_NEAREST;
 	ss.min_filter = RD::SAMPLER_FILTER_NEAREST;
 	ss.mip_filter = RD::SAMPLER_FILTER_NEAREST;
@@ -129,7 +138,7 @@ FellowStrands::~FellowStrands() {
 		}
 	}
 	sets.clear();
-	RID rids[] = { frame_ubo, accum, nearest_sampler, linear_sampler, linear_mip_sampler, vsm_dummy_pool, vsm_dummy_buffer, velocity_dummy };
+	RID rids[] = { frame_ubo, accum, nearest_sampler, linear_sampler, linear_mip_sampler, linear_repeat_sampler, vsm_dummy_pool, vsm_dummy_buffer, velocity_dummy, weather_dummy };
 	for (RID r : rids) {
 		if (r.is_valid()) {
 			RD::get_singleton()->free_rid(r);
@@ -233,17 +242,6 @@ void FellowStrands::set_grass(uint32_t p_id, const Vector<uint8_t> &p_tufts, con
 	s.aabb = p_aabb;
 	s.layers = p_layers;
 	s.visible = true;
-}
-
-void FellowStrands::set_grass_wind(uint32_t p_id, const Vector3 &p_sway, float p_frequency) {
-	Set *s = sets.getptr(p_id);
-	if (!s) {
-		return;
-	}
-	s->params.grass_wind[0] = p_sway.x;
-	s->params.grass_wind[1] = p_sway.y;
-	s->params.grass_wind[2] = p_sway.z;
-	s->params.grass_wind[3] = p_frequency;
 }
 
 void FellowStrands::set_grass_visible(uint32_t p_id, bool p_visible, uint32_t p_layers) {
@@ -479,6 +477,25 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 	const bool vsm = frame.vsm_pool.is_valid() && frame.vsm_buffer.is_valid();
 	RID atlas = frame.shadow_atlas.is_valid() ? frame.shadow_atlas : ts->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_WHITE);
 
+	// Decision 0423: FellowEngine's wind (the weather's block and gusts), for the grass's blades.
+	RID weather_ubo;
+	RID gusts;
+	if (FellowWeather *weather = FellowWeather::get_singleton_if_exists()) {
+		weather_ubo = weather->get_uniform_buffer();
+		gusts = weather->get_gust_texture();
+	}
+	if (weather_ubo.is_null()) {
+		if (weather_dummy.is_null()) {
+			Vector<uint8_t> zeros;
+			zeros.resize(sizeof(FellowWeather::UBO));
+			zeros.fill(0);
+			weather_dummy = rd->uniform_buffer_create(sizeof(FellowWeather::UBO), zeros);
+		}
+		weather_ubo = weather_dummy;
+	}
+	if (gusts.is_null()) {
+		gusts = ts->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_WHITE);
+	}
 	// The frame's set 0 for a mode.
 	auto frame_set = [&](Mode p_mode) -> RID {
 		RID sh = shader.version_get_shader(version, p_mode);
@@ -487,6 +504,8 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, accum));
 		if (p_mode == MODE_DEPTH || p_mode == MODE_ACCUM || p_mode == MODE_ACCUM_ARRAY) {
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, Vector<RID>({ nearest_sampler, p_depth })));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 14, weather_ubo));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 15, Vector<RID>({ linear_repeat_sampler, gusts })));
 		}
 		if (p_mode == MODE_COMPOSITE) {
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 3, p_color));

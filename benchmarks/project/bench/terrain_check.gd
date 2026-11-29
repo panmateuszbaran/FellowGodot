@@ -4,6 +4,8 @@ extends SceneTree
 ##   godot --path benchmarks/project --fixed-fps 60 --resolution 640x360 -s res://bench/terrain_check.gd
 ##       -- --out=<dir> [--size=1025] [--spacing=1] [--patch=16] [--frames=12] [--debug_view=1] [--snow=<0..1>]
 ##       [--foliage=1] [--shadow_distance=<metres>] [--foliage_kinds=grass,trees,rocks] [--grass_range=<metres>]
+##       [--grass_strands=<metres> [--grass_blades=32] [--grass_width=4] [--grass_spread=0.15] [--grass_shadows=0]]
+##       [--grass_view=1] [--wind=<m/s>]   (milestones 282-283: the grass near the camera as blades, a view over it)
 ##
 ## For each camera: a PNG, and the share of the ground's pixels where the sky (pure red) shows through (cracks between
 ## levels of detail; the camera looks down, so every pixel below the horizon should be ground). Then physics rays cast

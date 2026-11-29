@@ -75,6 +75,9 @@
 		<member name="strand_blades" type="int" setter="set_strand_blades" getter="get_strand_blades" default="32">
 			Decision 0422: the grass blades each instance is drawn as within [member strand_range] (a tuft).
 		</member>
+		<member name="strand_bend" type="float" setter="set_strand_bend" getter="get_strand_bend" default="0.3">
+			Decision 0423: how far the blades bend in FellowEngine's wind ([FellowWind3D]): as a plant's [code]WIND_BEND[/code] (its tip's bend as a share of its height at 10 m/s, softly limited), each tuft with the gust at its place and its own phase, as the meshes with [code]render_mode fellow_wind[/code] sway — the gusts roll over the meadow's blades and meshes alike.
+		</member>
 		<member name="strand_height" type="float" setter="set_strand_height" getter="get_strand_height" default="0.35">
 			Decision 0422: the blades' height (metres, at the instance's scale 1; each blade 55-100 % of it).
 		</member>
@@ -89,9 +92,6 @@
 		</member>
 		<member name="strand_spread" type="float" setter="set_strand_spread" getter="get_strand_spread" default="0.15">
 			Decision 0422: the radius of a tuft (metres, at scale 1): the blades' roots in a disc about the instance's origin.
-		</member>
-		<member name="strand_sway" type="float" setter="set_strand_sway" getter="get_strand_sway" default="0.02">
-			Decision 0422: the blades' tips move this far (metres, for a blade of [member strand_height]) per metre a second of the scene's [FellowWind3D] at the camera, swaying about it.
 		</member>
 		<member name="strand_tip_color" type="Color" setter="set_strand_tip_color" getter="get_strand_tip_color" default="Color(0.42, 0.52, 0.18, 1)">
 			Decision 0422: the blades' colour at their tips.
