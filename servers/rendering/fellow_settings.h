@@ -823,6 +823,13 @@ inline bool shadow_pcss_blend_band() {
 	return shadows_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/pcss_blend_band");
 }
 
+// Milestone 272 (decision 0414): the material's AO (the cavities of its relief) shadows the direct light it takes at
+// grazing angles (micro-shadows): the directional lights' light times saturate(|N.L| + 2 AO^2 - 1). Changes the look
+// of materials with an AO texture; off by default.
+inline bool micro_shadows() {
+	return GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/micro_shadows");
+}
+
 // Directional shadow early-outs (exact, decision 0005): a min/max window pyramid of the directional shadow atlas
 // proves that a PCSS search / PCF filter region is fully lit (stock would return 1) or fully shadowed (0), in which
 // case the taps are skipped. The pyramid is brought up to date over the atlas rects written each frame.

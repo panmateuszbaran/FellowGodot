@@ -2459,6 +2459,7 @@ void fragment_shader(in SceneData scene_data) {
 
 	float ao = 1.0;
 	float ao_light_affect = 0.0;
+	float fellow_material_ao = 1.0; // FellowEngine micro-shadows (decision 0414): the material's AO, before SSAO
 
 	float alpha_highp = float(fellow_flags >> INSTANCE_FLAGS_FADE_SHIFT) / float(255.0);
 	if (sc_fellow_dither_fade()) {
@@ -3350,6 +3351,7 @@ void fragment_shader(in SceneData scene_data) {
 	}
 #endif // !USE_LIGHTMAP
 
+	fellow_material_ao = ao;
 	if (bool(implementation_data.ss_effects_flags & SCREEN_SPACE_EFFECTS_FLAGS_USE_SSAO)) {
 #ifdef USE_MULTIVIEW
 		float ssao = texture(sampler2DArray(ao_buffer, SAMPLER_LINEAR_CLAMP), vec3(screen_uv, ViewIndex)).r;
@@ -4216,6 +4218,13 @@ void fragment_shader(in SceneData scene_data) {
 #endif
 
 			blur_shadow(shadow);
+
+			// FellowEngine micro-shadows (decision 0414): the material's occlusion (its AO: the cavities of its relief)
+			// shadows the light it takes at grazing angles — saturate(|N.L| + 2 AO^2 - 1), N the shading normal (the
+			// micro-shadowing of "The Technical Art of Uncharted 4", SIGGRAPH 2016); 1 where AO is 1.
+			if (bool(scene_data.flags & SCENE_DATA_FLAGS_FELLOW_MICRO_SHADOWS) && fellow_material_ao < 1.0) {
+				shadow *= clamp(abs(dot(normal, directional_lights.data[i].direction)) + 2.0 * fellow_material_ao * fellow_material_ao - 1.0, 0.0, 1.0);
+			}
 
 #ifdef DEBUG_DRAW_PSSM_SPLITS
 			vec3 tint = vec3(1.0);

@@ -26,6 +26,8 @@
 #define SCENE_DATA_FLAGS_FELLOW_POSITIONAL_SHADOW_MAX_MIP (1 << 16)
 // FellowEngine: mix-blended fragments whose alpha is exactly 0 are discarded before lighting (they leave the target unchanged).
 #define SCENE_DATA_FLAGS_FELLOW_BLENDED_ALPHA_ZERO_SKIP (1 << 17)
+// FellowEngine (rendering/fellow/shading/micro_shadows, decision 0414): the material's AO shadows grazing direct light.
+#define SCENE_DATA_FLAGS_FELLOW_MICRO_SHADOWS (1 << 18)
 
 struct SceneData {
 	mat4 projection_matrix;
