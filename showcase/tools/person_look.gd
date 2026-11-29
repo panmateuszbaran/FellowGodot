@@ -10,8 +10,9 @@ extends SceneTree
 ##   expression held (the built-in ones and "pain"). --sheen=0: the clothes without their sheen (milestone 241).
 ##   --skin=0: the skin without its regions' maps (milestone 243). --light=key: a low sun, a light behind, a dim ambient.
 ##   --strands=1: the hair's strands over its cards (milestone 244, off by default); --flow=0: the hair's highlights
-##   without its flow map. --hair_shading=0: the hair without milestone 261's strand shading. --parts=0: the small
-##   parts (eyes, brows, lashes, teeth, tongue) as before milestone 247.
+##   without its flow map. --hair_shading=0: the hair without milestone 261's strand shading (--hair_param=<name>:<value>:
+##   one of its shader's parameters). --parts=0: the small parts (eyes, brows, lashes, teeth, tongue) as before
+##   milestone 247.
 ##   --relief=0: the skin without its baked occlusion and micro-relief (milestone 249); --dist=<m>: the face view's
 ##   distance (0.62).
 
@@ -79,6 +80,9 @@ func _init() -> void:
 			FellowPerson.hair_flow = false
 		elif a == "--hair_shading=0":
 			FellowPerson.hair_shading = false # (milestone 261: milestone 244's anisotropic highlight)
+		elif a.begins_with("--hair_param="):
+			var kv := a.get_slice("=", 1)
+			FellowPerson.hair_params[kv.get_slice(":", 0)] = float(kv.get_slice(":", 1))
 		elif a.begins_with("--light="):
 			_light = a.get_slice("=", 1)
 		elif a.begins_with("--mood="):

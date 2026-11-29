@@ -431,6 +431,7 @@ static func _hair_highlights(p_mat: StandardMaterial3D, p_style: String) -> void
 ## lighting with Scheuermann's two shifted highlights (a white one, a coloured sparkling one), each strand's highlight
 ## jittered, the diffuse light wrapped, a glow against the light. Off: milestone 244's anisotropic highlight.
 static var hair_shading := true
+static var hair_params := {} # (person_look.gd --hair_param=<name>:<value>: the shader's parameters tried)
 static var _hair_shader_res: Shader
 
 static func _hair_shader(p_mat: StandardMaterial3D, p_style: String, p_tint: Color) -> ShaderMaterial:
@@ -446,6 +447,8 @@ static func _hair_shader(p_mat: StandardMaterial3D, p_style: String, p_tint: Col
 	if hair_flow and not curly and ResourceLoader.exists(path):
 		sm.set_shader_parameter("flow_texture", load(path) as Texture2D)
 		sm.set_shader_parameter("use_flow", true)
+	for k in hair_params:
+		sm.set_shader_parameter(k, hair_params[k])
 	return sm
 
 

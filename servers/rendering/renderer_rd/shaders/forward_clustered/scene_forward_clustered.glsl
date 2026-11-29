@@ -1360,19 +1360,23 @@ ivec2 fellow_vsm_page_base(int p_level, int p_static_from, ivec2 p_page) {
 	return ivec2(int(phys % pool_pages), int(phys / pool_pages)) * 128;
 }
 
-// Milestone 259: a tap on level p_level (its window origin p_org, its texel p_t) through the page p_cpage found at the
-// pixel (p_cbase its texel origin) where it falls in it — most taps do, their page not looked up again — else through
-// fellow_vsm_texel().
-bool fellow_vsm_tap(int p_level, int p_last, int p_static_from, vec2 p_org, float p_t, ivec2 p_cpage, ivec2 p_cbase, vec2 p_xy, out float r_height, out vec2 r_centre, out float r_texel) {
-	ivec2 k = ivec2(floor(p_org + p_xy / p_t));
-	if (p_cbase.x >= 0 && all(equal(k >> 7, p_cpage))) {
-		uint s = texelFetch(usampler2D(fellow_vsm_pool, SAMPLER_NEAREST_CLAMP), p_cbase + (k & 127), 0).r;
-		r_height = s != 0u ? float(int(s - 0x80000000u) - fellow_vsm.header.cam_h_fixed) : -1e30;
-		r_centre = (vec2(k) + 0.5 - p_org) * p_t;
-		r_texel = p_t;
-		return true;
+// Milestone 259: four taps at once (their fetches issued together, their latencies overlapped, as decision 0040 does for
+// the cascades' taps): each tap's texel on level p_level through the page at the pixel (p_cbase, p_cpage) where it falls
+// in it, fetched whatever (a clamped texel where it does not, its result dropped); r_ok false for the taps elsewhere
+// (the caller takes them through fellow_vsm_texel()).
+void fellow_vsm_taps4(vec2 p_org, float p_t, ivec2 p_cpage, ivec2 p_cbase, vec2 p_xy[4], out float r_height[4], out vec2 r_centre[4], out bool r_ok[4]) {
+	uint s[4];
+	ivec2 k[4];
+	ivec2 base = max(p_cbase, ivec2(0));
+	[[unroll]] for (int j = 0; j < 4; j++) {
+		k[j] = ivec2(floor(p_org + p_xy[j] / p_t));
+		s[j] = texelFetch(usampler2D(fellow_vsm_pool, SAMPLER_NEAREST_CLAMP), base + (k[j] & 127), 0).r;
 	}
-	return fellow_vsm_texel(p_level, p_last, p_static_from, p_xy, r_height, r_centre, r_texel);
+	[[unroll]] for (int j = 0; j < 4; j++) {
+		r_ok[j] = p_cbase.x >= 0 && all(equal(k[j] >> 7, p_cpage));
+		r_height[j] = s[j] != 0u ? float(int(s[j] - 0x80000000u) - fellow_vsm.header.cam_h_fixed) : -1e30;
+		r_centre[j] = (vec2(k[j]) + 0.5 - p_org) * p_t;
+	}
 }
 
 // Milestone 259: the sun's soft shadow through the virtual shadow map, PCSS's way (as the cascades' soft shadows, with
@@ -1407,7 +1411,8 @@ float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own
 	uint stride = 1u;
 	bool quad = false;
 #ifdef FELLOW_HAS_PCSS_QUAD_SEARCH
-	if (sc_fellow_vsm_quad() && (n & 3u) == 0u) {
+	// (debug/vsm_soft_variant bit 2, header flags bit 18: not shared)
+	if (sc_fellow_vsm_quad() && (n & 3u) == 0u && (fellow_vsm.header.flags & (1u << 18)) == 0u) {
 		uvec4 ballot = subgroupBallot(true);
 		uint lane = gl_SubgroupInvocationID;
 		if (subgroupBallotBitExtract(ballot, lane ^ 1u) && subgroupBallotBitExtract(ballot, lane ^ 2u) && subgroupBallotBitExtract(ballot, lane ^ 3u)) {
@@ -1427,18 +1432,31 @@ float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own
 	vec2 org_s = fellow_vsm.header.origin[ls].xy;
 	ivec2 cpage_s = ivec2(floor(org_s + pxy / ts)) >> 7;
 	ivec2 cbase_s = fellow_vsm_page_base(ls, ls, cpage_s);
-	for (uint i = first; i < n; i += stride) {
-		vec2 o = (rotation * scene_data_block.data.directional_penumbra_shadow_kernel[i].xy) * radius;
-		float hgt;
-		vec2 c;
-		float t;
-		if (!fellow_vsm_tap(ls, p_last, ls, org_s, ts, cpage_s, cbase_s, pxy + o, hgt, c, t)) {
-			continue;
+	for (uint i0 = first; i0 < n; i0 += 4u * stride) {
+		vec2 xy[4];
+		[[unroll]] for (uint j = 0u; j < 4u; j++) {
+			uint i = min(i0 + j * stride, n - 1u);
+			xy[j] = pxy + (rotation * scene_data_block.data.directional_penumbra_shadow_kernel[i].xy) * radius;
 		}
-		float d = hgt - (ph + dot(p_slope, c - pxy) * 1024.0);
-		if (d > t * 1024.0 + 2.0) {
-			above += d;
-			blockers += 1.0;
+		float hgt[4];
+		vec2 c[4];
+		bool ok[4];
+		fellow_vsm_taps4(org_s, ts, cpage_s, cbase_s, xy, hgt, c, ok);
+		[[unroll]] for (uint j = 0u; j < 4u; j++) {
+			if (i0 + j * stride >= n) {
+				break;
+			}
+			float h = hgt[j];
+			vec2 cc = c[j];
+			float t = ts;
+			if (!ok[j] && !fellow_vsm_texel(ls, p_last, ls, xy[j], h, cc, t)) {
+				continue;
+			}
+			float d = h - (ph + dot(p_slope, cc - pxy) * 1024.0);
+			if (d > t * 1024.0 + 2.0) {
+				above += d;
+				blockers += 1.0;
+			}
 		}
 	}
 #ifdef FELLOW_HAS_PCSS_QUAD_SEARCH
@@ -1477,17 +1495,30 @@ float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own
 	ivec2 cbase_f = fellow_vsm_page_base(lf, ls, cpage_f);
 	// (debug/vsm_soft_variant bit 1, header flags bit 17: every other tap of the kernel, half the filter's taps)
 	uint fstride = (fellow_vsm.header.flags & (1u << 17)) != 0u ? 2u : 1u;
-	for (uint i = 0u; i < n; i += fstride) {
-		vec2 o = (rotation * scene_data_block.data.directional_penumbra_shadow_kernel[i].xy) * w;
-		float hgt;
-		vec2 c;
-		float t;
-		if (!fellow_vsm_tap(lf, p_last, ls, org_f, tf, cpage_f, cbase_f, pxy + o, hgt, c, t)) {
-			continue;
+	for (uint i0 = 0u; i0 < n; i0 += 4u * fstride) {
+		vec2 xy[4];
+		[[unroll]] for (uint j = 0u; j < 4u; j++) {
+			uint i = min(i0 + j * fstride, n - 1u);
+			xy[j] = pxy + (rotation * scene_data_block.data.directional_penumbra_shadow_kernel[i].xy) * w;
 		}
-		float hp = ph + dot(p_slope, c - pxy) * 1024.0 + t * 1024.0 + 2.0;
-		lit += hgt > hp ? 0.0 : 1.0;
-		taps += 1.0;
+		float hgt[4];
+		vec2 c[4];
+		bool ok[4];
+		fellow_vsm_taps4(org_f, tf, cpage_f, cbase_f, xy, hgt, c, ok);
+		[[unroll]] for (uint j = 0u; j < 4u; j++) {
+			if (i0 + j * fstride >= n) {
+				break;
+			}
+			float h = hgt[j];
+			vec2 cc = c[j];
+			float t = tf;
+			if (!ok[j] && !fellow_vsm_texel(lf, p_last, ls, xy[j], h, cc, t)) {
+				continue;
+			}
+			float hp = ph + dot(p_slope, cc - pxy) * 1024.0 + t * 1024.0 + 2.0;
+			lit += h > hp ? 0.0 : 1.0;
+			taps += 1.0;
+		}
 	}
 	return taps > 0.0 ? lit / taps : -1.0;
 }

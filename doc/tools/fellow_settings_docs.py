@@ -390,7 +390,7 @@ D = {
     "terrain/virtual_texture_pages_per_frame": "Pages of the terrains' virtual textures baked in a frame at most (the coarsest and nearest first): the pages a view lacks meanwhile are drawn from a coarser page. Decision 0178.",
     "terrain/virtual_texture_all": "Every FellowTerrain3D drawn from a virtual texture as if its [member FellowTerrain3D.virtual_texture] were on (to compare a project with and without them; read as a terrain enters the tree). Decision 0179.",
     # ---------------------------------------------------------------- diagnostics (debug/*)
-    "debug/vsm_soft_variant": "Diagnostics (milestone 259, decision 0400; the image changes): the virtual shadow map's soft shadows' costs taken apart — bit 0: the blocker search alone, its result dropped for the sharp filter's; bit 1: half the filter's taps.",
+    "debug/vsm_soft_variant": "Diagnostics (milestone 259, decision 0400; the image changes): the virtual shadow map's soft shadows' costs taken apart — bit 0: the blocker search alone, its result dropped for the sharp filter's; bit 1: half the filter's taps; bit 2: the search not shared by pixel quads.",
     "debug/raytracing_decode_positions": "Diagnostics: compressed vertex positions decoded for the acceleration structures even where the device builds from them.",
     "debug/raytracing_gi_dump_every": "Diagnostics: the DDGI probes written to [code]user://fellow_ddgi_dump.bin[/code] every n updates (stalls the GPU; 0: never).",
     "debug/raytracing_gi_reference": "Diagnostics: n > 0, a path traced per pixel (n bounces, accumulated while the camera stands still) in place of the probes: a reference for DDGI.",

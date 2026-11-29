@@ -5535,7 +5535,7 @@ void RenderForwardClustered::_fellow_vsm_begin(RenderDataRD *p_render_data) {
 	const bool orthogonal = proj.is_orthogonal();
 	// (milestone 258: bit 1 the cascades drawn this frame; bits 8-15 the first coarse level)
 	h.flags = (orthogonal ? 1u : 0u) | (f->cascades_drawn ? 2u : 0u) | (uint32_t(CLAMP(f->coarse_from, 0, 255)) << 8);
-	h.flags |= uint32_t(CLAMP((int)GLOBAL_GET_CACHED(int, "rendering/fellow/debug/vsm_soft_variant"), 0, 3)) << 16; // decision 0400's experiments
+	h.flags |= uint32_t(CLAMP((int)GLOBAL_GET_CACHED(int, "rendering/fellow/debug/vsm_soft_variant"), 0, 7)) << 16; // decision 0400's experiments
 	h.footprint = 2.0f / (MAX(float(CMP_EPSILON), Math::abs(float(proj.columns[1][1]))) * float(MAX(1, size.y)));
 	h.texel0 = f->texel0;
 	h.lod_bias = f->lod_bias;
