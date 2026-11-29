@@ -105,6 +105,8 @@ func _ready() -> void:
 						moon_disk = v
 					"clouds":
 						moon_cloud_light = v
+					"spec":
+						_sun.light_specular = v # (milestone 275, tools: the sun's and the moon's specular share)
 	# (applied from the first frame: rooftops.gd sets the sky's disk after this node is ready)
 
 
