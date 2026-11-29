@@ -120,6 +120,9 @@ func _init() -> void:
 			_omni_dp_level = true
 		elif a.begins_with("--env_set="):
 			_env_set = a.get_slice("=", 1).split(",")
+		elif a.begins_with("--hide="):
+			# (milestone 266: --hide=<part of a node's path>: that Node3D hidden, e.g. Osteria/Room)
+			_hide.append(a.get_slice("=", 1))
 		elif a.begins_with("--gas_set="):
 			# (milestone 265: --gas_set=<part of a gas volume's path>:<property>:<value>, e.g. Osteria:sleep_distance:1)
 			_gas_set.append(a.get_slice("=", 1))
@@ -195,6 +198,11 @@ func _init() -> void:
 	_skel = _player.get_node("Model/Mannequin/Skeleton3D")
 	_skel.skeleton_updated.connect(_on_posed)
 	await process_frame
+	for hp in _hide:
+		for n3 in sc.find_children("*", "Node3D", true, false):
+			if str(n3.get_path()).ends_with(hp):
+				(n3 as Node3D).visible = false
+				print("climb_look: hidden %s" % n3.get_path())
 	for gs in _gas_set:
 		for g in sc.find_children("*", "FellowGasVolume3D", true, false):
 			if str(g.get_path()).contains(gs.get_slice(":", 0)):
@@ -356,6 +364,8 @@ func _init() -> void:
 						_vsm_sum[k] = float(_vsm_sum.get(k, 0.0)) + float(vs[k])
 		if _perf and i >= _skip:
 			_perf_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+			_vis_draws += RenderingServer.viewport_get_render_info(vp, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
+			_vis_prims += RenderingServer.viewport_get_render_info(vp, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)
 			# Milestone 265: the wall clock's frame (what the player gets; the GPU's whole frame when it is the bound).
 			var now_us := Time.get_ticks_usec()
 			if _perf_wall_last > 0:
@@ -417,6 +427,7 @@ func _init() -> void:
 			var wl := Array(_perf_wall)
 			wl.sort()
 			print("climb_look: wall %d frames: mean %.2f ms, median %.2f, p95 %.2f" % [wl.size(), mean.call(wl), wl[wl.size() / 2], wl[int(wl.size() * 0.95)]])
+		print("climb_look: view %.0f draws, %.0f primitives a frame" % [_vis_draws / g.size(), _vis_prims / g.size()])
 	if _passes and _pass_frames > 0:
 		var names := _pass_sum.keys()
 		names.sort_custom(func(x, y): return float(_pass_sum[x]) > float(_pass_sum[y]))
@@ -645,6 +656,9 @@ var _shadow_prims := 0
 var _shadow_frames := 0
 var _vsm_sum := {} # milestone 263: the virtual shadow map's counts summed over the measured frames
 var _gas_set: PackedStringArray = [] # milestone 265: --gas_set=<path part>:<property>:<value>
+var _hide: PackedStringArray = [] # milestone 266: --hide=<the end of a node's path>
+var _vis_draws := 0.0 # milestone 266: the view's draw calls and primitives, summed over the measured frames
+var _vis_prims := 0.0
 var _gas_awake := {} # milestone 265: per gas volume, the measured frames it was stepped in
 var _gas_nodes: Array[Node] = []
 var _gas_unseen := {} # milestone 265: per gas volume, the measured frames no view's ray reached it
