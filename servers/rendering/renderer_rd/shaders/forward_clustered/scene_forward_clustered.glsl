@@ -1365,7 +1365,10 @@ float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own
 	float ph = fellow_vsm.header.cam_h_frac + dot(fellow_vsm.header.axis_z.xyz, p) * 1024.0;
 	mat2 rotation;
 	{
-		float r = quick_hash(gl_FragCoord.xy + vec2(p_taa_frame_count * 5.588238)) * 2.0 * M_PI;
+		// (debug/vsm_soft_variant bit 0, header flags bit 16: one rotation for each 4 x 4 pixels, the taps of neighbours
+		// on the same texels)
+		vec2 fellow_px = (fellow_vsm.header.flags & (1u << 16)) != 0u ? floor(gl_FragCoord.xy * 0.25) : gl_FragCoord.xy;
+		float r = quick_hash(fellow_px + vec2(p_taa_frame_count * 5.588238)) * 2.0 * M_PI;
 		float sr = sin(r);
 		float cr = cos(r);
 		rotation = mat2(vec2(cr, -sr), vec2(sr, cr));
@@ -1418,12 +1421,18 @@ float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own
 		blockers += subgroupQuadSwapVertical(blockers);
 	}
 #endif
-	if (blockers == 0.0) {
+	// (debug/vsm_soft_variant bit 1, header flags bit 17: no blocker or a penumbra under a texel and a half filtered here
+	// over a texel and a half, not by the sharp filter: one path for the pixels of a warp)
+	bool unified = (fellow_vsm.header.flags & (1u << 17)) != 0u;
+	if (blockers == 0.0 && !unified) {
 		return -1.0;
 	}
-	float w = min(above / (blockers * 1024.0) * p_tan, radius);
+	float w = blockers > 0.0 ? min(above / (blockers * 1024.0) * p_tan, radius) : 0.0;
 	if (w < 1.5 * t_own) {
-		return -1.0;
+		if (!unified) {
+			return -1.0;
+		}
+		w = 1.5 * t_own;
 	}
 	// The level whose texel is an eighth of the penumbra (few cache misses), or the finest one under it whose page at the
 	// pixel is resident with the dynamic casters (between the pixel's own level and the search's, only the near band's
