@@ -9,6 +9,23 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 270 — a view turned back to: its shadows from its first frame (2026-11-29)
+
+- Decision 0412 (`shadows/virtual/predict_dynamic`, `shadows/virtual/complete_static_pages`, both on with the virtual
+  shadow map). Decision 0405's pages no pixel asks for hold the static casters alone; in the first frames of a view
+  turned back to (lavapipe, before the pixels' requests came back) a swinging caster's shadow was missing and the soft
+  shadows took every static penumbra from a coarser level. Now the dynamic casters the camera has seen for fewer than
+  4 frames (every one in the 4 frames after a cut) ask for the pages under them on their depths' levels in the frame,
+  and a static page is marked static-only only while a dynamic caster is over it. The first frame now as with the
+  pages kept whole (sharp: 6 928 → 1 pixel differing). RTX: 0.2-2.8 pages a frame predicted, 0.8-3 more drawn, the
+  map's CPU update +0.03-0.12 ms, the GPU's passes and the wall clock the same. The first version, every dynamic
+  caster in view, drew 740-790 pages a frame instead of 110-170 and was changed.
+- The showcase's square turned away for a second and back: in the first frame back the woman in the long dress and
+  PalazzoOcra's banners cast no shadow before, as never turned away now (`docs/showcase/vsm_return_m270.jpg`).
+- `vsm_look.gd`: `--settle_last` (the last view's frames: a view turned back to, its first frames); `climb_look.gd`:
+  `--look_away=<frames>` (a still view turned the other way before the saved frames).
+- `shadows_virtual_predicted_casters`, `_predicted_pages` in `RenderingServer.fellow_get_stats()`.
+
 ## Milestone 269 — two trials, and the night's work measured at once (2026-11-29)
 
 - Decision 0410's Rejected: every other blocker-search tap as well under TAA — 0.08-0.16 ms, but grainier penumbrae.

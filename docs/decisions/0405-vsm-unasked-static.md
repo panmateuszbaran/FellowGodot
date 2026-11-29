@@ -61,3 +61,11 @@ fountain's spray and the chimneys' smoke differ (they differ between any two run
 
 KEEP on. The cascades alone are still cheaper on the fast orbit (the shadow passes 1.86-2.09 ms; the opaque pass 0.6 ms
 less with their soft shadows than with the map's): what the orbit draws now is the pages its pixels ask for.
+
+## Later
+
+Milestone 270 (decision 0412): the lavapipe check above looked at views settled for 24 frames. In the first frame of a
+view turned back to, a dynamic caster's shadow on a page no pixel had asked for was missing (sharp and soft) and the
+soft shadows took every static penumbra from a coarser level, until the pixels' requests came back (the third frame:
+the same pixels). Decision 0412 asks for the pages of the dynamic casters the camera has just begun to see (every one
+after a cut) in the frame, and marks a static page static-only only while a dynamic caster is over it.
