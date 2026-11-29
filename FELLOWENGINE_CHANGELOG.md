@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 269 — two trials, and the night's work measured at once (2026-11-29)
+
+- Decision 0410's Rejected: every other blocker-search tap as well under TAA — 0.08-0.16 ms, but grainier penumbrae.
+- Decision 0411 (REJECT): the clouds' fine steps twice as long deep in a cloud — the clouds' pass the same (the cost is
+  in the thin cloud's samples); taken out.
+- The night's work at once on the RTX (milestone 262's binary against this one, the same showcase, three rounds): the
+  wall clock's frame −1.1 to −1.3 ms on the square by day, −0.9 to −1.0 ms at the hay cart, −1.3 to −1.5 ms in its
+  orbit, −0.8 to −0.9 ms inside the osteria, −1.2 to −1.9 ms in the demo. A larger virtual shadow map pool (6 144 or
+  8 192) made no measurable difference at 1080p or 1440p.
+
 ## Milestone 268 — the soft shadows' filter under a temporal filter (2026-11-29)
 
 - Decision 0410 (`shadows/virtual/soft_half_taps_temporal` on, with the map's soft shadows). Where the view has TAA, FSR
