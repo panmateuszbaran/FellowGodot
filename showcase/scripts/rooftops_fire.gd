@@ -59,6 +59,8 @@ func _ready() -> void:
 					target.set(key, Color(val) if val.begins_with("#") else float(val))
 					if pre.begins_with("--emit") and key == "smoke":
 						_smoke = float(val)
+					if pre.begins_with("--emit") and key == "fuel":
+						_fuel = float(val) # (milestone 271: the rain's and the restocking's base too)
 
 
 ## A gas volume p_size, its floor p_y above this node, moved p_shift downwind (the emitter kept over the source:
