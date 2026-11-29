@@ -15,6 +15,9 @@ Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.m
   grass blades made on the GPU (roots in a disc, curved, leaning, swaying in the scene's wind) and drawn by the hair's
   strand rasterizer with their coverage; the meshes come in, dithered, over the range's last fifth and cast the shadows
   within it. `terrain_check.gd --grass_strands=20` on lavapipe: tufts of thin blades instead of the meshes.
+- `bench/strands_bench.gd`: the strands' cost against the ribbons and the meshes in one process, alternating (hair close
+  and as a group, a meadow; `--passes=1` the renderer's passes) — for the RTX, which has not measured milestones
+  278-282 yet.
 
 ## Milestones 280-281 — the strands in the depth buffer and in the fog (2026-11-29)
 
