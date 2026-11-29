@@ -32,6 +32,7 @@
 
 #include "fellow_camera_relative.h"
 
+#include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
 #include "core/os/os.h"
@@ -1148,6 +1149,10 @@ bool FellowGas::begin_frame(const FrameParams &p_frame) {
 	u.sky_params[3] = p_frame.radiance_level;
 	u.radiance_border[0] = p_frame.radiance_border[0];
 	u.radiance_border[1] = p_frame.radiance_border[1];
+	if (OS::get_singleton()->has_environment("FELLOW_GAS_DEBUG") && (Engine::get_singleton()->get_frames_drawn() % 300) == 0) {
+		// (temporary diagnostics: the smoke's light)
+		print_line(vformat("gas lighting: sun %s illum %s ambient %s use_ambient %d use_sky %d radiance %d sky_factor %f level %f exposure %f", sun, p_frame.sun_illuminance, p_frame.ambient_color, p_frame.use_ambient, p_frame.use_sky, p_frame.radiance.is_valid(), p_frame.sky_factor, p_frame.radiance_level, p_frame.exposure));
+	}
 	for (int i = 0; i < 3; i++) {
 		for (int j = 0; j < 3; j++) {
 			u.sky_xform[i * 4 + j] = p_frame.sky_xform.rows[j][i];
