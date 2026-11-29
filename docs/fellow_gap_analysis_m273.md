@@ -1,7 +1,7 @@
 # FellowEngine — where it stands after milestone 273
 
 Status: assessment, 2026-11-29 (a follow-up to `fellow_gap_analysis_m239.md`). The owner, the evening before: work
-through the night on the laptop's RTX, until nine at least. Milestones 259-274 were done that night; every number
+through the night on the laptop's RTX, until nine at least. Milestones 259-275 were done that night; every number
 below is from the RTX 5070 Ti Laptop at 1920 × 1080 unless it says lavapipe.
 
 ## 1. The night's milestones
@@ -75,7 +75,8 @@ V-cycles for the old one, as it had), three rounds alternating — the wall cloc
 * The brazier's smoke is a large white cloud over the square, and its fire costs about 0.5 ms whenever it is in view.
 * At night the rough stone facades by the osteria catch the moon on their bumps as white flecks (the same with the
   cascades) — the moon's strength or the stone's normal maps. Micro-shadows (272) darken the joints between them, not
-  the flecks on the bumps' tops.
+  the flecks on the bumps' tops; milestone 275: they are diffuse (no specular at all leaves them), the relief's tops
+  turned to the low moon — the art's to soften.
 * A dynamic caster out of view whose shadow is in it (a person behind the camera, a banner above the frame) still has
   its shadow a few frames late on a view turned back to (decision 0412 predicts the casters in view; 0415, milestone
   274, tried the ones out of it: 12 more pages a frame in the orbit for nothing seen, rejected).
