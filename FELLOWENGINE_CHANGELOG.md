@@ -9,6 +9,11 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 273 — micro-shadows from the lamps too (2026-11-29)
+
+- Decision 0414's micro-shadows for the omni and spot lights too (Forward+): at night the lamps' light on the showcase's
+  stone dark in its joints as the moon's; the opaque pass the same on the RTX (inside the osteria, the square at night).
+
 ## Milestone 272 — micro-shadows (2026-11-29)
 
 - Decision 0414 (`shading/micro_shadows`, off; the showcase on): a material's AO shadows the directional lights' light
