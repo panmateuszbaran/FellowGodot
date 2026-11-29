@@ -1,0 +1,176 @@
+/**************************************************************************/
+/*  fellow_strands.h                                                      */
+/**************************************************************************/
+/*                         This file is part of:                          */
+/*                             GODOT ENGINE                               */
+/*                        https://godotengine.org                         */
+/**************************************************************************/
+/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
+/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
+/*                                                                        */
+/* Permission is hereby granted, free of charge, to any person obtaining  */
+/* a copy of this software and associated documentation files (the        */
+/* "Software"), to deal in the Software without restriction, including    */
+/* without limitation the rights to use, copy, modify, merge, publish,    */
+/* distribute, sublicense, and/or sell copies of the Software, and to     */
+/* permit persons to whom the Software is furnished to do so, subject to  */
+/* the following conditions:                                              */
+/*                                                                        */
+/* The above copyright notice and this permission notice shall be         */
+/* included in all copies or substantial portions of the Software.        */
+/*                                                                        */
+/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
+/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
+/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
+/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
+/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
+/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
+/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
+/**************************************************************************/
+
+#pragma once
+
+#include "core/math/aabb.h"
+#include "core/math/projection.h"
+#include "core/math/transform_3d.h"
+#include "core/templates/hash_map.h"
+#include "core/templates/local_vector.h"
+#include "core/templates/safe_refcount.h"
+#include "servers/rendering/renderer_rd/shaders/effects/fellow_strands.glsl.gen.h"
+#include "servers/rendering/rendering_device.h"
+
+namespace RendererRD {
+
+// FellowEngine strands (docs/decisions/0418-strand-rasterizer.md): FellowHair3D's strands drawn by a compute
+// rasterizer — every segment of every strand drawn as a line of its true width, its coverage in each pixel accumulated
+// as optical depth and its light averaged with the front strands weighing most, composited over the colour buffer before
+// the transparent pass. The scene side (modules/fellow_fluid's FellowHair3D with render_mode STRANDS) calls this on the
+// render thread: its strands' guides and weights once, its frame's parameters each frame.
+class FellowStrands {
+public:
+	// fellow_strands.glsl's Set (std140).
+	struct SetUBO {
+		int32_t info[4]; // guides, points a guide, this frame's first row, strands drawn
+		int32_t info2[4]; // segments a strand, flags (1: the deep opacity made for an omni or spot light), the last frame's first row, -
+		float widths[4]; // root width (m), tip width (m), width scale, -
+		float root_color[4]; // linear; a: colour variation
+		float tip_color[4]; // linear; a: root occlusion
+		float spec[4]; // shift, strength, sharpness, transmission
+		float shade[4]; // layer occlusion, self-shadow, -, -
+		float self_shadow_dir[4]; // world, towards the light the deep opacity was made for
+	};
+
+	struct FrameParams {
+		Projection view_projection; // corrected (jittered) projection * view
+		Projection projection; // the jittered projection (its scale)
+		Projection motion_current; // corrected projection * view without the jitter (the motion vectors')
+		Projection motion_previous; // the last frame's
+		RID velocity; // the motion vectors' buffer, when there is one
+		Vector3 camera_position;
+		Transform3D view; // world -> view
+		uint32_t directional_lights_count = 0; // the scene shader's directional lights (their buffer's)
+		bool shadows = false; // their shadow maps drawn
+		Color ambient_color; // a: the sky's contribution
+		bool use_ambient = false;
+		bool use_sky = false;
+		float sky_factor = 1.0f;
+		Basis sky_xform;
+		RID radiance;
+		float radiance_border[2] = { 0.0f, 1.0f };
+		float radiance_level = 0.0f;
+		RID directional_lights;
+		RID shadow_atlas;
+		RID vsm_pool;
+		RID vsm_buffer;
+		Size2i size;
+		uint32_t frame = 0;
+	};
+
+private:
+	struct FrameUBO { // fellow_strands.glsl's Frame (std140)
+		float view_projection[16];
+		float view[16];
+		float motion_current[16];
+		float motion_previous[16];
+		float sky_xform[16];
+		float camera_position[4];
+		int32_t lights[4];
+		float ambient_color[4];
+		float sky_params[4];
+		float radiance_border[4];
+		int32_t sizes[4];
+		int32_t rect[4];
+	};
+
+	struct Set {
+		RID strand_buffer; // two vec4 a strand
+		uint32_t strand_capacity = 0;
+		uint32_t strands = 0; // built
+		RID ubo;
+		SetUBO params;
+		RID guides; // the guides' texture (the RenderingServer's)
+		AABB aabb; // world
+		bool visible = false;
+		uint64_t frame = 0; // the last frame its parameters came
+		int32_t draw_segments = 0; // the segments a strand is drawn with this frame (0: not yet set)
+	};
+
+	enum Mode {
+		MODE_CLEAR,
+		MODE_DEPTH,
+		MODE_ACCUM,
+		MODE_ACCUM_ARRAY,
+		MODE_COMPOSITE,
+		MODE_MAX
+	};
+
+	static FellowStrands *singleton;
+	static SafeNumeric<uint32_t> next_id;
+
+	FellowStrandsShaderRD shader;
+	RID version;
+	RID pipelines[MODE_MAX];
+	RID frame_ubo;
+	RID accum;
+	uint32_t accum_pixels = 0; // its capacity
+
+	RID nearest_sampler;
+	RID linear_sampler;
+	RID linear_mip_sampler;
+	RID vsm_dummy_pool;
+	RID vsm_dummy_buffer;
+	RID velocity_dummy;
+	HashMap<uint32_t, Set> sets;
+	LocalVector<uint32_t> frame_sets;
+	Rect2i frame_rect;
+	FrameParams frame;
+	bool frame_active = false;
+	uint64_t frames = 0;
+	uint64_t segments_drawn = 0;
+
+	FellowStrands();
+	RID _vsm_dummy_pool();
+	RID _vsm_dummy_buffer();
+	RID _velocity_dummy();
+
+public:
+	static FellowStrands *get_singleton(); // created on first use (render thread); nullptr without a RenderingDevice
+	static FellowStrands *get_singleton_if_exists() { return singleton; }
+	static void finalize();
+	static uint32_t allocate_id(); // any thread
+
+	// p_strands: two vec4 a strand (fellow_strands.glsl's Strands).
+	void set_strands(uint32_t p_id, const Vector<uint8_t> &p_strands);
+	void set_frame(uint32_t p_id, RID p_guides, const SetUBO &p_params, const AABB &p_aabb, bool p_visible);
+	void free_set(uint32_t p_id);
+	bool has_sets() const { return !sets.is_empty(); }
+
+	// The frame's sets in view and their screen rectangle; false when none is.
+	bool begin_frame(const FrameParams &p_frame);
+	void render(RID p_color, RID p_depth);
+	uint64_t get_segments_drawn() const { return segments_drawn; }
+
+	~FellowStrands();
+};
+
+} // namespace RendererRD

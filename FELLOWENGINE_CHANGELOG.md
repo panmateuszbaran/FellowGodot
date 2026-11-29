@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 278 — a strand rasterizer for the hair (2026-11-29)
+
+- Decision 0418: `FellowHair3D.render_mode` `RENDER_MODE_STRANDS` — the strands drawn by a compute rasterizer
+  (`FellowStrands`) as lines of their true width: each segment's coverage in each pixel added up as optical depth, its
+  light averaged with the nearest strands weighing most, composited over the opaque surfaces with the strands' own
+  motion vectors; lit as the ribbons' material by every directional light (shadow maps, the virtual shadow map, the
+  hair's deep opacity) and the sky. Thin, dense hair without the ribbons' dither noise (`hair_check.gd` on lavapipe);
+  the ribbons stay the default and cast the shadows. Not yet: omni and spot lights on the strands, the GPU's time.
+
 ## Milestone 277 — the mobile renderer compiles the people again (2026-11-29)
 
 - Decision 0417: the mobile shader no longer defines `LIGHT_TRANSMITTANCE_USED` — a material with subsurface

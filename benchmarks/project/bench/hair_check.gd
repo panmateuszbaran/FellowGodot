@@ -144,6 +144,9 @@ func _build() -> void:
 	hair.self_shadow = float(_arg("self_shadow", "0"))
 	if args.has("self_shadow_density"):
 		hair.self_shadow_density = float(_arg("self_shadow_density", "0.5"))
+	# Milestone 278 (decision 0418): --render_mode=strands — the strands drawn by the compute rasterizer.
+	if _arg("render_mode", "ribbons") == "strands":
+		hair.render_mode = FellowHair3D.RENDER_MODE_STRANDS
 	head.add_child(hair)
 	# Milestone 149 (decision 0280): --lamp=<metres> — the sun off, an omni light that far from the head where the sun
 	# shines from (the same direction), the hair shadowing itself from it.
@@ -292,6 +295,8 @@ func _finish() -> void:
 		failures.append("no wind motion")
 	if st.strands < hair.strand_count * 0.9:
 		failures.append("strands")
+	if hair.render_mode == FellowHair3D.RENDER_MODE_STRANDS and not st.get("strands_drawn", false):
+		failures.append("strands not drawn")
 	if hair.self_shadow > 0.0 and (not st.self_shadow_lit or st.self_shadow_min > 0.5):
 		failures.append("self shadow") # no light found, or no point of the hair in its own shade
 	result["failures"] = failures

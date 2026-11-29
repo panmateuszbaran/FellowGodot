@@ -2,6 +2,9 @@ extends Node3D
 ## FellowEngine's image regression suite: FellowHair3D (milestone 124). A head (a sphere on a neck, its scalp painted
 ## dark) with hair 0.32 m long falling onto the shoulders (a capsule it collides with), seen from the front and a side;
 ## the head turns a little as the capture runs, so the strands swing.
+## hair_strands.tscn (milestone 278, decision 0418): the same with the strands drawn by the compute rasterizer.
+
+@export var strands := false
 
 
 func _material(c: Color) -> StandardMaterial3D:
@@ -60,6 +63,8 @@ func _ready() -> void:
 	var hair := FellowHair3D.new()
 	hair.scalp_center = Vector3(0, 0.012, 0)
 	hair.strand_count = 8000
+	if strands:
+		hair.render_mode = FellowHair3D.RENDER_MODE_STRANDS
 	head.add_child(hair)
 	hair.colliders = [hair.get_path_to(bcs)]
 

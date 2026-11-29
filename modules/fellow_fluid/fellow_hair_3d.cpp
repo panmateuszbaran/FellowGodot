@@ -37,6 +37,7 @@
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/math/random_pcg.h"
+#include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
 #include "core/object/worker_thread_pool.h"
 #include "core/os/os.h"
@@ -46,6 +47,7 @@
 #include "scene/main/viewport.h"
 #include "scene/resources/3d/capsule_shape_3d.h"
 #include "scene/resources/3d/sphere_shape_3d.h"
+#include "servers/rendering/renderer_rd/effects/fellow_strands.h"
 #include "servers/rendering/rendering_server.h"
 
 FellowHair3D::GlobalStats FellowHair3D::global_stats;
@@ -221,9 +223,13 @@ FellowHair3D::FellowHair3D() {
 	multimesh->set_use_colors(true);
 	multimesh->set_use_custom_data(true);
 	set_base(multimesh->get_rid());
+	strands_id = RendererRD::FellowStrands::allocate_id();
 }
 
 FellowHair3D::~FellowHair3D() {
+	if (strands_drawn && RenderingServer::get_singleton()) {
+		RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&FellowHair3D::_rt_strands_free).bind(strands_id));
+	}
 	set_base(RID());
 }
 
@@ -609,6 +615,9 @@ void FellowHair3D::_build() {
 	global_stats.guides = g;
 	global_stats.strands = made;
 	_reset_positions();
+	if (strands_drawn) {
+		_send_strands(); // (decision 0418: the strands built again)
+	}
 	_upload();
 }
 
@@ -1084,9 +1093,16 @@ void FellowHair3D::_upload() {
 	Vector<uint8_t> bytes = guide_image->get_data();
 	float *px = reinterpret_cast<float *>(bytes.ptrw());
 	const Transform3D xf = get_global_transform();
+	const bool strands_mode = render_mode == RENDER_MODE_STRANDS;
+	Vector3 bmin(1e30f, 1e30f, 1e30f);
+	Vector3 bmax(-1e30f, -1e30f, -1e30f);
 	for (int i = 0; i < g; i++) {
 		for (int k = 0; k < points; k++) {
 			const Vector3 p = positions_valid ? x[i * points + k] : xf.xform(rest[i * points + k]);
+			if (strands_mode) {
+				bmin = bmin.min(p);
+				bmax = bmax.max(p);
+			}
 			float *o = px + ((parity * g + i) * points + k) * 4;
 			o[0] = p.x;
 			o[1] = p.y;
@@ -1116,6 +1132,15 @@ void FellowHair3D::_upload() {
 		w[s * FLOATS_PER_STRAND + 19] = float(parity);
 	}
 	RenderingServer::get_singleton()->multimesh_set_buffer(multimesh->get_rid(), instance_data);
+	// Decision 0418: the strands drawn by FellowStrands, this frame's half of the guides' texture with them.
+	if (strands_mode || strands_cast >= 0) {
+		_apply_render_mode();
+	}
+	if (strands_drawn) {
+		// (Catmull-Rom overshoots the points a little; the strands lie between their guides)
+		strands_aabb = g > 0 ? AABB(bmin, bmax - bmin).grow(0.02f + root_width * 0.001f * width_scale) : AABB();
+		_send_strand_frame();
+	}
 	last_upload_usec = OS::get_singleton()->get_ticks_usec() - t0;
 	global_stats.upload_usec += last_upload_usec;
 }
@@ -1131,6 +1156,15 @@ void FellowHair3D::_notification(int p_what) {
 		case NOTIFICATION_EXIT_TREE: {
 			registry.erase(this);
 			set_process_internal(false);
+			if (strands_drawn) {
+				strands_drawn = false;
+				RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&FellowHair3D::_rt_strands_free).bind(strands_id));
+			}
+		} break;
+		case NOTIFICATION_VISIBILITY_CHANGED: {
+			if (strands_drawn) {
+				_send_strand_frame();
+			}
 		} break;
 		case NOTIFICATION_INTERNAL_PROCESS: {
 			const uint64_t frame = Engine::get_singleton()->get_process_frames();
@@ -1161,6 +1195,14 @@ PackedStringArray FellowHair3D::get_configuration_warnings() const {
 	if (is_inside_tree() && built && guide_root.size() < 3) {
 		warnings.push_back(RTR("Fewer than three guides fit on the scalp: widen Coverage or narrow Forehead Angle."));
 	}
+	// Decision 0418.
+	if (render_mode == RENDER_MODE_STRANDS) {
+		if (FellowWarnings::compatibility() || FellowWarnings::mobile()) {
+			warnings.push_back(RTR("Render Mode Strands needs the Forward+ renderer: the hair is drawn as ribbons."));
+		} else if (is_inside_tree() && get_viewport() && (get_viewport()->get_msaa_3d() != Viewport::MSAA_DISABLED || get_viewport()->is_using_xr())) {
+			warnings.push_back(RTR("Render Mode Strands is not drawn with the viewport's 3D MSAA or in XR: the hair is drawn as ribbons."));
+		}
+	}
 	return warnings;
 }
 
@@ -1178,6 +1220,7 @@ Dictionary FellowHair3D::get_stats() const {
 	d["self_shadow_lit"] = self_shadow_lit; // a directional light found
 	d["self_shadow_min"] = last_self_shadow_min; // the least and the mean share of the light a guide's point got
 	d["self_shadow_mean"] = last_self_shadow_mean;
+	d["strands_drawn"] = strands_drawn; // decision 0418: drawn by the strand rasterizer
 	return d;
 }
 
@@ -1305,10 +1348,156 @@ void FellowHair3D::_update_lod() {
 	}
 	visible_strands = visible;
 	width_scale = total > 0 ? float(total) / float(visible) : 1.0f;
-	multimesh->set_visible_instance_count(visible == total ? -1 : visible);
+	_apply_visible_count();
 	if (material.is_valid()) {
 		material->set_shader_parameter("width_scale", width_scale);
 	}
+}
+
+// ------------------------------------------------------------------ decision 0418: the strand rasterizer
+
+bool FellowHair3D::_strands_active() const {
+	if (render_mode != RENDER_MODE_STRANDS || OS::get_singleton()->get_current_rendering_method() != "forward_plus") {
+		return false;
+	}
+	// (FellowStrands draws without MSAA and into a single view, as the gas volumes)
+	const Viewport *viewport = get_viewport();
+	return !viewport || (viewport->get_msaa_3d() == Viewport::MSAA_DISABLED && !viewport->is_using_xr());
+}
+
+void FellowHair3D::_apply_visible_count() {
+	if (multimesh.is_null()) {
+		return;
+	}
+	const int total = int(instance_data.size() / FLOATS_PER_STRAND);
+	int count = (visible_strands < 0 || visible_strands >= total) ? -1 : visible_strands;
+	if (strands_drawn && get_cast_shadows_setting() == SHADOW_CASTING_SETTING_OFF) {
+		count = 0; // (the ribbons neither drawn nor casting)
+	}
+	multimesh->set_visible_instance_count(count);
+}
+
+// The strands to FellowStrands, or back to the ribbons; the ribbons only casting shadows while the strands are drawn.
+void FellowHair3D::_apply_render_mode() {
+	const bool active = built && is_inside_tree() && _strands_active();
+	if (active && !strands_drawn) {
+		strands_drawn = true;
+		_send_strands();
+	} else if (!active && strands_drawn) {
+		strands_drawn = false;
+		RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&FellowHair3D::_rt_strands_free).bind(strands_id));
+	}
+	// (GeometryInstance3D gives the instance its setting when it is set: the node's own setting watched too)
+	const int setting = int(get_cast_shadows_setting());
+	int cast = setting;
+	if (strands_drawn && cast != SHADOW_CASTING_SETTING_OFF) {
+		cast = SHADOW_CASTING_SETTING_SHADOWS_ONLY;
+	}
+	if (cast != strands_cast || setting != strands_cast_setting) {
+		strands_cast = cast;
+		strands_cast_setting = setting;
+		RenderingServer::get_singleton()->instance_geometry_set_cast_shadows_setting(get_instance(), RSE::ShadowCastingSetting(cast));
+		_apply_visible_count();
+	}
+}
+
+// The strands' guides, weights, seeds and length shares (fellow_strands.glsl's Strands: two vec4 a strand).
+void FellowHair3D::_send_strands() {
+	const int strands = int(instance_data.size() / FLOATS_PER_STRAND);
+	PackedByteArray bytes;
+	bytes.resize(int64_t(strands) * 32);
+	float *o = reinterpret_cast<float *>(bytes.ptrw());
+	const float *w = instance_data.ptr();
+	for (int s = 0; s < strands; s++) {
+		const float *i = w + s * FLOATS_PER_STRAND;
+		float *d = o + s * 8;
+		d[0] = i[16]; // the first guide
+		d[1] = i[12]; // the second, the third
+		d[2] = i[13];
+		d[3] = i[14]; // their weights
+		d[4] = i[15];
+		d[5] = i[17]; // the seed
+		d[6] = i[18]; // the length's share
+		d[7] = 0.0f;
+	}
+	RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&FellowHair3D::_rt_strands).bind(strands_id, bytes));
+}
+
+// This frame's parameters: the guides' texture and its half, the strands drawn, the look (the ribbons' material's).
+void FellowHair3D::_send_strand_frame() {
+	if (!built || guide_texture.is_null()) {
+		return;
+	}
+	RendererRD::FellowStrands::SetUBO u;
+	memset(&u, 0, sizeof(u));
+	const int g = int(guide_root.size());
+	const int total = int(instance_data.size() / FLOATS_PER_STRAND);
+	u.info[0] = g;
+	u.info[1] = points;
+	u.info[2] = parity * g;
+	u.info[3] = visible_strands < 0 ? total : MIN(visible_strands, total);
+	u.info2[0] = STRIP_SEGMENTS;
+	u.info2[1] = (self_shadow > 0.0f && self_shadow_point) ? 1 : 0;
+	u.info2[2] = (1 - parity) * g; // the last frame's half (the same as this one's without motion)
+	u.widths[0] = root_width * 0.001f;
+	u.widths[1] = tip_width * 0.001f;
+	u.widths[2] = width_scale;
+	const Color rc = root_color.srgb_to_linear(); // (the material's colours are source_color)
+	const Color tc = tip_color.srgb_to_linear();
+	u.root_color[0] = rc.r;
+	u.root_color[1] = rc.g;
+	u.root_color[2] = rc.b;
+	u.root_color[3] = color_variation;
+	u.tip_color[0] = tc.r;
+	u.tip_color[1] = tc.g;
+	u.tip_color[2] = tc.b;
+	u.tip_color[3] = root_occlusion;
+	u.spec[0] = specular_shift;
+	u.spec[1] = specular_strength;
+	u.spec[2] = specular_sharpness;
+	u.spec[3] = transmission;
+	u.shade[0] = 0.45f; // the material's layer_occlusion
+	u.shade[1] = self_shadow;
+	u.self_shadow_dir[0] = self_shadow_dir.x;
+	u.self_shadow_dir[1] = self_shadow_dir.y;
+	u.self_shadow_dir[2] = self_shadow_dir.z;
+	PackedByteArray params;
+	params.resize(sizeof(u));
+	memcpy(params.ptrw(), &u, sizeof(u));
+	RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&FellowHair3D::_rt_strand_frame).bind(strands_id, guide_texture->get_rid(), params, strands_aabb, is_visible_in_tree()));
+}
+
+void FellowHair3D::_rt_strands(uint32_t p_id, PackedByteArray p_strands) {
+	if (RendererRD::FellowStrands *fs = RendererRD::FellowStrands::get_singleton()) {
+		fs->set_strands(p_id, p_strands);
+	}
+}
+
+void FellowHair3D::_rt_strand_frame(uint32_t p_id, RID p_guides, PackedByteArray p_params, AABB p_aabb, bool p_visible) {
+	RendererRD::FellowStrands *fs = RendererRD::FellowStrands::get_singleton_if_exists();
+	if (!fs || p_params.size() != int64_t(sizeof(RendererRD::FellowStrands::SetUBO))) {
+		return;
+	}
+	RendererRD::FellowStrands::SetUBO u;
+	memcpy(&u, p_params.ptr(), sizeof(u));
+	fs->set_frame(p_id, p_guides, u, p_aabb, p_visible);
+}
+
+void FellowHair3D::_rt_strands_free(uint32_t p_id) {
+	if (RendererRD::FellowStrands *fs = RendererRD::FellowStrands::get_singleton_if_exists()) {
+		fs->free_set(p_id);
+	}
+}
+
+void FellowHair3D::set_render_mode(RenderMode p_mode) {
+	if (render_mode == p_mode) {
+		return;
+	}
+	render_mode = p_mode;
+	if (built) {
+		_upload();
+	}
+	update_configuration_warnings();
 }
 
 void FellowHair3D::set_scalp_mesh(const Ref<Mesh> &p_mesh) {
@@ -1467,6 +1656,7 @@ void FellowHair3D::_bind_methods() {
 	FELLOW_HAIR_BIND(self_shadow, get_self_shadow)
 	FELLOW_HAIR_BIND(self_shadow_density, get_self_shadow_density)
 	FELLOW_HAIR_BIND(self_shadow_light, get_self_shadow_light)
+	FELLOW_HAIR_BIND(render_mode, get_render_mode)
 #undef FELLOW_HAIR_BIND
 
 	ADD_GROUP("Scalp", "");
@@ -1502,6 +1692,7 @@ void FellowHair3D::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "min_strand_share", PROPERTY_HINT_RANGE, "0.001,1,0.001"), "set_min_strand_share", "get_min_strand_share");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "simulation_distance", PROPERTY_HINT_RANGE, "0,500,0.1,or_greater,suffix:m"), "set_simulation_distance", "get_simulation_distance");
 	ADD_GROUP("Look", "");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "render_mode", PROPERTY_HINT_ENUM, "Ribbons,Strands"), "set_render_mode", "get_render_mode");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "root_width", PROPERTY_HINT_RANGE, "0.001,5,0.001,or_greater,suffix:mm"), "set_root_width", "get_root_width");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tip_width", PROPERTY_HINT_RANGE, "0.001,5,0.001,or_greater,suffix:mm"), "set_tip_width", "get_tip_width");
 	ADD_PROPERTY(PropertyInfo(Variant::COLOR, "root_color", PROPERTY_HINT_COLOR_NO_ALPHA), "set_root_color", "get_root_color");
@@ -1516,4 +1707,7 @@ void FellowHair3D::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "self_shadow", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_self_shadow", "get_self_shadow");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "self_shadow_density", PROPERTY_HINT_RANGE, "0,8,0.01,or_greater"), "set_self_shadow_density", "get_self_shadow_density");
 	ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, "self_shadow_light", PROPERTY_HINT_NODE_PATH_VALID_TYPES, "DirectionalLight3D,OmniLight3D,SpotLight3D"), "set_self_shadow_light", "get_self_shadow_light");
+
+	BIND_ENUM_CONSTANT(RENDER_MODE_RIBBONS);
+	BIND_ENUM_CONSTANT(RENDER_MODE_STRANDS);
 }

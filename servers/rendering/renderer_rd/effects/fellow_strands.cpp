@@ -1,0 +1,447 @@
+/**************************************************************************/
+/*  fellow_strands.cpp                                                    */
+/**************************************************************************/
+/*                         This file is part of:                          */
+/*                             GODOT ENGINE                               */
+/*                        https://godotengine.org                         */
+/**************************************************************************/
+/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
+/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
+/*                                                                        */
+/* Permission is hereby granted, free of charge, to any person obtaining  */
+/* a copy of this software and associated documentation files (the        */
+/* "Software"), to deal in the Software without restriction, including    */
+/* without limitation the rights to use, copy, modify, merge, publish,    */
+/* distribute, sublicense, and/or sell copies of the Software, and to     */
+/* permit persons to whom the Software is furnished to do so, subject to  */
+/* the following conditions:                                              */
+/*                                                                        */
+/* The above copyright notice and this permission notice shall be         */
+/* included in all copies or substantial portions of the Software.        */
+/*                                                                        */
+/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
+/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
+/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
+/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
+/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
+/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
+/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
+/**************************************************************************/
+
+#include "fellow_strands.h"
+
+#include "fellow_camera_relative.h"
+
+#include "core/config/engine.h"
+#include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
+#include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
+#include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
+#include "servers/rendering/renderer_rd/uniform_set_cache_rd.h"
+#include "servers/rendering/rendering_server_globals.h"
+
+namespace RendererRD {
+
+FellowStrands *FellowStrands::singleton = nullptr;
+SafeNumeric<uint32_t> FellowStrands::next_id;
+
+static constexpr uint32_t STRANDS_ACCUM_STRIDE = 8; // fellow_strands.glsl's ACCUM_STRIDE
+static constexpr float STRANDS_SEGMENT_PIXELS = 8.0f;
+
+static void _fellow_strands_store_matrix(const Projection &p_m, float *r_dst) {
+	for (int i = 0; i < 4; i++) {
+		for (int j = 0; j < 4; j++) {
+			r_dst[i * 4 + j] = p_m.columns[i][j];
+		}
+	}
+}
+
+FellowStrands *FellowStrands::get_singleton() {
+	if (!singleton && RD::get_singleton()) {
+		singleton = memnew(FellowStrands);
+	}
+	return singleton;
+}
+
+void FellowStrands::finalize() {
+	if (singleton) {
+		memdelete(singleton);
+		singleton = nullptr;
+	}
+}
+
+uint32_t FellowStrands::allocate_id() {
+	return next_id.increment();
+}
+
+FellowStrands::FellowStrands() {
+	Vector<String> modes;
+	modes.push_back("\n#define MODE_CLEAR\n");
+	modes.push_back("\n#define MODE_DEPTH\n");
+	modes.push_back("\n#define MODE_ACCUM\n");
+	modes.push_back("\n#define MODE_ACCUM\n#define FELLOW_RADIANCE_ARRAY\n");
+	modes.push_back("\n#define MODE_COMPOSITE\n");
+	const uint32_t max_directional = RendererRD::LightStorage::get_singleton() ? RendererRD::LightStorage::get_singleton()->get_max_directional_lights() : 8;
+	shader.initialize(modes, "\n#define MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS " + itos(max_directional) + "\n");
+	version = shader.version_create();
+	for (int i = 0; i < MODE_MAX; i++) {
+		pipelines[i] = RD::get_singleton()->compute_pipeline_create(shader.version_get_shader(version, i));
+	}
+	Vector<uint8_t> zeros;
+	zeros.resize(sizeof(FrameUBO));
+	zeros.fill(0);
+	frame_ubo = RD::get_singleton()->uniform_buffer_create(sizeof(FrameUBO), zeros);
+	RD::SamplerState ss;
+	ss.mag_filter = RD::SAMPLER_FILTER_LINEAR;
+	ss.min_filter = RD::SAMPLER_FILTER_LINEAR;
+	ss.repeat_u = RD::SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE;
+	ss.repeat_v = RD::SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE;
+	ss.repeat_w = RD::SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE;
+	linear_sampler = RD::get_singleton()->sampler_create(ss);
+	ss.mip_filter = RD::SAMPLER_FILTER_LINEAR;
+	linear_mip_sampler = RD::get_singleton()->sampler_create(ss);
+	ss.mag_filter = RD::SAMPLER_FILTER_NEAREST;
+	ss.min_filter = RD::SAMPLER_FILTER_NEAREST;
+	ss.mip_filter = RD::SAMPLER_FILTER_NEAREST;
+	nearest_sampler = RD::get_singleton()->sampler_create(ss);
+}
+
+FellowStrands::~FellowStrands() {
+	for (KeyValue<uint32_t, Set> &kv : sets) {
+		if (kv.value.strand_buffer.is_valid()) {
+			RD::get_singleton()->free_rid(kv.value.strand_buffer);
+		}
+		if (kv.value.ubo.is_valid()) {
+			RD::get_singleton()->free_rid(kv.value.ubo);
+		}
+	}
+	sets.clear();
+	RID rids[] = { frame_ubo, accum, nearest_sampler, linear_sampler, linear_mip_sampler, vsm_dummy_pool, vsm_dummy_buffer, velocity_dummy };
+	for (RID r : rids) {
+		if (r.is_valid()) {
+			RD::get_singleton()->free_rid(r);
+		}
+	}
+	shader.version_free(version);
+}
+
+RID FellowStrands::_vsm_dummy_pool() {
+	if (!vsm_dummy_pool.is_valid()) {
+		RD::TextureFormat tf;
+		tf.format = RD::DATA_FORMAT_R32_UINT;
+		tf.width = 1;
+		tf.height = 1;
+		tf.usage_bits = RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_UPDATE_BIT;
+		Vector<uint8_t> zero;
+		zero.resize(4);
+		zero.fill(0);
+		vsm_dummy_pool = RD::get_singleton()->texture_create(tf, RD::TextureView(), { zero });
+	}
+	return vsm_dummy_pool;
+}
+
+RID FellowStrands::_vsm_dummy_buffer() {
+	if (!vsm_dummy_buffer.is_valid()) {
+		Vector<uint8_t> zeros;
+		zeros.resize(512);
+		zeros.fill(0);
+		vsm_dummy_buffer = RD::get_singleton()->storage_buffer_create(512, zeros);
+	}
+	return vsm_dummy_buffer;
+}
+
+RID FellowStrands::_velocity_dummy() {
+	if (!velocity_dummy.is_valid()) {
+		RD::TextureFormat tf;
+		tf.format = RD::DATA_FORMAT_R16G16_SFLOAT;
+		tf.width = 1;
+		tf.height = 1;
+		tf.usage_bits = RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_SAMPLING_BIT;
+		velocity_dummy = RD::get_singleton()->texture_create(tf, RD::TextureView());
+	}
+	return velocity_dummy;
+}
+
+void FellowStrands::set_strands(uint32_t p_id, const Vector<uint8_t> &p_strands) {
+	Set &s = sets[p_id];
+	const uint32_t count = uint32_t(p_strands.size() / 32);
+	if (s.strand_buffer.is_valid() && s.strand_capacity < count) {
+		RD::get_singleton()->free_rid(s.strand_buffer);
+		s.strand_buffer = RID();
+	}
+	if (!s.strand_buffer.is_valid()) {
+		s.strand_capacity = MAX(count, 1u);
+		Vector<uint8_t> init;
+		init.resize(s.strand_capacity * 32);
+		init.fill(0);
+		s.strand_buffer = RD::get_singleton()->storage_buffer_create(s.strand_capacity * 32, init);
+	}
+	if (count > 0) {
+		RD::get_singleton()->buffer_update(s.strand_buffer, 0, count * 32, p_strands.ptr());
+	}
+	s.strands = count;
+	if (!s.ubo.is_valid()) {
+		Vector<uint8_t> zeros;
+		zeros.resize(sizeof(SetUBO));
+		zeros.fill(0);
+		s.ubo = RD::get_singleton()->uniform_buffer_create(sizeof(SetUBO), zeros);
+	}
+}
+
+void FellowStrands::set_frame(uint32_t p_id, RID p_guides, const SetUBO &p_params, const AABB &p_aabb, bool p_visible) {
+	Set *s = sets.getptr(p_id);
+	if (!s) {
+		return; // (the strands come first)
+	}
+	s->guides = p_guides;
+	s->params = p_params;
+	s->params.info[3] = MIN(p_params.info[3], int32_t(s->strands));
+	s->aabb = p_aabb;
+	s->visible = p_visible;
+	s->frame = frames;
+	SetUBO u = s->params;
+	if (s->draw_segments > 0) {
+		u.info2[0] = s->draw_segments; // (the last frame's count until begin_frame() sets this one's)
+	}
+	RD::get_singleton()->buffer_update(s->ubo, 0, sizeof(SetUBO), &u);
+}
+
+void FellowStrands::free_set(uint32_t p_id) {
+	Set *s = sets.getptr(p_id);
+	if (!s) {
+		return;
+	}
+	if (s->strand_buffer.is_valid()) {
+		RD::get_singleton()->free_rid(s->strand_buffer);
+	}
+	if (s->ubo.is_valid()) {
+		RD::get_singleton()->free_rid(s->ubo);
+	}
+	sets.erase(p_id);
+}
+
+bool FellowStrands::begin_frame(const FrameParams &p_frame) {
+	frames++;
+	frame_active = false;
+	frame_sets.clear();
+	frame = p_frame;
+	if (sets.is_empty() || p_frame.size.x <= 0 || p_frame.size.y <= 0) {
+		return false;
+	}
+	// The sets in view and their screen rectangle (their boxes' corners projected; a box reaching behind the camera
+	// takes the whole screen).
+	const Vector3 cam = p_frame.camera_position;
+	const Projection vp_rel = fellow_view_projection_relative(p_frame.view_projection, cam);
+	Rect2i rect;
+	bool rect_any = false;
+	bool rect_full = false;
+	TextureStorage *ts = TextureStorage::get_singleton();
+	for (KeyValue<uint32_t, Set> &kv : sets) {
+		Set &s = kv.value;
+		if (!s.visible || s.strands == 0 || s.params.info[3] <= 0 || s.guides.is_null() || !ts->texture_get_rd_texture(s.guides).is_valid()) {
+			continue;
+		}
+		Vector2 smin(1e30, 1e30);
+		Vector2 smax(-1e30, -1e30);
+		bool behind = false;
+		int outside[6] = { 0, 0, 0, 0, 0, 0 };
+		for (int i = 0; i < 8; i++) {
+			const Vector3 p = s.aabb.get_endpoint(i) - cam;
+			const Vector4 c = vp_rel.xform(Vector4(p.x, p.y, p.z, 1.0f));
+			outside[0] += c.x < -c.w ? 1 : 0;
+			outside[1] += c.x > c.w ? 1 : 0;
+			outside[2] += c.y < -c.w ? 1 : 0;
+			outside[3] += c.y > c.w ? 1 : 0;
+			outside[4] += c.w <= 1e-4f ? 1 : 0;
+			if (c.w <= 1e-4f) {
+				behind = true;
+				continue;
+			}
+			const Vector2 ndc(c.x / c.w, c.y / c.w);
+			const Vector2 px((ndc.x * 0.5f + 0.5f) * p_frame.size.x, (ndc.y * 0.5f + 0.5f) * p_frame.size.y);
+			smin = smin.min(px);
+			smax = smax.max(px);
+		}
+		bool culled = false;
+		for (int k = 0; k < 5; k++) {
+			culled = culled || outside[k] == 8;
+		}
+		if (culled) {
+			continue;
+		}
+		frame_sets.push_back(kv.key);
+		// The segments a strand is drawn with: about one every SEGMENT_PIXELS of the hair's size on the screen, at least 4
+		// (far hair drawn with fewer: its strands are a few pixels long), at most the node's.
+		int32_t segments = s.params.info2[0];
+		if (behind) {
+			rect_full = true;
+		} else {
+			const Rect2i r(Point2i(int(Math::floor(smin.x)) - 2, int(Math::floor(smin.y)) - 2), Size2i(int(Math::ceil(smax.x - smin.x)) + 5, int(Math::ceil(smax.y - smin.y)) + 5));
+			rect = rect_any ? rect.merge(r) : r;
+			rect_any = true;
+			const float extent = MAX(smax.x - smin.x, smax.y - smin.y);
+			segments = CLAMP(int32_t(Math::ceil(extent / STRANDS_SEGMENT_PIXELS)), MIN(4, s.params.info2[0]), s.params.info2[0]);
+		}
+		if (segments != s.draw_segments) {
+			s.draw_segments = segments;
+			SetUBO u = s.params;
+			u.info2[0] = segments;
+			RD::get_singleton()->buffer_update(s.ubo, 0, sizeof(SetUBO), &u);
+		}
+	}
+	if (frame_sets.is_empty()) {
+		return false;
+	}
+	const Rect2i screen(Point2i(), p_frame.size);
+	frame_rect = rect_full ? screen : rect.intersection(screen);
+	if (frame_rect.size.x <= 0 || frame_rect.size.y <= 0) {
+		return false;
+	}
+
+	FrameUBO u;
+	memset(&u, 0, sizeof(FrameUBO));
+	// Relative to the camera (milestone 103): the camera at the origin; the guides' world points less its position.
+	_fellow_strands_store_matrix(vp_rel, u.view_projection);
+	_fellow_strands_store_matrix(Projection(fellow_transform_relative(p_frame.view, cam)), u.view);
+	_fellow_strands_store_matrix(fellow_view_projection_relative(p_frame.motion_current, cam), u.motion_current);
+	_fellow_strands_store_matrix(fellow_view_projection_relative(p_frame.motion_previous, cam), u.motion_previous);
+	for (int i = 0; i < 3; i++) {
+		for (int j = 0; j < 3; j++) {
+			u.sky_xform[i * 4 + j] = p_frame.sky_xform.rows[j][i];
+		}
+	}
+	u.sky_xform[15] = 1.0f;
+	u.camera_position[0] = cam.x;
+	u.camera_position[1] = cam.y;
+	u.camera_position[2] = cam.z;
+	// Pixels per unit of x / w: a strand of width w at view depth z is w * this / z pixels wide.
+	u.camera_position[3] = 0.5f * float(p_frame.size.y) * Math::abs(p_frame.projection.columns[1][1]);
+	u.lights[0] = p_frame.directional_lights.is_valid() ? int32_t(p_frame.directional_lights_count) : 0;
+	u.ambient_color[0] = p_frame.ambient_color.r;
+	u.ambient_color[1] = p_frame.ambient_color.g;
+	u.ambient_color[2] = p_frame.ambient_color.b;
+	u.ambient_color[3] = p_frame.ambient_color.a;
+	u.sky_params[0] = p_frame.use_ambient ? 1.0f : 0.0f;
+	u.sky_params[1] = (p_frame.use_sky && p_frame.radiance.is_valid()) ? 1.0f : 0.0f;
+	u.sky_params[2] = p_frame.sky_factor;
+	u.sky_params[3] = p_frame.radiance_level;
+	u.radiance_border[0] = p_frame.radiance_border[0];
+	u.radiance_border[1] = p_frame.radiance_border[1];
+	u.sizes[0] = p_frame.size.x;
+	u.sizes[1] = p_frame.size.y;
+	u.sizes[2] = frame_rect.position.x;
+	u.sizes[3] = frame_rect.position.y;
+	u.rect[0] = frame_rect.size.x;
+	u.rect[1] = frame_rect.size.y;
+	u.rect[2] = int32_t(p_frame.frame & 0x7fffffff);
+	u.rect[3] = (p_frame.shadows && p_frame.directional_lights.is_valid() && p_frame.shadow_atlas.is_valid()) ? 1 : 0;
+	if (u.rect[3] != 0 && p_frame.vsm_pool.is_valid() && p_frame.vsm_buffer.is_valid()) {
+		u.rect[3] |= 2;
+	}
+	if (p_frame.velocity.is_valid()) {
+		u.rect[3] |= 4;
+	}
+	RD::get_singleton()->buffer_update(frame_ubo, 0, sizeof(FrameUBO), &u);
+
+	// The accumulation over the rectangle only (32 bytes a pixel), grown as needed.
+	const uint32_t pixels = uint32_t(frame_rect.size.x) * uint32_t(frame_rect.size.y);
+	if (!accum.is_valid() || accum_pixels < pixels) {
+		if (accum.is_valid()) {
+			RD::get_singleton()->free_rid(accum);
+		}
+		accum_pixels = MIN(pixels + pixels / 4, uint32_t(p_frame.size.x) * uint32_t(p_frame.size.y));
+		accum_pixels = MAX(accum_pixels, pixels);
+		accum = RD::get_singleton()->storage_buffer_create(accum_pixels * STRANDS_ACCUM_STRIDE * 4);
+	}
+	frame_active = true;
+	return true;
+}
+
+void FellowStrands::render(RID p_color, RID p_depth) {
+	if (!frame_active) {
+		return;
+	}
+	frame_active = false;
+	RD *rd = RD::get_singleton();
+	TextureStorage *ts = TextureStorage::get_singleton();
+	RENDER_TIMESTAMP("FellowEngine Strands");
+	const bool array = RendererSceneRenderRD::get_singleton()->is_using_radiance_octmap_array();
+	const Mode accum_mode = array ? MODE_ACCUM_ARRAY : MODE_ACCUM;
+	RID radiance = frame.radiance;
+	if (radiance.is_null()) {
+		radiance = ts->texture_rd_get_default(array ? TextureStorage::DEFAULT_RD_TEXTURE_2D_ARRAY_BLACK : TextureStorage::DEFAULT_RD_TEXTURE_BLACK);
+	}
+	LightStorage *ls = LightStorage::get_singleton();
+	const bool vsm = frame.vsm_pool.is_valid() && frame.vsm_buffer.is_valid();
+	RID atlas = frame.shadow_atlas.is_valid() ? frame.shadow_atlas : ts->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_WHITE);
+
+	// The frame's set 0 for a mode.
+	auto frame_set = [&](Mode p_mode) -> RID {
+		RID sh = shader.version_get_shader(version, p_mode);
+		LocalVector<RD::Uniform> uniforms;
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, frame_ubo));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, accum));
+		if (p_mode == MODE_DEPTH || p_mode == MODE_ACCUM || p_mode == MODE_ACCUM_ARRAY) {
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, Vector<RID>({ nearest_sampler, p_depth })));
+		}
+		if (p_mode == MODE_COMPOSITE) {
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 3, p_color));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 9, frame.velocity.is_valid() ? frame.velocity : _velocity_dummy()));
+		}
+		if (p_mode == MODE_ACCUM || p_mode == MODE_ACCUM_ARRAY) {
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 4, Vector<RID>({ linear_mip_sampler, radiance })));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 5, frame.directional_lights.is_valid() ? frame.directional_lights : ls->get_directional_light_buffer()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 6, Vector<RID>({ linear_sampler, atlas })));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 7, vsm ? frame.vsm_pool : _vsm_dummy_pool()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 8, vsm ? frame.vsm_buffer : _vsm_dummy_buffer()));
+		}
+		return UniformSetCacheRD::get_singleton()->get_cache_vec(sh, 0, uniforms);
+	};
+	// A strand set's set 1 for a mode.
+	auto strand_set = [&](Mode p_mode, const Set &p_set) -> RID {
+		RID sh = shader.version_get_shader(version, p_mode);
+		LocalVector<RD::Uniform> uniforms;
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 0, Vector<RID>({ nearest_sampler, ts->texture_get_rd_texture(p_set.guides) })));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, p_set.strand_buffer));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 2, p_set.ubo));
+		return UniformSetCacheRD::get_singleton()->get_cache_vec(sh, 1, uniforms);
+	};
+
+	// Cleared over the rectangle.
+	{
+		RD::ComputeListID list = rd->compute_list_begin();
+		rd->compute_list_bind_compute_pipeline(list, pipelines[MODE_CLEAR]);
+		rd->compute_list_bind_uniform_set(list, frame_set(MODE_CLEAR), 0);
+		rd->compute_list_dispatch_threads(list, frame_rect.size.x, frame_rect.size.y, 1);
+		rd->compute_list_end();
+	}
+	uint64_t drawn = 0;
+	for (int pass = 0; pass < 2; pass++) {
+		const Mode mode = pass == 0 ? MODE_DEPTH : accum_mode;
+		RD::ComputeListID list = rd->compute_list_begin();
+		rd->compute_list_bind_compute_pipeline(list, pipelines[mode]);
+		rd->compute_list_bind_uniform_set(list, frame_set(mode), 0);
+		for (uint32_t id : frame_sets) {
+			const Set *s = sets.getptr(id);
+			if (!s) {
+				continue;
+			}
+			const uint32_t segments = uint32_t(MAX(s->draw_segments, 1)) * uint32_t(s->params.info[3]);
+			rd->compute_list_bind_uniform_set(list, strand_set(mode, *s), 1);
+			rd->compute_list_dispatch_threads(list, segments, 1, 1);
+			if (pass == 0) {
+				drawn += segments;
+			}
+		}
+		rd->compute_list_end();
+	}
+	segments_drawn = drawn;
+	{
+		RD::ComputeListID list = rd->compute_list_begin();
+		rd->compute_list_bind_compute_pipeline(list, pipelines[MODE_COMPOSITE]);
+		rd->compute_list_bind_uniform_set(list, frame_set(MODE_COMPOSITE), 0);
+		rd->compute_list_dispatch_threads(list, frame_rect.size.x, frame_rect.size.y, 1);
+		rd->compute_list_end();
+	}
+}
+
+} // namespace RendererRD

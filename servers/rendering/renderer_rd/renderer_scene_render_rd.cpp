@@ -35,6 +35,7 @@
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/fellow_settings_look.h"
 #include "servers/rendering/renderer_rd/effects/fellow_gas.h"
+#include "servers/rendering/renderer_rd/effects/fellow_strands.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
 #include "servers/rendering/renderer_rd/environment/fog.h"
 #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
@@ -2187,6 +2188,7 @@ RendererSceneRenderRD::~RendererSceneRenderRD() {
 		fellow_bloom = nullptr;
 	}
 	RendererRD::FellowGas::finalize();
+	RendererRD::FellowStrands::finalize();
 	RendererRD::FellowWeather::finalize();
 	if (fellow_motion_blur) {
 		memdelete(fellow_motion_blur);

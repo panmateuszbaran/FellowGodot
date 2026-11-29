@@ -11,6 +11,7 @@ extends SceneTree
 ##   square of the distance; through a 75-degree view), their widths' scale, the simulation stopped beyond
 ##   simulation_distance; the GPU's time
 ##   (lavapipe: relative only) with and without the level of detail; pictures at 8 m with and without it.
+## Milestone 278: --render_mode=strands draws the strands with the compute rasterizer (decision 0418).
 ## One JSON line: HAIR_LOD_CHECK {...}; exit code 1 when a check fails.
 
 var args := {}
@@ -109,6 +110,9 @@ func _build() -> void:
 	hair.scalp_radius = 0.095 # the head's collider: a sphere inside the egg
 	hair.length = 0.3
 	hair.strand_count = 10000
+	# Milestone 278 (decision 0418): --render_mode=strands — the strands drawn by the compute rasterizer.
+	if _arg("render_mode", "ribbons") == "strands":
+		hair.render_mode = FellowHair3D.RENDER_MODE_STRANDS
 	head.add_child(hair)
 	cam = Camera3D.new()
 	cam.fov = 35

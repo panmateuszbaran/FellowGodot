@@ -1,0 +1,505 @@
+#[compute]
+
+#version 450
+
+#VERSION_DEFINES
+
+#ifdef MODE_ACCUM
+#extension GL_EXT_samplerless_texture_functions : enable // the virtual shadow map's pool read by texel
+#endif
+
+// FellowEngine strands (docs/decisions/0418-strand-rasterizer.md): FellowHair3D's strands drawn by a compute rasterizer
+// with their coverage, instead of camera-facing ribbons whose coverage is dithered.
+//
+// MODE_CLEAR      per pixel of the strands' screen rectangle: the accumulation cleared;
+// MODE_DEPTH      per segment of every strand of a set: the nearest strand's view depth at each pixel it covers in
+//                 front of the depth buffer;
+// MODE_ACCUM      per segment: the segment lit at its middle by the directional lights as the ribbons' material lights it
+//                 (Kajiya-Kay's diffuse, two shifted highlights, light through it from behind, the hair's own deep
+//                 opacity, the lights' shadow maps) and by the environment's ambient light and sky, and at each pixel
+//                 its coverage (the strand's width × its length in the pixel, box-filtered over at least 1.5 pixels
+//                 across) added as optical depth, and its light weighted by the coverage and by how near it is to the
+//                 nearest strand (the front strands' light dominates, as front-to-back compositing would give);
+// MODE_COMPOSITE  per pixel: the strands' average light over the colour buffer by 1 - exp(-optical depth).
+
+#if defined(MODE_CLEAR) || defined(MODE_COMPOSITE)
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+#else
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+#endif
+
+#ifdef MODE_ACCUM
+#include "../light_data_inc.glsl"
+#include "../oct_inc.glsl"
+#endif
+
+#define ACCUM_STRIDE 8u // per pixel: nearest view depth (float bits), optical depth, weight, r, g, b, motion x, y (fixed point)
+#define TAU_SCALE 65536.0
+#define LIGHT_SCALE 4096.0
+#define LIGHT_PRECISION 16.0 // the light's sums: light × weight × this
+#define MOTION_SCALE 512.0 // the motion's sums (signed): motion × weight × this
+#define MOTION_ALPHA 0.3 // the strands' motion written where they cover this much of a pixel about it
+#define FRONT_THICKNESS 0.02 // m: a strand this far behind the nearest one at a pixel weighs 1/e as much
+#define MAX_COLUMNS 512
+#define MAX_ROWS 12
+#define MIN_SPREAD 1.2 // pixels: a thin strand's coverage box-filtered across at least this
+
+layout(set = 0, binding = 0, std140) uniform Frame {
+	mat4 view_projection; // world relative to the camera -> clip (the jittered projection the depth buffer has)
+	mat4 view; // world relative to the camera -> view
+	mat4 motion_current; // world relative to the camera -> clip, without the jitter (the motion vectors')
+	mat4 motion_previous; // the same for the last frame's camera (still relative to this frame's)
+	mat4 sky_xform; // world -> the sky's orientation (3 x 3)
+	vec4 camera_position; // world; w: the projection's scale (pixels per unit of x / w at depth 1: size.y * P[1][1] / 2)
+	ivec4 lights; // x: the directional lights (the scene shader's)
+	vec4 ambient_color; // the environment's ambient light; a: the sky's contribution
+	vec4 sky_params; // x 1: ambient light, y 1: from the sky's radiance, z the radiance's factor, w its level
+	vec4 radiance_border; // x border, y 1 - 2 border
+	ivec4 sizes; // the colour buffer's w, h; the rectangle's x, y
+	ivec4 rect; // the rectangle's w, h; z the frame; w flags: 1 the directional shadow maps, 2 the virtual shadow map's
+	// pages, 4 the motion vectors
+}
+frame;
+
+layout(set = 0, binding = 1, std430) restrict buffer Accum {
+	uint data[];
+}
+accum;
+
+#if defined(MODE_DEPTH) || defined(MODE_ACCUM)
+layout(set = 0, binding = 2) uniform sampler2D depth_buffer;
+#endif
+
+#ifdef MODE_COMPOSITE
+layout(rgba16f, set = 0, binding = 3) uniform restrict image2D color_buffer;
+layout(rg16f, set = 0, binding = 9) uniform restrict writeonly image2D velocity_buffer; // the motion vectors (TAA, FSR)
+#endif
+
+#ifdef MODE_ACCUM
+#if defined(FELLOW_RADIANCE_ARRAY)
+layout(set = 0, binding = 4) uniform sampler2DArray radiance_octmap;
+#else
+layout(set = 0, binding = 4) uniform sampler2D radiance_octmap;
+#endif
+layout(set = 0, binding = 5, std140) uniform DirectionalLights {
+	DirectionalLightData data[MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS];
+}
+directional_lights;
+layout(set = 0, binding = 6) uniform sampler2D directional_shadow_atlas;
+#define FELLOW_VSM_SET 0
+#define FELLOW_VSM_POOL_BINDING 7
+#define FELLOW_VSM_BUFFER_BINDING 8
+#include "../fellow_vsm_volume_inc.glsl"
+#endif
+
+#if defined(MODE_DEPTH) || defined(MODE_ACCUM)
+// One FellowHair3D's strands.
+layout(set = 1, binding = 0) uniform sampler2D guides; // the guides' points: rows [half × guides + guide], texelFetch
+layout(set = 1, binding = 1, std430) restrict readonly buffer Strands {
+	vec4 data[]; // two a strand: (first guide, second, third, second's weight), (third's weight, seed, length share, -)
+}
+strands;
+layout(set = 1, binding = 2, std140) uniform Set {
+	ivec4 info; // guides, points a guide, this frame's first row, strands drawn
+	ivec4 info2; // segments a strand, flags (1 self-shadow from an omni or spot light), the last frame's first row, -
+	vec4 widths; // root width (m), tip width (m), width scale (fewer strands drawn wider), -
+	vec4 root_color; // linear; a: colour variation
+	vec4 tip_color; // linear; a: root occlusion
+	vec4 spec; // shift, strength, sharpness, transmission
+	vec4 shade; // layer occlusion, self-shadow, -, -
+	vec4 self_shadow_dir; // world, towards the light the hair's deep opacity was made for
+}
+set_params;
+
+vec3 guide_fetch(int g, int row_base, int i) {
+	return texelFetch(guides, ivec2(clamp(i, 0, set_params.info.y - 1), row_base + g), 0).xyz;
+}
+
+// Catmull-Rom along a guide at u (0 root, 1 tip), as FellowHair3D's ribbons have it; its derivative in d.
+vec3 guide_at(int g, int row_base, float u, out vec3 d) {
+	int points = set_params.info.y;
+	float f = clamp(u, 0.0, 1.0) * float(points - 1);
+	int i = min(int(floor(f)), points - 2);
+	float s = f - float(i);
+	vec3 p1 = guide_fetch(g, row_base, i);
+	vec3 p2 = guide_fetch(g, row_base, i + 1);
+	vec3 p0 = i > 0 ? guide_fetch(g, row_base, i - 1) : 2.0 * p1 - p2;
+	vec3 p3 = i + 2 < points ? guide_fetch(g, row_base, i + 2) : 2.0 * p2 - p1;
+	vec3 b = p2 - p0;
+	vec3 c = 2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3;
+	vec3 e = -p0 + 3.0 * p1 - 3.0 * p2 + p3;
+	d = 0.5 * (b + 2.0 * c * s + 3.0 * e * s * s);
+	return p1 + 0.5 * (b * s + c * s * s + e * s * s * s);
+}
+
+float guide_light(int g, int row_base, float u) {
+	int points = set_params.info.y;
+	float f = clamp(u, 0.0, 1.0) * float(points - 1);
+	int i = min(int(floor(f)), points - 2);
+	float a = texelFetch(guides, ivec2(i, row_base + g), 0).w;
+	float b = texelFetch(guides, ivec2(i + 1, row_base + g), 0).w;
+	return mix(a, b, f - float(i));
+}
+
+struct StrandRef {
+	int g0, g1, g2;
+	float w0, w1, w2;
+	float seed;
+	float share;
+};
+
+StrandRef strand_ref(int s) {
+	vec4 a = strands.data[s * 2];
+	vec4 b = strands.data[s * 2 + 1];
+	StrandRef r;
+	r.g0 = int(a.x + 0.5);
+	r.g1 = int(a.y + 0.5);
+	r.g2 = int(a.z + 0.5);
+	r.w1 = a.w;
+	r.w2 = b.x;
+	r.w0 = 1.0 - r.w1 - r.w2;
+	r.seed = b.y;
+	r.share = b.z;
+	return r;
+}
+
+// A strand's point at t along it (0 root, 1 tip), world: this frame's (row_base info.z) or the last one's (info2.z); its
+// direction there in r_tangent.
+vec3 strand_at(StrandRef r, float t, int row_base, out vec3 r_tangent) {
+	float u = t * r.share;
+	vec3 d0;
+	vec3 d1;
+	vec3 d2;
+	vec3 p = r.w0 * guide_at(r.g0, row_base, u, d0) + r.w1 * guide_at(r.g1, row_base, u, d1) + r.w2 * guide_at(r.g2, row_base, u, d2);
+	vec3 tw = r.w0 * d0 + r.w1 * d1 + r.w2 * d2;
+	r_tangent = dot(tw, tw) > 1e-14 ? normalize(tw) : vec3(0.0, -1.0, 0.0);
+	return p;
+}
+
+float pixel_depth(ivec2 p) {
+	return texelFetch(depth_buffer, p, 0).r;
+}
+#endif
+
+#ifdef MODE_ACCUM
+// A directional light's shadow map at a point (relative to the camera), as the gas volumes read the sun's
+// (fellow_gas_render.glsl), but sharper: the hair's ribbons are in the map (they cast the shadows), and a strand
+// 1 / SHADOW_SHARPNESS behind the nearest caster gets 1 / e of the light.
+#define SHADOW_SHARPNESS 150.0 // 1 / m
+#define SHADOW_OFFSET 0.003 // m towards the light: the strand's own ribbon not shadowing it
+float light_shadow(uint li, vec3 p_rel) {
+	if ((frame.rect.w & 1) == 0 || directional_lights.data[li].shadow_opacity <= 0.001) {
+		return 1.0;
+	}
+	vec4 v = frame.view * vec4(p_rel, 1.0);
+	if ((frame.rect.w & 2) != 0 && fellow_vsm.header.light_index == li) {
+		float s = fellow_vsm_volume_shadow(v.xyz, fellow_vsm_cell_size(v.xyz, 1.0), SHADOW_SHARPNESS);
+		if (s >= 0.0 || !fellow_vsm_cascades_drawn()) {
+			s = s < 0.0 ? 1.0 : mix(s, 1.0, smoothstep(directional_lights.data[li].fade_from, directional_lights.data[li].fade_to, v.z));
+			return mix(1.0 - directional_lights.data[li].shadow_opacity, 1.0, s);
+		}
+	}
+	float depth_z = -v.z;
+	vec4 pssm;
+	float z_range;
+	if (depth_z < directional_lights.data[li].shadow_split_offsets.x) {
+		pssm = directional_lights.data[li].shadow_matrix1 * v;
+		z_range = directional_lights.data[li].shadow_z_range.x;
+	} else if (depth_z < directional_lights.data[li].shadow_split_offsets.y) {
+		pssm = directional_lights.data[li].shadow_matrix2 * v;
+		z_range = directional_lights.data[li].shadow_z_range.y;
+	} else if (depth_z < directional_lights.data[li].shadow_split_offsets.z) {
+		pssm = directional_lights.data[li].shadow_matrix3 * v;
+		z_range = directional_lights.data[li].shadow_z_range.z;
+	} else {
+		pssm = directional_lights.data[li].shadow_matrix4 * v;
+		z_range = directional_lights.data[li].shadow_z_range.w;
+	}
+	pssm /= pssm.w;
+	float depth = textureLod(directional_shadow_atlas, pssm.xy, 0.0).r;
+	float shadow = exp(min(0.0, pssm.z - depth) * z_range * SHADOW_SHARPNESS);
+	shadow = mix(shadow, 1.0, smoothstep(directional_lights.data[li].fade_from, directional_lights.data[li].fade_to, v.z));
+	return mix(1.0 - directional_lights.data[li].shadow_opacity, 1.0, shadow);
+}
+
+vec3 ambient_light(vec3 p_dir) {
+	if (frame.sky_params.x == 0.0) {
+		return vec3(0.0);
+	}
+	vec3 ambient = frame.ambient_color.rgb;
+	if (frame.sky_params.y != 0.0) {
+		vec2 uv = vec3_to_oct_with_border(mat3(frame.sky_xform) * p_dir, frame.radiance_border.xy);
+#if defined(FELLOW_RADIANCE_ARRAY)
+		vec3 sky = textureLod(radiance_octmap, vec3(uv, frame.sky_params.w), 0.0).rgb;
+#else
+		vec3 sky = textureLod(radiance_octmap, uv, frame.sky_params.w).rgb;
+#endif
+		ambient = mix(ambient, sky * frame.sky_params.z, frame.ambient_color.w);
+	}
+	return ambient;
+}
+
+// A segment's light (FellowHair3D's ribbons' material, decision 0248, and its self-shadowing, 0268).
+vec3 shade(StrandRef r, vec3 p_mid_rel, vec3 p_tangent, float p_t) {
+	vec3 T = p_tangent;
+	vec3 V = normalize(-p_mid_rel);
+	vec3 N = normalize(V - T * dot(V, T) + vec3(1e-6));
+	float v = (fract(sin(r.seed * 91.3 + 7.1) * 43758.5453) - 0.5) * 2.0 * set_params.root_color.a;
+	vec3 albedo = clamp(mix(set_params.root_color.rgb, set_params.tip_color.rgb, smoothstep(0.0, 0.85, p_t)) * (1.0 + v), vec3(0.0), vec3(1.0));
+	float layer = fract(r.seed * 0.6180339 + 0.31);
+	float ao = mix(1.0 - set_params.tip_color.a, 1.0, smoothstep(0.0, 0.5, p_t)) * mix(1.0 - set_params.shade.x, 1.0, sqrt(layer));
+	vec3 light = ambient_light(N) * albedo * ao;
+	const float PI = 3.14159265359;
+	mat3 view_to_world = transpose(mat3(frame.view));
+	for (uint li = 0u; li < uint(frame.lights.x); li++) {
+		vec3 L = normalize(view_to_world * directional_lights.data[li].direction);
+		vec3 light_color = directional_lights.data[li].color * directional_lights.data[li].energy; // (the scene shader's LIGHT_COLOR)
+		float through = 1.0;
+		if (set_params.shade.y > 0.0 && (set_params.info2.y & 1) == 0 && dot(L, set_params.self_shadow_dir.xyz) > 0.999) {
+			int row_base = set_params.info.z;
+			float u = p_t * r.share;
+			float th = clamp(r.w0 * guide_light(r.g0, row_base, u) + r.w1 * guide_light(r.g1, row_base, u) + r.w2 * guide_light(r.g2, row_base, u), 0.0, 1.0);
+			through = mix(1.0, th, set_params.shade.y);
+		}
+		float att = light_shadow(li, p_mid_rel + L * SHADOW_OFFSET);
+		vec3 lc = light_color * att * through;
+		float tl = dot(T, L);
+		float diffuse = sqrt(max(0.0, 1.0 - tl * tl));
+		float wrap = clamp(dot(N, L) * 0.5 + 0.5, 0.0, 1.0);
+		vec3 diffuse_light = lc * diffuse * mix(0.25, 1.0, wrap) / PI;
+		vec3 H = normalize(L + V);
+		vec3 t1 = normalize(T + N * set_params.spec.x);
+		vec3 t2 = normalize(T - N * set_params.spec.x * 2.0);
+		float h1 = dot(t1, H);
+		float h2 = dot(t2, H);
+		float rr = pow(sqrt(max(0.0, 1.0 - h1 * h1)), set_params.spec.z);
+		float trt = pow(sqrt(max(0.0, 1.0 - h2 * h2)), set_params.spec.z * 0.25);
+		float facing = clamp(dot(N, L) * 2.0 + 0.6, 0.0, 1.0);
+		vec3 specular_light = lc * facing * set_params.spec.y * (vec3(rr) * 0.12 + albedo * trt * 1.2);
+		float back = pow(clamp(dot(-L, V), 0.0, 1.0), 4.0) * set_params.spec.w;
+		specular_light += albedo * light_color * mix(att, 1.0, 0.5) * back * through;
+		// (AO_LIGHT_AFFECT 0.4, as the ribbons' material)
+		light += (diffuse_light * albedo + specular_light) * mix(1.0, ao, 0.4);
+	}
+	return light;
+}
+#endif
+
+// The accumulation covers the strands' screen rectangle only.
+uint accum_index(ivec2 p) {
+	ivec2 q = p - frame.sizes.zw;
+	return (uint(q.y) * uint(frame.rect.x) + uint(q.x)) * ACCUM_STRIDE;
+}
+
+#if defined(MODE_DEPTH) || defined(MODE_ACCUM)
+
+// A point relative to the camera on the screen: pixels (xy), the depth buffer's value (z), the view depth (w); w <= 0
+// behind the camera.
+vec4 project(vec3 p_rel) {
+	vec4 c = frame.view_projection * vec4(p_rel, 1.0);
+	if (c.w <= 1e-4) {
+		return vec4(0.0, 0.0, 0.0, -1.0);
+	}
+	vec3 ndc = c.xyz / c.w;
+	return vec4((ndc.xy * 0.5 + 0.5) * vec2(frame.sizes.xy), ndc.z * 0.5 + 0.5, c.w);
+}
+#endif
+
+void main() {
+#ifdef MODE_CLEAR
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy) + frame.sizes.zw;
+	if (any(greaterThanEqual(ivec2(gl_GlobalInvocationID.xy), frame.rect.xy)) || any(greaterThanEqual(p, frame.sizes.xy))) {
+		return;
+	}
+	uint i = accum_index(p);
+	accum.data[i] = floatBitsToUint(3.0e38);
+	accum.data[i + 1u] = 0u;
+	accum.data[i + 2u] = 0u;
+	accum.data[i + 3u] = 0u;
+	accum.data[i + 4u] = 0u;
+	accum.data[i + 5u] = 0u;
+	accum.data[i + 6u] = 0u;
+	accum.data[i + 7u] = 0u;
+#endif
+
+#ifdef MODE_COMPOSITE
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy) + frame.sizes.zw;
+	if (any(greaterThanEqual(ivec2(gl_GlobalInvocationID.xy), frame.rect.xy)) || any(greaterThanEqual(p, frame.sizes.xy))) {
+		return;
+	}
+	uint i = accum_index(p);
+	// The strands' motion, from the pixel of the 3 x 3 about this one they cover most where they cover enough of it:
+	// TAA reprojects with a neighbour's motion (the nearest depth's) and the strands are not in the depth buffer, so the
+	// pixels about them carry it too.
+	if ((frame.rect.w & 4) != 0) {
+		uint best_tau = 0u;
+		uint best = 0u;
+		ivec2 lo = frame.sizes.zw;
+		ivec2 hi = frame.sizes.zw + frame.rect.xy - 1;
+		for (int dy = -1; dy <= 1; dy++) {
+			for (int dx = -1; dx <= 1; dx++) {
+				ivec2 q = p + ivec2(dx, dy);
+				if (any(lessThan(q, lo)) || any(greaterThan(q, hi))) {
+					continue;
+				}
+				uint j = accum_index(q);
+				uint t = accum.data[j + 1u];
+				if (t > best_tau && accum.data[j + 2u] > 0u) {
+					best_tau = t;
+					best = j;
+				}
+			}
+		}
+		if (1.0 - exp(-float(best_tau) / TAU_SCALE) >= MOTION_ALPHA) {
+			vec2 motion = vec2(float(int(accum.data[best + 6u])), float(int(accum.data[best + 7u]))) / (float(accum.data[best + 2u]) * MOTION_SCALE);
+			imageStore(velocity_buffer, p, vec4(motion, 0.0, 0.0));
+		}
+	}
+	float tau = float(accum.data[i + 1u]) / TAU_SCALE;
+	float alpha = 1.0 - exp(-tau);
+	uint wsum = accum.data[i + 2u];
+	if (alpha < 0.5 / 255.0 || wsum == 0u) {
+		return;
+	}
+	vec3 light = vec3(float(accum.data[i + 3u]), float(accum.data[i + 4u]), float(accum.data[i + 5u])) / (float(wsum) * LIGHT_PRECISION);
+	vec4 c = imageLoad(color_buffer, p);
+	imageStore(color_buffer, p, vec4(mix(c.rgb, light, alpha), c.a));
+#endif
+
+#if defined(MODE_DEPTH) || defined(MODE_ACCUM)
+	int segments = set_params.info2.x;
+	int index = int(gl_GlobalInvocationID.x);
+	int s = index / segments;
+	int k = index - s * segments;
+	if (s >= set_params.info.w) {
+		return;
+	}
+	StrandRef r = strand_ref(s);
+	float t0 = float(k) / float(segments);
+	float t1 = float(k + 1) / float(segments);
+	vec3 cam = frame.camera_position.xyz;
+	vec3 tangent0;
+	vec3 tangent1;
+	vec3 p0 = strand_at(r, t0, set_params.info.z, tangent0) - cam;
+	vec3 p1 = strand_at(r, t1, set_params.info.z, tangent1) - cam;
+	vec4 a = project(p0);
+	vec4 b = project(p1);
+	if (a.w <= 0.0 || b.w <= 0.0) {
+		return; // (a strand crossing the near plane: its segments there left out)
+	}
+	vec2 size = vec2(frame.sizes.xy);
+	if ((a.x < -8.0 && b.x < -8.0) || (a.y < -8.0 && b.y < -8.0) || (a.x > size.x + 8.0 && b.x > size.x + 8.0) || (a.y > size.y + 8.0 && b.y > size.y + 8.0)) {
+		return;
+	}
+	// The strand's width in pixels at each end (fewer strands drawn wider, decision 0249).
+	float width0 = mix(set_params.widths.x, set_params.widths.y, t0) * set_params.widths.z;
+	float width1 = mix(set_params.widths.x, set_params.widths.y, t1) * set_params.widths.z;
+	float wa = width0 * frame.camera_position.w / a.w;
+	float wb = width1 * frame.camera_position.w / b.w;
+	// The tips fade (as the ribbons' alpha).
+	float fade0 = 1.0 - 0.7 * smoothstep(0.8, 1.0, t0);
+	float fade1 = 1.0 - 0.7 * smoothstep(0.8, 1.0, t1);
+
+#ifdef MODE_ACCUM
+	// Lit at both ends, the light interpolated along the segment (a highlight moves along the strand smoothly).
+	vec3 light0 = min(shade(r, p0, tangent0, t0), vec3(256.0));
+	vec3 light1 = min(shade(r, p1, tangent1, t1), vec3(256.0));
+	// The motion vector (as the scene shader's: the last frame's position less this one's, in UV, without the jitter), of
+	// the segment's middle; the guides' two halves the same give none.
+	vec2 motion = vec2(0.0);
+	if ((frame.rect.w & 4) != 0) {
+		float tm = 0.5 * (t0 + t1);
+		vec3 unused;
+		vec4 mc = frame.motion_current * vec4(strand_at(r, tm, set_params.info.z, unused) - cam, 1.0);
+		vec4 mp = frame.motion_previous * vec4(strand_at(r, tm, set_params.info2.z, unused) - cam, 1.0);
+		if (mc.w > 1e-4 && mp.w > 1e-4) {
+			motion = clamp(0.5 * (mp.xy / mp.w - mc.xy / mc.w), vec2(-0.25), vec2(0.25));
+		}
+	}
+#endif
+
+	vec2 d = b.xy - a.xy;
+	bool steep = abs(d.y) > abs(d.x);
+	vec2 am = steep ? a.yx : a.xy; // (major, minor)
+	vec2 bm = steep ? b.yx : b.xy;
+	vec2 dm = bm - am;
+	float lo = min(am.x, bm.x);
+	float hi = max(am.x, bm.x);
+	float slope = abs(dm.x) > 1e-6 ? dm.y / dm.x : 0.0;
+	float lenf = sqrt(1.0 + slope * slope); // the segment's length per pixel along the major axis
+	int c0 = int(floor(lo));
+	int c1 = min(int(floor(hi)), c0 + MAX_COLUMNS - 1);
+	// (within the strands' screen rectangle: their boxes' projection, the screen's part of it)
+	ivec2 rect_lo = frame.sizes.zw;
+	ivec2 rect_hi = frame.sizes.zw + frame.rect.xy - 1;
+	int major_lo = steep ? rect_lo.y : rect_lo.x;
+	int major_hi = steep ? rect_hi.y : rect_hi.x;
+	int minor_lo = steep ? rect_lo.x : rect_lo.y;
+	int minor_hi = steep ? rect_hi.x : rect_hi.y;
+	c0 = max(c0, major_lo);
+	c1 = min(c1, major_hi);
+	for (int col = c0; col <= c1; col++) {
+		float xa = max(float(col), lo);
+		float xb = min(float(col + 1), hi);
+		float seg = xb - xa; // the column's share of the segment, along the major axis
+		if (seg <= 0.0) {
+			if (hi - lo > 1e-6) {
+				continue;
+			}
+			seg = 1.0; // a segment seen end on: a dot
+		}
+		float t = abs(dm.x) > 1e-6 ? clamp(((xa + xb) * 0.5 - am.x) / dm.x, 0.0, 1.0) : 0.5;
+		float ym = am.y + dm.y * t;
+		float wpx = mix(wa, wb, t);
+		float fade = mix(fade0, fade1, t);
+#ifdef MODE_ACCUM
+		vec3 light = mix(light0, light1, t);
+#endif
+		// The strand's extent across the column (its width seen along the minor axis), spread over at least MIN_SPREAD
+		// pixels so that a thin strand's coverage moves smoothly between rows; its area kept.
+		float h = 0.5 * wpx * lenf;
+		float hh = max(h, 0.5 * MIN_SPREAD);
+		float scale = h / hh;
+		int r0 = max(int(floor(ym - hh)), minor_lo);
+		int r1 = min(min(int(floor(ym + hh)), r0 + MAX_ROWS - 1), minor_hi);
+		// Depth along the segment: the depth buffer's value is affine on the screen, 1 / view depth too.
+		float dbuf = mix(a.z, b.z, t);
+		float vdepth = 1.0 / mix(1.0 / a.w, 1.0 / b.w, t);
+		for (int row = r0; row <= r1; row++) {
+			float cov = (min(float(row + 1), ym + hh) - max(float(row), ym - hh)) * scale * seg;
+			if (cov <= 0.0) {
+				continue;
+			}
+			ivec2 px = steep ? ivec2(row, col) : ivec2(col, row);
+			// In front of the scene (the depth buffer is reversed: nearer is greater).
+			if (dbuf < pixel_depth(px) - 1e-7) {
+				continue;
+			}
+			uint i = accum_index(px);
+#ifdef MODE_DEPTH
+			atomicMin(accum.data[i], floatBitsToUint(vdepth));
+#endif
+#ifdef MODE_ACCUM
+			float c = min(cov * fade, 0.999);
+			atomicAdd(accum.data[i + 1u], uint(-log(1.0 - c) * TAU_SCALE + 0.5));
+			float front = uintBitsToFloat(accum.data[i]);
+			float w = c * exp(-max(vdepth - front, 0.0) / FRONT_THICKNESS);
+			uint wq = uint(w * LIGHT_SCALE + 0.5);
+			if (wq == 0u) {
+				continue;
+			}
+			atomicAdd(accum.data[i + 2u], wq);
+			vec3 lq = light * (float(wq) * LIGHT_PRECISION);
+			atomicAdd(accum.data[i + 3u], uint(lq.r + 0.5));
+			atomicAdd(accum.data[i + 4u], uint(lq.g + 0.5));
+			atomicAdd(accum.data[i + 5u], uint(lq.b + 0.5));
+			if ((frame.rect.w & 4) != 0) {
+				vec2 mq = round(motion * (float(wq) * MOTION_SCALE));
+				atomicAdd(accum.data[i + 6u], uint(int(mq.x)));
+				atomicAdd(accum.data[i + 7u], uint(int(mq.y)));
+			}
+#endif
+		}
+	}
+#endif
+}

@@ -8,6 +8,7 @@
 		[member guide_count] guide strands grow from the scalp, combed along it (down and back) and falling, in [member segments] segments of [member length]. They are simulated on the CPU each frame in [member substeps] substeps: their roots on the scalp as the node moves, the segments' lengths kept exactly, a pull back to the styled shape strongest at the root ([member stiffness]), gravity, [member damping], the scene's [FellowWind3D] with [member drag], and out of the scalp's sphere and the [member colliders] (spheres and capsules: shoulders, a collar).
 		[member strand_count] strands are drawn, each between the three guides nearest its root (how far between them: [member spread]), along a Catmull-Rom curve through their points, as ribbons facing the camera at least a pixel wide (a thinner strand's coverage goes to its alpha, dithered: use TAA or FSR for smooth hair), [member root_width] thinning to [member tip_width]. The hair model: Kajiya-Kay's diffuse, a specular lobe in the light's colour and a broader one in the hair's ([member specular_shift], [member specular_strength], [member specular_sharpness]), light through it from behind ([member transmission]); darker at the roots ([member root_occlusion]) and on the strands under others; the light's shadows fall on it and from it, and with [member self_shadow] it shadows itself from the sun.
 		Motion vectors follow the strands (the guides' positions go to the GPU in a texture of this frame's and the last frame's halves, each strand's instance data naming this frame's), so TAA and FSR see the hair's own motion.
+		With [member render_mode] [constant RENDER_MODE_STRANDS] (decision 0418) the strands are drawn instead by a compute rasterizer as lines of their true width, their coverage added up in each pixel: thin, dense hair without the dither's noise (Forward+ only; the ribbons then only cast the shadows).
 		Far away fewer, wider strands are drawn ([member lod_distance]) and the hair is not simulated ([member simulation_distance]). Every hair node of a frame is stepped on the worker threads at once (what the step reads from the scene — the node's transform, the wind, the colliders — gathered on the main thread first). In the editor the styled shape is shown, not simulated.
 	</description>
 	<tutorials>
@@ -42,7 +43,7 @@
 		<method name="get_stats" qualifiers="const">
 			<return type="Dictionary" />
 			<description>
-				Returns [code]guides[/code], [code]points[/code] (a guide's), [code]strands[/code], and the last frame's [code]simulate_usec[/code] and [code]upload_usec[/code] (the guides' texture and the strands' instance data sent to the GPU), [code]simulated[/code] (whether it was simulated: not beyond [member simulation_distance]), [code]visible_strands[/code] and [code]width_scale[/code] (the level of detail's); with [member self_shadow], [code]self_shadow_usec[/code] (its map's last time), [code]self_shadow_lit[/code] (a light found), [code]self_shadow_min[/code] and [code]self_shadow_mean[/code] (the least and the mean share of the light a guide's point got).
+				Returns [code]guides[/code], [code]points[/code] (a guide's), [code]strands[/code], and the last frame's [code]simulate_usec[/code] and [code]upload_usec[/code] (the guides' texture and the strands' instance data sent to the GPU), [code]simulated[/code] (whether it was simulated: not beyond [member simulation_distance]), [code]visible_strands[/code] and [code]width_scale[/code] (the level of detail's); with [member self_shadow], [code]self_shadow_usec[/code] (its map's last time), [code]self_shadow_lit[/code] (a light found), [code]self_shadow_min[/code] and [code]self_shadow_mean[/code] (the least and the mean share of the light a guide's point got); [code]strands_drawn[/code] (whether the strand rasterizer draws them: [member render_mode]).
 			</description>
 		</method>
 		<method name="reset">
@@ -109,6 +110,9 @@
 		</member>
 		<member name="min_strand_share" type="float" setter="set_min_strand_share" getter="get_min_strand_share" default="0.05">
 			The least share of the strands drawn however far the hair is (see [member lod_distance]).
+		</member>
+		<member name="render_mode" type="int" setter="set_render_mode" getter="get_render_mode" enum="FellowHair3D.RenderMode" default="0">
+			How the strands are drawn: as ribbons in the scene's passes (their coverage dithered), or by a compute rasterizer as lines of their true width whose coverage builds up in each pixel (see [constant RENDER_MODE_STRANDS]).
 		</member>
 		<member name="root_color" type="Color" setter="set_root_color" getter="get_root_color" default="Color(0.07, 0.045, 0.03, 1)">
 			The hair's colour at the roots.
@@ -183,4 +187,12 @@
 			The scene's [FellowWind3D] on the strands, in multiples of its speed.
 		</member>
 	</members>
+	<constants>
+		<constant name="RENDER_MODE_RIBBONS" value="0" enum="RenderMode">
+			Each strand a ribbon facing the camera, at least a pixel wide, drawn in the scene's passes with the scene's lights: a thinner strand's coverage goes to its alpha, dithered and resolved by TAA over frames.
+		</constant>
+		<constant name="RENDER_MODE_STRANDS" value="1" enum="RenderMode">
+			Each strand's segments drawn by a compute rasterizer as lines of their true width, their coverage in each pixel added up as optical depth and their light averaged with the nearest strands weighing most, over the opaque surfaces before the transparent pass: thin, dense hair without dither noise. The strands are lit by the sun (its shadow maps and the hair's [member self_shadow]) and the environment's ambient light and sky, not by omni or spot lights; the ribbons still cast the shadows. It needs the Forward+ renderer, the viewport's 3D MSAA off and no XR; otherwise the ribbons are drawn.
+		</constant>
+	</constants>
 </class>

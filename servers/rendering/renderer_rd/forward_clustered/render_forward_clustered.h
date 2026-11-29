@@ -1602,6 +1602,8 @@ private:
 	bool _fellow_depth_nearest_mipmaps(const RenderDataRD *p_render_data);
 	bool _fellow_begin_gas(RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, RID p_radiance_texture);
 	void _fellow_gas_shadow(RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers);
+	// FellowEngine strands (decision 0418): FellowHair3D's strands rasterized and composited before the transparent pass.
+	void _fellow_render_strands(RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, RID p_radiance_texture);
 	RendererRD::FellowDDGI *fellow_ddgi = nullptr;
 	RendererRD::FellowSDFGather *fellow_sdf_gather = nullptr; // decision 0308
 	bool fellow_rt_screen_gather_frame = false; // the ray-traced screen gather ran this frame (the SDF one does not then)

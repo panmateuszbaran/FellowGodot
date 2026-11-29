@@ -54,6 +54,12 @@ class FellowHair3D : public GeometryInstance3D {
 	GDCLASS(FellowHair3D, GeometryInstance3D);
 
 public:
+	// Decision 0418: how the strands are drawn.
+	enum RenderMode {
+		RENDER_MODE_RIBBONS, // camera-facing ribbons in the scene's passes, their coverage dithered (decision 0248)
+		RENDER_MODE_STRANDS, // a compute rasterizer's lines with their coverage (FellowStrands); the ribbons cast the shadows
+	};
+
 	// Every hair node's work (main thread: written by the group's owner only).
 	struct GlobalStats {
 		uint64_t frames = 0;
@@ -203,6 +209,21 @@ private:
 	Ref<Image> guide_image;
 	Ref<ImageTexture> guide_texture;
 	Vector<float> instance_data; // the strands' instance data (20 floats each), its parity word updated each frame
+	// Decision 0418: the strands drawn by FellowStrands (render_mode STRANDS, Forward+ without MSAA or XR).
+	RenderMode render_mode = RENDER_MODE_RIBBONS;
+	uint32_t strands_id = 0;
+	bool strands_drawn = false; // FellowStrands has this node's strands; the ribbons only cast shadows
+	int strands_cast = -1; // the shadow casting setting the ribbons were given (-1: none yet)
+	int strands_cast_setting = -1; // the node's own setting then
+	bool _strands_active() const;
+	void _apply_render_mode();
+	void _apply_visible_count();
+	void _send_strands();
+	AABB strands_aabb; // world: the guides' points at the last upload
+	void _send_strand_frame();
+	static void _rt_strands(uint32_t p_id, PackedByteArray p_strands);
+	static void _rt_strand_frame(uint32_t p_id, RID p_guides, PackedByteArray p_params, AABB p_aabb, bool p_visible);
+	static void _rt_strands_free(uint32_t p_id);
 	uint64_t last_simulate_usec = 0;
 	uint64_t last_upload_usec = 0;
 
@@ -315,7 +336,11 @@ public:
 	float get_self_shadow_density() const { return self_shadow_density; }
 	void set_self_shadow_light(const NodePath &p_light);
 	NodePath get_self_shadow_light() const { return self_shadow_light; }
+	void set_render_mode(RenderMode p_mode);
+	RenderMode get_render_mode() const { return render_mode; }
 
 	FellowHair3D();
 	~FellowHair3D();
 };
+
+VARIANT_ENUM_CAST(FellowHair3D::RenderMode);

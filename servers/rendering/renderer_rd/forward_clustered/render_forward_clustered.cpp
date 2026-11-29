@@ -41,6 +41,7 @@
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/fellow_settings_look.h"
 #include "servers/rendering/renderer_rd/effects/fellow_gas.h"
+#include "servers/rendering/renderer_rd/effects/fellow_strands.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
 #include "servers/rendering/renderer_rd/environment/fog.h"
 #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
@@ -5806,6 +5807,51 @@ bool RenderForwardClustered::_fellow_begin_gas(RenderDataRD *p_render_data, cons
 	return gas->begin_frame(fp);
 }
 
+void RenderForwardClustered::_fellow_render_strands(RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, RID p_radiance_texture) {
+	RendererRD::FellowStrands *strands = RendererRD::FellowStrands::get_singleton_if_exists();
+	if (!strands || !strands->has_sets()) {
+		return;
+	}
+	FellowRTLighting lighting;
+	_fellow_rt_lighting(p_render_data, p_render_buffers, p_radiance_texture, lighting);
+	RendererRD::FellowStrands::FrameParams fp;
+	Projection correction;
+	correction.set_depth_correction(true, true, false);
+	fp.projection = _fellow_jittered_projection(p_render_data);
+	fp.view = p_render_data->scene_data->cam_transform.affine_inverse();
+	fp.view_projection = correction * fp.projection * Projection(fp.view);
+	fp.camera_position = p_render_data->scene_data->cam_transform.origin;
+	// The motion vectors as the scene shader writes them (the jitter left out).
+	if (p_render_buffers->has_velocity_buffer(false)) {
+		fp.velocity = p_render_buffers->get_velocity_buffer(false);
+		fp.motion_current = correction * p_render_data->scene_data->cam_projection * Projection(fp.view);
+		fp.motion_previous = correction * p_render_data->scene_data->prev_cam_projection * Projection(p_render_data->scene_data->prev_cam_transform.affine_inverse());
+	}
+	fp.ambient_color = lighting.ambient_color;
+	fp.use_ambient = lighting.use_ambient;
+	fp.use_sky = lighting.use_sky;
+	fp.sky_factor = lighting.sky_factor;
+	fp.sky_xform = lighting.sky_xform;
+	fp.radiance = lighting.radiance;
+	fp.radiance_border[0] = lighting.radiance_border[0];
+	fp.radiance_border[1] = lighting.radiance_border[1];
+	fp.radiance_level = lighting.radiance_level;
+	fp.size = p_render_buffers->get_internal_size();
+	fp.frame = uint32_t(RSG::rasterizer->get_frame_number());
+	// The directional lights as the scene shader has them (their buffer, their shadow maps).
+	fp.directional_lights_count = p_render_data->directional_light_count;
+	fp.shadows = true;
+	fp.directional_lights = RendererRD::LightStorage::get_singleton()->get_directional_light_buffer();
+	fp.shadow_atlas = RendererRD::LightStorage::get_singleton()->directional_shadow_get_texture();
+	if (fellow_vsm_active && fellow_vsm_pool_read.is_valid() && fellow_vsm != nullptr) {
+		fp.vsm_pool = fellow_vsm_pool_read;
+		fp.vsm_buffer = fellow_vsm->get_buffer();
+	}
+	if (strands->begin_frame(fp)) {
+		strands->render(p_render_buffers->get_internal_texture(), p_render_buffers->get_depth_texture());
+	}
+}
+
 void RenderForwardClustered::_fellow_gas_shadow(RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers) {
 	RendererRD::FellowGas *gas = RendererRD::FellowGas::get_singleton_if_exists();
 	ERR_FAIL_NULL(gas);
@@ -8179,6 +8225,10 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	// transparent pass.
 	if (!use_msaa && !is_reflection_probe && rb->get_view_count() == 1) {
 		_fellow_process_rainbow(p_render_data, rb);
+	}
+	// FellowEngine strands (decision 0418): FellowHair3D's strands drawn with their coverage, over the opaque surfaces.
+	if (!use_msaa && !is_reflection_probe && rb->get_view_count() == 1) {
+		_fellow_render_strands(p_render_data, rb, radiance_texture);
 	}
 	// FellowEngine gas volumes (decision 0118): smoke and fire, over the opaque surfaces and the sky, before the
 	// transparent pass and the screen texture's copy.

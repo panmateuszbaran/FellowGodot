@@ -1111,7 +1111,15 @@ how opaque the strands are to light crossing them); `get_stats()` adds `self_sha
 not directional within about 18° of it); `hair_check.gd --lamp=<m>`. Milestone 244 (decision 0386): `guide_shapes`
 (`guide_shape_points` points a guide, root first, in the node's space) — a hairstyle's guides given instead of combed
 from the scalp (each resampled to `segments` + 1 points; `guide_count`, `length`, `coverage`, `forehead_angle` and
-`scalp_mesh` then unused); each strand lies between a guide and the two nearest it along their length.
+`scalp_mesh` then unused); each strand lies between a guide and the two nearest it along their length. Milestone 278 (decision
+0418): `render_mode` — `RENDER_MODE_RIBBONS` (the default: as above) or `RENDER_MODE_STRANDS`: the strands drawn by a
+compute rasterizer (`FellowStrands`) as lines of their true width, their coverage in each pixel added up as optical
+depth and their light averaged with the nearest strands weighing most, over the opaque surfaces before the gas volumes
+and the transparent pass; lit as the ribbons' material by every directional light (their shadow maps or the virtual
+shadow map's pages, `self_shadow`) and the environment's ambient light and sky, not by omni or spot lights; motion
+vectors written where the strands cover half a pixel or more; the ribbons then only cast the shadows. Forward+ only,
+without the viewport's 3D MSAA or XR (otherwise the ribbons, with a configuration warning). `get_stats()` adds
+`strands_drawn`. `hair_check.gd --render_mode=strands`, the regression scene `hair_strands`.
 
 ## Characters up and down steps (milestone 169)
 
