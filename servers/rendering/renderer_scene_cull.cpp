@@ -3479,10 +3479,15 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	Fellow::vsm_stats().band.set(band_count);
 
 	// Milestone 270: the dynamic casters the camera sees this frame (last frame's casters, their boxes then): the pages
-	// under them on the levels the pixels around them ask for (their depths' levels, as the pixels' marks; the soft
-	// shadows' search level, as far as its radius reaches), asked for now. A page no pixel asked for in the requests
+	// under them on the levels the pixels around them ask for (their boxes' depths' levels, as the pixels' marks; the
+	// soft shadows' search level, as far as its radius reaches), asked for now. A page no pixel asked for in the requests
 	// read back (a view turned back to, a cut, people walking into the view) is made with them in this frame rather than
-	// a few frames later; a page holding the static casters alone would show none of their shadows until then.
+	// a few frames later; a page holding the static casters alone would show none of their shadows until then. A level
+	// where a caster's box covers more than 4 x 4 pages is left to the pixels (a large caster near the camera: only the
+	// pages under its nearest part would be asked for), and at most 128 pages a frame are asked for that no pixel had
+	// (every caster dynamic, a level's first frames: their pages come as the pixels ask for them).
+	constexpr uint32_t PREDICT_SIDE = 4;
+	constexpr uint32_t PREDICT_BUDGET = 128;
 	uint32_t predicted_casters = 0;
 	uint32_t predicted_pages = 0;
 	if (Fellow::vsm_predict_dynamic() && st->footprint > 0.0f && p_cull_data.camera_matrix != nullptr && !p_cull_data.camera_matrix->is_orthogonal() && !st->candidates.is_empty()) {
@@ -3494,6 +3499,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		}
 		if (!dyn.is_empty()) {
 			const Vector3 fwd = -p_cam_transform.basis.get_column(Vector3::AXIS_Z).normalized();
+			const Vector3 fwd_abs = fwd.abs();
 			const float angular = RSG::light_storage->light_get_param(base, RSE::LIGHT_PARAM_SIZE);
 			const float blur = RSG::light_storage->light_get_param(base, RSE::LIGHT_PARAM_SHADOW_BLUR);
 			const float soft_radius = (angular > 0.0f && blur > 0.0f) ? Fellow::vsm_soft_distance() * Math::tan(Math::deg_to_rad(angular)) * blur : 0.0f;
@@ -3508,6 +3514,9 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 				const int32_t y0 = MAX(int32_t(Math::floor(p_v0 / s)), f.window[p_level][1]);
 				const int32_t x1 = MIN(int32_t(Math::floor(p_u1 / s)), f.window[p_level][0] + W - 1);
 				const int32_t y1 = MIN(int32_t(Math::floor(p_v1 / s)), f.window[p_level][1] + W - 1);
+				if (x1 - x0 >= int32_t(PREDICT_SIDE) || y1 - y0 >= int32_t(PREDICT_SIDE)) {
+					return;
+				}
 				for (int32_t y = y0; y <= y1; y++) {
 					for (int32_t x = x0; x <= x1; x++) {
 						const Vector2i k(x, y);
@@ -3525,7 +3534,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 				}
 			};
 			const PagedArray<RenderGeometryInstance *> &seen = scene_cull_result.geometry_instances;
-			for (uint64_t i = 0; i < seen.size(); i++) {
+			for (uint64_t i = 0; i < seen.size() && predicted_pages < PREDICT_BUDGET; i++) {
 				const uint32_t *ci = dyn.getptr(seen[i]);
 				if (ci == nullptr) {
 					continue;
@@ -3533,12 +3542,13 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 				const FellowVSMCandidate &c = st->candidates[*ci];
 				dyn.erase(seen[i]); // (one geometry, several surfaces drawn)
 				const real_t z = fwd.dot(c.center - co);
-				if (z + c.radius < 0.0 || z - c.radius > real_t(f.max_distance)) {
+				const real_t dz = fwd_abs.dot(c.extents);
+				if (z + dz < 0.0 || z - dz > real_t(f.max_distance)) {
 					continue;
 				}
 				predicted_casters++;
-				const int l0 = level_at(z - c.radius);
-				const int l1 = MIN(level_at(MIN(z + c.radius, real_t(f.max_distance))), coarse_from - 1);
+				const int l0 = level_at(z - dz);
+				const int l1 = MIN(level_at(MIN(z + dz, real_t(f.max_distance))), coarse_from - 1);
 				const real_t extent = MAX(c.u1 - c.u0, c.v1 - c.v0);
 				for (int l = l0; l <= l1; l++) {
 					if (too_small(extent, l)) {
@@ -3754,7 +3764,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		cd.wind_far = cd.dynamic && cacheable && unchanged && !(idata.flags & InstanceData::FLAG_FELLOW_SHADOW_NOCACHE_FAR);
 		if (cd.dynamic) {
 			cd.center = Vector3(cx, cy, cz);
-			cd.radius = Math::sqrt(ex * ex + ey * ey + ez * ez);
+			cd.extents = Vector3(ex, ey, ez);
 		}
 		cd.ranged = idata.visibility_index != -1;
 		cd.hlod = hlod;
