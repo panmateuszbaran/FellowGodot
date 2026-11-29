@@ -9,6 +9,18 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 265 — gas no view sees stepped less often (2026-11-29)
+
+- Decision 0407 (`FellowGasVolume3D.unseen_step_interval`, 1 by default). Profiled on the RTX, the showcase's gas steps
+  were its second-largest cost after the opaque pass, and much of it was the osteria's fire burning inside its room,
+  unseen from the square and the hay cart (`sleep_offscreen` looks at the frustum only; the room is in it, behind
+  walls). The gas trace pass now reads back which volumes a view's ray reached in front of the scene's depth; a volume
+  unseen for a quarter of a second is stepped one tick in N, by the ticks' time — its light still flickering, its
+  sound and burning objects going. The showcase's fire and brazier step one in 3 when unseen, its chimneys one in 4: the
+  gas steps 2.2-2.9 → 1.4-2.1 ms, the wall clock's frame about 0.2-1.0 ms shorter (the square 13.2-13.7 →
+  12.1-12.9 ms). `climb_look.gd` lists the volumes awake and unseen, prints the wall clock's frame, and takes
+  `--gas_set`.
+
 ## Milestone 264 — casters under a texel left off the shadow map's level (2026-11-29)
 
 - Decision 0406 (`shadows/virtual/min_caster_texels` 1, with the map). Most of the map's static layers drawn a frame

@@ -455,6 +455,11 @@ asked:
 * `FellowGasVolume3D.sleep_offscreen` (milestone 217, decision 0359; 0: never): once the box (grown by a tenth and a
   metre) has been outside the camera's view this many seconds, the gas is not stepped (kept, drawn, its sound on) until
   it comes back into view — for smoke without a fire's light;
+* `FellowGasVolume3D.unseen_step_interval` (milestone 265, decision 0407; 1: every tick): while no view's ray has
+  reached the gas in front of the scene's depth for a quarter of a second (read back from the gas trace: hidden by walls
+  counts as unseen, not only out of the frustum), one physics tick in this many is stepped, by the ticks' time — the
+  flames' light still flickering, the sound and the burning objects going. The showcase: the osteria's fire and the
+  brazier 3, the chimneys 4 (on the RTX the gas steps 2.2-2.9 → 1.4-2.1 ms on the square and at the hay cart);
 * `FellowGasVolume3D.wind_from_scene`: the gas's `wind` each step is the scene's wind at the box's centre, gusts
   included (flames and smoke lean and flicker with the gusts);
 * a `ParticleProcessMaterial`'s **Wind** group, `wind_enabled` and `wind_influence` (1/s): the particles' horizontal
