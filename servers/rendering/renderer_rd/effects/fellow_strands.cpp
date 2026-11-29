@@ -187,7 +187,7 @@ void FellowStrands::set_strands(uint32_t p_id, const Vector<uint8_t> &p_strands)
 	}
 }
 
-void FellowStrands::set_frame(uint32_t p_id, RID p_guides, const SetUBO &p_params, const AABB &p_aabb, bool p_visible) {
+void FellowStrands::set_frame(uint32_t p_id, RID p_guides, const SetUBO &p_params, const AABB &p_aabb, bool p_visible, uint32_t p_layers) {
 	Set *s = sets.getptr(p_id);
 	if (!s) {
 		return; // (the strands come first)
@@ -197,12 +197,9 @@ void FellowStrands::set_frame(uint32_t p_id, RID p_guides, const SetUBO &p_param
 	s->params.info[3] = MIN(p_params.info[3], int32_t(s->strands));
 	s->aabb = p_aabb;
 	s->visible = p_visible;
+	s->layers = p_layers;
 	s->frame = frames;
-	SetUBO u = s->params;
-	if (s->draw_segments > 0) {
-		u.info2[0] = s->draw_segments; // (the last frame's count until begin_frame() sets this one's)
-	}
-	RD::get_singleton()->buffer_update(s->ubo, 0, sizeof(SetUBO), &u);
+	// (its uniform buffer written by begin_frame(): this frame's segments and lights)
 }
 
 void FellowStrands::free_set(uint32_t p_id) {
@@ -235,6 +232,17 @@ bool FellowStrands::begin_frame(const FrameParams &p_frame) {
 	bool rect_any = false;
 	bool rect_full = false;
 	TextureStorage *ts = TextureStorage::get_singleton();
+	// The positional lights of the scene shader's buffers this frame (decision 0419).
+	if (LightStorage *ls = LightStorage::get_singleton()) {
+		ls->fellow_get_positional_spheres(false, light_spheres[0], light_masks[0]);
+		ls->fellow_get_positional_spheres(true, light_spheres[1], light_masks[1]);
+	}
+	if (p_frame.omni_lights.is_null()) {
+		light_spheres[0].clear();
+	}
+	if (p_frame.spot_lights.is_null()) {
+		light_spheres[1].clear();
+	}
 	for (KeyValue<uint32_t, Set> &kv : sets) {
 		Set &s = kv.value;
 		if (!s.visible || s.strands == 0 || s.params.info[3] <= 0 || s.guides.is_null() || !ts->texture_get_rd_texture(s.guides).is_valid()) {
@@ -281,12 +289,28 @@ bool FellowStrands::begin_frame(const FrameParams &p_frame) {
 			const float extent = MAX(smax.x - smin.x, smax.y - smin.y);
 			segments = CLAMP(int32_t(Math::ceil(extent / STRANDS_SEGMENT_PIXELS)), MIN(4, s.params.info2[0]), s.params.info2[0]);
 		}
-		if (segments != s.draw_segments) {
-			s.draw_segments = segments;
-			SetUBO u = s.params;
-			u.info2[0] = segments;
-			RD::get_singleton()->buffer_update(s.ubo, 0, sizeof(SetUBO), &u);
+		s.draw_segments = segments;
+		SetUBO u = s.params;
+		u.info2[0] = segments;
+		// The omni and spot lights whose range reaches the hair's bounding sphere (view space) and whose cull mask has
+		// its layers: the first MAX_SET_LIGHTS in their buffers' order (nearest the camera first).
+		const Vector3 center = p_frame.view.xform(s.aabb.get_center());
+		const float radius = s.aabb.size.length() * 0.5f;
+		int32_t count = 0;
+		for (int kind = 0; kind < 2 && count < MAX_SET_LIGHTS; kind++) {
+			for (uint32_t i = 0; i < light_spheres[kind].size() && count < MAX_SET_LIGHTS; i++) {
+				const Vector4 &l = light_spheres[kind][i];
+				if (!(light_masks[kind][i] & s.layers) || l.w <= 0.0f) {
+					continue;
+				}
+				if (Vector3(l.x, l.y, l.z).distance_to(center) > l.w + radius) {
+					continue;
+				}
+				u.lights[count++] = int32_t(i) | (kind == 1 ? SPOT_LIGHT : 0);
+			}
 		}
+		u.info2[3] = count;
+		RD::get_singleton()->buffer_update(s.ubo, 0, sizeof(SetUBO), &u);
 	}
 	if (frame_sets.is_empty()) {
 		return false;
@@ -316,6 +340,7 @@ bool FellowStrands::begin_frame(const FrameParams &p_frame) {
 	// Pixels per unit of x / w: a strand of width w at view depth z is w * this / z pixels wide.
 	u.camera_position[3] = 0.5f * float(p_frame.size.y) * Math::abs(p_frame.projection.columns[1][1]);
 	u.lights[0] = p_frame.directional_lights.is_valid() ? int32_t(p_frame.directional_lights_count) : 0;
+	u.lights[1] = p_frame.positional_shadow_atlas.is_valid() ? 1 : 0;
 	u.ambient_color[0] = p_frame.ambient_color.r;
 	u.ambient_color[1] = p_frame.ambient_color.g;
 	u.ambient_color[2] = p_frame.ambient_color.b;
@@ -393,6 +418,9 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 6, Vector<RID>({ linear_sampler, atlas })));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 7, vsm ? frame.vsm_pool : _vsm_dummy_pool()));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 8, vsm ? frame.vsm_buffer : _vsm_dummy_buffer()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 10, frame.omni_lights.is_valid() ? frame.omni_lights : ls->get_omni_light_buffer()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 11, frame.spot_lights.is_valid() ? frame.spot_lights : ls->get_spot_light_buffer()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 12, Vector<RID>({ linear_sampler, frame.positional_shadow_atlas.is_valid() ? frame.positional_shadow_atlas : ts->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_DEPTH) })));
 		}
 		return UniformSetCacheRD::get_singleton()->get_cache_vec(sh, 0, uniforms);
 	};

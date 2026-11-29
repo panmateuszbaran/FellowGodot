@@ -222,7 +222,7 @@ private:
 	AABB strands_aabb; // world: the guides' points at the last upload
 	void _send_strand_frame();
 	static void _rt_strands(uint32_t p_id, PackedByteArray p_strands);
-	static void _rt_strand_frame(uint32_t p_id, RID p_guides, PackedByteArray p_params, AABB p_aabb, bool p_visible);
+	static void _rt_strand_frame(uint32_t p_id, RID p_guides, PackedByteArray p_params, AABB p_aabb, bool p_visible, uint32_t p_layers);
 	static void _rt_strands_free(uint32_t p_id);
 	uint64_t last_simulate_usec = 0;
 	uint64_t last_upload_usec = 0;

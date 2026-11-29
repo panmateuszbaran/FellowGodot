@@ -43,6 +43,7 @@ layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 #define MAX_COLUMNS 512
 #define MAX_ROWS 12
 #define MIN_SPREAD 1.2 // pixels: a thin strand's coverage box-filtered across at least this
+#define POSITIONAL_SPOT 0x40000000
 
 layout(set = 0, binding = 0, std140) uniform Frame {
 	mat4 view_projection; // world relative to the camera -> clip (the jittered projection the depth buffer has)
@@ -51,7 +52,7 @@ layout(set = 0, binding = 0, std140) uniform Frame {
 	mat4 motion_previous; // the same for the last frame's camera (still relative to this frame's)
 	mat4 sky_xform; // world -> the sky's orientation (3 x 3)
 	vec4 camera_position; // world; w: the projection's scale (pixels per unit of x / w at depth 1: size.y * P[1][1] / 2)
-	ivec4 lights; // x: the directional lights (the scene shader's)
+	ivec4 lights; // x: the directional lights (the scene shader's); y: 1 the positional lights' shadow atlas
 	vec4 ambient_color; // the environment's ambient light; a: the sky's contribution
 	vec4 sky_params; // x 1: ambient light, y 1: from the sky's radiance, z the radiance's factor, w its level
 	vec4 radiance_border; // x border, y 1 - 2 border
@@ -90,6 +91,16 @@ layout(set = 0, binding = 6) uniform sampler2D directional_shadow_atlas;
 #define FELLOW_VSM_POOL_BINDING 7
 #define FELLOW_VSM_BUFFER_BINDING 8
 #include "../fellow_vsm_volume_inc.glsl"
+// The scene shader's omni and spot lights (decision 0419), and their shadow atlas.
+layout(set = 0, binding = 10, std430) restrict readonly buffer OmniLights {
+	LightData data[];
+}
+omni_lights;
+layout(set = 0, binding = 11, std430) restrict readonly buffer SpotLights {
+	LightData data[];
+}
+spot_lights;
+layout(set = 0, binding = 12) uniform sampler2D positional_shadow_atlas;
 #endif
 
 #if defined(MODE_DEPTH) || defined(MODE_ACCUM)
@@ -101,13 +112,16 @@ layout(set = 1, binding = 1, std430) restrict readonly buffer Strands {
 strands;
 layout(set = 1, binding = 2, std140) uniform Set {
 	ivec4 info; // guides, points a guide, this frame's first row, strands drawn
-	ivec4 info2; // segments a strand, flags (1 self-shadow from an omni or spot light), the last frame's first row, -
+	ivec4 info2; // segments a strand, flags (1 self-shadow from an omni or spot light), the last frame's first row, the
+	// positional lights near the hair (decision 0419)
 	vec4 widths; // root width (m), tip width (m), width scale (fewer strands drawn wider), -
 	vec4 root_color; // linear; a: colour variation
 	vec4 tip_color; // linear; a: root occlusion
 	vec4 spec; // shift, strength, sharpness, transmission
 	vec4 shade; // layer occlusion, self-shadow, -, -
 	vec4 self_shadow_dir; // world, towards the light the hair's deep opacity was made for
+	ivec4 lights_a; // the positional lights near the hair: their indices, POSITIONAL_SPOT for a spot light's
+	ivec4 lights_b;
 }
 set_params;
 
@@ -239,47 +253,125 @@ vec3 ambient_light(vec3 p_dir) {
 	return ambient;
 }
 
-// A segment's light (FellowHair3D's ribbons' material, decision 0248, and its self-shadowing, 0268).
-vec3 shade(StrandRef r, vec3 p_mid_rel, vec3 p_tangent, float p_t) {
+// One light's contribution to a strand (FellowHair3D's ribbons' material, decision 0248: Kajiya-Kay's diffuse, two
+// specular lobes shifted along the strand, light through it from behind); light_color the scene shader's LIGHT_COLOR,
+// att its attenuation and shadow, through the hair's own deep opacity's share.
+vec3 hair_light(vec3 L, vec3 light_color, float att, float through, vec3 T, vec3 V, vec3 N, vec3 albedo, float ao) {
+	const float PI = 3.14159265359;
+	vec3 lc = light_color * att * through;
+	float tl = dot(T, L);
+	float diffuse = sqrt(max(0.0, 1.0 - tl * tl));
+	float wrap = clamp(dot(N, L) * 0.5 + 0.5, 0.0, 1.0);
+	vec3 diffuse_light = lc * diffuse * mix(0.25, 1.0, wrap) / PI;
+	vec3 H = normalize(L + V);
+	vec3 t1 = normalize(T + N * set_params.spec.x);
+	vec3 t2 = normalize(T - N * set_params.spec.x * 2.0);
+	float h1 = dot(t1, H);
+	float h2 = dot(t2, H);
+	float rr = pow(sqrt(max(0.0, 1.0 - h1 * h1)), set_params.spec.z);
+	float trt = pow(sqrt(max(0.0, 1.0 - h2 * h2)), set_params.spec.z * 0.25);
+	float facing = clamp(dot(N, L) * 2.0 + 0.6, 0.0, 1.0);
+	vec3 specular_light = lc * facing * set_params.spec.y * (vec3(rr) * 0.12 + albedo * trt * 1.2);
+	float back = pow(clamp(dot(-L, V), 0.0, 1.0), 4.0) * set_params.spec.w;
+	// (the light through the hair: half its shadow, as the ribbons' material)
+	float att_back = att > 0.0 ? att : 0.0;
+	specular_light += albedo * light_color * mix(att_back, 1.0, 0.5) * back * through;
+	// (AO_LIGHT_AFFECT 0.4, as the ribbons' material)
+	return (diffuse_light * albedo + specular_light) * mix(1.0, ao, 0.4);
+}
+
+// The hair's own deep opacity's share of a light at a strand's point (decision 0268; milestone 149's for an omni or spot
+// light within about 18 degrees of the direction the map was made for).
+float self_through(StrandRef r, float p_t, vec3 L, bool p_positional) {
+	if (set_params.shade.y <= 0.0 || ((set_params.info2.y & 1) != 0) != p_positional) {
+		return 1.0;
+	}
+	if (dot(L, set_params.self_shadow_dir.xyz) <= (p_positional ? 0.95 : 0.999)) {
+		return 1.0;
+	}
+	int row_base = set_params.info.z;
+	float u = p_t * r.share;
+	float th = clamp(r.w0 * guide_light(r.g0, row_base, u) + r.w1 * guide_light(r.g1, row_base, u) + r.w2 * guide_light(r.g2, row_base, u), 0.0, 1.0);
+	return mix(1.0, th, set_params.shade.y);
+}
+
+// An omni or spot light's shadow at a view-space point (one tap of its shadow atlas, as the scene shader's hard shadows,
+// with the directional maps' falloff: 1 / e at 1 / SHADOW_SHARPNESS behind the nearest caster).
+float positional_shadow(LightData ld, bool p_spot, vec3 p_view) {
+	if ((frame.lights.y & 1) == 0 || ld.shadow_opacity <= 0.001) {
+		return 1.0;
+	}
+	float range = 1.0 / max(ld.inv_radius, 1e-6);
+	float shadow;
+	if (p_spot) {
+		vec4 splane = ld.shadow_matrix * vec4(p_view, 1.0);
+		splane.z += ld.shadow_bias;
+		splane /= splane.w;
+		float depth = textureLod(positional_shadow_atlas, splane.xy * ld.atlas_rect.zw + ld.atlas_rect.xy, 0.0).r;
+		shadow = exp(min(0.0, splane.z - depth) * range * SHADOW_SHARPNESS);
+	} else {
+		// Dual paraboloid: the hemisphere's half of the light's rect (direction.xy: the offset to the other).
+		vec3 local = (ld.shadow_matrix * vec4(p_view, 1.0)).xyz;
+		float len = length(local);
+		vec3 d = local / max(len, 1e-6);
+		vec4 rect = ld.atlas_rect;
+		if (d.z >= 0.0) {
+			rect.xy += ld.direction.xy;
+		}
+		d.z = 1.0 + abs(d.z);
+		vec2 pos = (d.xy / d.z) * 0.5 + 0.5;
+		float z = 1.0 - (len - ld.shadow_bias) * ld.inv_radius;
+		float depth = textureLod(positional_shadow_atlas, rect.xy + pos * rect.zw, 0.0).r;
+		shadow = exp(min(0.0, z - depth) * range * SHADOW_SHARPNESS);
+	}
+	return mix(1.0, shadow, ld.shadow_opacity);
+}
+
+// A strand's light at a point (relative to the camera) with its tangent there: the directional lights, the omni and spot
+// lights near the hair (decision 0419) and the environment's.
+vec3 shade(StrandRef r, vec3 p_rel, vec3 p_tangent, float p_t) {
 	vec3 T = p_tangent;
-	vec3 V = normalize(-p_mid_rel);
+	vec3 V = normalize(-p_rel);
 	vec3 N = normalize(V - T * dot(V, T) + vec3(1e-6));
 	float v = (fract(sin(r.seed * 91.3 + 7.1) * 43758.5453) - 0.5) * 2.0 * set_params.root_color.a;
 	vec3 albedo = clamp(mix(set_params.root_color.rgb, set_params.tip_color.rgb, smoothstep(0.0, 0.85, p_t)) * (1.0 + v), vec3(0.0), vec3(1.0));
 	float layer = fract(r.seed * 0.6180339 + 0.31);
 	float ao = mix(1.0 - set_params.tip_color.a, 1.0, smoothstep(0.0, 0.5, p_t)) * mix(1.0 - set_params.shade.x, 1.0, sqrt(layer));
 	vec3 light = ambient_light(N) * albedo * ao;
-	const float PI = 3.14159265359;
 	mat3 view_to_world = transpose(mat3(frame.view));
 	for (uint li = 0u; li < uint(frame.lights.x); li++) {
 		vec3 L = normalize(view_to_world * directional_lights.data[li].direction);
 		vec3 light_color = directional_lights.data[li].color * directional_lights.data[li].energy; // (the scene shader's LIGHT_COLOR)
-		float through = 1.0;
-		if (set_params.shade.y > 0.0 && (set_params.info2.y & 1) == 0 && dot(L, set_params.self_shadow_dir.xyz) > 0.999) {
-			int row_base = set_params.info.z;
-			float u = p_t * r.share;
-			float th = clamp(r.w0 * guide_light(r.g0, row_base, u) + r.w1 * guide_light(r.g1, row_base, u) + r.w2 * guide_light(r.g2, row_base, u), 0.0, 1.0);
-			through = mix(1.0, th, set_params.shade.y);
+		float att = light_shadow(li, p_rel + L * SHADOW_OFFSET);
+		light += hair_light(L, light_color, att, self_through(r, p_t, L, false), T, V, N, albedo, ao);
+	}
+	// The omni and spot lights near the hair: attenuated as the scene shader's (range, decay; the spot's cone).
+	vec3 pv = (frame.view * vec4(p_rel, 1.0)).xyz;
+	int count = min(set_params.info2.w, 8);
+	for (int k = 0; k < count; k++) {
+		int e = k < 4 ? set_params.lights_a[k] : set_params.lights_b[k - 4];
+		bool spot = (e & POSITIONAL_SPOT) != 0;
+		int idx = e & (POSITIONAL_SPOT - 1);
+		LightData ld = spot ? spot_lights.data[idx] : omni_lights.data[idx];
+		vec3 rel = ld.position - pv;
+		float dist = length(rel);
+		vec3 Lv = rel / max(dist, 1e-6);
+		float nd = dist * ld.inv_radius;
+		nd *= nd;
+		nd *= nd;
+		nd = max(1.0 - nd, 0.0);
+		float att = nd * nd * pow(max(dist, 0.0001), -ld.attenuation);
+		if (spot) {
+			float scos = max(dot(-Lv, ld.direction), ld.cone_angle);
+			float rim = max(1e-4, (1.0 - scos) / (1.0 - ld.cone_angle));
+			att *= 1.0 - pow(rim, ld.cone_attenuation);
 		}
-		float att = light_shadow(li, p_mid_rel + L * SHADOW_OFFSET);
-		vec3 lc = light_color * att * through;
-		float tl = dot(T, L);
-		float diffuse = sqrt(max(0.0, 1.0 - tl * tl));
-		float wrap = clamp(dot(N, L) * 0.5 + 0.5, 0.0, 1.0);
-		vec3 diffuse_light = lc * diffuse * mix(0.25, 1.0, wrap) / PI;
-		vec3 H = normalize(L + V);
-		vec3 t1 = normalize(T + N * set_params.spec.x);
-		vec3 t2 = normalize(T - N * set_params.spec.x * 2.0);
-		float h1 = dot(t1, H);
-		float h2 = dot(t2, H);
-		float rr = pow(sqrt(max(0.0, 1.0 - h1 * h1)), set_params.spec.z);
-		float trt = pow(sqrt(max(0.0, 1.0 - h2 * h2)), set_params.spec.z * 0.25);
-		float facing = clamp(dot(N, L) * 2.0 + 0.6, 0.0, 1.0);
-		vec3 specular_light = lc * facing * set_params.spec.y * (vec3(rr) * 0.12 + albedo * trt * 1.2);
-		float back = pow(clamp(dot(-L, V), 0.0, 1.0), 4.0) * set_params.spec.w;
-		specular_light += albedo * light_color * mix(att, 1.0, 0.5) * back * through;
-		// (AO_LIGHT_AFFECT 0.4, as the ribbons' material)
-		light += (diffuse_light * albedo + specular_light) * mix(1.0, ao, 0.4);
+		if (att <= 0.0) {
+			continue;
+		}
+		att *= positional_shadow(ld, spot, pv + Lv * SHADOW_OFFSET);
+		vec3 L = normalize(view_to_world * Lv);
+		light += hair_light(L, ld.color, att, self_through(r, p_t, L, true), T, V, N, albedo, ao);
 	}
 	return light;
 }

@@ -9,6 +9,12 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 279 — the strands under lamps (2026-11-29)
+
+- Decision 0419: the hair's strands (decision 0418) lit by omni and spot lights as well — the first eight whose range
+  reaches each hair, attenuated as the scene shader's, with their shadow maps and the hair's deep opacity: under a lamp
+  (and with a board's shadow over half the head) within 1-5 levels of the ribbons' means on lavapipe.
+
 ## Milestone 278 — a strand rasterizer for the hair (2026-11-29)
 
 - Decision 0418: `FellowHair3D.render_mode` `RENDER_MODE_STRANDS` — the strands drawn by a compute rasterizer

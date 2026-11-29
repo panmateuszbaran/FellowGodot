@@ -883,6 +883,18 @@ public:
 	// reads it; without one that code draws as the hard shadows' does).
 	bool fellow_directional_sized = false;
 	bool fellow_get_directional_sized() const { return fellow_directional_sized; }
+	// Decision 0419: the last update_light_buffers()' omni (or spot) lights in their buffer's order — view-space position
+	// and range (w), and cull mask — for FellowStrands' lists of the lights near each hair.
+	void fellow_get_positional_spheres(bool p_spot, LocalVector<Vector4> &r_spheres, LocalVector<uint32_t> &r_masks) const {
+		const uint32_t count = p_spot ? spot_light_count : omni_light_count;
+		const LightData *src = p_spot ? spot_lights : omni_lights;
+		r_spheres.resize(count);
+		r_masks.resize(count);
+		for (uint32_t i = 0; i < count; i++) {
+			r_spheres[i] = Vector4(src[i].position[0], src[i].position[1], src[i].position[2], src[i].inv_radius > 0.0f ? 1.0f / src[i].inv_radius : 0.0f);
+			r_masks[i] = src[i].mask;
+		}
+	}
 	// Decision 0161: the lights that exist, by type, and the omni and spot lights with shadows (whether or not in view).
 	uint32_t fellow_lights_allocated[4] = {}; // RSE::LightType
 	uint32_t fellow_shadowed_positional_allocated = 0;

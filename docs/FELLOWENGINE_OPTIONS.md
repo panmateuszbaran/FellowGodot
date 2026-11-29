@@ -1116,8 +1116,9 @@ from the scalp (each resampled to `segments` + 1 points; `guide_count`, `length`
 compute rasterizer (`FellowStrands`) as lines of their true width, their coverage in each pixel added up as optical
 depth and their light averaged with the nearest strands weighing most, over the opaque surfaces before the gas volumes
 and the transparent pass; lit as the ribbons' material by every directional light (their shadow maps or the virtual
-shadow map's pages, `self_shadow`) and the environment's ambient light and sky, not by omni or spot lights; motion
-vectors written where the strands cover half a pixel or more; the ribbons then only cast the shadows. Forward+ only,
+shadow map's pages, `self_shadow`), up to eight omni and spot lights whose range reaches the hair (milestone 279,
+decision 0419: one tap of their shadow maps) and the environment's ambient light and sky; motion vectors written about
+the strands; the ribbons then only cast the shadows. Forward+ only,
 without the viewport's 3D MSAA or XR (otherwise the ribbons, with a configuration warning). `get_stats()` adds
 `strands_drawn`. `hair_check.gd --render_mode=strands`, the regression scene `hair_strands`.
 

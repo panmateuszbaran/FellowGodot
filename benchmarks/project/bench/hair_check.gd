@@ -150,14 +150,38 @@ func _build() -> void:
 	head.add_child(hair)
 	# Milestone 149 (decision 0280): --lamp=<metres> — the sun off, an omni light that far from the head where the sun
 	# shines from (the same direction), the hair shadowing itself from it.
+	# Milestone 279 (decision 0419): --lamp_spot=1 a spot light aimed at the head instead, --lamp_shadow=1 with shadows,
+	# --lamp_block=1 a board half way between it and the head.
 	if args.has("lamp"):
 		sun.visible = false
-		var lamp := OmniLight3D.new()
-		lamp.omni_range = 20.0
+		var lamp: Light3D
+		if _arg("lamp_spot", "0") == "1":
+			var spot := SpotLight3D.new()
+			spot.spot_range = 20.0
+			spot.spot_angle = 25.0
+			spot.spot_attenuation = 2.0
+			lamp = spot
+		else:
+			var omni := OmniLight3D.new()
+			omni.omni_range = 20.0
+			omni.omni_attenuation = 2.0
+			lamp = omni
 		lamp.light_energy = 2.2 * float(_arg("lamp", "3")) * float(_arg("lamp", "3"))
-		lamp.omni_attenuation = 2.0
+		lamp.shadow_enabled = _arg("lamp_shadow", "0") == "1"
 		root3d.add_child(lamp)
 		lamp.global_position = head.global_position + sun.global_transform.basis.z * float(_arg("lamp", "3"))
+		if lamp is SpotLight3D:
+			lamp.look_at(head.global_position)
+		# --lamp_block=1: a board between the lamp and the head (its shadow over the hair: the lamp's shadow map read).
+		if _arg("lamp_block", "0") == "1":
+			var board := MeshInstance3D.new()
+			var board_mesh := BoxMesh.new()
+			board_mesh.size = Vector3(0.5, 0.5, 0.02)
+			board.mesh = board_mesh
+			root3d.add_child(board)
+			var side := (lamp.global_position - head.global_position).cross(Vector3.UP).normalized()
+			board.global_position = head.global_position.lerp(lamp.global_position, 0.5) + side * 0.25 # (half the head in its shadow)
+			board.look_at(board.global_position + (head.global_position - lamp.global_position))
 		hair.self_shadow_light = hair.get_path_to(lamp)
 	hair.colliders = [hair.get_path_to(bcs)]
 	cam = Camera3D.new()

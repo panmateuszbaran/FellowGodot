@@ -92,7 +92,7 @@ ribbons: `FellowStrands` does nothing without a strand set), and the new scene `
 ## Limits
 
 * Omni and spot lights do not light the strands yet (the ribbons' material is lit by them): hair under a lamp at night
-  is lit by the ambient light and the directional lights only.
+  is lit by the ambient light and the directional lights only. (Milestone 279, decision 0419: they do.)
 * The strands are drawn after the opaque surfaces and before the gas volumes and the transparent pass, and write no
   depth: smoke or a transparent surface behind the hair is drawn over it as if in front.
 * GPU time not measured (no GPU this milestone): 240 000 segments a frame for the check's head close up, all with

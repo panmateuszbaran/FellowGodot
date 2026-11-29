@@ -51,14 +51,19 @@ public:
 	// fellow_strands.glsl's Set (std140).
 	struct SetUBO {
 		int32_t info[4]; // guides, points a guide, this frame's first row, strands drawn
-		int32_t info2[4]; // segments a strand, flags (1: the deep opacity made for an omni or spot light), the last frame's first row, -
+		int32_t info2[4]; // segments a strand, flags (1: the deep opacity made for an omni or spot light), the last frame's
+		// first row, the positional lights near the hair
+
 		float widths[4]; // root width (m), tip width (m), width scale, -
 		float root_color[4]; // linear; a: colour variation
 		float tip_color[4]; // linear; a: root occlusion
 		float spec[4]; // shift, strength, sharpness, transmission
 		float shade[4]; // layer occlusion, self-shadow, -, -
 		float self_shadow_dir[4]; // world, towards the light the deep opacity was made for
+		int32_t lights[8]; // the positional lights near the hair (decision 0419): their buffers' indices, SPOT_LIGHT for a spot's
 	};
+	static constexpr int32_t SPOT_LIGHT = 0x40000000; // fellow_strands.glsl's POSITIONAL_SPOT
+	static constexpr int MAX_SET_LIGHTS = 8;
 
 	struct FrameParams {
 		Projection view_projection; // corrected (jittered) projection * view
@@ -80,6 +85,9 @@ public:
 		float radiance_level = 0.0f;
 		RID directional_lights;
 		RID shadow_atlas;
+		RID omni_lights; // decision 0419: the scene shader's omni and spot lights, their shadow atlas
+		RID spot_lights;
+		RID positional_shadow_atlas;
 		RID vsm_pool;
 		RID vsm_buffer;
 		Size2i size;
@@ -110,6 +118,7 @@ private:
 		SetUBO params;
 		RID guides; // the guides' texture (the RenderingServer's)
 		AABB aabb; // world
+		uint32_t layers = 1; // the node's (the lights' cull masks)
 		bool visible = false;
 		uint64_t frame = 0; // the last frame its parameters came
 		int32_t draw_segments = 0; // the segments a strand is drawn with this frame (0: not yet set)
@@ -140,6 +149,8 @@ private:
 	RID vsm_dummy_pool;
 	RID vsm_dummy_buffer;
 	RID velocity_dummy;
+	LocalVector<Vector4> light_spheres[2]; // this frame's omni and spot lights (view space, range)
+	LocalVector<uint32_t> light_masks[2];
 	HashMap<uint32_t, Set> sets;
 	LocalVector<uint32_t> frame_sets;
 	Rect2i frame_rect;
@@ -161,7 +172,7 @@ public:
 
 	// p_strands: two vec4 a strand (fellow_strands.glsl's Strands).
 	void set_strands(uint32_t p_id, const Vector<uint8_t> &p_strands);
-	void set_frame(uint32_t p_id, RID p_guides, const SetUBO &p_params, const AABB &p_aabb, bool p_visible);
+	void set_frame(uint32_t p_id, RID p_guides, const SetUBO &p_params, const AABB &p_aabb, bool p_visible, uint32_t p_layers);
 	void free_set(uint32_t p_id);
 	bool has_sets() const { return !sets.is_empty(); }
 

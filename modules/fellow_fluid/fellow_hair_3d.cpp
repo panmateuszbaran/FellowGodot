@@ -1464,7 +1464,7 @@ void FellowHair3D::_send_strand_frame() {
 	PackedByteArray params;
 	params.resize(sizeof(u));
 	memcpy(params.ptrw(), &u, sizeof(u));
-	RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&FellowHair3D::_rt_strand_frame).bind(strands_id, guide_texture->get_rid(), params, strands_aabb, is_visible_in_tree()));
+	RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&FellowHair3D::_rt_strand_frame).bind(strands_id, guide_texture->get_rid(), params, strands_aabb, is_visible_in_tree(), get_layer_mask()));
 }
 
 void FellowHair3D::_rt_strands(uint32_t p_id, PackedByteArray p_strands) {
@@ -1473,14 +1473,14 @@ void FellowHair3D::_rt_strands(uint32_t p_id, PackedByteArray p_strands) {
 	}
 }
 
-void FellowHair3D::_rt_strand_frame(uint32_t p_id, RID p_guides, PackedByteArray p_params, AABB p_aabb, bool p_visible) {
+void FellowHair3D::_rt_strand_frame(uint32_t p_id, RID p_guides, PackedByteArray p_params, AABB p_aabb, bool p_visible, uint32_t p_layers) {
 	RendererRD::FellowStrands *fs = RendererRD::FellowStrands::get_singleton_if_exists();
 	if (!fs || p_params.size() != int64_t(sizeof(RendererRD::FellowStrands::SetUBO))) {
 		return;
 	}
 	RendererRD::FellowStrands::SetUBO u;
 	memcpy(&u, p_params.ptr(), sizeof(u));
-	fs->set_frame(p_id, p_guides, u, p_aabb, p_visible);
+	fs->set_frame(p_id, p_guides, u, p_aabb, p_visible, p_layers);
 }
 
 void FellowHair3D::_rt_strands_free(uint32_t p_id) {

@@ -5842,6 +5842,12 @@ void RenderForwardClustered::_fellow_render_strands(RenderDataRD *p_render_data,
 	fp.directional_lights_count = p_render_data->directional_light_count;
 	fp.shadows = true;
 	fp.directional_lights = RendererRD::LightStorage::get_singleton()->get_directional_light_buffer();
+	// The omni and spot lights (decision 0419) and their shadow atlas.
+	fp.omni_lights = RendererRD::LightStorage::get_singleton()->get_omni_light_buffer();
+	fp.spot_lights = RendererRD::LightStorage::get_singleton()->get_spot_light_buffer();
+	if (RendererRD::LightStorage::get_singleton()->owns_shadow_atlas(p_render_data->shadow_atlas)) {
+		fp.positional_shadow_atlas = RendererRD::LightStorage::get_singleton()->shadow_atlas_get_texture(p_render_data->shadow_atlas);
+	}
 	fp.shadow_atlas = RendererRD::LightStorage::get_singleton()->directional_shadow_get_texture();
 	if (fellow_vsm_active && fellow_vsm_pool_read.is_valid() && fellow_vsm != nullptr) {
 		fp.vsm_pool = fellow_vsm_pool_read;
