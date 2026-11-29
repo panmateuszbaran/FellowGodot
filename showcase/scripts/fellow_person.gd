@@ -375,6 +375,9 @@ static func _materials(p_mesh: MeshInstance3D, p_dye_seed: int, p_hair_tint: Col
 			# (milestone 236) drawn where it is opaque before the other passes and blended at its edges after them
 			# (soft strands instead of hard cut ones), duller (black hair shone like plastic).
 			var brow := n.contains("eyebrow") or n.contains("eyelash")
+			if hair_mode == 1 and not brow and hair_shading:
+				p_mesh.set_surface_override_material(i, _hair_shader(m, n.get_extension() if n.contains(".") else n, p_hair_tint))
+				continue
 			if hair_mode == 1 and not brow:
 				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 				m.roughness = HAIR_ROUGHNESS
@@ -422,6 +425,28 @@ static func _hair_highlights(p_mat: StandardMaterial3D, p_style: String) -> void
 	p_mat.anisotropy_flowmap = load(path) as Texture2D
 	p_mat.roughness = HAIR_FLOW_ROUGHNESS
 	p_mat.metallic_specular = HAIR_FLOW_SPECULAR
+
+
+## Milestone 261: the hair cards shaded as hair (people/hair.gdshader, decision 0402): Kajiya and Kay's strand
+## lighting with Scheuermann's two shifted highlights (a white one, a coloured sparkling one), each strand's highlight
+## jittered, the diffuse light wrapped, a glow against the light. Off: milestone 244's anisotropic highlight.
+static var hair_shading := true
+static var _hair_shader_res: Shader
+
+static func _hair_shader(p_mat: StandardMaterial3D, p_style: String, p_tint: Color) -> ShaderMaterial:
+	if _hair_shader_res == null:
+		_hair_shader_res = load("res://people/hair.gdshader") as Shader
+	var sm := ShaderMaterial.new()
+	sm.shader = _hair_shader_res
+	sm.resource_name = p_mat.resource_name
+	sm.set_shader_parameter("albedo_texture", p_mat.albedo_texture)
+	sm.set_shader_parameter("albedo", p_mat.albedo_color * p_tint)
+	var path := "res://people/hair_%s_flow.png" % p_style
+	var curly := HAIR_CURLY.any(func(c: String) -> bool: return p_style.contains(c))
+	if hair_flow and not curly and ResourceLoader.exists(path):
+		sm.set_shader_parameter("flow_texture", load(path) as Texture2D)
+		sm.set_shader_parameter("use_flow", true)
+	return sm
 
 
 ## Milestone 243: the high-poly eyes — their cornea's island is transparent in the texture (cut), the eyeball wet (a

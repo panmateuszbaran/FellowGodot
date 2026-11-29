@@ -3,14 +3,15 @@ extends SceneTree
 ## playing one of its clips on a plain ground under a sun and a lamp; frames saved from a camera at its front, side or
 ## face, or the whole cast in a row.
 ##
-##   godot --path showcase -s res://tools/person_look.gd -- --person=giulia [--clip=walk] [--view=front|side|face|cast]
+##   godot --path showcase -s res://tools/person_look.gd -- --person=giulia [--clip=walk] [--view=front|side|face|hair|cast]
 ##       [--seconds=2] [--every=30] --out=<dir>
 ##   --mannequin=1: the mannequin's own mesh too (the person moved 1 m aside), to compare the poses.
 ##   --look=1: the eyes following a target circling before the face (with --view=face); --mood=happy[:weight]: an
 ##   expression held (the built-in ones and "pain"). --sheen=0: the clothes without their sheen (milestone 241).
 ##   --skin=0: the skin without its regions' maps (milestone 243). --light=key: a low sun, a light behind, a dim ambient.
 ##   --strands=1: the hair's strands over its cards (milestone 244, off by default); --flow=0: the hair's highlights
-##   without its flow map. --parts=0: the small parts (eyes, brows, lashes, teeth, tongue) as before milestone 247.
+##   without its flow map. --hair_shading=0: the hair without milestone 261's strand shading. --parts=0: the small
+##   parts (eyes, brows, lashes, teeth, tongue) as before milestone 247.
 ##   --relief=0: the skin without its baked occlusion and micro-relief (milestone 249); --dist=<m>: the face view's
 ##   distance (0.62).
 
@@ -76,6 +77,8 @@ func _init() -> void:
 			_face_dist = float(a.get_slice("=", 1))
 		elif a == "--flow=0":
 			FellowPerson.hair_flow = false
+		elif a == "--hair_shading=0":
+			FellowPerson.hair_shading = false # (milestone 261: milestone 244's anisotropic highlight)
 		elif a.begins_with("--light="):
 			_light = a.get_slice("=", 1)
 		elif a.begins_with("--mood="):
@@ -189,13 +192,16 @@ func _run() -> void:
 			if _view == "side":
 				cam.position = at + Vector3(3.2, 1.0, 0)
 				cam.look_at(at + Vector3(0, 0.9, 0))
-			elif _view == "face":
-				# (at the person's head: its height its own)
+			elif _view == "face" or _view == "hair":
+				# (at the person's head: its height its own; milestone 261's "hair" from behind and above, three-quarters)
 				var head := at + Vector3(0, 1.5, 0)
 				var ps := sk.find_child("Skeleton3D", true, false) as Skeleton3D if sk else null
 				if ps and ps.find_bone("Head") >= 0:
 					head = ps.global_transform * ps.get_bone_global_pose(ps.find_bone("Head")).origin + Vector3(0, 0.07, 0)
-				cam.position = head + Vector3(0.12, 0.02, 0.62) * (_face_dist / 0.62)
+				if _view == "hair":
+					cam.position = head + Vector3(0.45, 0.3, -0.45) * (_face_dist / 0.62)
+				else:
+					cam.position = head + Vector3(0.12, 0.02, 0.62) * (_face_dist / 0.62)
 				cam.look_at(head)
 				if _target:
 					# (the target circling 0.8 m before the face: 25 degrees to each side, 15 up and down)
