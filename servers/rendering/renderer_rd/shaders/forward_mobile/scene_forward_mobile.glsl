@@ -987,7 +987,10 @@ layout(location = 14) in vec2 point_coord_interp;
 #define inv_projection_matrix scene_data.inv_projection_matrix
 #endif
 
-#if defined(ENABLE_SSS) && defined(ENABLE_TRANSMITTANCE)
+// FellowEngine (milestone 277): the mobile renderer's light calls pass no transmittance (not supported here, below): with
+// it defined, a material with subsurface transmittance (the showcase's people's skin) failed to compile — light_compute's
+// and light_process_omni's arguments did not match. Left undefined, such a material draws without the transmittance.
+#if 0 && defined(ENABLE_SSS) && defined(ENABLE_TRANSMITTANCE)
 //both required for transmittance to be enabled
 #define LIGHT_TRANSMITTANCE_USED
 #endif
