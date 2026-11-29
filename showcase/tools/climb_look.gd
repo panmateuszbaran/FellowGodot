@@ -356,6 +356,11 @@ func _init() -> void:
 						_vsm_sum[k] = float(_vsm_sum.get(k, 0.0)) + float(vs[k])
 		if _perf and i >= _skip:
 			_perf_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+			# Milestone 265: the wall clock's frame (what the player gets; the GPU's whole frame when it is the bound).
+			var now_us := Time.get_ticks_usec()
+			if _perf_wall_last > 0:
+				_perf_wall.append(float(now_us - _perf_wall_last) / 1000.0)
+			_perf_wall_last = now_us
 			_perf_cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu())
 		if draw:
 			await RenderingServer.frame_post_draw
@@ -408,6 +413,10 @@ func _init() -> void:
 		var mean := func(a: Array) -> float: return a.reduce(func(x, y): return x + y, 0.0) / maxf(a.size(), 1)
 		print("climb_look: perf %d frames: GPU mean %.2f ms, median %.2f, p95 %.2f; render CPU mean %.2f ms, median %.2f" % [g.size(),
 				mean.call(g), g[g.size() / 2], g[int(g.size() * 0.95)], mean.call(c), c[c.size() / 2]])
+		if _perf_wall.size() > 0:
+			var wl := Array(_perf_wall)
+			wl.sort()
+			print("climb_look: wall %d frames: mean %.2f ms, median %.2f, p95 %.2f" % [wl.size(), mean.call(wl), wl[wl.size() / 2], wl[int(wl.size() * 0.95)]])
 	if _passes and _pass_frames > 0:
 		var names := _pass_sum.keys()
 		names.sort_custom(func(x, y): return float(_pass_sum[x]) > float(_pass_sum[y]))
@@ -643,6 +652,8 @@ var _pass_sum := {}
 var _pass_frames := 0
 var _perf_gpu: PackedFloat64Array = []
 var _perf_cpu: PackedFloat64Array = []
+var _perf_wall: PackedFloat64Array = [] # milestone 265: the wall clock between measured frames (ms)
+var _perf_wall_last := 0
 var _draw_all := false # --draw_all=1: every frame drawn, every --every-th saved (what the GPU runs while drawing — the
 		# burning logs, milestone 211 — goes on in the frames between)
 var _weather_seq: Array = [] # [key, second]
