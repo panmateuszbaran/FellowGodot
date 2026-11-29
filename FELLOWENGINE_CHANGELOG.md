@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 271 — the night's leak at exit; the brazier tried (2026-11-29)
+
+- The showcase's crowd breaks its groups' cycles (`mates`, `glance_at`) when it is deleted: the people's dictionaries
+  had outlived the scene, and after a night or rain the osteria's shelter places they held (a Transform3D each) were
+  left in Godot's variant pools ("Pages in use exist at exit in PagedAllocator", since milestone 242). The night, the
+  rain and the day now end clean on the RTX.
+- Decision 0413 (REJECT): the brazier's soot, smoke density and dissipation, and fuel varied on the RTX — none clearly
+  better than as it is. `--emit_set_brazier=fuel:<n>` now sets the base fuel the rain and the restocking work from.
+
 ## Milestone 270 — a view turned back to: its shadows from its first frame (2026-11-29)
 
 - Decision 0412 (`shadows/virtual/predict_dynamic`, `shadows/virtual/complete_static_pages`, both on with the virtual

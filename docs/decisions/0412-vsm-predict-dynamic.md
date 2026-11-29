@@ -65,7 +65,10 @@ the soft filter takes the level decision 0400 meant for it (a texel an eighth of
 page there is whole, instead of the pixel's own finer one; the grain of the penumbrae differs, not their shape
 (pictures). The settled views (row, near, far, top; 24 frames each), both on against both off: sharp, the same pixels
 but 33 in the row (a page resident on another level since the first frames); the near view's first frame after the cut
-predicted one caster's 4 pages. The regression suite (the map off): 48 of 48 exact.
+predicted one caster's 4 pages. With the casters new (the views 24 frames each: all 131 dynamic at the return), the
+first frame back: sharp 105 737 → 36 009 pixels differing (8.6 → 3.1 levels on average; 121 casters predicted, 80
+pages: the rest large casters left to the pixels and casters out of view whose shadows are in it), soft 39 185 →
+9 760. The regression suite (the map off): 48 of 48 exact.
 
 ## Checks (RTX 5070 Ti Laptop, 1920 × 1080, the showcase)
 
