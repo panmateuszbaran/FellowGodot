@@ -111,12 +111,6 @@ inline bool vsm_replace_cascades() {
 // while its own pages are missing (a turn, a cut: they are marked and read back a few frames late): level l's texel at
 // most near_band_ratio times the pixel's, so level l reaches 2 x its texel / (ratio x a pixel's size per metre of
 // depth). Static casters only where no pixel asks for a page. 0: none (the cascades stand in while the camera turns).
-// Milestone 261: the pages under a caster that sways in the wind (its transform unchanged, its material moving its
-// vertices) made again one frame in this many (staggered by caster); 1: every frame.
-inline int vsm_wind_interval() {
-	return MAX(1, (int)GLOBAL_GET_CACHED(int, "rendering/fellow/shadows/virtual/wind_interval"));
-}
-
 inline float vsm_near_band_ratio() {
 	return MAX(0.0f, (float)GLOBAL_GET_CACHED(float, "rendering/fellow/shadows/virtual/near_band_ratio"));
 }
@@ -259,7 +253,6 @@ struct VSMStats {
 	SafeNumeric<uint64_t> coarse; // milestone 258: the coarse pages kept resident, the last frame
 	SafeNumeric<uint64_t> cascades_skipped; // frames whose cascades the map replaced (since start)
 	SafeNumeric<uint64_t> band; // milestone 260: the near band's pages kept resident, the last frame
-	SafeNumeric<uint64_t> wind_held; // milestone 261: swaying casters whose pages were not made again, the last frame
 };
 
 inline VSMStats &vsm_stats() {

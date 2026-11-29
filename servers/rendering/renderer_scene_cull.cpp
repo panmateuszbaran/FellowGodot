@@ -3694,21 +3694,12 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	auto dynamic_at = [&](const FellowVSMCandidate &p_c, int p_level) -> bool {
 		return p_c.dynamic && !(p_c.wind_far && texel0 * float(1 << p_level) >= wind_static_texel);
 	};
-	// Milestone 261: a caster dynamic only by its material's sway (the wind: its transform unchanged) has its pages made
-	// again one frame in wind_interval (staggered by caster), unless another caster's make them again sooner.
-	const uint64_t wind_interval = uint64_t(Fellow::vsm_wind_interval());
-	uint32_t wind_held = 0;
 	for (const FellowVSMCandidate &cd : st->candidates) {
 		if (!cd.dynamic) {
 			continue;
 		}
 		const Rect2 now(cd.u0, cd.v0, cd.u1 - cd.u0, cd.v1 - cd.v0);
 		const Rect2 *prev = st->dynamic_prev.getptr(cd.geometry);
-		if (cd.wind_far && wind_interval > 1 && (frame + (uint64_t(uintptr_t(cd.geometry)) >> 4)) % wind_interval != 0) {
-			dynamic_now.insert(cd.geometry, now);
-			wind_held++;
-			continue;
-		}
 		for (int l = 0; l < levels; l++) {
 			if (!dynamic_at(cd, l) || l >= coarse_from) {
 				continue; // (milestone 258: no dynamic casters on the coarse levels)
@@ -3728,7 +3719,6 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		}
 	}
 	st->dynamic_prev = dynamic_now;
-	Fellow::vsm_stats().wind_held.set(wind_held);
 
 	// The table, the pages drawn, the passes: per level the static passes over the regions with static layers drawn
 	// again (the static casters), then (after the renderer copies each such page's static layer into the page read)
