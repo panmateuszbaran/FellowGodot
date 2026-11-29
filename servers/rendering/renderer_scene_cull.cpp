@@ -3495,6 +3495,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	uint32_t predicted_pages = 0;
 	if (Fellow::vsm_predict_dynamic() && st->footprint > 0.0f && p_cull_data.camera_matrix != nullptr && !p_cull_data.camera_matrix->is_orthogonal() && !st->candidates.is_empty()) {
 		HashMap<RenderGeometryInstance *, uint32_t> dyn;
+		dyn.reserve(st->dynamic_prev.size() * 4 / 3 + 16); // (milestone 276: last frame's dynamic casters, no rehashing)
 		for (uint32_t i = 0; i < st->candidates.size(); i++) {
 			if (st->candidates[i].dynamic) {
 				dyn.insert(st->candidates[i].geometry, i);
@@ -3508,6 +3509,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 		st->seen_camera_set = true;
 		const bool after_cut = frame - st->cut_frame < PREDICT_FRAMES;
 		HashMap<RenderGeometryInstance *, uint64_t> seen_now;
+		seen_now.reserve(st->seen_since.size() * 4 / 3 + 16);
 		if (!dyn.is_empty()) {
 			const Vector3 fwd_abs = fwd.abs();
 			const float angular = RSG::light_storage->light_get_param(base, RSE::LIGHT_PARAM_SIZE);
@@ -3579,7 +3581,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 				}
 			}
 		}
-		st->seen_since = seen_now;
+		st->seen_since = std::move(seen_now); // (milestone 276: not copied)
 	}
 	Fellow::vsm_stats().predicted_casters.set(predicted_casters);
 	Fellow::vsm_stats().predicted_pages.set(predicted_pages);
@@ -3725,6 +3727,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	const real_t win_v1 = real_t(double(f.window[coarse][1] + W) * page_size[coarse]);
 	st->candidates.clear();
 	HashMap<RenderGeometryInstance *, Rect2> dynamic_now;
+	dynamic_now.reserve(st->dynamic_prev.size() * 4 / 3 + 16); // (milestone 276: no rehashing)
 	// (only InstanceData and the boxes are read for each instance: the instance itself for those with a visibility
 	// dependency, decision 0396's copies otherwise)
 	const uint32_t frame32 = uint32_t(frame);
@@ -3857,7 +3860,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 			}
 		}
 	}
-	st->dynamic_prev = dynamic_now;
+	st->dynamic_prev = std::move(dynamic_now); // (milestone 276: not copied)
 	Fellow::vsm_stats().movers.set(movers);
 	Fellow::vsm_stats().movers_gone.set(movers_gone);
 
