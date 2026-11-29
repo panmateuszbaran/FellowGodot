@@ -1348,6 +1348,33 @@ bool fellow_vsm_texel(int p_level, int p_last, int p_static_from, vec2 p_xy, out
 	return false;
 }
 
+// Milestone 259: the physical texel origin of level p_level's page p_page ((-1, -1): not resident, or holding the static
+// casters alone below p_static_from).
+ivec2 fellow_vsm_page_base(int p_level, int p_static_from, ivec2 p_page) {
+	uint e = fellow_vsm_entry(p_level, p_page);
+	if (e == 0u || (p_level < p_static_from && (e & (1u << 28)) != 0u)) {
+		return ivec2(-1);
+	}
+	uint phys = (e & 0x00ffffffu) - 1u;
+	uint pool_pages = fellow_vsm.header.pool_pages;
+	return ivec2(int(phys % pool_pages), int(phys / pool_pages)) * 128;
+}
+
+// Milestone 259: a tap on level p_level (its window origin p_org, its texel p_t) through the page p_cpage found at the
+// pixel (p_cbase its texel origin) where it falls in it — most taps do, their page not looked up again — else through
+// fellow_vsm_texel().
+bool fellow_vsm_tap(int p_level, int p_last, int p_static_from, vec2 p_org, float p_t, ivec2 p_cpage, ivec2 p_cbase, vec2 p_xy, out float r_height, out vec2 r_centre, out float r_texel) {
+	ivec2 k = ivec2(floor(p_org + p_xy / p_t));
+	if (p_cbase.x >= 0 && all(equal(k >> 7, p_cpage))) {
+		uint s = texelFetch(usampler2D(fellow_vsm_pool, SAMPLER_NEAREST_CLAMP), p_cbase + (k & 127), 0).r;
+		r_height = s != 0u ? float(int(s - 0x80000000u) - fellow_vsm.header.cam_h_fixed) : -1e30;
+		r_centre = (vec2(k) + 0.5 - p_org) * p_t;
+		r_texel = p_t;
+		return true;
+	}
+	return fellow_vsm_texel(p_level, p_last, p_static_from, p_xy, r_height, r_centre, r_texel);
+}
+
 // Milestone 259: the sun's soft shadow through the virtual shadow map, PCSS's way (as the cascades' soft shadows, with
 // a parallel light's penumbra, decision 0005's): a blocker search within header.soft_radius (the search distance times
 // the light's angular size) on the level whose texel is a sixteenth of it, the blockers' mean height over the receiver's
@@ -1365,10 +1392,7 @@ float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own
 	float ph = fellow_vsm.header.cam_h_frac + dot(fellow_vsm.header.axis_z.xyz, p) * 1024.0;
 	mat2 rotation;
 	{
-		// (debug/vsm_soft_variant bit 0, header flags bit 16: one rotation for each 4 x 4 pixels, the taps of neighbours
-		// on the same texels)
-		vec2 fellow_px = (fellow_vsm.header.flags & (1u << 16)) != 0u ? floor(gl_FragCoord.xy * 0.25) : gl_FragCoord.xy;
-		float r = quick_hash(fellow_px + vec2(p_taa_frame_count * 5.588238)) * 2.0 * M_PI;
+		float r = quick_hash(gl_FragCoord.xy + vec2(p_taa_frame_count * 5.588238)) * 2.0 * M_PI;
 		float sr = sin(r);
 		float cr = cos(r);
 		rotation = mat2(vec2(cr, -sr), vec2(sr, cr));
@@ -1399,12 +1423,16 @@ float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own
 		}
 	}
 #endif
+	float ts = texel0 * exp2(float(ls));
+	vec2 org_s = fellow_vsm.header.origin[ls].xy;
+	ivec2 cpage_s = ivec2(floor(org_s + pxy / ts)) >> 7;
+	ivec2 cbase_s = fellow_vsm_page_base(ls, ls, cpage_s);
 	for (uint i = first; i < n; i += stride) {
 		vec2 o = (rotation * scene_data_block.data.directional_penumbra_shadow_kernel[i].xy) * radius;
 		float hgt;
 		vec2 c;
 		float t;
-		if (!fellow_vsm_texel(ls, p_last, ls, pxy + o, hgt, c, t)) {
+		if (!fellow_vsm_tap(ls, p_last, ls, org_s, ts, cpage_s, cbase_s, pxy + o, hgt, c, t)) {
 			continue;
 		}
 		float d = hgt - (ph + dot(p_slope, c - pxy) * 1024.0);
@@ -1421,18 +1449,14 @@ float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own
 		blockers += subgroupQuadSwapVertical(blockers);
 	}
 #endif
-	// (debug/vsm_soft_variant bit 1, header flags bit 17: no blocker or a penumbra under a texel and a half filtered here
-	// over a texel and a half, not by the sharp filter: one path for the pixels of a warp)
-	bool unified = (fellow_vsm.header.flags & (1u << 17)) != 0u;
-	if (blockers == 0.0 && !unified) {
+	// (debug/vsm_soft_variant bit 0, header flags bit 16: the search alone, its result dropped for the sharp filter's —
+	// the search's cost measured)
+	if (blockers == 0.0 || (fellow_vsm.header.flags & (1u << 16)) != 0u) {
 		return -1.0;
 	}
-	float w = blockers > 0.0 ? min(above / (blockers * 1024.0) * p_tan, radius) : 0.0;
+	float w = min(above / (blockers * 1024.0) * p_tan, radius);
 	if (w < 1.5 * t_own) {
-		if (!unified) {
-			return -1.0;
-		}
-		w = 1.5 * t_own;
+		return -1.0;
 	}
 	// The level whose texel is an eighth of the penumbra (few cache misses), or the finest one under it whose page at the
 	// pixel is resident with the dynamic casters (between the pixel's own level and the search's, only the near band's
@@ -1447,12 +1471,18 @@ float fellow_vsm_soft(vec3 p_vertex, vec3 p_normal_bias, vec2 p_slope, int p_own
 	}
 	float lit = 0.0;
 	float taps = 0.0;
-	for (uint i = 0u; i < n; i++) {
+	float tf = texel0 * exp2(float(lf));
+	vec2 org_f = fellow_vsm.header.origin[lf].xy;
+	ivec2 cpage_f = ivec2(floor(org_f + pxy / tf)) >> 7;
+	ivec2 cbase_f = fellow_vsm_page_base(lf, ls, cpage_f);
+	// (debug/vsm_soft_variant bit 1, header flags bit 17: every other tap of the kernel, half the filter's taps)
+	uint fstride = (fellow_vsm.header.flags & (1u << 17)) != 0u ? 2u : 1u;
+	for (uint i = 0u; i < n; i += fstride) {
 		vec2 o = (rotation * scene_data_block.data.directional_penumbra_shadow_kernel[i].xy) * w;
 		float hgt;
 		vec2 c;
 		float t;
-		if (!fellow_vsm_texel(lf, p_last, ls, pxy + o, hgt, c, t)) {
+		if (!fellow_vsm_tap(lf, p_last, ls, org_f, tf, cpage_f, cbase_f, pxy + o, hgt, c, t)) {
 			continue;
 		}
 		float hp = ph + dot(p_slope, c - pxy) * 1024.0 + t * 1024.0 + 2.0;

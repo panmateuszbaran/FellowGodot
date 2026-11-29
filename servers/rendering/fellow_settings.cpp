@@ -306,6 +306,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/vsm_soft_variant", PROPERTY_HINT_RANGE, "0,3,1"), 0); // milestone 259's experiments
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/near_band_ratio", PROPERTY_HINT_RANGE, "0,64,0.5"), 8.0); // milestone 260
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/shadows/virtual/near_band_levels", PROPERTY_HINT_RANGE, "0,8,1"), 5); // milestone 260
+	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/shadows/virtual/wind_interval", PROPERTY_HINT_RANGE, "1,8,1"), 1); // milestone 261
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/soft_search_distance", PROPERTY_HINT_RANGE, "0,200,0.1,suffix:m"), 20.0); // milestone 259
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/geometry/cluster_min_surface_triangles", PROPERTY_HINT_RANGE, "256,1048576,1"), 32768);
 	GLOBAL_DEF("rendering/fellow/lights/enabled", true);
@@ -756,6 +757,7 @@ Dictionary Fellow::get_stats_dictionary() {
 		d["shadows_virtual_coarse_pages"] = Fellow::vsm_stats().coarse.get(); // milestone 258
 		d["shadows_virtual_cascades_skipped"] = Fellow::vsm_stats().cascades_skipped.get();
 		d["shadows_virtual_band_pages"] = Fellow::vsm_stats().band.get(); // milestone 260
+		d["shadows_virtual_wind_held"] = Fellow::vsm_stats().wind_held.get(); // milestone 261
 		d["geometry_cluster_dag_prepare_usec"] = cs.prepare_usec.get(); // decision 0384
 		d["geometry_cluster_dag_parallel_walks"] = cs.parallel_walks.get();
 		d["geometry_cluster_dag_cache_hits"] = cs.cache_hits.get();
