@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 272 — micro-shadows (2026-11-29)
+
+- Decision 0414 (`shading/micro_shadows`, off; the showcase on): a material's AO shadows the directional lights' light
+  it takes at grazing angles, saturate(|N.L| + 2 AO² − 1) (the micro-shadowing of "The Technical Art of Uncharted 4").
+  The showcase's ashlar joints and setts' gaps go dark under a grazing sun or moon instead of staying lit where their
+  normals face it (`docs/showcase/micro_shadows_m272.jpg`); the opaque pass the same on the RTX.
+
 ## Milestone 271 — the night's leak at exit; the brazier tried (2026-11-29)
 
 - The showcase's crowd breaks its groups' cycles (`mates`, `glance_at`) when it is deleted: the people's dictionaries
