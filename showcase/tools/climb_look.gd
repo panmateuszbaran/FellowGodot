@@ -36,6 +36,8 @@ extends SceneTree
 ##       and pointing) --draw_all=1: every frame drawn (saved as --every
 ## says): what runs on the GPU while drawing goes on between the saved frames.
 ##
+## --look_away=<n>: a still view (--program=weather) turned the other way for the n frames before --skip, the first
+## saved frames those of the view turned back to (milestone 270: the virtual shadow map's first frames back).
 ## --cam=hand: the hands on the edge from out and above; --cam=handside: the left hand in profile from along the edge
 ## (milestone 198). --warm=<n>: the n frames before --skip drawn too, not saved (the exposure settled).
 ## --images=0 (headless): frames.json alone. --jpg=1: the frames as JPEG (f%04d.jpg). --program=hang (no demo): at CasaCrema's front up to its first hold, hanging
@@ -104,6 +106,8 @@ func _init() -> void:
 			_people_side = float(a.get_slice("=", 1))
 		elif a.begins_with("--hay_from="):
 			_hay_from = float(a.get_slice("=", 1))
+		elif a.begins_with("--look_away="):
+			_look_away = int(a.get_slice("=", 1))
 		elif a.begins_with("--hay_turn="):
 			_hay_turn = float(a.get_slice("=", 1))
 		elif a.begins_with("--setting="):
@@ -326,6 +330,12 @@ func _init() -> void:
 			_player.set("wish", Vector3(-1.0, 0.0, 0.0))
 		if _cam:
 			_place_camera(i == 0)
+			if _look_away > 0:
+				# Milestone 270: the --look_away frames before the first saved one turned the other way (a still view).
+				if i == 0:
+					_look_xf = _cam.global_transform
+				var away := i >= _skip - _look_away and i < _skip
+				_cam.global_transform = _look_xf.rotated_local(Vector3.UP, PI) if away else _look_xf
 			_cam.current = true
 		await process_frame
 		_record(i)
@@ -675,6 +685,8 @@ var _weather_transition := -1.0 # s (-1: WeatherKeys' own)
 var _weather_keys: Node
 var _brazier: Node3D
 var _hay_from := 0.0 # --hay_from=<deg>: where round the cart the camera starts
+var _look_away := 0 # milestone 270: --look_away=<frames>: a still view turned the other way for these frames before --skip
+var _look_xf := Transform3D()
 var _hay_turn := 16.0 # --hay_turn=<deg/s>: how fast it goes round (0: still, milestone 215's straws in the wind)
 
 func _people_setup(sc: Node) -> void:
