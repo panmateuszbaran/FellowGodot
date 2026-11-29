@@ -1265,6 +1265,10 @@ public:
 		HashMap<RenderGeometryInstance *, Rect2> dynamic_prev; // dynamic casters' boxes last frame
 		LocalVector<PagedArray<RenderGeometryInstance *> *> pass_lists; // one per pass (regions of a level's pages)
 		LocalVector<FellowVSMCandidate> candidates;
+		HashMap<RenderGeometryInstance *, uint64_t> seen_since; // milestone 270: the dynamic casters the camera saw last frame, since when
+		Transform3D seen_camera; // the camera last frame (a cut: a jump or a turn)
+		uint64_t cut_frame = 0;
+		bool seen_camera_set = false;
 		bool coarse_complete = false; // milestone 258: every coarse page resident (drawn) this frame
 		uint32_t stable_frames = 0; // frames since the state began (a new state: nothing resident)
 		Transform3D cam_history[4]; // the view's camera the last frames (cam_history[frame % 4])

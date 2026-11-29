@@ -3478,16 +3478,19 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	}
 	Fellow::vsm_stats().band.set(band_count);
 
-	// Milestone 270: the dynamic casters the camera sees this frame (last frame's casters, their boxes then): the pages
-	// under them on the levels the pixels around them ask for (their boxes' depths' levels, as the pixels' marks; the
-	// soft shadows' search level, as far as its radius reaches), asked for now. A page no pixel asked for in the requests
-	// read back (a view turned back to, a cut, people walking into the view) is made with them in this frame rather than
-	// a few frames later; a page holding the static casters alone would show none of their shadows until then. A level
-	// where a caster's box covers more than 4 x 4 pages is left to the pixels (a large caster near the camera: only the
-	// pages under its nearest part would be asked for), and at most 128 pages a frame are asked for that no pixel had
-	// (every caster dynamic, a level's first frames: their pages come as the pixels ask for them).
+	// Milestone 270: the dynamic casters the camera has seen for fewer frames than the requests take to come back (people
+	// walking into the view, a view turned back to), and every one it sees in those frames after a cut (the camera
+	// moved over a metre or turned over 10 degrees in a frame) — last frame's casters, their boxes then: the pages under
+	// them on the levels the pixels around them ask for (their boxes' depths' levels, as the pixels' marks; the soft
+	// shadows' search level, as far as its radius reaches), asked for now. A page no pixel asked for in the requests
+	// read back is made with them in this frame rather than a few frames later; a page holding the static casters alone
+	// would show none of their shadows until then. Those the camera has seen longer are left to the pixels' requests
+	// (which ask for fewer: the pixels that see the shadows). A level where a caster's box covers more than 4 x 4 pages is
+	// left to the pixels too (a large caster near the camera: only the pages under its nearest part would be asked for),
+	// and at most 128 pages a frame are asked for that no pixel had (a level's first frames, every caster new).
 	constexpr uint32_t PREDICT_SIDE = 4;
 	constexpr uint32_t PREDICT_BUDGET = 128;
+	constexpr uint64_t PREDICT_FRAMES = 4;
 	uint32_t predicted_casters = 0;
 	uint32_t predicted_pages = 0;
 	if (Fellow::vsm_predict_dynamic() && st->footprint > 0.0f && p_cull_data.camera_matrix != nullptr && !p_cull_data.camera_matrix->is_orthogonal() && !st->candidates.is_empty()) {
@@ -3497,8 +3500,15 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 				dyn.insert(st->candidates[i].geometry, i);
 			}
 		}
+		const Vector3 fwd = -p_cam_transform.basis.get_column(Vector3::AXIS_Z).normalized();
+		if (!st->seen_camera_set || st->seen_camera.origin.distance_to(co) > 1.0 || (-st->seen_camera.basis.get_column(Vector3::AXIS_Z).normalized()).dot(fwd) < Math::cos(Math::deg_to_rad(real_t(10.0)))) {
+			st->cut_frame = frame;
+		}
+		st->seen_camera = p_cam_transform;
+		st->seen_camera_set = true;
+		const bool after_cut = frame - st->cut_frame < PREDICT_FRAMES;
+		HashMap<RenderGeometryInstance *, uint64_t> seen_now;
 		if (!dyn.is_empty()) {
-			const Vector3 fwd = -p_cam_transform.basis.get_column(Vector3::AXIS_Z).normalized();
 			const Vector3 fwd_abs = fwd.abs();
 			const float angular = RSG::light_storage->light_get_param(base, RSE::LIGHT_PARAM_SIZE);
 			const float blur = RSG::light_storage->light_get_param(base, RSE::LIGHT_PARAM_SHADOW_BLUR);
@@ -3534,13 +3544,19 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 				}
 			};
 			const PagedArray<RenderGeometryInstance *> &seen = scene_cull_result.geometry_instances;
-			for (uint64_t i = 0; i < seen.size() && predicted_pages < PREDICT_BUDGET; i++) {
+			for (uint64_t i = 0; i < seen.size(); i++) {
 				const uint32_t *ci = dyn.getptr(seen[i]);
 				if (ci == nullptr) {
 					continue;
 				}
 				const FellowVSMCandidate &c = st->candidates[*ci];
 				dyn.erase(seen[i]); // (one geometry, several surfaces drawn)
+				const uint64_t *since_p = st->seen_since.getptr(c.geometry);
+				const uint64_t since = since_p ? *since_p : frame;
+				seen_now.insert(c.geometry, since);
+				if ((!after_cut && frame - since >= PREDICT_FRAMES) || predicted_pages >= PREDICT_BUDGET) {
+					continue;
+				}
 				const real_t z = fwd.dot(c.center - co);
 				const real_t dz = fwd_abs.dot(c.extents);
 				if (z + dz < 0.0 || z - dz > real_t(f.max_distance)) {
@@ -3563,6 +3579,7 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 				}
 			}
 		}
+		st->seen_since = seen_now;
 	}
 	Fellow::vsm_stats().predicted_casters.set(predicted_casters);
 	Fellow::vsm_stats().predicted_pages.set(predicted_pages);
