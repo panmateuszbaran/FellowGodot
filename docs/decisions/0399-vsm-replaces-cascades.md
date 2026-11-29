@@ -79,3 +79,10 @@ and cuts (marking the pages on the GPU in the frame that shades them, as Unreal 
 by default in the engine (it changes the image); the showcase turns it on from this milestone (`showcase/project.godot`),
 with a shadow-only slab behind its osteria's front (`rooftops_osteria.gd`: decision 0396's millimetre gaps where the
 arches' reveals meet the room's front wall; on the RTX's views of the osteria no dashes either way).
+
+## Later (milestone 259)
+
+The RTX pictures above came from image runs that drew only the frames they saved (`climb_look.gd` without
+`--draw_all=1`): the map's pages, marked by drawn frames and read back a few frames late, never arrived, and the
+cascades shaded both pictures. With every frame drawn (decision 0400): the square by day, the sharp map against the
+cascades 5.15 levels on average (the map's sharper shadows), the soft map 4.05.

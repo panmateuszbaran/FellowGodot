@@ -3235,6 +3235,9 @@
 		<member name="rendering/fellow/debug/visibility_barriers" type="bool" setter="" getter="" default="true">
 			The render graph's barriers for a read from a stage the last write was not made visible to (a correctness fix). Decision 0062.
 		</member>
+		<member name="rendering/fellow/debug/vsm_soft_variant" type="int" setter="" getter="" default="0">
+			Diagnostics (milestone 259, decision 0400; the image changes): the virtual shadow map's soft shadows' costs taken apart — bit 0: the blocker search alone, its result dropped for the sharp filter's; bit 1: half the filter's taps; bit 2: the search not shared by pixel quads.
+		</member>
 		<member name="rendering/fellow/debug/wait_pipelines" type="bool" setter="" getter="" default="false">
 			Testing: every 3D draw whose specialized pipeline is not compiled yet waits for it instead of drawing with the ubershader (as Movie Maker mode with [code]frame/movie_wait_pipelines[/code]), also with FellowEngine off: pictures that do not depend on how fast the GPU compiles. The image regression suite's [code]--wait-pipelines[/code] (another GPU than lavapipe). Read every frame. Milestone 136.
 		</member>
@@ -4057,14 +4060,29 @@
 		<member name="rendering/fellow/shadows/virtual/lod_bias" type="float" setter="" getter="" default="0.0">
 			With shadows/virtual/enabled: levels added to the one a pixel's size asks for (1: texels twice as large, about a quarter of the pages; negative: finer than a pixel). Read every frame. Decision 0396.
 		</member>
+		<member name="rendering/fellow/shadows/virtual/mark_transparent" type="bool" setter="" getter="" default="true">
+			With shadows/virtual/enabled (milestone 262, decision 0403): the transparent pass's surfaces (glass, water, blended hair: not in the depth pre-pass, whose pixels mark the pages) mark the virtual shadow map's pages they look up too, the requests read back after that pass; off: their shadow from the pages others asked for, else the near band's or the coarse levels' (or the cascades). Read every frame. Decision 0403.
+		</member>
 		<member name="rendering/fellow/shadows/virtual/max_new_pages_per_frame" type="int" setter="" getter="" default="512">
 			With shadows/virtual/enabled: at most this many pages allocated (and drawn for the first time) a frame, coarse levels first; the others are shaded by a coarser level or the cascades until their turn. Bounds the cost of a cut or a fast turn. Read every frame. Decision 0396.
+		</member>
+		<member name="rendering/fellow/shadows/virtual/near_band_levels" type="int" setter="" getter="" default="5">
+			With shadows/virtual/near_band_ratio (milestone 260, decision 0401): how many levels under the coarse ones the near band keeps (5: with 2 mm texels and 0.5 m coarse ones, the levels of 1.6 to 25.6 cm). Read every frame. Decision 0401.
+		</member>
+		<member name="rendering/fellow/shadows/virtual/near_band_ratio" type="float" setter="" getter="" default="8.0">
+			With shadows/virtual/enabled and shadows/virtual/coarse_texel_size (milestone 260, decision 0401): the near band — shadows/virtual/near_band_levels levels under the coarse ones keep resident a square around the camera across the light, as far as a pixel may take its shadow from the level while its own pages are missing (after a turn or a cut its pages are marked and read back a few frames late), the level's texel at most this many times the pixel's. Static casters only on the band's pages no pixel asks for. With the band complete the cascades are not drawn while the camera turns either (only a cut farther than half the band's finest reach waits a frame). 0: no band (the cascades stand in while the camera turns, milestone 258's rule). Read every frame. Decision 0401.
 		</member>
 		<member name="rendering/fellow/shadows/virtual/pool_size" type="int" setter="" getter="" default="4096">
 			With shadows/virtual/enabled: the physical pool's side in texels ((side / 128)^2 pages of 128 x 128, 4 bytes a texel, two pools — the pages' static layers and the pages read: 4096 holds 1024 pages in 2 x 64 MB). A view needs two to four pages per 16 384 of its pixels (a 1280 x 720 view of a town 120-240; a 3840 x 2160 view up to two thousand: 8192 there); needing more than the pool holds, it evicts the pages not looked up lately, and where a page cannot be had the cascades shade. Read every frame (a change starts the map over). Decision 0396.
 		</member>
 		<member name="rendering/fellow/shadows/virtual/replace_cascades" type="bool" setter="" getter="" default="true">
 			With shadows/virtual/enabled and shadows/virtual/coarse_texel_size (milestone 258, decision 0399): the light's cascades are neither culled nor drawn while the virtual shadow map covers the view — every coarse page resident, the map at least 8 frames old, the light unturned, the camera within 2 degrees and half a metre of where it was over the last 4 frames (after a turn or a cut the new pixels' pages arrive a few frames late, and the cascades shade them meanwhile). The volumetric fog and the gas volumes' smoke read the map too. The same image (lavapipe: 0 differing pixels, still and after a turn); the cascades' casters culled and their passes drawn no more: on the RTX the square by day 9.80 -> 8.75-8.90 ms (9.95 ms without the map). Read every frame. Decision 0399.
+		</member>
+		<member name="rendering/fellow/shadows/virtual/soft" type="bool" setter="" getter="" default="true">
+			With shadows/virtual/enabled (milestone 259, decision 0400): the sun's shadow through the virtual shadow map soft as its cascades' are (the light's angular size and shadow blur, as the cascades' soft shadows take them): a blocker search within shadows/virtual/soft_search_distance's worth of the angular size on the level whose texel is a sixteenth of that radius (its pages marked with the pixel's own), the penumbra from the blockers' mean height over the receiver's plane (a parallel light's: sharp at contact, wider farther from the caster), filtered on the level whose texel is an eighth of it. Off: sharp at every distance (milestone 255's). Read every frame. Decision 0400.
+		</member>
+		<member name="rendering/fellow/shadows/virtual/soft_search_distance" type="float" setter="" getter="" default="20.0">
+			With shadows/virtual/soft (milestone 259, decision 0400): how far above a receiver (metres, along the light) a caster is looked for; a caster higher than this softens as one this high. The search radius is this times the tangent of the light's angular size times its shadow blur (the showcase's sun, 2.5 degrees with a blur of 1.2: 1.05 m). Read every frame. Decision 0400.
 		</member>
 		<member name="rendering/fellow/shadows/virtual/texel_size" type="float" setter="" getter="" default="0.002">
 			With shadows/virtual/enabled: level 0's texel in metres (level l's is this times 2^l); the finest texel any pixel gets. Read every frame (a change starts the map over). Decision 0396.

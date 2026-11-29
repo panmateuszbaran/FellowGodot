@@ -28,10 +28,15 @@ const VIEWS := {
 	"back": [Vector3(0.6, 1.7, 0.0), Vector3(0.0, 0.6, 40.0), 70.0],
 	# Milestone 259: a 5 m mast's and a raised board's shadows (penumbrae from contact to 5 m).
 	"soft": [Vector3(5.5, 3.0, 5.5), Vector3(1.0, 0.0, -1.0), 60.0],
+	# Milestone 262: towards the sun, a glass shelf 1.2 m up under a box 4 m over it, the box above the view and the
+	# ground under the shelf's light column behind the camera: no opaque pixel looks up the pages of the box's shadow on
+	# the glass (with --move=1 the box sways: a dynamic caster, absent from the near band's static pages).
+	"glass": [Vector3(40.0, 2.0, -20.0), Vector3(42.3, 0.6, -16.7), 60.0],
 }
 const DISTANCES := [2.0, 5.0, 10.0, 20.0, 40.0, 80.0, 150.0]
 
 var _ball: MeshInstance3D
+var _shelf_box: MeshInstance3D # milestone 262: the box over the glass shelf (the view glass)
 
 
 func _mat(p_color: Color) -> StandardMaterial3D:
@@ -123,6 +128,11 @@ func _build(p_root: Node3D) -> void:
 	gm.roughness = 0.2
 	var gl := _mesh(p_root, glass, Vector3(2.5, 0.25, -5.5), gm)
 	gl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shelf := BoxMesh.new()
+	shelf.size = Vector3(1.6, 0.02, 1.6)
+	var sh := _mesh(p_root, shelf, Vector3(41.7, 1.2, -17.6), gm)
+	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shelf_box = _mesh(p_root, box, Vector3(45.37, 5.2, -12.36), dark)
 	# The room: 6 x 6 m inside, walls 0.3 m thick overlapping at the corners, 3 m high, a slab roof over them; a door
 	# 1.2 x 2.2 m in its front (+Z) wall, at x = -12, z = -7 .. -13.
 	var wall := _mat(Color(0.8, 0.78, 0.74))
@@ -161,6 +171,9 @@ func _init() -> void:
 			settle_first = int(a.get_slice("=", 1))
 		elif a == "--vsm=1":
 			ProjectSettings.set_setting("rendering/fellow/shadows/virtual/enabled", true)
+		elif a == "--vsm=0":
+			# (the showcase has the map on: the cascades alone)
+			ProjectSettings.set_setting("rendering/fellow/shadows/virtual/enabled", false)
 		elif a.begins_with("--atlas="):
 			RenderingServer.directional_shadow_atlas_set_size(int(a.get_slice("=", 1)), true)
 		elif a == "--move=1":
@@ -218,6 +231,7 @@ func _init() -> void:
 		for i in frames:
 			if move and _ball:
 				_ball.position.x = 2.9 + sin(float(i) * 0.7) * 0.5
+				_shelf_box.position.x = 45.37 + sin(float(i) * 0.7) * 0.2
 			await process_frame
 		await RenderingServer.frame_post_draw
 		var img := get_root().get_texture().get_image()

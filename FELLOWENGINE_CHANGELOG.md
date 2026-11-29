@@ -9,6 +9,41 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 262 — transparent surfaces ask for their shadow pages (2026-11-29)
+
+- Decision 0403 (`shadows/virtual/mark_transparent` on, with the map). The map's pages were asked for by the depth
+  pre-pass alone, which holds no glass, water or blended hair: a transparent surface took the pages others had asked
+  for, else the near band's static ones — a moving caster's shadow missing on it. The transparent pass now marks the
+  pages its pixels look up, into the same requests, read back after it. In the lab a swaying box's shadow on a glass
+  shelf whose light column is out of sight: whole with the marks, only its edge without. RTX: the transparent pass
+  +0.06 ms; the showcase's pictures the same (its glass and water lie over surfaces that ask for their pages).
+
+## Milestone 261 — the hair's shading tried (2026-11-29)
+
+- Decision 0402 (REJECT). Two shaders over the people's painted hair shell on the RTX: Kajiya and Kay's strands with
+  two shifted highlights (white blotches where the flow maps turn) and an outline frayed into strands (a translucent
+  grey fringe). Both worse than decision 0386's band; taken out. `person_look.gd --view=hair` stays.
+
+## Milestone 260 — the near band: no cascades while the camera turns (2026-11-29)
+
+- Decision 0401 (`shadows/virtual/near_band_ratio` 8, `shadows/virtual/near_band_levels` 5, with the map replacing the
+  cascades). Decision 0399 drew the sun's cascades again whenever the camera turned (the new pixels' pages arrive a few
+  frames late). The five levels under the coarse ones now keep a square around the camera resident, as far as a pixel
+  may borrow its shadow from them meanwhile (their texel at most eight times the pixel's; static casters only where no
+  pixel asks for a page): a turn finds its pages there, and the cascades stay undrawn while the camera turns — one
+  frame after a 180° turn the same picture as with the cascades standing in. RTX, the camera orbiting the hay cart at
+  90°/s: GPU 12.82-14.08 → 11.90-12.63 ms, the shadow passes 3.79-4.18 → 2.56-2.78 ms; nothing at rest.
+
+## Milestone 259 — the virtual shadow map's soft shadows (2026-11-29)
+
+- Decision 0400 (`shadows/virtual/soft` on, `shadows/virtual/soft_search_distance` 20 m, with the map). The map's
+  shadows were as sharp as its texel at every distance; the cascades it replaced were soft from the sun's angular size.
+  Now a PCSS of its own: a blocker search on a coarser level (shared by pixel quads), a parallel light's penumbra from
+  the blockers' height over the receiver, the filter on the level that fits it — sharp where a caster touches the
+  ground, wider as it rises (the cascades blur everything alike). On the RTX the opaque pass +0.85 ms over the sharp map
+  (the cascades' PCSS cost about as much). `vsm_look.gd` gets the sun's size and blur, TAA, a mast and a raised board,
+  and turns the showcase's clouds off (their shadows drift with the wall clock: a view's pictures differed between runs).
+
 ## Milestone 258 — the virtual shadow map stands in for the cascades (2026-11-28)
 
 - Decision 0399 (`shadows/virtual/coarse_texel_size` 0.5 m, `shadows/virtual/replace_cascades` on, with the map). The
