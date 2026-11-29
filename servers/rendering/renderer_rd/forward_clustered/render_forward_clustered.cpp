@@ -5821,6 +5821,9 @@ void RenderForwardClustered::_fellow_render_strands(RenderDataRD *p_render_data,
 	fp.view = p_render_data->scene_data->cam_transform.affine_inverse();
 	fp.view_projection = correction * fp.projection * Projection(fp.view);
 	fp.camera_position = p_render_data->scene_data->cam_transform.origin;
+	// Decision 0420: the strands' depth written where they cover half a pixel (z of the corrected projection).
+	fp.depth_projection = correction * fp.projection;
+	fp.write_depth = true;
 	// The motion vectors as the scene shader writes them (the jitter left out).
 	if (p_render_buffers->has_velocity_buffer(false)) {
 		fp.velocity = p_render_buffers->get_velocity_buffer(false);
@@ -5838,6 +5841,33 @@ void RenderForwardClustered::_fellow_render_strands(RenderDataRD *p_render_data,
 	fp.radiance_level = lighting.radiance_level;
 	fp.size = p_render_buffers->get_internal_size();
 	fp.frame = uint32_t(RSG::rasterizer->get_frame_number());
+	// Decision 0421: the environment's fog, as RenderSceneDataRD::update_ubo() gives it to the scene shader, and the
+	// volumetric fog, as the scene shader's uniforms have it.
+	fp.z_near = p_render_data->scene_data->z_near;
+	fp.z_far = p_render_data->scene_data->z_far;
+	RID env = p_render_data->environment;
+	if (env.is_valid() && environment_get_fog_enabled(env)) {
+		fp.fog_mode = environment_get_fog_mode(env) == RSE::EnvironmentFogMode::ENV_FOG_MODE_DEPTH ? 2 : 1;
+		const Color fog_color = environment_get_fog_light_color(env).srgb_to_linear();
+		const float fog_energy = environment_get_fog_light_energy(env);
+		fp.fog_light = Color(fog_color.r * fog_energy, fog_color.g * fog_energy, fog_color.b * fog_energy);
+		fp.fog_density = environment_get_fog_density(env);
+		fp.fog_height = environment_get_fog_height(env);
+		fp.fog_height_density = environment_get_fog_height_density(env);
+		fp.fog_sun_scatter = environment_get_fog_sun_scatter(env);
+		fp.fog_aerial_perspective = environment_get_fog_aerial_perspective(env);
+		fp.fog_depth_curve = environment_get_fog_depth_curve(env);
+		fp.fog_depth_end = environment_get_fog_depth_end(env) > 0.0f ? environment_get_fog_depth_end(env) : fp.z_far;
+		fp.fog_depth_begin = MIN(environment_get_fog_depth_begin(env), fp.fog_depth_end - 0.001f);
+	}
+	if (p_render_buffers->has_custom_data(RB_SCOPE_FOG)) {
+		Ref<RendererRD::Fog::VolumetricFog> fog = p_render_buffers->get_custom_data(RB_SCOPE_FOG);
+		if (fog.is_valid() && fog->fog_map.is_valid()) {
+			fp.volumetric_fog = fog->fog_map;
+			fp.volumetric_fog_inv_length = fog->length > 0.0f ? 1.0f / fog->length : 1.0f;
+			fp.volumetric_fog_detail_spread = fog->spread > 0.0f ? 1.0f / fog->spread : 1.0f;
+		}
+	}
 	// The directional lights as the scene shader has them (their buffer, their shadow maps).
 	fp.directional_lights_count = p_render_data->directional_light_count;
 	fp.shadows = true;

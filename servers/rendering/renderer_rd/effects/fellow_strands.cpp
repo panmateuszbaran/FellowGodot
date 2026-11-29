@@ -33,6 +33,7 @@
 #include "fellow_camera_relative.h"
 
 #include "core/config/engine.h"
+#include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
 #include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
@@ -46,6 +47,7 @@ SafeNumeric<uint32_t> FellowStrands::next_id;
 
 static constexpr uint32_t STRANDS_ACCUM_STRIDE = 8; // fellow_strands.glsl's ACCUM_STRIDE
 static constexpr float STRANDS_SEGMENT_PIXELS = 8.0f;
+static constexpr float STRANDS_DEPTH_COVERAGE = 0.5f; // decision 0420
 
 static void _fellow_strands_store_matrix(const Projection &p_m, float *r_dst) {
 	for (int i = 0; i < 4; i++) {
@@ -86,6 +88,18 @@ FellowStrands::FellowStrands() {
 	for (int i = 0; i < MODE_MAX; i++) {
 		pipelines[i] = RD::get_singleton()->compute_pipeline_create(shader.version_get_shader(version, i));
 	}
+	// Decision 0420: the strands' depth (a full-screen triangle over their rectangle, reverse-Z: the nearer kept).
+	{
+		Vector<String> depth_modes;
+		depth_modes.push_back("\n");
+		depth_shader.initialize(depth_modes);
+		depth_version = depth_shader.version_create();
+		RD::PipelineDepthStencilState dss;
+		dss.enable_depth_test = true;
+		dss.depth_compare_operator = RD::COMPARE_OP_GREATER_OR_EQUAL;
+		dss.enable_depth_write = true;
+		depth_pipeline.setup(depth_shader.version_get_shader(depth_version, 0), RD::RENDER_PRIMITIVE_TRIANGLES, RD::PipelineRasterizationState(), RD::PipelineMultisampleState(), dss, RD::PipelineColorBlendState(), 0);
+	}
 	Vector<uint8_t> zeros;
 	zeros.resize(sizeof(FrameUBO));
 	zeros.fill(0);
@@ -121,6 +135,8 @@ FellowStrands::~FellowStrands() {
 			RD::get_singleton()->free_rid(r);
 		}
 	}
+	depth_pipeline.clear();
+	depth_shader.version_free(depth_version);
 	shader.version_free(version);
 }
 
@@ -365,6 +381,24 @@ bool FellowStrands::begin_frame(const FrameParams &p_frame) {
 	if (p_frame.velocity.is_valid()) {
 		u.rect[3] |= 4;
 	}
+	// The environment's fog and the volumetric fog (decision 0421).
+	u.fog_color[0] = p_frame.fog_light.r;
+	u.fog_color[1] = p_frame.fog_light.g;
+	u.fog_color[2] = p_frame.fog_light.b;
+	u.fog_color[3] = p_frame.fog_density;
+	u.fog_height[0] = p_frame.fog_height;
+	u.fog_height[1] = p_frame.fog_height_density;
+	u.fog_height[2] = p_frame.fog_sun_scatter;
+	u.fog_height[3] = p_frame.fog_aerial_perspective;
+	u.fog_depth[0] = p_frame.fog_depth_begin;
+	u.fog_depth[1] = p_frame.fog_depth_end;
+	u.fog_depth[2] = p_frame.fog_depth_curve;
+	u.fog_depth[3] = float(p_frame.fog_mode);
+	u.volumetric_fog[0] = p_frame.volumetric_fog.is_valid() ? 1.0f : 0.0f;
+	u.volumetric_fog[1] = p_frame.volumetric_fog_inv_length;
+	u.volumetric_fog[2] = p_frame.volumetric_fog_detail_spread;
+	u.fog_range[0] = p_frame.z_near;
+	u.fog_range[1] = p_frame.z_far;
 	RD::get_singleton()->buffer_update(frame_ubo, 0, sizeof(FrameUBO), &u);
 
 	// The accumulation over the rectangle only (32 bytes a pixel), grown as needed.
@@ -421,6 +455,7 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 10, frame.omni_lights.is_valid() ? frame.omni_lights : ls->get_omni_light_buffer()));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 11, frame.spot_lights.is_valid() ? frame.spot_lights : ls->get_spot_light_buffer()));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 12, Vector<RID>({ linear_sampler, frame.positional_shadow_atlas.is_valid() ? frame.positional_shadow_atlas : ts->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_DEPTH) })));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 13, Vector<RID>({ linear_sampler, frame.volumetric_fog.is_valid() ? frame.volumetric_fog : ts->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_3D_WHITE) })));
 		}
 		return UniformSetCacheRD::get_singleton()->get_cache_vec(sh, 0, uniforms);
 	};
@@ -469,6 +504,37 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 		rd->compute_list_bind_uniform_set(list, frame_set(MODE_COMPOSITE), 0);
 		rd->compute_list_dispatch_threads(list, frame_rect.size.x, frame_rect.size.y, 1);
 		rd->compute_list_end();
+	}
+	// Decision 0420: their nearest depth where they cover half the pixel or more (the gas volumes, the transparent pass,
+	// TAA's nearest-depth motion and the depth of field then see the hair).
+	if (frame.write_depth) {
+		RID fb = FramebufferCacheRD::get_singleton()->get_cache(p_depth);
+		RID depth_sh = depth_shader.version_get_shader(depth_version, 0);
+		if (fb.is_valid() && depth_sh.is_valid()) {
+			struct {
+				int32_t rect[4];
+				float projection[4];
+				float min_optical_depth;
+				float pad[3];
+			} pc;
+			pc.rect[0] = frame_rect.position.x;
+			pc.rect[1] = frame_rect.position.y;
+			pc.rect[2] = frame_rect.size.x;
+			pc.rect[3] = frame_rect.size.y;
+			pc.projection[0] = frame.depth_projection.columns[2][2];
+			pc.projection[1] = frame.depth_projection.columns[3][2];
+			pc.projection[2] = frame.depth_projection.columns[2][3];
+			pc.projection[3] = frame.depth_projection.columns[3][3];
+			pc.min_optical_depth = -Math::log(1.0f - STRANDS_DEPTH_COVERAGE);
+			pc.pad[0] = pc.pad[1] = pc.pad[2] = 0.0f;
+			RD::Uniform u_accum(RD::UNIFORM_TYPE_STORAGE_BUFFER, 0, accum);
+			RD::DrawListID dl = rd->draw_list_begin(fb, RD::DRAW_DEFAULT_ALL, Vector<Color>(), 0.0f, 0, Rect2(frame_rect));
+			rd->draw_list_bind_render_pipeline(dl, depth_pipeline.get_render_pipeline(RD::INVALID_ID, rd->framebuffer_get_format(fb)));
+			rd->draw_list_bind_uniform_set(dl, UniformSetCacheRD::get_singleton()->get_cache(depth_sh, 0, u_accum), 0);
+			rd->draw_list_set_push_constant(dl, &pc, sizeof(pc));
+			rd->draw_list_draw(dl, false, 1, 3);
+			rd->draw_list_end();
+		}
 	}
 }
 

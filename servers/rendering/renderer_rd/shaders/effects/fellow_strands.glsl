@@ -59,6 +59,12 @@ layout(set = 0, binding = 0, std140) uniform Frame {
 	ivec4 sizes; // the colour buffer's w, h; the rectangle's x, y
 	ivec4 rect; // the rectangle's w, h; z the frame; w flags: 1 the directional shadow maps, 2 the virtual shadow map's
 	// pages, 4 the motion vectors
+	// The environment's fog (decision 0421), as the scene shader's fog_process() and volumetric_fog_process() have it.
+	vec4 fog_color; // rgb: its light's colour × energy (linear); a: density
+	vec4 fog_height; // x height, y height density, z sun scatter, w aerial perspective
+	vec4 fog_depth; // x begin, y end, z curve; w: 0 no fog, 1 exponential, 2 depth fog
+	vec4 volumetric_fog; // x: 1 on, y: 1 / its length, z: its detail spread's inverse
+	vec4 fog_range; // x z_near, y z_far
 }
 frame;
 
@@ -101,6 +107,7 @@ layout(set = 0, binding = 11, std430) restrict readonly buffer SpotLights {
 }
 spot_lights;
 layout(set = 0, binding = 12) uniform sampler2D positional_shadow_atlas;
+layout(set = 0, binding = 13) uniform sampler3D volumetric_fog_texture; // decision 0421
 #endif
 
 #if defined(MODE_DEPTH) || defined(MODE_ACCUM)
@@ -377,6 +384,79 @@ vec3 shade(StrandRef r, vec3 p_rel, vec3 p_tangent, float p_t) {
 }
 #endif
 
+#ifdef MODE_ACCUM
+// The environment's fog at a point (view space; its screen UV for the volumetric fog), as the scene shader's: rgb
+// premultiplied, a the transmittance (decision 0421).
+vec4 strand_fog(vec3 p_view, vec2 p_uv) {
+	vec4 fog = vec4(0.0, 0.0, 0.0, 1.0);
+	if (frame.fog_depth.w > 0.0) {
+		vec3 fog_color = frame.fog_color.rgb;
+		vec3 view_dir = normalize(p_view);
+		if (frame.fog_height.w > 0.0) {
+			// Aerial perspective: the sky's radiance, blurrier nearer (the scene shader's mip by depth).
+			vec3 sky_fog_color = vec3(0.0);
+			if (frame.sky_params.y != 0.0) {
+				vec3 world_dir = transpose(mat3(frame.view)) * view_dir;
+				float mip_level = mix(1.0 / max(frame.sky_params.w, 1.0), 1.0, 1.0 - (abs(p_view.z) - frame.fog_range.x) / max(frame.fog_range.y - frame.fog_range.x, 1e-4));
+				vec2 uv = vec3_to_oct_with_border(mat3(frame.sky_xform) * world_dir, frame.radiance_border.xy);
+#if defined(FELLOW_RADIANCE_ARRAY)
+				sky_fog_color = textureLod(radiance_octmap, vec3(uv, floor(clamp(mip_level, 0.0, 1.0) * frame.sky_params.w)), 0.0).rgb;
+#else
+				sky_fog_color = textureLod(radiance_octmap, uv, clamp(mip_level, 0.0, 1.0) * frame.sky_params.w).rgb;
+#endif
+				sky_fog_color *= frame.sky_params.z;
+			}
+			fog_color = mix(fog_color, sky_fog_color, frame.fog_height.w);
+		}
+		if (frame.fog_height.z > 0.001) {
+			for (uint li = 0u; li < uint(frame.lights.x); li++) {
+				vec3 light_color = directional_lights.data[li].color * directional_lights.data[li].energy;
+				float light_amount = pow(max(dot(view_dir, directional_lights.data[li].direction), 0.0), 8.0);
+				fog_color += light_color * light_amount * frame.fog_height.z;
+			}
+		}
+		float fog_amount;
+		float dist = length(p_view);
+		if (frame.fog_depth.w > 1.5) {
+			float fog_z = smoothstep(frame.fog_depth.x, frame.fog_depth.y, dist);
+			fog_amount = pow(fog_z, frame.fog_depth.z) * frame.fog_color.a;
+		} else {
+			fog_amount = 1.0 - exp(min(0.0, -dist * frame.fog_color.a));
+		}
+		if (abs(frame.fog_height.y) >= 0.0001) {
+			float y = (transpose(mat3(frame.view)) * p_view).y + frame.camera_position.y;
+			float vfog_amount = 1.0 - exp(min(0.0, (y - frame.fog_height.x) * frame.fog_height.y));
+			fog_amount = max(vfog_amount, fog_amount);
+		}
+		fog = vec4(fog_color * fog_amount, 1.0 - fog_amount);
+	}
+	if (frame.volumetric_fog.x > 0.0) {
+		vec3 fog_pos = vec3(p_uv, -p_view.z * frame.volumetric_fog.y);
+		vec4 volumetric = vec4(0.0, 0.0, 0.0, 1.0);
+		if (fog_pos.z >= 0.0) {
+			if (fog_pos.z < 1.0) {
+				fog_pos.z = pow(fog_pos.z, frame.volumetric_fog.z);
+			}
+			volumetric = texture(volumetric_fog_texture, fog_pos);
+		}
+		if (frame.fog_depth.w > 0.0) {
+			fog = vec4(fog.rgb * volumetric.a + volumetric.rgb, fog.a * volumetric.a);
+		} else {
+			fog = volumetric;
+		}
+	}
+	return fog;
+}
+
+vec3 fogged(vec3 p_light, vec3 p_rel, vec4 p_projected) {
+	if (frame.fog_depth.w <= 0.0 && frame.volumetric_fog.x <= 0.0) {
+		return p_light;
+	}
+	vec4 fog = strand_fog((frame.view * vec4(p_rel, 1.0)).xyz, p_projected.xy / vec2(frame.sizes.xy));
+	return p_light * fog.a + fog.rgb;
+}
+#endif
+
 // The accumulation covers the strands' screen rectangle only.
 uint accum_index(ivec2 p) {
 	ivec2 q = p - frame.sizes.zw;
@@ -494,8 +574,8 @@ void main() {
 
 #ifdef MODE_ACCUM
 	// Lit at both ends, the light interpolated along the segment (a highlight moves along the strand smoothly).
-	vec3 light0 = min(shade(r, p0, tangent0, t0), vec3(256.0));
-	vec3 light1 = min(shade(r, p1, tangent1, t1), vec3(256.0));
+	vec3 light0 = min(fogged(shade(r, p0, tangent0, t0), p0, a), vec3(256.0));
+	vec3 light1 = min(fogged(shade(r, p1, tangent1, t1), p1, b), vec3(256.0));
 	// The motion vector (as the scene shader's: the last frame's position less this one's, in UV, without the jitter), of
 	// the segment's middle; the guides' two halves the same give none.
 	vec2 motion = vec2(0.0);

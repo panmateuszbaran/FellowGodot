@@ -36,7 +36,9 @@
 #include "core/templates/hash_map.h"
 #include "core/templates/local_vector.h"
 #include "core/templates/safe_refcount.h"
+#include "servers/rendering/renderer_rd/pipeline_cache_rd.h"
 #include "servers/rendering/renderer_rd/shaders/effects/fellow_strands.glsl.gen.h"
+#include "servers/rendering/renderer_rd/shaders/effects/fellow_strands_depth.glsl.gen.h"
 #include "servers/rendering/rendering_device.h"
 
 namespace RendererRD {
@@ -71,6 +73,24 @@ public:
 		Projection motion_current; // corrected projection * view without the jitter (the motion vectors')
 		Projection motion_previous; // the last frame's
 		RID velocity; // the motion vectors' buffer, when there is one
+		Projection depth_projection; // decision 0420: the depth buffer's projection (corrected), its z
+		bool write_depth = false; // decision 0420: the strands' depth into the depth buffer where they cover enough
+		// Decision 0421: the environment's fog (RenderSceneDataRD's fields) and the volumetric fog.
+		int fog_mode = 0; // 0 none, 1 exponential, 2 depth
+		Color fog_light; // linear, × energy
+		float fog_density = 0.0f;
+		float fog_height = 0.0f;
+		float fog_height_density = 0.0f;
+		float fog_sun_scatter = 0.0f;
+		float fog_aerial_perspective = 0.0f;
+		float fog_depth_begin = 0.0f;
+		float fog_depth_end = 0.0f;
+		float fog_depth_curve = 1.0f;
+		float z_near = 0.05f;
+		float z_far = 4000.0f;
+		RID volumetric_fog; // its 3D texture, when there is one
+		float volumetric_fog_inv_length = 1.0f;
+		float volumetric_fog_detail_spread = 1.0f;
 		Vector3 camera_position;
 		Transform3D view; // world -> view
 		uint32_t directional_lights_count = 0; // the scene shader's directional lights (their buffer's)
@@ -108,6 +128,11 @@ private:
 		float radiance_border[4];
 		int32_t sizes[4];
 		int32_t rect[4];
+		float fog_color[4];
+		float fog_height[4];
+		float fog_depth[4];
+		float volumetric_fog[4];
+		float fog_range[4];
 	};
 
 	struct Set {
@@ -138,6 +163,9 @@ private:
 
 	FellowStrandsShaderRD shader;
 	RID version;
+	FellowStrandsDepthShaderRD depth_shader; // decision 0420
+	RID depth_version;
+	PipelineCacheRD depth_pipeline;
 	RID pipelines[MODE_MAX];
 	RID frame_ubo;
 	RID accum;

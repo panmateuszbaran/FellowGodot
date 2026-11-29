@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestones 280-281 — the strands in the depth buffer and in the fog (2026-11-29)
+
+- Decision 0420: the strands write their nearest depth where they cover half a pixel or more — smoke, glass and
+  particles behind the hair no longer drawn over it, TAA's nearest-depth motion and the depth of field take the hair.
+  Thin edges against a transparent surface behind them show what was there before it (a fringe).
+- Decision 0421: the strands fogged as the scene shader fogs a surface (the environment's fog, the volumetric fog):
+  within 0.3-2.4 levels of the ribbons' means in fog on lavapipe.
+
 ## Milestone 279 — the strands under lamps (2026-11-29)
 
 - Decision 0419: the hair's strands (decision 0418) lit by omni and spot lights as well — the first eight whose range

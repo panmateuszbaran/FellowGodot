@@ -67,6 +67,17 @@ func _build() -> void:
 	e.ambient_light_color = Color(0.55, 0.58, 0.65)
 	e.ambient_light_energy = 0.5
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# Milestone 281 (decision 0421): --fog=<density> the environment's fog (exponential, its light a warm grey, the sun
+	# scattering in it); --volumetric_fog=<density> the volumetric fog.
+	if args.has("fog"):
+		e.fog_enabled = true
+		e.fog_density = float(_arg("fog", "0.3"))
+		e.fog_light_color = Color(0.75, 0.72, 0.68)
+		e.fog_sun_scatter = 0.3
+	if args.has("volumetric_fog"):
+		e.volumetric_fog_enabled = true
+		e.volumetric_fog_density = float(_arg("volumetric_fog", "0.2"))
+		e.volumetric_fog_length = 8.0
 	env.environment = e
 	root3d.add_child(env)
 	sun = DirectionalLight3D.new()
@@ -184,6 +195,21 @@ func _build() -> void:
 			board.look_at(board.global_position + (head.global_position - lamp.global_position))
 		hair.self_shadow_light = hair.get_path_to(lamp)
 	hair.colliders = [hair.get_path_to(bcs)]
+	# Milestone 280 (decision 0420): --pane=1 — a transparent red pane 0.3 m behind the head (the front view sees the hair
+	# over it: the transparent pass must not draw it over the strands).
+	if _arg("pane", "0") == "1":
+		var pane := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(1.0, 1.0)
+		pane.mesh = qm
+		var pm := StandardMaterial3D.new()
+		pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pm.albedo_color = Color(1.0, 0.1, 0.1, 0.6)
+		pm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pane.material_override = pm
+		root3d.add_child(pane)
+		pane.global_position = head.global_position + Vector3(0, -0.1, 0.3)
 	cam = Camera3D.new()
 	cam.fov = 35
 	root3d.add_child(cam)
