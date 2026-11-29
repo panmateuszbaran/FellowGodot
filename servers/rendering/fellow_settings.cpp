@@ -311,6 +311,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/shadows/virtual/unasked_static", true); // milestone 263
 	GLOBAL_DEF("rendering/fellow/shadows/virtual/soft_half_taps_temporal", true); // milestone 268
 	GLOBAL_DEF("rendering/fellow/shadows/virtual/predict_dynamic", true); // milestone 270
+	GLOBAL_DEF("rendering/fellow/shadows/virtual/predict_offscreen", true); // milestone 274
 	GLOBAL_DEF("rendering/fellow/shadows/virtual/complete_static_pages", true); // milestone 270
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/min_caster_texels", PROPERTY_HINT_RANGE, "0,8,0.05"), 1.0); // milestone 264
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/soft_search_distance", PROPERTY_HINT_RANGE, "0,200,0.1,suffix:m"), 20.0); // milestone 259

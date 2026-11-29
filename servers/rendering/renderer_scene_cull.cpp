@@ -3543,6 +3543,34 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 					}
 				}
 			};
+			// The pages under a caster on the levels of the depths [p_z0, p_z1] (its pixels', or its shadow's).
+			auto predict_caster = [&](const FellowVSMCandidate &p_c, real_t p_z0, real_t p_z1) {
+				if (p_z1 < 0.0 || p_z0 > real_t(f.max_distance)) {
+					return;
+				}
+				predicted_casters++;
+				const int l0 = level_at(p_z0);
+				const int l1 = MIN(level_at(MIN(p_z1, real_t(f.max_distance))), coarse_from - 1);
+				const real_t extent = MAX(p_c.u1 - p_c.u0, p_c.v1 - p_c.v0);
+				for (int l = l0; l <= l1; l++) {
+					if (too_small(extent, l)) {
+						break;
+					}
+					const real_t m = real_t(4.5 * double(texel0) * double(1 << l)); // (a pixel's marks reach 4.5 texels)
+					predict(l, p_c.u0 - m, p_c.v0 - m, p_c.u1 + m, p_c.v1 + m);
+				}
+				if (level_search > l1 && level_search < coarse_from && !too_small(extent, level_search)) {
+					const real_t m = real_t(soft_radius) + real_t(2.0 * double(texel0) * double(1 << level_search));
+					predict(level_search, p_c.u0 - m, p_c.v0 - m, p_c.u1 + m, p_c.v1 + m);
+				}
+			};
+			// (seen for fewer than PREDICT_FRAMES frames, or after a cut)
+			auto fresh = [&](const FellowVSMCandidate &p_c) -> bool {
+				const uint64_t *since_p = st->seen_since.getptr(p_c.geometry);
+				const uint64_t since = since_p ? *since_p : frame;
+				seen_now.insert(p_c.geometry, since);
+				return (after_cut || frame - since < PREDICT_FRAMES) && predicted_pages < PREDICT_BUDGET;
+			};
 			const PagedArray<RenderGeometryInstance *> &seen = scene_cull_result.geometry_instances;
 			for (uint64_t i = 0; i < seen.size(); i++) {
 				const uint32_t *ci = dyn.getptr(seen[i]);
@@ -3551,31 +3579,33 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 				}
 				const FellowVSMCandidate &c = st->candidates[*ci];
 				dyn.erase(seen[i]); // (one geometry, several surfaces drawn)
-				const uint64_t *since_p = st->seen_since.getptr(c.geometry);
-				const uint64_t since = since_p ? *since_p : frame;
-				seen_now.insert(c.geometry, since);
-				if ((!after_cut && frame - since >= PREDICT_FRAMES) || predicted_pages >= PREDICT_BUDGET) {
+				if (!fresh(c)) {
 					continue;
 				}
 				const real_t z = fwd.dot(c.center - co);
 				const real_t dz = fwd_abs.dot(c.extents);
-				if (z + dz < 0.0 || z - dz > real_t(f.max_distance)) {
-					continue;
-				}
-				predicted_casters++;
-				const int l0 = level_at(z - dz);
-				const int l1 = MIN(level_at(MIN(z + dz, real_t(f.max_distance))), coarse_from - 1);
-				const real_t extent = MAX(c.u1 - c.u0, c.v1 - c.v0);
-				for (int l = l0; l <= l1; l++) {
-					if (too_small(extent, l)) {
-						break;
+				predict_caster(c, z - dz, z + dz);
+			}
+			// Milestone 274: the dynamic casters out of the view whose shadows may fall in it — their boxes drawn out
+			// along the light for SHADOW_REACH metres meet the camera's frustum (a person behind the camera, a banner
+			// above the frame): the pages under them on the levels of their shadows' depths.
+			if (Fellow::vsm_predict_offscreen() && p_cull_data.cull != nullptr) {
+				constexpr real_t SHADOW_REACH = 20.0;
+				const Vector3 along = -az * MIN(SHADOW_REACH, real_t(f.max_distance));
+				for (const KeyValue<RenderGeometryInstance *, uint32_t> &E : dyn) {
+					const FellowVSMCandidate &c = st->candidates[E.value];
+					AABB box(c.center - c.extents, c.extents * 2.0);
+					box.merge_with(AABB(c.center - c.extents + along, c.extents * 2.0));
+					if (!InstanceBounds(box).in_frustum(p_cull_data.cull->frustum)) {
+						continue;
 					}
-					const real_t m = real_t(4.5 * double(texel0) * double(1 << l)); // (a pixel's marks reach 4.5 texels)
-					predict(l, c.u0 - m, c.v0 - m, c.u1 + m, c.v1 + m);
-				}
-				if (level_search > l1 && level_search < coarse_from && !too_small(extent, level_search)) {
-					const real_t m = real_t(soft_radius) + real_t(2.0 * double(texel0) * double(1 << level_search));
-					predict(level_search, c.u0 - m, c.v0 - m, c.u1 + m, c.v1 + m);
+					if (!fresh(c)) {
+						continue;
+					}
+					const real_t za = fwd.dot(c.center - co);
+					const real_t zb = fwd.dot(c.center + along - co);
+					const real_t dz = fwd_abs.dot(c.extents);
+					predict_caster(c, MIN(za, zb) - dz, MAX(za, zb) + dz);
 				}
 			}
 		}

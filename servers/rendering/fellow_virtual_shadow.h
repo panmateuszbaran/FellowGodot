@@ -141,6 +141,11 @@ inline bool vsm_unasked_static() {
 inline bool vsm_predict_dynamic() {
 	return GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/virtual/predict_dynamic");
 }
+// Milestone 274: with predict_dynamic, the dynamic casters out of the view whose shadows may fall in it too (their boxes
+// drawn out 20 m along the light meeting the camera's frustum).
+inline bool vsm_predict_offscreen() {
+	return vsm_predict_dynamic() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/virtual/predict_offscreen");
+}
 
 // Milestone 270: a page holding the static casters alone (the near band's, the coarse levels', those no pixel asks for)
 // is marked so in the table (the soft shadows look past it to a coarser level) only while a dynamic caster is over it:
