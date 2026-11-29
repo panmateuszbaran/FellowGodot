@@ -1092,6 +1092,16 @@ func _mates(p_members: Array) -> void:
 		p["glance_at"] = null
 
 
+## Milestone 271: the group's members name each other (mates, glance_at): those cycles broken when the crowd goes, or the
+## people's dictionaries outlive it — and with them what they hold (the osteria's shelter places: a Transform3D each,
+## left in Godot's variant pools at exit after a night).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for p in _people:
+			(p as Dictionary).erase("mates")
+			(p as Dictionary).erase("glance_at")
+
+
 func _head_of(p: Dictionary) -> Vector3:
 	var sk: Skeleton3D = p.body
 	if sk == null:
