@@ -63,6 +63,11 @@ public:
 		float shade[4]; // layer occlusion, self-shadow, -, -
 		float self_shadow_dir[4]; // world, towards the light the deep opacity was made for
 		int32_t lights[8]; // the positional lights near the hair (decision 0419): their buffers' indices, SPOT_LIGHT for a spot's
+		// Decision 0422: a grass set's (blades made from its tufts on the GPU).
+		int32_t grass[4]; // 1, blades a tuft, -, -
+		float grass_shape[4]; // the blades' height (m at scale 1), a tuft's radius (m at scale 1), their lean (0-1), -
+		float grass_wind[4]; // the sway at the tips (m for a blade of the full height, world), its frequency (rad/s)
+		float grass_range[4]; // the camera distance the blades end at (m), the band they fade over (m), time now, last frame's
 	};
 	static constexpr int32_t SPOT_LIGHT = 0x40000000; // fellow_strands.glsl's POSITIONAL_SPOT
 	static constexpr int MAX_SET_LIGHTS = 8;
@@ -74,6 +79,8 @@ public:
 		Projection motion_previous; // the last frame's
 		RID velocity; // the motion vectors' buffer, when there is one
 		Projection depth_projection; // decision 0420: the depth buffer's projection (corrected), its z
+		float time = 0.0f; // decision 0422: the scene shader's TIME, and the last frame's
+		float time_step = 0.0f;
 		bool write_depth = false; // decision 0420: the strands' depth into the depth buffer where they cover enough
 		// Decision 0421: the environment's fog (RenderSceneDataRD's fields) and the volumetric fog.
 		int fog_mode = 0; // 0 none, 1 exponential, 2 depth
@@ -144,6 +151,7 @@ private:
 		RID guides; // the guides' texture (the RenderingServer's)
 		AABB aabb; // world
 		uint32_t layers = 1; // the node's (the lights' cull masks)
+		bool grass = false; // decision 0422: a grass set (its tufts in the strand buffer)
 		bool visible = false;
 		uint64_t frame = 0; // the last frame its parameters came
 		int32_t draw_segments = 0; // the segments a strand is drawn with this frame (0: not yet set)
@@ -202,6 +210,11 @@ public:
 	void set_strands(uint32_t p_id, const Vector<uint8_t> &p_strands);
 	void set_frame(uint32_t p_id, RID p_guides, const SetUBO &p_params, const AABB &p_aabb, bool p_visible, uint32_t p_layers);
 	void free_set(uint32_t p_id);
+	// Decision 0422: a grass set — two vec4 a tuft (its root and scale, its up and seed, world), its look and shape in
+	// p_params (grass[0] 1), its box (world); drawn until freed. Its wind each frame with set_grass_wind().
+	void set_grass(uint32_t p_id, const Vector<uint8_t> &p_tufts, const SetUBO &p_params, const AABB &p_aabb, uint32_t p_layers);
+	void set_grass_wind(uint32_t p_id, const Vector3 &p_sway, float p_frequency);
+	void set_grass_visible(uint32_t p_id, bool p_visible, uint32_t p_layers);
 	bool has_sets() const { return !sets.is_empty(); }
 
 	// The frame's sets in view and their screen rectangle; false when none is.

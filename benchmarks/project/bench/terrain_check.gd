@@ -127,6 +127,14 @@ func _initialize() -> void:
 		g.range = float(args.get("grass_range", "60"))
 		g.sink = -0.25
 		g.slope_max = 35.0
+		# Milestone 282 (decision 0422): --grass_strands=<metres> — the grass within that distance drawn as blades
+		# (FellowStrands), --grass_blades=<n> a tuft.
+		if args.has("grass_strands"):
+			g.strand_range = float(args.get("grass_strands", "20"))
+			g.strand_blades = int(args.get("grass_blades", "32"))
+			g.strand_width = float(args.get("grass_width", "4"))
+			g.strand_spread = float(args.get("grass_spread", "0.15"))
+			g.cast_shadows = args.get("grass_shadows", "1") == "1" # (the boxes' shadows under the blades)
 		var only: PackedStringArray = args.get("foliage_kinds", "grass,trees,rocks").split(",")
 		if only.has("grass"):
 			kinds.append(g)
@@ -162,6 +170,12 @@ func _initialize() -> void:
 		r.rain = 0.5
 		r.snow = snow
 		root3d.add_child(r)
+	# Milestone 282: --wind=<m/s> a FellowWind3D (the grass's blades sway in it).
+	if args.has("wind") and ClassDB.class_exists("FellowWind3D"):
+		var wind = ClassDB.instantiate("FellowWind3D")
+		wind.speed = float(args.get("wind", "5"))
+		root3d.add_child(wind)
+		wind.rotation_degrees = Vector3(0, 30, 0)
 	cam = Camera3D.new()
 	cam.far = 4000.0
 	root3d.add_child(cam)
@@ -174,6 +188,9 @@ func _initialize() -> void:
 		["high", Vector3(e * 0.1, 0.0, e * 0.1), Vector3(e * 0.5, 0.0, e * 0.5), 220.0],
 		["down", Vector3(e * 0.5, 0.0, e * 0.45), Vector3(e * 0.5, 0.0, e * 0.5), 600.0],
 	]
+	# Milestone 282: with the grass's blades (or --grass_view=1), a view from 1.5 m over it first.
+	if args.has("grass_strands") or args.get("grass_view", "0") == "1":
+		views.insert(0, ["grass", Vector3(e * 0.3, 0.0, e * 0.3), Vector3(e * 0.3 + 12.0, 0.0, e * 0.3 + 10.0), 1.5])
 
 
 func _place(i: int) -> void:

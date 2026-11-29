@@ -218,6 +218,41 @@ void FellowStrands::set_frame(uint32_t p_id, RID p_guides, const SetUBO &p_param
 	// (its uniform buffer written by begin_frame(): this frame's segments and lights)
 }
 
+void FellowStrands::set_grass(uint32_t p_id, const Vector<uint8_t> &p_tufts, const SetUBO &p_params, const AABB &p_aabb, uint32_t p_layers) {
+	set_strands(p_id, p_tufts);
+	Set &s = sets[p_id];
+	const uint32_t tufts = s.strands;
+	s.grass = true;
+	s.params = p_params;
+	s.params.grass[0] = 1;
+	s.params.grass[1] = MAX(s.params.grass[1], 1);
+	// (strands: the blades)
+	s.strands = tufts * uint32_t(s.params.grass[1]);
+	s.params.info[3] = int32_t(s.strands);
+	s.guides = RID();
+	s.aabb = p_aabb;
+	s.layers = p_layers;
+	s.visible = true;
+}
+
+void FellowStrands::set_grass_wind(uint32_t p_id, const Vector3 &p_sway, float p_frequency) {
+	Set *s = sets.getptr(p_id);
+	if (!s) {
+		return;
+	}
+	s->params.grass_wind[0] = p_sway.x;
+	s->params.grass_wind[1] = p_sway.y;
+	s->params.grass_wind[2] = p_sway.z;
+	s->params.grass_wind[3] = p_frequency;
+}
+
+void FellowStrands::set_grass_visible(uint32_t p_id, bool p_visible, uint32_t p_layers) {
+	if (Set *s = sets.getptr(p_id)) {
+		s->visible = p_visible;
+		s->layers = p_layers;
+	}
+}
+
 void FellowStrands::free_set(uint32_t p_id) {
 	Set *s = sets.getptr(p_id);
 	if (!s) {
@@ -261,7 +296,16 @@ bool FellowStrands::begin_frame(const FrameParams &p_frame) {
 	}
 	for (KeyValue<uint32_t, Set> &kv : sets) {
 		Set &s = kv.value;
-		if (!s.visible || s.strands == 0 || s.params.info[3] <= 0 || s.guides.is_null() || !ts->texture_get_rd_texture(s.guides).is_valid()) {
+		if (!s.visible || s.strands == 0 || s.params.info[3] <= 0) {
+			continue;
+		}
+		if (s.grass) {
+			// Decision 0422: beyond its blades' range from the camera, nothing to draw.
+			const Vector3 nearest = p_frame.camera_position.clamp(s.aabb.position, s.aabb.position + s.aabb.size);
+			if (nearest.distance_to(p_frame.camera_position) > s.params.grass_range[0]) {
+				continue;
+			}
+		} else if (s.guides.is_null() || !ts->texture_get_rd_texture(s.guides).is_valid()) {
 			continue;
 		}
 		Vector2 smin(1e30, 1e30);
@@ -308,6 +352,8 @@ bool FellowStrands::begin_frame(const FrameParams &p_frame) {
 		s.draw_segments = segments;
 		SetUBO u = s.params;
 		u.info2[0] = segments;
+		u.grass_range[2] = p_frame.time;
+		u.grass_range[3] = p_frame.time - p_frame.time_step;
 		// The omni and spot lights whose range reaches the hair's bounding sphere (view space) and whose cull mask has
 		// its layers: the first MAX_SET_LIGHTS in their buffers' order (nearest the camera first).
 		const Vector3 center = p_frame.view.xform(s.aabb.get_center());
@@ -463,7 +509,8 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 	auto strand_set = [&](Mode p_mode, const Set &p_set) -> RID {
 		RID sh = shader.version_get_shader(version, p_mode);
 		LocalVector<RD::Uniform> uniforms;
-		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 0, Vector<RID>({ nearest_sampler, ts->texture_get_rd_texture(p_set.guides) })));
+		const RID guides = p_set.grass ? ts->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_WHITE) : ts->texture_get_rd_texture(p_set.guides);
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 0, Vector<RID>({ nearest_sampler, guides })));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, p_set.strand_buffer));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 2, p_set.ubo));
 		return UniformSetCacheRD::get_singleton()->get_cache_vec(sh, 1, uniforms);

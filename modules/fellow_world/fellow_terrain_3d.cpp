@@ -46,9 +46,11 @@
 #include "scene/resources/packed_scene.h"
 #include "servers/physics_3d/physics_server_3d.h"
 #include "servers/rendering/fellow_settings.h"
+#include "servers/rendering/renderer_rd/effects/fellow_strands.h"
 #include "servers/rendering/rendering_server.h"
 
 #include "modules/fellow_fluid/fellow_shared_shaders.h"
+#include "modules/fellow_fluid/fellow_wind_3d.h"
 
 #include <type_traits>
 
@@ -160,6 +162,15 @@ FOLIAGE_SETTER(set_fade_distance, float, fade_distance, MAX(0.0f, p_value))
 FOLIAGE_SETTER(set_impostor, const Ref<Mesh> &, impostor, p_value)
 FOLIAGE_SETTER(set_impostor_distance, float, impostor_distance, MAX(0.0f, p_value))
 FOLIAGE_SETTER(set_impostor_fade, float, impostor_fade, MAX(0.0f, p_value))
+FOLIAGE_SETTER(set_strand_range, float, strand_range, MAX(0.0f, p_value))
+FOLIAGE_SETTER(set_strand_blades, int, strand_blades, CLAMP(p_value, 1, 256))
+FOLIAGE_SETTER(set_strand_height, float, strand_height, MAX(0.001f, p_value))
+FOLIAGE_SETTER(set_strand_spread, float, strand_spread, MAX(0.0f, p_value))
+FOLIAGE_SETTER(set_strand_width, float, strand_width, MAX(0.001f, p_value))
+FOLIAGE_SETTER(set_strand_lean, float, strand_lean, CLAMP(p_value, 0.0f, 2.0f))
+FOLIAGE_SETTER(set_strand_sway, float, strand_sway, MAX(0.0f, p_value))
+FOLIAGE_SETTER(set_strand_root_color, const Color &, strand_root_color, p_value)
+FOLIAGE_SETTER(set_strand_tip_color, const Color &, strand_tip_color, p_value)
 
 #undef FOLIAGE_SETTER
 
@@ -206,6 +217,24 @@ void FellowTerrainFoliage::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_impostor_distance"), &FellowTerrainFoliage::get_impostor_distance);
 	ClassDB::bind_method(D_METHOD("set_impostor_fade", "metres"), &FellowTerrainFoliage::set_impostor_fade);
 	ClassDB::bind_method(D_METHOD("get_impostor_fade"), &FellowTerrainFoliage::get_impostor_fade);
+	ClassDB::bind_method(D_METHOD("set_strand_range", "metres"), &FellowTerrainFoliage::set_strand_range);
+	ClassDB::bind_method(D_METHOD("get_strand_range"), &FellowTerrainFoliage::get_strand_range);
+	ClassDB::bind_method(D_METHOD("set_strand_blades", "blades"), &FellowTerrainFoliage::set_strand_blades);
+	ClassDB::bind_method(D_METHOD("get_strand_blades"), &FellowTerrainFoliage::get_strand_blades);
+	ClassDB::bind_method(D_METHOD("set_strand_height", "metres"), &FellowTerrainFoliage::set_strand_height);
+	ClassDB::bind_method(D_METHOD("get_strand_height"), &FellowTerrainFoliage::get_strand_height);
+	ClassDB::bind_method(D_METHOD("set_strand_spread", "metres"), &FellowTerrainFoliage::set_strand_spread);
+	ClassDB::bind_method(D_METHOD("get_strand_spread"), &FellowTerrainFoliage::get_strand_spread);
+	ClassDB::bind_method(D_METHOD("set_strand_width", "mm"), &FellowTerrainFoliage::set_strand_width);
+	ClassDB::bind_method(D_METHOD("get_strand_width"), &FellowTerrainFoliage::get_strand_width);
+	ClassDB::bind_method(D_METHOD("set_strand_lean", "lean"), &FellowTerrainFoliage::set_strand_lean);
+	ClassDB::bind_method(D_METHOD("get_strand_lean"), &FellowTerrainFoliage::get_strand_lean);
+	ClassDB::bind_method(D_METHOD("set_strand_sway", "metres"), &FellowTerrainFoliage::set_strand_sway);
+	ClassDB::bind_method(D_METHOD("get_strand_sway"), &FellowTerrainFoliage::get_strand_sway);
+	ClassDB::bind_method(D_METHOD("set_strand_root_color", "color"), &FellowTerrainFoliage::set_strand_root_color);
+	ClassDB::bind_method(D_METHOD("get_strand_root_color"), &FellowTerrainFoliage::get_strand_root_color);
+	ClassDB::bind_method(D_METHOD("set_strand_tip_color", "color"), &FellowTerrainFoliage::set_strand_tip_color);
+	ClassDB::bind_method(D_METHOD("get_strand_tip_color"), &FellowTerrainFoliage::get_strand_tip_color);
 
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "mesh", PROPERTY_HINT_RESOURCE_TYPE, "Mesh"), "set_mesh", "get_mesh");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "layer", PROPERTY_HINT_RANGE, "0,8,1"), "set_layer", "get_layer");
@@ -229,6 +258,16 @@ void FellowTerrainFoliage::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "impostor", PROPERTY_HINT_RESOURCE_TYPE, "Mesh"), "set_impostor", "get_impostor");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "impostor_distance", PROPERTY_HINT_RANGE, "0,2000,0.1,or_greater,suffix:m"), "set_impostor_distance", "get_impostor_distance");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "impostor_fade", PROPERTY_HINT_RANGE, "0,200,0.1,or_greater,suffix:m"), "set_impostor_fade", "get_impostor_fade");
+	ADD_GROUP("Strands", "strand_");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "strand_range", PROPERTY_HINT_RANGE, "0,200,0.1,or_greater,suffix:m"), "set_strand_range", "get_strand_range");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "strand_blades", PROPERTY_HINT_RANGE, "1,256,1"), "set_strand_blades", "get_strand_blades");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "strand_height", PROPERTY_HINT_RANGE, "0.001,5,0.001,or_greater,suffix:m"), "set_strand_height", "get_strand_height");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "strand_spread", PROPERTY_HINT_RANGE, "0,2,0.001,or_greater,suffix:m"), "set_strand_spread", "get_strand_spread");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "strand_width", PROPERTY_HINT_RANGE, "0.001,50,0.01,or_greater,suffix:mm"), "set_strand_width", "get_strand_width");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "strand_lean", PROPERTY_HINT_RANGE, "0,2,0.01"), "set_strand_lean", "get_strand_lean");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "strand_sway", PROPERTY_HINT_RANGE, "0,1,0.001,or_greater,suffix:m"), "set_strand_sway", "get_strand_sway");
+	ADD_PROPERTY(PropertyInfo(Variant::COLOR, "strand_root_color", PROPERTY_HINT_COLOR_NO_ALPHA), "set_strand_root_color", "get_strand_root_color");
+	ADD_PROPERTY(PropertyInfo(Variant::COLOR, "strand_tip_color", PROPERTY_HINT_COLOR_NO_ALPHA), "set_strand_tip_color", "get_strand_tip_color");
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1156,6 +1195,14 @@ void FellowTerrain3D::_update_instance_settings() {
 				rs->fellow_instance_set_dither_alpha(inst, dither_alpha, dither_other);
 			}
 		}
+		// Decision 0422: the blades' shadows and the blades.
+		if (kv.value->strand_shadow_instance.is_valid()) {
+			rs->instance_set_layer_mask(kv.value->strand_shadow_instance, render_layer_mask);
+			rs->instance_set_visible(kv.value->strand_shadow_instance, is_visible_in_tree());
+		}
+		if (kv.value->strands_id != 0) {
+			rs->call_on_render_thread(callable_mp_static(&FellowTerrain3D::_rt_strands_visible).bind(kv.value->strands_id, is_visible_in_tree(), render_layer_mask));
+		}
 	}
 }
 
@@ -1815,6 +1862,19 @@ void FellowTerrain3D::_update_foliage_kinds() {
 				// (Decision 0257: the band neither reaching the ground nor the range's end.)
 				k.impostor_fade = MIN(f->get_impostor_fade(), MIN(k.impostor_distance, k.range - k.impostor_distance) * 0.5f);
 			}
+			// Decision 0422: the blades (Forward+: FellowStrands draws them), up to the meshes' or impostors' start.
+			if (f->get_strand_range() > 0.0f && OS::get_singleton()->get_current_rendering_method() == "forward_plus") {
+				k.strand_range = MIN(f->get_strand_range(), k.impostor.is_valid() ? k.impostor_distance : k.range);
+				k.strand_band = MIN(k.strand_range * 0.2f, 4.0f);
+				k.strand_blades = f->get_strand_blades();
+				k.strand_height = f->get_strand_height();
+				k.strand_spread = f->get_strand_spread();
+				k.strand_width = f->get_strand_width() * 0.001f;
+				k.strand_lean = f->get_strand_lean();
+				k.strand_sway = f->get_strand_sway();
+				k.strand_root_color = f->get_strand_root_color().srgb_to_linear();
+				k.strand_tip_color = f->get_strand_tip_color().srgb_to_linear();
+			}
 			if (is_inside_tree()) {
 				RenderingServer *rs = RenderingServer::get_singleton();
 				for (const RID &m : { k.mesh, k.impostor }) {
@@ -1853,6 +1913,12 @@ void FellowTerrain3D::_free_foliage_cell(FoliageCell *p_cell) {
 	}
 	if (p_cell->impostor_multimesh.is_valid()) {
 		rs->free_rid(p_cell->impostor_multimesh);
+	}
+	if (p_cell->strand_shadow_instance.is_valid()) {
+		rs->free_rid(p_cell->strand_shadow_instance);
+	}
+	if (p_cell->strands_id != 0) {
+		rs->call_on_render_thread(callable_mp_static(&FellowTerrain3D::_rt_strands_free).bind(p_cell->strands_id));
 	}
 	memdelete(p_cell);
 }
@@ -1904,6 +1970,10 @@ void FellowTerrain3D::_make_foliage_cell_visible(FoliageCell *p_cell) {
 		rs->multimesh_allocate_data(p_cell->impostor_multimesh, p_cell->count, RSE::MULTIMESH_TRANSFORM_3D, false, false);
 		rs->multimesh_set_buffer(p_cell->impostor_multimesh, p_cell->buffer);
 	}
+	const bool strands = k.strand_range > 0.0f;
+	if (strands) {
+		_make_foliage_cell_strands(p_cell, k);
+	}
 	p_cell->buffer.clear();
 	p_cell->instance = rs->instance_create2(p_cell->multimesh, get_world_3d()->get_scenario());
 	rs->instance_set_transform(p_cell->instance, get_global_transform());
@@ -1913,7 +1983,20 @@ void FellowTerrain3D::_make_foliage_cell_visible(FoliageCell *p_cell) {
 	rs->instance_set_visible(p_cell->instance, is_visible_in_tree());
 	// Each instance drawn by the camera up to the kind's range (culled one by one on the GPU, decision 0122's range),
 	// shrinking out over its last fade_distance metres (decision 0172) — or up to the impostors, which draw from there.
-	rs->fellow_instance_set_instance_range(p_cell->instance, 0.0f, impostor ? k.impostor_distance : k.range, false);
+	rs->fellow_instance_set_instance_range(p_cell->instance, strands ? k.strand_range - k.strand_band * 0.5f : 0.0f, impostor ? k.impostor_distance : k.range, false);
+	if (strands) {
+		// Decision 0422: the meshes come in, dithered, over the band where the blades thin out; within it they only cast
+		// the shadows (an instance of the same instances, shadows only).
+		rs->fellow_instance_set_instance_range_margins(p_cell->instance, k.strand_band * 0.5f, impostor ? k.impostor_fade : 0.0f);
+		if (k.shadows) {
+			p_cell->strand_shadow_instance = rs->instance_create2(p_cell->multimesh, get_world_3d()->get_scenario());
+			rs->instance_set_transform(p_cell->strand_shadow_instance, get_global_transform());
+			rs->instance_geometry_set_cast_shadows_setting(p_cell->strand_shadow_instance, RSE::SHADOW_CASTING_SETTING_SHADOWS_ONLY);
+			rs->instance_set_layer_mask(p_cell->strand_shadow_instance, render_layer_mask);
+			rs->instance_set_visible(p_cell->strand_shadow_instance, is_visible_in_tree());
+			rs->fellow_instance_set_instance_range(p_cell->strand_shadow_instance, 0.0f, k.strand_range - k.strand_band * 0.5f, false);
+		}
+	}
 	if (dither_alpha < 1.0f) {
 		rs->fellow_instance_set_dither_alpha(p_cell->instance, dither_alpha, dither_other); // decision 0258
 	}
@@ -1938,7 +2021,7 @@ void FellowTerrain3D::_make_foliage_cell_visible(FoliageCell *p_cell) {
 		if (k.impostor_fade > 0.0f) {
 			// Decision 0257: the meshes and the impostors dithered over the band about the distance, each instance by its
 			// own distance, the impostors keeping the pixels the meshes leave.
-			rs->fellow_instance_set_instance_range_margins(p_cell->instance, 0.0f, k.impostor_fade);
+			rs->fellow_instance_set_instance_range_margins(p_cell->instance, strands ? k.strand_band * 0.5f : 0.0f, k.impostor_fade);
 			rs->fellow_instance_set_instance_range_margins(p_cell->impostor_instance, k.impostor_fade, 0.0f);
 		}
 		// Their shadows per cascade, as an HLOD's: the meshes in the cascades starting before the distance, the
@@ -1949,6 +2032,108 @@ void FellowTerrain3D::_make_foliage_cell_visible(FoliageCell *p_cell) {
 	}
 	foliage_instances += p_cell->count;
 	Fellow::request_redraw();
+}
+
+// Decision 0422: a cell's instances as tufts of grass blades (FellowStrands): each tuft at its instance's origin, up its
+// instance's Y axis, its scale that axis' length (world).
+void FellowTerrain3D::_make_foliage_cell_strands(FoliageCell *p_cell, const FoliageKind &p_kind) {
+	const int count = p_cell->count;
+	if (count <= 0 || p_cell->buffer.size() < count * 12) {
+		return;
+	}
+	const Transform3D xf = get_global_transform();
+	PackedByteArray tufts;
+	tufts.resize(int64_t(count) * 32);
+	float *o = reinterpret_cast<float *>(tufts.ptrw());
+	const float *b = p_cell->buffer.ptr();
+	AABB box;
+	for (int i = 0; i < count; i++) {
+		const float *m = b + i * 12;
+		// (the root on the ground: the mesh's sink taken back)
+		const float local_scale = Vector3(m[1], m[5], m[9]).length();
+		const Vector3 origin = xf.xform(Vector3(m[3], m[7] + p_kind.sink * local_scale, m[11]));
+		const Vector3 up_scaled = xf.basis.xform(Vector3(m[1], m[5], m[9]));
+		const float scale = up_scaled.length();
+		const Vector3 up = scale > 1e-6f ? up_scaled / scale : Vector3(0, 1, 0);
+		float *d = o + i * 8;
+		d[0] = origin.x;
+		d[1] = origin.y;
+		d[2] = origin.z;
+		d[3] = scale;
+		d[4] = up.x;
+		d[5] = up.y;
+		d[6] = up.z;
+		d[7] = float(_foliage_hash(p_kind.seed, uint32_t(p_cell->cx * 65537 + i), uint32_t(p_cell->cz)) & 0xffffffu);
+		box = i == 0 ? AABB(origin, Vector3()) : box.expand(origin);
+	}
+	const float reach = (p_kind.strand_height * (1.0f + p_kind.strand_lean) + p_kind.strand_spread) * MAX(p_kind.scale_max, 1.0f);
+	box = box.grow(reach);
+	RendererRD::FellowStrands::SetUBO u;
+	memset(&u, 0, sizeof(u));
+	u.info2[0] = 4; // segments a blade
+	u.widths[0] = p_kind.strand_width;
+	u.widths[1] = p_kind.strand_width * 0.3f;
+	u.widths[2] = 1.0f;
+	u.root_color[0] = p_kind.strand_root_color.r;
+	u.root_color[1] = p_kind.strand_root_color.g;
+	u.root_color[2] = p_kind.strand_root_color.b;
+	u.root_color[3] = 0.25f; // colour variation
+	u.tip_color[0] = p_kind.strand_tip_color.r;
+	u.tip_color[1] = p_kind.strand_tip_color.g;
+	u.tip_color[2] = p_kind.strand_tip_color.b;
+	u.tip_color[3] = 0.7f; // the roots darker (the blades around them)
+	u.spec[0] = 0.0f; // the highlights: dull, broad; light through the blades from behind
+	u.spec[1] = 0.12f;
+	u.spec[2] = 24.0f;
+	u.spec[3] = 0.8f;
+	u.shade[0] = 0.3f;
+	u.grass[0] = 1;
+	u.grass[1] = p_kind.strand_blades;
+	u.grass_shape[0] = p_kind.strand_height;
+	u.grass_shape[1] = p_kind.strand_spread;
+	u.grass_shape[2] = p_kind.strand_lean;
+	u.grass_range[0] = p_kind.strand_range;
+	u.grass_range[1] = p_kind.strand_band;
+	PackedByteArray params;
+	params.resize(sizeof(u));
+	memcpy(params.ptrw(), &u, sizeof(u));
+	if (p_cell->strands_id == 0) {
+		p_cell->strands_id = RendererRD::FellowStrands::allocate_id();
+	}
+	RenderingServer *rs = RenderingServer::get_singleton();
+	rs->call_on_render_thread(callable_mp_static(&FellowTerrain3D::_rt_strands_set).bind(p_cell->strands_id, tufts, params, box, uint32_t(render_layer_mask)));
+	if (!is_visible_in_tree()) {
+		rs->call_on_render_thread(callable_mp_static(&FellowTerrain3D::_rt_strands_visible).bind(p_cell->strands_id, false, uint32_t(render_layer_mask)));
+	}
+	rs->call_on_render_thread(callable_mp_static(&FellowTerrain3D::_rt_strands_wind).bind(p_cell->strands_id, strand_wind_sent));
+}
+
+void FellowTerrain3D::_rt_strands_set(uint32_t p_id, PackedByteArray p_tufts, PackedByteArray p_params, AABB p_aabb, uint32_t p_layers) {
+	RendererRD::FellowStrands *fs = RendererRD::FellowStrands::get_singleton();
+	if (!fs || p_params.size() != int64_t(sizeof(RendererRD::FellowStrands::SetUBO))) {
+		return;
+	}
+	RendererRD::FellowStrands::SetUBO u;
+	memcpy(&u, p_params.ptr(), sizeof(u));
+	fs->set_grass(p_id, p_tufts, u, p_aabb, p_layers);
+}
+
+void FellowTerrain3D::_rt_strands_wind(uint32_t p_id, Vector3 p_sway) {
+	if (RendererRD::FellowStrands *fs = RendererRD::FellowStrands::get_singleton_if_exists()) {
+		fs->set_grass_wind(p_id, p_sway, 1.8f + 0.25f * p_sway.length() * 20.0f);
+	}
+}
+
+void FellowTerrain3D::_rt_strands_visible(uint32_t p_id, bool p_visible, uint32_t p_layers) {
+	if (RendererRD::FellowStrands *fs = RendererRD::FellowStrands::get_singleton_if_exists()) {
+		fs->set_grass_visible(p_id, p_visible, p_layers);
+	}
+}
+
+void FellowTerrain3D::_rt_strands_free(uint32_t p_id) {
+	if (RendererRD::FellowStrands *fs = RendererRD::FellowStrands::get_singleton_if_exists()) {
+		fs->free_set(p_id);
+	}
 }
 
 void FellowTerrain3D::_process_foliage(const Vector3 &p_camera) {
@@ -2037,6 +2222,30 @@ void FellowTerrain3D::_process_foliage(const Vector3 &p_camera) {
 			foliage_retired.remove_at_unordered(i);
 		} else {
 			i++;
+		}
+	}
+	// Decision 0422: the blades' sway from the scene's wind at the camera (sent when it changes).
+	Vector3 sway;
+	bool any_strands = false;
+	for (const FoliageKind &k : foliage_kinds) {
+		any_strands = any_strands || k.strand_range > 0.0f;
+	}
+	if (any_strands) {
+		const FellowWind3D *wind = FellowWind3D::get_active();
+		const Vector3 v = wind ? wind->get_velocity_at(get_global_transform().xform(p_camera)) : Vector3();
+		float sway_per_ms = 0.0f;
+		for (const FoliageKind &k : foliage_kinds) {
+			sway_per_ms = MAX(sway_per_ms, k.strand_range > 0.0f ? k.strand_sway : 0.0f);
+		}
+		sway = v * sway_per_ms;
+		if (sway.distance_to(strand_wind_sent) > 0.002f) {
+			strand_wind_sent = sway;
+			RenderingServer *rs = RenderingServer::get_singleton();
+			for (KeyValue<uint64_t, FoliageCell *> &kv : foliage_cells) {
+				if (kv.value->strands_id != 0) {
+					rs->call_on_render_thread(callable_mp_static(&FellowTerrain3D::_rt_strands_wind).bind(kv.value->strands_id, sway));
+				}
+			}
 		}
 	}
 	if (launched > 0) {

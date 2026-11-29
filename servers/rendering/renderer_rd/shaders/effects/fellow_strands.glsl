@@ -111,10 +111,12 @@ layout(set = 0, binding = 13) uniform sampler3D volumetric_fog_texture; // decis
 #endif
 
 #if defined(MODE_DEPTH) || defined(MODE_ACCUM)
-// One FellowHair3D's strands.
+// One FellowHair3D's strands, or one FellowTerrain3D foliage cell's grass (decision 0422).
 layout(set = 1, binding = 0) uniform sampler2D guides; // the guides' points: rows [half × guides + guide], texelFetch
 layout(set = 1, binding = 1, std430) restrict readonly buffer Strands {
-	vec4 data[]; // two a strand: (first guide, second, third, second's weight), (third's weight, seed, length share, -)
+	// Hair: two a strand: (first guide, second, third, second's weight), (third's weight, seed, length share, -).
+	// Grass: two a tuft: (its root, world; its scale), (its up, world; its seed).
+	vec4 data[];
 }
 strands;
 layout(set = 1, binding = 2, std140) uniform Set {
@@ -129,6 +131,11 @@ layout(set = 1, binding = 2, std140) uniform Set {
 	vec4 self_shadow_dir; // world, towards the light the hair's deep opacity was made for
 	ivec4 lights_a; // the positional lights near the hair: their indices, POSITIONAL_SPOT for a spot light's
 	ivec4 lights_b;
+	ivec4 grass; // decision 0422: x 1 a grass set (blades made from its tufts), y blades a tuft
+	vec4 grass_shape; // x the blades' height (m at scale 1), y a tuft's radius (m at scale 1), z their lean (0-1)
+	vec4 grass_wind; // xyz the sway at the tips (m for a blade of the full height, world), w its frequency (rad/s)
+	vec4 grass_range; // x the camera distance the blades end at (m), y the band they fade over (m), z the time, w the
+	// last frame's
 }
 set_params;
 
@@ -167,12 +174,63 @@ struct StrandRef {
 	float w0, w1, w2;
 	float seed;
 	float share;
+	// A grass blade's (decision 0422).
+	bool grass;
+	vec3 root;
+	vec3 up;
+	vec3 lean;
+	float height;
+	float phase;
 };
 
+uint strand_hash(uint x) {
+	x ^= x >> 16;
+	x *= 0x7feb352du;
+	x ^= x >> 15;
+	x *= 0x846ca68bu;
+	x ^= x >> 16;
+	return x;
+}
+
+float strand_rand(inout uint state) {
+	state = strand_hash(state + 0x9e3779b9u);
+	return float(state >> 8) * (1.0 / 16777216.0);
+}
+
 StrandRef strand_ref(int s) {
+	StrandRef r;
+	r.grass = set_params.grass.x != 0;
+	if (r.grass) {
+		// The blade's tuft, and the blade made from the tuft's seed: its root in a disc about the tuft's (the plane
+		// across its up), its height, its lean, the phase of its sway.
+		int blades = max(set_params.grass.y, 1);
+		int tuft = s / blades;
+		int blade = s - tuft * blades;
+		vec4 a = strands.data[tuft * 2];
+		vec4 b = strands.data[tuft * 2 + 1];
+		uint state = strand_hash(floatBitsToUint(b.w) ^ uint(blade * 7919 + 1));
+		vec3 up = normalize(b.xyz);
+		vec3 side = normalize(cross(up, abs(up.x) < 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0)));
+		vec3 side2 = cross(up, side);
+		float angle = strand_rand(state) * 6.2831853;
+		float radius = sqrt(strand_rand(state)) * set_params.grass_shape.y * a.w;
+		r.root = a.xyz + (side * cos(angle) + side2 * sin(angle)) * radius;
+		r.up = up;
+		r.height = set_params.grass_shape.x * a.w * mix(0.55, 1.0, strand_rand(state));
+		float lean_angle = strand_rand(state) * 6.2831853;
+		// (leaning out of the tuft more than into it)
+		vec3 lean_dir = normalize(side * cos(lean_angle) + side2 * sin(lean_angle) + (side * cos(angle) + side2 * sin(angle)) * 0.8);
+		r.lean = lean_dir * set_params.grass_shape.z * mix(0.25, 1.0, strand_rand(state));
+		r.phase = strand_rand(state) * 6.2831853 + dot(a.xyz, vec3(0.37, 0.0, 0.53));
+		r.seed = strand_rand(state) * 100.0;
+		r.share = 1.0;
+		r.g0 = r.g1 = r.g2 = 0;
+		r.w0 = 1.0;
+		r.w1 = r.w2 = 0.0;
+		return r;
+	}
 	vec4 a = strands.data[s * 2];
 	vec4 b = strands.data[s * 2 + 1];
-	StrandRef r;
 	r.g0 = int(a.x + 0.5);
 	r.g1 = int(a.y + 0.5);
 	r.g2 = int(a.z + 0.5);
@@ -181,12 +239,28 @@ StrandRef strand_ref(int s) {
 	r.w0 = 1.0 - r.w1 - r.w2;
 	r.seed = b.y;
 	r.share = b.z;
+	r.root = vec3(0.0);
+	r.up = vec3(0.0, 1.0, 0.0);
+	r.lean = vec3(0.0);
+	r.height = 0.0;
+	r.phase = 0.0;
 	return r;
 }
 
-// A strand's point at t along it (0 root, 1 tip), world: this frame's (row_base info.z) or the last one's (info2.z); its
-// direction there in r_tangent.
-vec3 strand_at(StrandRef r, float t, int row_base, out vec3 r_tangent) {
+// A strand's point at t along it (0 root, 1 tip), world: this frame's or the last one's; its direction there in
+// r_tangent.
+vec3 strand_at(StrandRef r, float t, bool p_previous, out vec3 r_tangent) {
+	if (r.grass) {
+		// A blade: up, leaning quadratically, swaying in the wind at its tip (the sway's square along it).
+		float time = p_previous ? set_params.grass_range.w : set_params.grass_range.z;
+		float gust = 0.6 + 0.3 * sin(time * set_params.grass_wind.w + r.phase) + 0.1 * sin(time * set_params.grass_wind.w * 2.7 + r.phase * 1.7);
+		vec3 sway = set_params.grass_wind.xyz * (gust * r.height / max(set_params.grass_shape.x, 1e-4));
+		vec3 bend = r.lean * r.height + sway;
+		vec3 tw = r.up * r.height + 2.0 * bend * t;
+		r_tangent = normalize(tw);
+		return r.root + r.up * (r.height * t) + bend * (t * t);
+	}
+	int row_base = p_previous ? set_params.info2.z : set_params.info.z;
 	float u = t * r.share;
 	vec3 d0;
 	vec3 d1;
@@ -550,10 +624,18 @@ void main() {
 	float t0 = float(k) / float(segments);
 	float t1 = float(k + 1) / float(segments);
 	vec3 cam = frame.camera_position.xyz;
+	// Decision 0422: grass blades thin out over the band before their range's end (the meshes taking over there).
+	float range_fade = 1.0;
+	if (r.grass) {
+		range_fade = 1.0 - smoothstep(set_params.grass_range.x - set_params.grass_range.y, set_params.grass_range.x, length(r.root - cam));
+		if (range_fade <= 0.0) {
+			return;
+		}
+	}
 	vec3 tangent0;
 	vec3 tangent1;
-	vec3 p0 = strand_at(r, t0, set_params.info.z, tangent0) - cam;
-	vec3 p1 = strand_at(r, t1, set_params.info.z, tangent1) - cam;
+	vec3 p0 = strand_at(r, t0, false, tangent0) - cam;
+	vec3 p1 = strand_at(r, t1, false, tangent1) - cam;
 	vec4 a = project(p0);
 	vec4 b = project(p1);
 	if (a.w <= 0.0 || b.w <= 0.0) {
@@ -571,6 +653,8 @@ void main() {
 	// The tips fade (as the ribbons' alpha).
 	float fade0 = 1.0 - 0.7 * smoothstep(0.8, 1.0, t0);
 	float fade1 = 1.0 - 0.7 * smoothstep(0.8, 1.0, t1);
+	fade0 *= range_fade;
+	fade1 *= range_fade;
 
 #ifdef MODE_ACCUM
 	// Lit at both ends, the light interpolated along the segment (a highlight moves along the strand smoothly).
@@ -582,8 +666,8 @@ void main() {
 	if ((frame.rect.w & 4) != 0) {
 		float tm = 0.5 * (t0 + t1);
 		vec3 unused;
-		vec4 mc = frame.motion_current * vec4(strand_at(r, tm, set_params.info.z, unused) - cam, 1.0);
-		vec4 mp = frame.motion_previous * vec4(strand_at(r, tm, set_params.info2.z, unused) - cam, 1.0);
+		vec4 mc = frame.motion_current * vec4(strand_at(r, tm, false, unused) - cam, 1.0);
+		vec4 mp = frame.motion_previous * vec4(strand_at(r, tm, true, unused) - cam, 1.0);
 		if (mc.w > 1e-4 && mp.w > 1e-4) {
 			motion = clamp(0.5 * (mp.xy / mp.w - mc.xy / mc.w), vec2(-0.25), vec2(0.25));
 		}

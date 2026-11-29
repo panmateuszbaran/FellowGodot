@@ -108,6 +108,17 @@ class FellowTerrainFoliage : public Resource {
 	Ref<Mesh> impostor; // a baked impostor (FellowTerrain3D.bake_foliage_impostors()), drawn from impostor_distance on
 	float impostor_distance = 0.0f;
 	float impostor_fade = 0.0f; // decision 0257: metres on each side of impostor_distance over which the two are dithered
+	// Decision 0422: within strand_range of the camera each instance is a tuft of grass blades drawn by FellowStrands (the
+	// mesh casting the shadows there), Forward+ only.
+	float strand_range = 0.0f;
+	int strand_blades = 32;
+	float strand_height = 0.35f; // m at scale 1
+	float strand_spread = 0.15f; // m: the tuft's radius at scale 1
+	float strand_width = 4.0f; // mm at the root (the tip a third of it)
+	float strand_lean = 0.35f;
+	float strand_sway = 0.02f; // m at the tip per m/s of the scene's FellowWind3D
+	Color strand_root_color = Color(0.06, 0.13, 0.035);
+	Color strand_tip_color = Color(0.42, 0.52, 0.18);
 
 protected:
 	static void _bind_methods();
@@ -156,6 +167,24 @@ public:
 	float get_impostor_distance() const { return impostor_distance; }
 	void set_impostor_fade(float p_metres);
 	float get_impostor_fade() const { return impostor_fade; }
+	void set_strand_range(float p_metres);
+	float get_strand_range() const { return strand_range; }
+	void set_strand_blades(int p_blades);
+	int get_strand_blades() const { return strand_blades; }
+	void set_strand_height(float p_metres);
+	float get_strand_height() const { return strand_height; }
+	void set_strand_spread(float p_metres);
+	float get_strand_spread() const { return strand_spread; }
+	void set_strand_width(float p_mm);
+	float get_strand_width() const { return strand_width; }
+	void set_strand_lean(float p_lean);
+	float get_strand_lean() const { return strand_lean; }
+	void set_strand_sway(float p_metres);
+	float get_strand_sway() const { return strand_sway; }
+	void set_strand_root_color(const Color &p_color);
+	Color get_strand_root_color() const { return strand_root_color; }
+	void set_strand_tip_color(const Color &p_color);
+	Color get_strand_tip_color() const { return strand_tip_color; }
 };
 
 // FellowEngine terrain (docs/decisions/0158-terrain.md): a height field drawn with continuous distance-dependent levels
@@ -329,6 +358,17 @@ private:
 		RID impostor; // the impostor's quad mesh (its range from impostor_distance)
 		float impostor_distance = 0.0f;
 		float impostor_fade = 0.0f; // decision 0257
+		// Decision 0422: the blades within strand_range (0: none).
+		float strand_range = 0.0f;
+		float strand_band = 0.0f; // the band before strand_range over which the blades thin out and the meshes come in
+		int strand_blades = 12;
+		float strand_height = 0.35f;
+		float strand_spread = 0.1f;
+		float strand_width = 0.003f; // m
+		float strand_lean = 0.35f;
+		float strand_sway = 0.02f;
+		Color strand_root_color; // linear
+		Color strand_tip_color;
 	};
 	LocalVector<FoliageKind> foliage_kinds;
 	struct FoliageCell {
@@ -344,6 +384,8 @@ private:
 		RID instance;
 		RID impostor_multimesh;
 		RID impostor_instance;
+		uint32_t strands_id = 0; // decision 0422: its FellowStrands grass set (0: none)
+		RID strand_shadow_instance; // its meshes casting the shadows within the blades' range
 		// What its task reads, copied for it on the main thread when it starts (decision 0160): the terrain's edits and
 		// rebuilds never race it, and nothing waits for it.
 		FoliageKind k;
@@ -383,6 +425,12 @@ private:
 	void _copy_foliage_data(FoliageCell *p_cell) const;
 	void _process_foliage(const Vector3 &p_camera);
 	void _make_foliage_cell_visible(FoliageCell *p_cell);
+	void _make_foliage_cell_strands(FoliageCell *p_cell, const FoliageKind &p_kind); // decision 0422
+	static void _rt_strands_set(uint32_t p_id, PackedByteArray p_tufts, PackedByteArray p_params, AABB p_aabb, uint32_t p_layers);
+	static void _rt_strands_wind(uint32_t p_id, Vector3 p_sway);
+	static void _rt_strands_visible(uint32_t p_id, bool p_visible, uint32_t p_layers);
+	static void _rt_strands_free(uint32_t p_id);
+	Vector3 strand_wind_sent; // the last sway sent to the cells' blades (decision 0422)
 	void _free_foliage_cell(FoliageCell *p_cell);
 	static void _generate_foliage_cell(void *p_cell);
 	static float _cell_height(const FoliageCell &p_cell, float p_x, float p_z);

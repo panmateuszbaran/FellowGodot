@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 282 — grass blades from the strand rasterizer (2026-11-29)
+
+- Decision 0422: `FellowTerrainFoliage.strand_range` — near the camera each instance of a foliage kind is a tuft of
+  grass blades made on the GPU (roots in a disc, curved, leaning, swaying in the scene's wind) and drawn by the hair's
+  strand rasterizer with their coverage; the meshes come in, dithered, over the range's last fifth and cast the shadows
+  within it. `terrain_check.gd --grass_strands=20` on lavapipe: tufts of thin blades instead of the meshes.
+
 ## Milestones 280-281 — the strands in the depth buffer and in the fog (2026-11-29)
 
 - Decision 0420: the strands write their nearest depth where they cover half a pixel or more — smoke, glass and

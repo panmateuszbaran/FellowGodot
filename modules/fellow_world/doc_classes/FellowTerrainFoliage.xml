@@ -72,5 +72,32 @@
 		<member name="slope_min" type="float" setter="set_slope_min" getter="get_slope_min" default="0.0">
 			The gentlest slope in degrees the kind grows on (rocks on cliffs: a high value).
 		</member>
+		<member name="strand_blades" type="int" setter="set_strand_blades" getter="get_strand_blades" default="32">
+			Decision 0422: the grass blades each instance is drawn as within [member strand_range] (a tuft).
+		</member>
+		<member name="strand_height" type="float" setter="set_strand_height" getter="get_strand_height" default="0.35">
+			Decision 0422: the blades' height (metres, at the instance's scale 1; each blade 55-100 % of it).
+		</member>
+		<member name="strand_lean" type="float" setter="set_strand_lean" getter="get_strand_lean" default="0.35">
+			Decision 0422: how far the blades lean out of their tuft (their tips' offset as a share of their height, each blade a random part of it).
+		</member>
+		<member name="strand_range" type="float" setter="set_strand_range" getter="get_strand_range" default="0.0">
+			Decision 0422: within this distance of the camera each instance is drawn as a tuft of grass blades by FellowEngine's strand rasterizer instead of the mesh: lines of their true width whose coverage builds up in each pixel, lit as hair strands are (every light, its shadows, the sky, the fog), swaying in the scene's [FellowWind3D], with motion vectors. Over the last fifth of it (at most 4 m) the blades thin out and the meshes come in, dithered; within it the meshes only cast the shadows (with [member cast_shadows]). 0: off. Forward+ only (the meshes elsewhere). Up to [member impostor_distance] when there is an impostor.
+		</member>
+		<member name="strand_root_color" type="Color" setter="set_strand_root_color" getter="get_strand_root_color" default="Color(0.06, 0.13, 0.035, 1)">
+			Decision 0422: the blades' colour at their roots.
+		</member>
+		<member name="strand_spread" type="float" setter="set_strand_spread" getter="get_strand_spread" default="0.15">
+			Decision 0422: the radius of a tuft (metres, at scale 1): the blades' roots in a disc about the instance's origin.
+		</member>
+		<member name="strand_sway" type="float" setter="set_strand_sway" getter="get_strand_sway" default="0.02">
+			Decision 0422: the blades' tips move this far (metres, for a blade of [member strand_height]) per metre a second of the scene's [FellowWind3D] at the camera, swaying about it.
+		</member>
+		<member name="strand_tip_color" type="Color" setter="set_strand_tip_color" getter="get_strand_tip_color" default="Color(0.42, 0.52, 0.18, 1)">
+			Decision 0422: the blades' colour at their tips.
+		</member>
+		<member name="strand_width" type="float" setter="set_strand_width" getter="get_strand_width" default="4.0">
+			Decision 0422: a blade's width at its root (millimetres; at the tip a third of it).
+		</member>
 	</members>
 </class>

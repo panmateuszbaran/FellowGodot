@@ -5841,6 +5841,8 @@ void RenderForwardClustered::_fellow_render_strands(RenderDataRD *p_render_data,
 	fp.radiance_level = lighting.radiance_level;
 	fp.size = p_render_buffers->get_internal_size();
 	fp.frame = uint32_t(RSG::rasterizer->get_frame_number());
+	fp.time = p_render_data->scene_data->time; // decision 0422: the grass's sway
+	fp.time_step = p_render_data->scene_data->time_step;
 	// Decision 0421: the environment's fog, as RenderSceneDataRD::update_ubo() gives it to the scene shader, and the
 	// volumetric fog, as the scene shader's uniforms have it.
 	fp.z_near = p_render_data->scene_data->z_near;
