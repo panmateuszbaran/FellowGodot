@@ -372,8 +372,17 @@ void main() {
 				continue;
 			}
 			if (!ambient_done) {
-				ambient = ambient_light(vec3(0.0, 1.0, 0.0)) * 0.3 + ambient_light(vec3(0.0, -1.0, 0.0)) * 0.1 +
-						(ambient_light(vec3(1.0, 0.0, 0.0)) + ambient_light(vec3(-1.0, 0.0, 0.0)) + ambient_light(vec3(0.0, 0.0, 1.0)) + ambient_light(vec3(0.0, 0.0, -1.0))) * 0.15;
+				vec3 a_up = ambient_light(vec3(0.0, 1.0, 0.0));
+				vec3 a_down = ambient_light(vec3(0.0, -1.0, 0.0));
+				vec3 a_side = (ambient_light(vec3(1.0, 0.0, 0.0)) + ambient_light(vec3(-1.0, 0.0, 0.0)) + ambient_light(vec3(0.0, 0.0, 1.0)) + ambient_light(vec3(0.0, 0.0, -1.0))) * 0.25;
+				if ((params.counts.w & 4) != 0) {
+					// Milestone 267 (decision 0409): from below, the ground lit by the sun and the sky (an albedo of a
+					// quarter) where the sky's radiance has only its own horizon; the sides' lower halves see it too.
+					vec3 ground = 0.25 * (params.sun_illuminance.rgb * params.sun_direction.w * max(params.sun_direction.y, 0.0) / 3.14159265 + a_up);
+					a_down = max(a_down, ground);
+					a_side = max(a_side, 0.5 * (a_side + ground));
+				}
+				ambient = a_up * 0.3 + a_down * 0.1 + a_side * 0.6;
 				ambient_done = true;
 			}
 			vec4 sc = textureLod(sampler3D(scalars[i], linear_clamp), gp / n, 0.0);
@@ -396,7 +405,13 @@ void main() {
 						c *= 0.5;
 					}
 					in_scatter = sun * (ms * sun_shadow(cam + dir * s));
-					in_scatter += ambient * v.misc.x * (0.35 + 0.65 * exp(-tau_l * 0.3));
+					float occlusion = 0.35 + 0.65 * exp(-tau_l * 0.3);
+					if ((params.counts.w & 4) != 0) {
+						// Milestone 267: the ambient light scattered on inside the smoke, Wrenninge's octaves as the sun's
+						// (each half as strong, through a third of the optical depth).
+						occlusion += 0.5 * (0.35 + 0.65 * exp(-tau_l * 0.09)) + 0.25 * (0.35 + 0.65 * exp(-tau_l * 0.027));
+					}
+					in_scatter += ambient * v.misc.x * occlusion;
 					if (v.fire_light_position.w > 0.0) {
 						vec3 wpos = cam + dir * s;
 						vec3 dl = v.fire_light_position.xyz - wpos;

@@ -37,6 +37,7 @@ lights_and_shadows/positional_shadow/soft_shadow_filter_quality=3
 environment/ssao/quality=2
 textures/default_filters/anisotropic_filtering_level=4
 fellow/post/atmosphere/enabled=true
+fellow/fluid/gas_ambient_bounce=true
 fellow/post/clouds/enabled=true
 fellow/post/light_shafts/intensity=0.6
 fellow/post/contact_shadows/enabled=true

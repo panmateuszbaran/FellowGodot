@@ -216,6 +216,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/fluid/enabled", true);
 	GLOBAL_DEF("rendering/fellow/fluid/gas_rendering", true);
 	GLOBAL_DEF("rendering/fellow/fluid/gas_scene_shadows", true);
+	GLOBAL_DEF("rendering/fellow/fluid/gas_ambient_bounce", false); // milestone 267
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/fluid/gas_solver", PROPERTY_HINT_ENUM, "Node's,SOR,Multigrid"), 0);
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/fluid/gas_mg_tail_cells", PROPERTY_HINT_RANGE, "0,65536,1"), 0);
 	// Milestone 61: the multigrid's red-black sweeps before and after the finest level's correction (2: decision 0117's).

@@ -1171,6 +1171,9 @@ bool FellowGas::begin_frame(const FrameParams &p_frame) {
 	if (u.counts[3] != 0 && p_frame.vsm_pool.is_valid() && p_frame.vsm_buffer.is_valid()) {
 		u.counts[3] |= 2; // milestone 258: the virtual shadow map's pages
 	}
+	if (GLOBAL_GET_CACHED(bool, "rendering/fellow/fluid/gas_ambient_bounce")) {
+		u.counts[3] |= 4; // milestone 267: the ground's bounce and the ambient's multiple scattering
+	}
 	for (uint32_t i = 0; i < candidates.size(); i++) {
 		const Volume &v = volumes[candidates[i].id];
 		const RenderParams &r = v.render;
