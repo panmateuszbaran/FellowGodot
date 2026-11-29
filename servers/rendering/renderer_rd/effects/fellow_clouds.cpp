@@ -186,7 +186,7 @@ void FellowClouds::process(const Params &p_params) {
 	u.sizes[2] = p_params.size.x;
 	u.sizes[3] = p_params.size.y;
 	const bool atmosphere = p_params.atmosphere_transmittance.is_valid() && p_params.atmosphere_sky_view.is_valid();
-	u.flags[0] = atmosphere ? 1 : 0;
+	u.flags[0] = (atmosphere ? 1 : 0) | (GLOBAL_GET_CACHED(bool, "rendering/fellow/post/clouds/deep_steps") ? 2 : 0); // milestone 269: bit 1
 	// Interleaved (decision 0115): one pixel of every 2 x 2 block per frame, once the history (every pixel's trace) exists.
 	const bool interleaved = p_params.interleaved && history_valid && interleave_primed;
 	u.flags[1] = interleaved ? 1 : 0;
