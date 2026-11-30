@@ -38,7 +38,7 @@ var _t := 0.0
 var _fire: Node3D
 var _rn: Node3D # the room: everything built, FLOOR up
 ## Milestone 290: the chandelier's light's size (m; its soft shadows); tools: --chandelier_size=<m> (0: a point).
-var chandelier_size := 0.84
+var chandelier_size := 0.0
 
 
 func _ready() -> void:
@@ -342,7 +342,7 @@ func _barrel(p_center: Vector3, p_len: float, p_r: float, p_basis: Basis) -> voi
 		_cylinder("iron", p_center + p_basis * Vector3(0, y * p_len - 0.02, 0), r, r, 0.04, 16, p_basis, false)
 
 
-func _commit(p_name: String) -> void:
+func _commit(p_name: String, p_shadow := true) -> void:
 	for key in _st:
 		var st: SurfaceTool = _st[key]
 		st.generate_tangents()
@@ -350,6 +350,8 @@ func _commit(p_name: String) -> void:
 		mi.name = "%s_%s" % [p_name, key]
 		mi.mesh = st.commit()
 		mi.material_override = _mats[key]
+		if not p_shadow:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_rn.add_child(mi)
 	_st.clear()
 
@@ -759,14 +761,18 @@ func _hanging() -> void:
 	for i in 6:
 		var a := TAU * i / 6
 		_candle(c + Vector3(cos(a), 0, sin(a)) * 0.42 + Vector3(0, 0.012, 0), 0.0)
+	# Milestone 290 (decision 0432): the chandelier casts no shadow — its light is one point for six candles, at the
+	# ring's centre inside the rods that hold it: the rods and the ring threw dark wedges and bands up the walls and over
+	# the hood (six candles round the ring would wash them out).
+	_commit("Chandelier", false)
 	var big := OmniLight3D.new()
 	big.light_color = Color(1.0, 0.68, 0.38)
 	big.light_energy = 1.3
 	big.omni_range = 7.5
 	big.omni_attenuation = 1.3
 	big.shadow_enabled = true
-	# Milestone 290: the light as large as its ring of candles — its shadows soft. A point at the ring's centre, inside
-	# the four rods that hold it, threw four hard wedges of shadow across the walls and the ceiling.
+	# (milestone 290: --chandelier_size=<m> gives the light a size — soft shadows, the hams' and the hood's too — at 1-2 ms
+	# of the RTX's frame inside, decision 0432)
 	big.light_size = chandelier_size
 	big.position = c + Vector3(0, 0.25, 0)
 	_rn.add_child(big)
