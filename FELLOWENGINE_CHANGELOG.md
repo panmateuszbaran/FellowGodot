@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 289 — the strands' dense tiles shared (2026-11-30)
+
+- Decision 0429: a strand tile with more than `rendering/fellow/strands/tile_chunk` (2048) segments is rasterized by a
+  workgroup a chunk, the chunks' shared-memory results merged with atomics (an indirect dispatch sized by the bins'
+  scan): the same picture; four heads seen as a group 2.5 → 2.14 ms of frame (the ribbons 1.88), close up unchanged
+  (2.8). Binning four segments an invocation was tried and rejected (slower).
+
 ## Milestone 288 — the strands on the RTX, rasterized a tile at a time (2026-11-30)
 
 - Decision 0428: the strand rasterizer's GPU time measured at last (RTX 5070 Ti laptop, 1080p): four heads of 10 000

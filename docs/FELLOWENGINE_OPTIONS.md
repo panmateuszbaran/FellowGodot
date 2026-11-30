@@ -1134,7 +1134,9 @@ lobes a fifth and a quarter of before; the light from behind shadowed); `bench/h
 `rendering/fellow/strands/tiled` (on) bins the segments into 16 x 16 pixel tiles rasterized in shared memory (the same
 picture; on the RTX 5070 Ti laptop four heads close up 2.0 ms of strand passes instead of 5.2); its passes' own
 timestamps with `profiling/pass_timestamps` (`FellowEngine Strands Points`, `Bin`, `Tiles`, `Composite`, `Depth
-Write`); `strands_bench.gd --tiled=0`.
+Write`); `strands_bench.gd --tiled=0`. Milestone 289 (decision 0429): `rendering/fellow/strands/tile_chunk` (2048): a
+tile with more entries is shared among workgroups, a chunk each (hair seen as a group: 2.5 → 2.14 ms of frame);
+`strands_bench.gd --tile_chunk=<n>`.
 
 ## Characters up and down steps (milestone 169)
 
