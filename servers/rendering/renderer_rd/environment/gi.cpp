@@ -474,7 +474,10 @@ void GI::SDFGI::create(RID p_env, const Vector3 &p_world_position, uint32_t p_re
 	RD::TextureFormat tf_occlusion = tf_sdf;
 	tf_occlusion.format = RD::DATA_FORMAT_R16_UINT;
 	tf_occlusion.shareable_formats.push_back(RD::DATA_FORMAT_R16_UINT);
-	tf_occlusion.shareable_formats.push_back(RD::DATA_FORMAT_R4G4B4A4_UNORM_PACK16);
+	// FellowEngine (decision 0439): R4G4B4A4 is optional in Vulkan (lavapipe has none of its features): where it cannot
+	// be sampled, the mandatory B4G4R4A4 view of the same bits, red and blue swizzled back.
+	const bool fellow_occlusion_r4 = RD::get_singleton()->texture_is_format_supported_for_usage(RD::DATA_FORMAT_R4G4B4A4_UNORM_PACK16, RD::TEXTURE_USAGE_SAMPLING_BIT);
+	tf_occlusion.shareable_formats.push_back(fellow_occlusion_r4 ? RD::DATA_FORMAT_R4G4B4A4_UNORM_PACK16 : RD::DATA_FORMAT_B4G4R4A4_UNORM_PACK16);
 	tf_occlusion.depth *= cascades.size(); //use depth for occlusion slices
 	tf_occlusion.width *= 2; //use width for the other half
 
@@ -544,6 +547,11 @@ void GI::SDFGI::create(RID p_env, const Vector3 &p_world_position, uint32_t p_re
 	{
 		RD::TextureView tv;
 		tv.format_override = RD::DATA_FORMAT_R4G4B4A4_UNORM_PACK16;
+		if (!fellow_occlusion_r4) { // FellowEngine (decision 0439): B4G4R4A4 holds R in its B bits and B in its R bits
+			tv.format_override = RD::DATA_FORMAT_B4G4R4A4_UNORM_PACK16;
+			tv.swizzle_r = RD::TEXTURE_SWIZZLE_B;
+			tv.swizzle_b = RD::TEXTURE_SWIZZLE_R;
+		}
 		occlusion_texture = RD::get_singleton()->texture_create_shared(tv, occlusion_data);
 	}
 
@@ -3744,7 +3752,9 @@ void GI::init(SkyRD *p_sky) {
 		String defines = "\n#define OCT_SIZE " + itos(SDFGI::LIGHTPROBE_OCT_SIZE) + "\n";
 		defines += "\n#define SH_SIZE " + itos(SDFGI::SH_SIZE) + "\n";
 		if (p_sky->sky_use_octmap_array) {
-			defines += "\n#define USE_OCTMAP_ARRAY\n";
+			// FellowEngine (decision 0439): the name sdfgi_integrate.glsl tests (stock defined USE_OCTMAP_ARRAY, which nothing
+			// reads: the probes' 2D variant sampled the sky's 2D array, a view type Vulkan does not define).
+			defines += "\n#define USE_RADIANCE_OCTMAP_ARRAY\n";
 		}
 
 		Vector<String> integrate_modes;

@@ -9,6 +9,22 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 295 — cloud GI checked against the RTX; two invalid Vulkan uses in SDFGI (2026-11-30)
+
+- The regression suite: `base/gi_cover` (FellowGICover3D's curtains in a sunlit gallery; the scene checks each cover's
+  mask) and a new group, `sdfgi_gather` (the screen gather, first in the suite: `weather_gi`, `gi_cover`). `gi_cover` has
+  a 1-level tolerance: about one run in five differs by 1 level in up to 1 % of its pixels — an order-dependent pass
+  (lavapipe on one thread draws it the same every run), likely stock SDFGI's voxelization storing a shared cell's albedo
+  from whichever fragment comes last.
+- Decision 0438: lavapipe's path tracer and the RTX's agree image for image; the engine's GI does not inside — SDFGI's
+  further bounces about 1.4 stops apart in a room (lavapipe too dark, the RTX too bright; stock code, as milestone 179
+  found). Cloud GI numbers are trusted for the first bounce, outdoors and between arms; interiors' come from the RTX.
+- Decision 0439: two invalid Vulkan uses in stock SDFGI, found by the validation layer with
+  `showcase/tools/lost_gpu_repro.gd` (decision 0436's ingredients; no synchronization hazard): its probe pass's sky
+  variant (`USE_RADIANCE_OCTMAP_ARRAY`, the name the shader tests) and its probe occlusion's optional `R4G4B4A4` view
+  (a swizzled `B4G4R4A4` one where it cannot be sampled). The four SDFGI goldens blessed (1 level, under 1 % of pixels).
+- FellowGICover3D: a class icon; the editor check covers it. `gi_arcade.gd --arcade_curtains_pair=1`.
+
 ## Milestone 294 — thin cloth in SDFGI (2026-11-30)
 
 - Decision 0437: `FellowGICover3D` (`modules/fellow_world`), thin cloth as SDFGI sees it: a box around curtains, awnings
