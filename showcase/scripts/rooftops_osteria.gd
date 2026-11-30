@@ -84,9 +84,7 @@ func _materials() -> void:
 	_mats.floor = _shader("masonry", {"color": Color(0.56, 0.3, 0.19), "joint_color": Color(0.42, 0.36, 0.3), "variation": 0.16,
 			"hue_variation": 0.05, "block_size": Vector2(0.3, 0.3), "row_offset": 0.0, "joint_width": 0.004, "joint_depth": 0.004,
 			"chamfer": 0.006, "face_rough": 0.0015, "slab_tilt": 0.004, "grime": 0.45, "ground_dirt": 0.0, "roughness": 0.78, "seed": 5.0})
-	# (milestone 293: no plaster fallen inside — at 0.12 the shader's patches were only the slivers where its noise just
-	# crossed the threshold, drawn as thin dark arcs across the walls)
-	_mats.wall = _shader("plaster", {"color": Color(0.84, 0.76, 0.6), "variation": 0.18, "stains": 0.6, "fallen": 0.0,
+	_mats.wall = _shader("plaster", {"color": Color(0.84, 0.76, 0.6), "variation": 0.18, "stains": 0.6, "fallen": 0.12,
 			"brick_color": Color(0.52, 0.3, 0.2), "ground_dirt": 0.9, "seed": 7.0})
 	_mats.stone = _shader("masonry", {"color": Color(0.6, 0.57, 0.51), "joint_color": Color(0.4, 0.38, 0.34), "block_size": Vector2(0.62, 0.3),
 			"row_offset": 0.5, "grime": 0.35, "ground_dirt": 0.0, "seed": 2.0})

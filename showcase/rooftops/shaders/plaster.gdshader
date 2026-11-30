@@ -47,9 +47,7 @@ void fragment() {
 	// Plaster fallen off: bricks beneath, their mortar, the plaster's broken rim darker.
 	float t = mix(0.92, 0.6, fallen);
 	float pn = rt_fbm(uv * 0.22 + 11.0, 4) + 0.07 * rt_noise(uv * 7.0) - 0.06 * (1.0 - smoothstep(0.0, 3.0, world_pos.y));
-	// (milestone 293: none at fallen 0 — at the threshold's top end the patches were slivers along its contour, thin dark
-	// arcs across the wall)
-	float m = fallen > 0.0 ? smoothstep(t, t + 0.012, pn) : 0.0;
+	float m = smoothstep(t, t + 0.012, pn);
 	if (m > 0.0) {
 		vec2 id;
 		vec4 b = rt_blocks(uv, vec2(0.27, 0.075), 0.5, id);
