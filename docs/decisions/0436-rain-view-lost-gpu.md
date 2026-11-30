@@ -1,9 +1,9 @@
-# 0436 — The brazier's rain view's lost GPU: a soft-shadowed omni light, the rain and FellowEngine's renderer
+# 0436 — The brazier's rain view's lost GPU: a soft-shadowed omni light, the storm and FellowEngine's rendering
 
 Status: **OPEN** (narrowed, not explained; no engine change — the showcase's lights are points) · Branch
 `fellow/geometry` · Tool: `benchmarks/tools/repeat_runs.py` (new) · Check: `climb_look.gd --program=weather
 --view=brazier --weather=4` drawing only its saved frames (`--every=300 --seconds=13 --skip=240`), on the RTX 5070 Ti
-laptop at 1080p (driver's events from the Windows System log), jobs m293g-p, 128 runs
+laptop at 1080p (driver's events from the Windows System log), jobs m293g-q, 145 runs
 
 ## Problem
 
@@ -30,11 +30,11 @@ of the brazier's view, but within the frame's lights. Since it is a point again 
 sparse bricks or its batched steps) and 10 with the very build that had lost it (m290n, m293k).
 
 **Narrowed.** The light sized again (`--chandelier_size=0.84`) in every run, one thing changed per arm, the arms
-interleaved, a hung run killed after a minute (jobs m293l-p):
+interleaved, a hung run killed after a minute (jobs m293l-q):
 
 | the light sized, and | lost or hung / runs |
 |---|---:|
-| nothing else | **10 / 24** (2/3, 1/6, 4/8, 3/7) |
+| nothing else | **10 / 28** (2/3, 1/6, 4/8, 3/7, 0/4) |
 | the persistent instance data off (`cpu/persistent_instances`) | 1 / 5 |
 | the positional shadow cache off (`shadows/positional_cache`) | 2 / 5 |
 | the positional shadows' max-mip off (`shadows/positional_max_mip`) | 3 / 5 |
@@ -43,19 +43,23 @@ interleaved, a hung run killed after a minute (jobs m293l-p):
 | FellowEngine's renderer off (`rendering/fellow/enabled`) | **0 / 14** |
 | the weather clear instead of rain (`--weather=1`) | **0 / 14** |
 | FellowEngine's fluids' rendering off (`rendering/fellow/fluid/enabled`: the rain, its wetting, the gas) | **0 / 7** |
+| the ground's wetness and puddles 0 (`climb_look.gd --rain_set=`) | 1 / 4 |
+| the rain's splashes off | 2 / 4 |
+| one drop of rain (`max_drops` 1) | 1 / 4 |
 
-With 42 % of the runs lost or hung as it is, none of 14 is a chance of about 1 in 1 900, none of 7 of 1 in 40; one of
-five is not. None of the five features of FellowEngine's renderer on the light's path stops it alone; FellowEngine's
-renderer off, its fluids' rendering off, or the rain away does. The stable scene bits keep the wetted materials'
-pipelines in both the rain and the clear weather (decision 0161: a node that can wet the scene exists), so what the
-rain adds is its data and its work — the wet surfaces' code running, the drops, their splashes and ripples, the shelter
-heightfield — not other pipelines. (On lavapipe the Khronos
-validation layer ran the showcase out of the cloud's 7 GB before its first frame.)
+Of the 63 runs with the light sized, the stormy weather and FellowEngine's rendering on (whatever else was off), 23
+were lost or hung (37 %): none of 14 is a chance of about 1 in 600, none of 7 of 1 in 25; one of four or five is
+nothing. None of the five features of FellowEngine's renderer on the light's path stops it alone, nor the rain's
+wetness, splashes or drops; FellowEngine's renderer off, its fluids' rendering off, or the weather clear does. The
+clear weather changes more than the rain — the sun, the clouds, the fog, the brazier's smoke (more of it in the rain)
+— and the fluids' switch takes the gas with the rain; the stable scene bits keep the wetted materials' pipelines in
+both weathers (decision 0161: a node that can wet the scene exists). (On lavapipe the Khronos validation layer ran
+the showcase out of the cloud's 7 GB before its first frame.)
 
 ## Decision
 
 OPEN. The showcase keeps the chandelier a point (decision 0432), so nothing the showcase does loses the GPU; a sized
-omni light in a scene with FellowEngine's rain is not safe on NVIDIA until this is found. Next: the validation layer
-(core, synchronization, GPU-assisted) on the RTX itself with the light sized, or NVIDIA's Nsight Aftermath to name the
-faulting shader; then FellowEngine's rain work one part at a time (the wet surfaces' shading, the drops, their splashes
-and ripples, the shelter heightfield's render, the rain's smoke on the brazier) against the soft shadow's.
+omni light in a scene with FellowEngine's stormy weather is not safe on NVIDIA until this is found. Next: the validation
+layer (core, synchronization, GPU-assisted) on the RTX itself with the light sized, or NVIDIA's Nsight Aftermath to name
+the faulting shader; then the stormy weather's other parts one at a time (the gas volumes' rendering, the clouds and
+their shadow, the fog, the ripples, the shelter heightfield's render) against the soft shadow's.

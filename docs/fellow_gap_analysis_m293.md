@@ -27,8 +27,8 @@ The regression suite: 49 of 49 exact after each rendering change; the release te
 |---|---|---|---|
 | GI | medium | medium | measured for the first time against a path tracer over 22 cameras of five scenes (milestones 291-292): the SDF gather 0.34 stops off a pixel, its interiors right (GI Lab's room 0.17), outdoor shade 0.5-1 stop too dark where thin cloth (GI Arcade's curtains, awnings) is voxelized as solid blocks — the path tracer sees about half of it as open. SSAO and SSIL on top of the gather move it away from the truth (0.37, 0.38). Lumen's surface cache and its software traces of mesh distance fields see thin geometry as it is; SDFGI's 0.2 m cells cannot |
 | characters as seen | medium | medium | strands timed: as a group 1.14 times the ribbons' frame, close up 1.35 (2.7 against 2.0 ms) — still not the default; the hair's light calibrated; Giulia's gown no longer parts over her legs. The people's hair is still cards in the showcase |
-| many shadowed lights | medium | medium | a sized omni light (soft shadows) costs 1-2 ms in the osteria and, with the rain, loses the GPU in 10 of 24 runs of the brazier's view (decision 0436): the showcase's lights stay points |
-| stability on the GPU | (not scored) | **open issue** | decision 0436: NVIDIA's Xid 13 (`SKEDCHECK36_DEPENDENCE_COUNTER_UNDERFLOW`) and a reset at the first frame drawn after seconds of none, with a soft-shadowed omni light and FellowEngine's rain; reproducible on the RTX (10 of 24 runs), none with FellowEngine's renderer or its fluids' rendering off or in clear weather; not yet explained |
+| many shadowed lights | medium | medium | a sized omni light (soft shadows) costs 1-2 ms in the osteria and, with the storm, loses the GPU in 10 of 28 runs of the brazier's view (decision 0436): the showcase's lights stay points |
+| stability on the GPU | (not scored) | **open issue** | decision 0436: NVIDIA's Xid 13 (`SKEDCHECK36_DEPENDENCE_COUNTER_UNDERFLOW`) and a reset at the first frame drawn after seconds of none, with a soft-shadowed omni light and FellowEngine's stormy weather; reproducible on the RTX (23 of 63 runs whatever else was off), none with FellowEngine's renderer or its fluids' rendering off or in clear weather; not yet explained |
 | vegetation near the camera | medium | medium | the blades timed: 2.3 times the meshes' cost (1.98 against 0.85 ms); the meshes stay the default |
 
 The other areas as in m273 and m283.
@@ -39,11 +39,12 @@ The other areas as in m273 and m283.
   thin surface's voxels passing with a probability, or their voxels marked thin and skipped by the gather's rays past a
   first hit). The arcade's gallery measured: solid voxels −0.67 stops, none +0.76 — the truth half-way. A change to
   SDFGI's voxelization (stock code), the next GI step.
-* **The lost GPU** (decision 0436): narrowed to the sized omni light, the rain and FellowEngine's fluids' rendering (any
-  of them away: none lost in 7-14 runs each) but to none of five of the renderer's features on the light's path alone
-  (persistent instance data, the positional shadow cache, their max-mip, batched taps, stable scene bits). The next step
-  is the Khronos validation layer on the RTX itself (the cloud's lavapipe runs out of memory on the showcase with it),
-  or NVIDIA's Aftermath to name the faulting shader.
+* **The lost GPU** (decision 0436): narrowed to the sized omni light, the stormy weather and FellowEngine's rendering
+  (any of them away: none lost in 7-14 runs each) but to none of five of the renderer's features on the light's path
+  alone (persistent instance data, the positional shadow cache, their max-mip, batched taps, stable scene bits), nor of
+  the rain's parts (wetness, splashes, drops). The next step is the Khronos validation layer on the RTX itself (the
+  cloud's lavapipe runs out of memory on the showcase with it), or NVIDIA's Aftermath to name the faulting shader; then
+  the storm's other parts (the gas's rendering, the clouds, the fog, the ripples, the shelter heightfield).
 * **The showcase's SSAO and SSIL over its gather**: the same to the eye without them, 0.3-0.4 ms less, and closer to the
   path tracer — the owner's look, left as it is (decision 0433).
 * **The strands as defaults**: 1.14-1.35 times the ribbons' frame; the bins (0.5 ms) and the tiles' double
