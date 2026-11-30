@@ -33,6 +33,7 @@
 #include "fellow_camera_relative.h"
 
 #include "core/config/engine.h"
+#include "core/config/project_settings.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
 #include "servers/rendering/renderer_rd/environment/gi.h"
 #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
@@ -49,6 +50,7 @@ SafeNumeric<uint32_t> FellowStrands::next_id;
 
 static constexpr uint32_t STRANDS_ACCUM_STRIDE = 8; // fellow_strands.glsl's ACCUM_STRIDE
 static constexpr uint32_t STRANDS_POINT_BYTES = 32; // fellow_strands.glsl's StrandPoint
+static constexpr int32_t STRANDS_TILE = 16; // fellow_strands.glsl's TILE_SIZE
 static constexpr float STRANDS_SEGMENT_PIXELS = 8.0f;
 static constexpr float STRANDS_DEPTH_COVERAGE = 0.5f; // decision 0420
 
@@ -85,6 +87,11 @@ FellowStrands::FellowStrands() {
 	modes.push_back("\n#define MODE_POINTS\n#define FELLOW_RADIANCE_ARRAY\n");
 	modes.push_back("\n#define MODE_DEPTH\n");
 	modes.push_back("\n#define MODE_ACCUM\n");
+	modes.push_back("\n#define MODE_BIN_CLEAR\n");
+	modes.push_back("\n#define MODE_BIN_COUNT\n");
+	modes.push_back("\n#define MODE_BIN_SCAN\n");
+	modes.push_back("\n#define MODE_BIN_SCATTER\n");
+	modes.push_back("\n#define MODE_TILE\n");
 	modes.push_back("\n#define MODE_COMPOSITE\n");
 	const uint32_t max_directional = RendererRD::LightStorage::get_singleton() ? RendererRD::LightStorage::get_singleton()->get_max_directional_lights() : 8;
 	shader.initialize(modes, "\n#define MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS " + itos(max_directional) + "\n#define SDFGI_OCT_SIZE " + itos(GI::SDFGI::LIGHTPROBE_OCT_SIZE) + "\n");
@@ -141,7 +148,7 @@ FellowStrands::~FellowStrands() {
 		}
 	}
 	sets.clear();
-	RID rids[] = { frame_ubo, accum, points, nearest_sampler, linear_sampler, linear_mip_sampler, linear_repeat_sampler, vsm_dummy_pool, vsm_dummy_buffer, velocity_dummy, weather_dummy, sdfgi_dummy };
+	RID rids[] = { frame_ubo, accum, points, tiles, tile_list, nearest_sampler, linear_sampler, linear_mip_sampler, linear_repeat_sampler, vsm_dummy_pool, vsm_dummy_buffer, velocity_dummy, weather_dummy, sdfgi_dummy };
 	for (RID r : rids) {
 		if (r.is_valid()) {
 			RD::get_singleton()->free_rid(r);
@@ -507,11 +514,14 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, frame_ubo));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, accum));
 		const bool point_mode = p_mode == MODE_POINTS || p_mode == MODE_POINTS_ARRAY;
-		if (point_mode || p_mode == MODE_DEPTH || p_mode == MODE_ACCUM) {
+		if (p_mode != MODE_CLEAR && p_mode != MODE_COMPOSITE) {
+			// (each mode reads some of these: the sets are made from what its shader has)
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, Vector<RID>({ nearest_sampler, p_depth })));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 14, weather_ubo));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 15, Vector<RID>({ linear_repeat_sampler, gusts })));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 19, points));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 20, tiles));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 21, tile_list));
 		}
 		if (p_mode == MODE_COMPOSITE) {
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 3, p_color));
@@ -568,25 +578,34 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 			points_capacity = uint32_t(MIN(needed + needed / 4, uint64_t(0x7FFFFFFF) / STRANDS_POINT_BYTES));
 			points = rd->storage_buffer_create(points_capacity * STRANDS_POINT_BYTES);
 		}
+		// The tiled path's tiles (counts, fill, first entries) and entries (a segment crosses one to four tiles mostly).
+		const Size2i grid = (frame_rect.size + Size2i(STRANDS_TILE - 1, STRANDS_TILE - 1)) / STRANDS_TILE;
+		const uint32_t tile_words = MAX(uint32_t(grid.x * grid.y) * 3, 3u);
+		if (tile_words > tiles_capacity) {
+			if (tiles.is_valid()) {
+				rd->free_rid(tiles);
+			}
+			tiles_capacity = tile_words + tile_words / 4;
+			tiles = rd->storage_buffer_create(tiles_capacity * 4);
+		}
+		const uint64_t entries = MAX(needed * 6, uint64_t(1024));
+		if (entries > tile_list_capacity) {
+			if (tile_list.is_valid()) {
+				rd->free_rid(tile_list);
+			}
+			tile_list_capacity = uint32_t(MIN(entries + entries / 4, uint64_t(0x7FFFFFFF) / 4));
+			tile_list = rd->storage_buffer_create(tile_list_capacity * 4);
+		}
 	}
-	// Cleared over the rectangle.
-	{
-		RD::ComputeListID list = rd->compute_list_begin();
-		rd->compute_list_bind_compute_pipeline(list, pipelines[MODE_CLEAR]);
-		rd->compute_list_bind_uniform_set(list, frame_set(MODE_CLEAR), 0);
-		rd->compute_list_dispatch_threads(list, frame_rect.size.x, frame_rect.size.y, 1);
-		rd->compute_list_end();
-	}
+	const bool tiled = GLOBAL_GET_CACHED(bool, "rendering/fellow/strands/tiled");
+	const Size2i grid = (frame_rect.size + Size2i(STRANDS_TILE - 1, STRANDS_TILE - 1)) / STRANDS_TILE;
+	const uint32_t grid_tiles = uint32_t(grid.x * grid.y);
 	uint64_t drawn = 0;
-	// Milestone 288: the passes — the points (each placed, lit and moved once), then the segments between them twice
-	// (the nearest depth, then the coverage and the light); each set's points from its offset in the frame's buffer.
-	for (int pass = 0; pass < 3; pass++) {
-		const Mode mode = pass == 0 ? points_mode : (pass == 1 ? MODE_DEPTH : MODE_ACCUM);
-		// (milestone 288: the passes' own timestamps, rendering/fellow/profiling/pass_timestamps)
-		RENDER_TIMESTAMP(pass == 0 ? "FellowEngine Strands Points" : (pass == 1 ? "FellowEngine Strands Depth" : "FellowEngine Strands Accumulate"));
+	// Each set's points (p_points) or segments in one compute list, each set from its first point in the frame's buffer.
+	auto per_set = [&](Mode p_mode, bool p_points) {
 		RD::ComputeListID list = rd->compute_list_begin();
-		rd->compute_list_bind_compute_pipeline(list, pipelines[mode]);
-		rd->compute_list_bind_uniform_set(list, frame_set(mode), 0);
+		rd->compute_list_bind_compute_pipeline(list, pipelines[p_mode]);
+		rd->compute_list_bind_uniform_set(list, frame_set(p_mode), 0);
 		uint32_t offset = 0;
 		for (uint32_t id : frame_sets) {
 			const Set *s = sets.getptr(id);
@@ -595,16 +614,54 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 			}
 			const uint32_t strands = uint32_t(s->params.info[3]);
 			const uint32_t segments = uint32_t(MAX(s->draw_segments, 1));
-			uint32_t push[4] = { offset, 0, 0, 0 };
-			rd->compute_list_bind_uniform_set(list, strand_set(mode, *s), 1);
+			uint32_t push[4] = { offset, tile_list_capacity, 0, 0 };
+			rd->compute_list_bind_uniform_set(list, strand_set(p_mode, *s), 1);
 			rd->compute_list_set_push_constant(list, push, sizeof(push));
-			rd->compute_list_dispatch_threads(list, (pass == 0 ? segments + 1 : segments) * strands, 1, 1);
-			if (pass == 1) {
-				drawn += segments * strands;
-			}
+			rd->compute_list_dispatch_threads(list, (p_points ? segments + 1 : segments) * strands, 1, 1);
 			offset += (segments + 1) * strands;
 		}
 		rd->compute_list_end();
+	};
+	// One dispatch of a mode without a strand set.
+	auto once = [&](Mode p_mode, uint32_t p_x, uint32_t p_y, bool p_groups) {
+		RD::ComputeListID list = rd->compute_list_begin();
+		rd->compute_list_bind_compute_pipeline(list, pipelines[p_mode]);
+		rd->compute_list_bind_uniform_set(list, frame_set(p_mode), 0);
+		if (p_mode != MODE_CLEAR) {
+			uint32_t push[4] = { 0, tile_list_capacity, 0, 0 };
+			rd->compute_list_set_push_constant(list, push, sizeof(push));
+		}
+		if (p_groups) {
+			rd->compute_list_dispatch(list, p_x, p_y, 1);
+		} else {
+			rd->compute_list_dispatch_threads(list, p_x, p_y, 1);
+		}
+		rd->compute_list_end();
+	};
+	for (uint32_t id : frame_sets) {
+		if (const Set *s = sets.getptr(id)) {
+			drawn += uint64_t(MAX(s->draw_segments, 1)) * uint64_t(s->params.info[3]);
+		}
+	}
+	// Milestone 288: the points (each placed, lit and moved once).
+	RENDER_TIMESTAMP("FellowEngine Strands Points");
+	per_set(points_mode, true);
+	if (tiled) {
+		// The segments binned into the rectangle's tiles, then rasterized a tile at a time in shared memory.
+		RENDER_TIMESTAMP("FellowEngine Strands Bin");
+		once(MODE_BIN_CLEAR, grid_tiles * 2, 1, false);
+		per_set(MODE_BIN_COUNT, false);
+		once(MODE_BIN_SCAN, 1, 1, true);
+		per_set(MODE_BIN_SCATTER, false);
+		RENDER_TIMESTAMP("FellowEngine Strands Tiles");
+		once(MODE_TILE, uint32_t(grid.x), uint32_t(grid.y), true);
+	} else {
+		// Cleared over the rectangle; the segments' nearest depth, then their coverage and light.
+		once(MODE_CLEAR, frame_rect.size.x, frame_rect.size.y, false);
+		RENDER_TIMESTAMP("FellowEngine Strands Depth");
+		per_set(MODE_DEPTH, false);
+		RENDER_TIMESTAMP("FellowEngine Strands Accumulate");
+		per_set(MODE_ACCUM, false);
 	}
 	segments_drawn = drawn;
 	RENDER_TIMESTAMP("FellowEngine Strands Composite");

@@ -35,6 +35,9 @@ func _initialize() -> void:
 			var kv := a.substr(2).split("=", true, 1)
 			args[kv[0]] = kv[1]
 	out_dir = _arg("out", "user://strands_bench")
+	# --tiled=0 (milestone 288): the strand rasterizer without its tiles (rendering/fellow/strands/tiled).
+	if _arg("tiled", "1") == "0":
+		ProjectSettings.set_setting("rendering/fellow/strands/tiled", false)
 	# --passes=1: the renderer's per-pass timestamps (they fence the passes: the GPU's total is then not comparable).
 	if _arg("passes", "0") == "1":
 		ProjectSettings.set_setting("rendering/fellow/profiling/pass_timestamps", true)

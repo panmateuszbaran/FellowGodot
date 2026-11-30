@@ -44,6 +44,9 @@ func _initialize() -> void:
 			var kv: PackedStringArray = a.substr(2).split("=", true, 1)
 			args[kv[0]] = kv[1]
 	out_dir = _arg("out", "user://hair_check")
+	# --tiled=0 (milestone 288): the strand rasterizer without its tiles (rendering/fellow/strands/tiled).
+	if _arg("tiled", "1") == "0":
+		ProjectSettings.set_setting("rendering/fellow/strands/tiled", false)
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	_build.call_deferred()
 

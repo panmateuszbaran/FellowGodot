@@ -233,6 +233,7 @@ void Fellow::register_settings() {
 	// Read when a FellowBurnable3D builds its display (fellow_burnable_3d.cpp).
 	GLOBAL_DEF("rendering/fellow/fluid/burn_vertices_cached", true);
 	GLOBAL_DEF("rendering/fellow/profiling/pass_timestamps", false);
+	GLOBAL_DEF("rendering/fellow/strands/tiled", true); // milestone 288: the strand rasterizer's segments binned into tiles
 	GLOBAL_DEF("rendering/fellow/profiling/list_markers", false);
 	GLOBAL_DEF("rendering/fellow/shadows/enabled", true);
 	GLOBAL_DEF("rendering/fellow/shadows/directional_cache", true);

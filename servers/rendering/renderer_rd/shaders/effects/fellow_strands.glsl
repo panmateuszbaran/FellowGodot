@@ -23,11 +23,25 @@
 //                 by the coverage and by how near it is to the nearest strand (the front strands' light dominates, as
 //                 front-to-back compositing would give);
 // MODE_COMPOSITE  per pixel: the strands' average light over the colour buffer by 1 - exp(-optical depth).
+//
+// Milestone 288, the tiled path (rendering/fellow/strands/tiled): the segments binned into the rectangle's 16 x 16 pixel
+// tiles (MODE_BIN_CLEAR, MODE_BIN_COUNT, MODE_BIN_SCAN: each tile's first entry, MODE_BIN_SCATTER), then MODE_TILE: a
+// workgroup a tile rasterizes its segments twice — the nearest depth, then the coverage and the light — into shared
+// memory, as MODE_DEPTH and MODE_ACCUM do into the accumulation, and writes the tile's pixels out once (the same integer
+// sums: the same picture, without the global atomics' traffic).
 
 #if defined(MODE_CLEAR) || defined(MODE_COMPOSITE)
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+#elif defined(MODE_TILE)
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+#elif defined(MODE_BIN_SCAN)
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
 #else
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+#endif
+
+#if defined(MODE_BIN_CLEAR) || defined(MODE_BIN_COUNT) || defined(MODE_BIN_SCAN) || defined(MODE_BIN_SCATTER) || defined(MODE_TILE)
+#define MODE_BINNED
 #endif
 
 #ifdef MODE_POINTS
@@ -76,13 +90,14 @@ layout(set = 0, binding = 1, std430) restrict buffer Accum {
 }
 accum;
 
-#if defined(MODE_POINTS) || defined(MODE_DEPTH) || defined(MODE_ACCUM)
+#if defined(MODE_POINTS) || defined(MODE_DEPTH) || defined(MODE_ACCUM) || defined(MODE_BINNED)
 // Milestone 288: the frame's strand points (a set's from push.offset): their place on the screen (pixels, the depth
 // buffer's value, the view depth; w <= 0 behind the camera), and their light (rgb, half floats), the grass's fade with
 // the camera distance, their motion (half floats).
 struct StrandPoint {
 	vec4 screen;
-	uvec4 data; // x packHalf2x16(r, g), y packHalf2x16(b, fade), z packHalf2x16(motion), w -
+	uvec4 data; // x packHalf2x16(r, g), y packHalf2x16(b, fade: the tip's and the grass's range's), z packHalf2x16(motion),
+	// w the strand's width there (m, float bits; fewer strands drawn wider)
 };
 layout(set = 0, binding = 19, std430) restrict buffer Points {
 	StrandPoint data[];
@@ -90,15 +105,33 @@ layout(set = 0, binding = 19, std430) restrict buffer Points {
 points;
 layout(push_constant, std430) uniform Push {
 	uint offset; // the set's first point
-	uint pad0;
+	uint capacity; // the tiles' entries' (the tiled path)
 	uint pad1;
 	uint pad2;
 }
 push;
 #endif
 
-#if defined(MODE_DEPTH) || defined(MODE_ACCUM)
+#if defined(MODE_DEPTH) || defined(MODE_ACCUM) || defined(MODE_TILE)
 layout(set = 0, binding = 2) uniform sampler2D depth_buffer;
+#endif
+
+#ifdef MODE_BINNED
+#define TILE_SIZE 16
+// The tiles: their entries' counts, their fill (scatter), their first entries' indices (three arrays of the rectangle's
+// tiles, row by row); the entries: segments, by their first point's index.
+layout(set = 0, binding = 20, std430) restrict buffer Tiles {
+	uint data[];
+}
+tiles;
+layout(set = 0, binding = 21, std430) restrict buffer TileList {
+	uint data[];
+}
+tile_list;
+
+ivec2 tile_grid() {
+	return (frame.rect.xy + TILE_SIZE - 1) / TILE_SIZE;
+}
 #endif
 
 #ifdef MODE_COMPOSITE
@@ -168,7 +201,7 @@ layout(set = 0, binding = 17) uniform sampler2DArray sdfgi_lightprobe_texture;
 layout(set = 0, binding = 18) uniform sampler3D sdfgi_occlusion_cascades;
 #endif
 
-#if defined(MODE_POINTS) || defined(MODE_DEPTH) || defined(MODE_ACCUM)
+#if defined(MODE_POINTS) || defined(MODE_DEPTH) || defined(MODE_ACCUM) || defined(MODE_BIN_COUNT) || defined(MODE_BIN_SCATTER)
 // FellowEngine's wind (FellowWind3D, decision 0125) as the scene shader has it (decision 0423): the head of its weather
 // block, and its gusts.
 layout(set = 0, binding = 14, std140) uniform FellowWeatherBlock {
@@ -383,11 +416,12 @@ vec3 strand_at(StrandRef r, float t, bool p_previous, out vec3 r_tangent) {
 	return p;
 }
 
-#if defined(MODE_DEPTH) || defined(MODE_ACCUM)
+#endif
+
+#if defined(MODE_DEPTH) || defined(MODE_ACCUM) || defined(MODE_TILE)
 float pixel_depth(ivec2 p) {
 	return texelFetch(depth_buffer, p, 0).r;
 }
-#endif
 #endif
 
 #ifdef MODE_POINTS
@@ -751,6 +785,181 @@ uint accum_index(ivec2 p) {
 	return (uint(q.y) * uint(frame.rect.x) + uint(q.x)) * ACCUM_STRIDE;
 }
 
+#ifdef MODE_BIN_SCAN
+shared uint scan_sums[256];
+#endif
+
+#if defined(MODE_DEPTH) || defined(MODE_ACCUM) || defined(MODE_BINNED)
+// Milestone 288: whether the segment from point o to the next is drawn, its points' places, and how far beyond the line
+// between them its pixels may lie (its width and the coverage's spread, a pixel more).
+bool segment_drawn(uint o, out vec4 a, out vec4 b, out float margin) {
+	a = points.data[o].screen;
+	b = points.data[o + 1u].screen;
+	margin = 0.0;
+	if (a.w <= 0.0 || b.w <= 0.0) {
+		return false; // (a strand crossing the near plane: its segments there left out; a grass blade beyond its range)
+	}
+	if (unpackHalf2x16(points.data[o].data.y).y <= 0.0 && unpackHalf2x16(points.data[o + 1u].data.y).y <= 0.0) {
+		return false;
+	}
+	vec2 size = vec2(frame.sizes.xy);
+	if ((a.x < -8.0 && b.x < -8.0) || (a.y < -8.0 && b.y < -8.0) || (a.x > size.x + 8.0 && b.x > size.x + 8.0) || (a.y > size.y + 8.0 && b.y > size.y + 8.0)) {
+		return false;
+	}
+	float wa = uintBitsToFloat(points.data[o].data.w) * frame.camera_position.w / a.w;
+	float wb = uintBitsToFloat(points.data[o + 1u].data.w) * frame.camera_position.w / b.w;
+	margin = 0.75 * max(wa, wb) + 0.5 * MIN_SPREAD + 1.0;
+	return true;
+}
+#endif
+
+#if defined(MODE_DEPTH) || defined(MODE_ACCUM) || defined(MODE_TILE)
+// Where a segment's pixels go: the accumulation (MODE_DEPTH, MODE_ACCUM), or the tile's shared copy of it (MODE_TILE).
+#ifdef MODE_TILE
+shared uint tile_acc[TILE_SIZE * TILE_SIZE * ACCUM_STRIDE];
+shared float tile_scene[TILE_SIZE * TILE_SIZE];
+ivec2 tile_origin;
+uint acc_index(ivec2 p_px) {
+	ivec2 q = p_px - tile_origin;
+	return uint(q.y * TILE_SIZE + q.x) * ACCUM_STRIDE;
+}
+float scene_depth(ivec2 p_px) {
+	ivec2 q = p_px - tile_origin;
+	return tile_scene[q.y * TILE_SIZE + q.x];
+}
+#define ACC_ADD(m_i, m_v) atomicAdd(tile_acc[m_i], m_v)
+#define ACC_MIN(m_i, m_v) atomicMin(tile_acc[m_i], m_v)
+#define ACC_GET(m_i) tile_acc[m_i]
+#else
+uint acc_index(ivec2 p_px) {
+	return accum_index(p_px);
+}
+float scene_depth(ivec2 p_px) {
+	return pixel_depth(p_px);
+}
+#define ACC_ADD(m_i, m_v) atomicAdd(accum.data[m_i], m_v)
+#define ACC_MIN(m_i, m_v) atomicMin(accum.data[m_i], m_v)
+#define ACC_GET(m_i) accum.data[m_i]
+#endif
+
+// A segment (from point o to the next) rasterized within [p_clip_lo, p_clip_hi]: each segment a line of the strand's
+// true width, walked along its major axis a column at a time; at each pixel it covers in front of the scene, the nearest
+// strand's view depth (p_accum false) or its coverage as optical depth and its light and motion weighted by the coverage
+// and by its nearness to the nearest strand (p_accum true).
+void raster_segment(uint o, bool p_accum, ivec2 p_clip_lo, ivec2 p_clip_hi) {
+	vec4 a;
+	vec4 b;
+	float margin;
+	if (!segment_drawn(o, a, b, margin)) {
+		return;
+	}
+	uvec4 pd0 = points.data[o].data;
+	uvec4 pd1 = points.data[o + 1u].data;
+	vec2 bf0 = unpackHalf2x16(pd0.y);
+	vec2 bf1 = unpackHalf2x16(pd1.y);
+	// The strand's width in pixels at each end; its fade (the tips', the grass's range's).
+	float wa = uintBitsToFloat(pd0.w) * frame.camera_position.w / a.w;
+	float wb = uintBitsToFloat(pd1.w) * frame.camera_position.w / b.w;
+	float fade0 = bf0.y;
+	float fade1 = bf1.y;
+	vec3 light0 = vec3(0.0);
+	vec3 light1 = vec3(0.0);
+	vec2 motion = vec2(0.0);
+	if (p_accum) {
+		light0 = vec3(unpackHalf2x16(pd0.x), bf0.x);
+		light1 = vec3(unpackHalf2x16(pd1.x), bf1.x);
+		motion = 0.5 * (unpackHalf2x16(pd0.z) + unpackHalf2x16(pd1.z)); // (the segment's: its points')
+	}
+
+	vec2 d = b.xy - a.xy;
+	bool steep = abs(d.y) > abs(d.x);
+	vec2 am = steep ? a.yx : a.xy; // (major, minor)
+	vec2 bm = steep ? b.yx : b.xy;
+	vec2 dm = bm - am;
+	float lo = min(am.x, bm.x);
+	float hi = max(am.x, bm.x);
+	float slope = abs(dm.x) > 1e-6 ? dm.y / dm.x : 0.0;
+	float lenf = sqrt(1.0 + slope * slope); // the segment's length per pixel along the major axis
+	int c0 = int(floor(lo));
+	int c1 = min(int(floor(hi)), c0 + MAX_COLUMNS - 1);
+	// (within the strands' screen rectangle: their boxes' projection, the screen's part of it; then the clip's)
+	ivec2 rect_lo = frame.sizes.zw;
+	ivec2 rect_hi = frame.sizes.zw + frame.rect.xy - 1;
+	int major_lo = steep ? rect_lo.y : rect_lo.x;
+	int major_hi = steep ? rect_hi.y : rect_hi.x;
+	int minor_lo = steep ? rect_lo.x : rect_lo.y;
+	int minor_hi = steep ? rect_hi.x : rect_hi.y;
+	int clip_major_lo = steep ? p_clip_lo.y : p_clip_lo.x;
+	int clip_major_hi = steep ? p_clip_hi.y : p_clip_hi.x;
+	int clip_minor_lo = steep ? p_clip_lo.x : p_clip_lo.y;
+	int clip_minor_hi = steep ? p_clip_hi.x : p_clip_hi.y;
+	c0 = max(max(c0, major_lo), clip_major_lo);
+	c1 = min(min(c1, major_hi), clip_major_hi);
+	for (int col = c0; col <= c1; col++) {
+		float xa = max(float(col), lo);
+		float xb = min(float(col + 1), hi);
+		float seg = xb - xa; // the column's share of the segment, along the major axis
+		if (seg <= 0.0) {
+			if (hi - lo > 1e-6) {
+				continue;
+			}
+			seg = 1.0; // a segment seen end on: a dot
+		}
+		float t = abs(dm.x) > 1e-6 ? clamp(((xa + xb) * 0.5 - am.x) / dm.x, 0.0, 1.0) : 0.5;
+		float ym = am.y + dm.y * t;
+		float wpx = mix(wa, wb, t);
+		float fade = mix(fade0, fade1, t);
+		vec3 light = mix(light0, light1, t);
+		// The strand's extent across the column (its width seen along the minor axis), spread over at least MIN_SPREAD
+		// pixels so that a thin strand's coverage moves smoothly between rows; its area kept.
+		float h = 0.5 * wpx * lenf;
+		float hh = max(h, 0.5 * MIN_SPREAD);
+		float scale = h / hh;
+		int r0 = max(int(floor(ym - hh)), minor_lo);
+		int r1 = min(min(int(floor(ym + hh)), r0 + MAX_ROWS - 1), minor_hi);
+		r0 = max(r0, clip_minor_lo);
+		r1 = min(r1, clip_minor_hi);
+		// Depth along the segment: the depth buffer's value is affine on the screen, 1 / view depth too.
+		float dbuf = mix(a.z, b.z, t);
+		float vdepth = 1.0 / mix(1.0 / a.w, 1.0 / b.w, t);
+		for (int row = r0; row <= r1; row++) {
+			float cov = (min(float(row + 1), ym + hh) - max(float(row), ym - hh)) * scale * seg;
+			if (cov <= 0.0) {
+				continue;
+			}
+			ivec2 px = steep ? ivec2(row, col) : ivec2(col, row);
+			// In front of the scene (the depth buffer is reversed: nearer is greater).
+			if (dbuf < scene_depth(px) - 1e-7) {
+				continue;
+			}
+			uint i = acc_index(px);
+			if (!p_accum) {
+				ACC_MIN(i, floatBitsToUint(vdepth));
+				continue;
+			}
+			float c = min(cov * fade, 0.999);
+			ACC_ADD(i + 1u, uint(-log(1.0 - c) * TAU_SCALE + 0.5));
+			float front = uintBitsToFloat(ACC_GET(i));
+			float w = c * exp(-max(vdepth - front, 0.0) / FRONT_THICKNESS);
+			uint wq = uint(w * LIGHT_SCALE + 0.5);
+			if (wq == 0u) {
+				continue;
+			}
+			ACC_ADD(i + 2u, wq);
+			vec3 lq = light * (float(wq) * LIGHT_PRECISION);
+			ACC_ADD(i + 3u, uint(lq.r + 0.5));
+			ACC_ADD(i + 4u, uint(lq.g + 0.5));
+			ACC_ADD(i + 5u, uint(lq.b + 0.5));
+			if ((frame.rect.w & 4) != 0) {
+				vec2 mq = round(motion * (float(wq) * MOTION_SCALE));
+				ACC_ADD(i + 6u, uint(int(mq.x)));
+				ACC_ADD(i + 7u, uint(int(mq.y)));
+			}
+		}
+	}
+}
+#endif
+
 #ifdef MODE_POINTS
 
 // A point relative to the camera on the screen: pixels (xy), the depth buffer's value (z), the view depth (w); w <= 0
@@ -851,7 +1060,10 @@ void main() {
 	vec3 tangent;
 	vec3 p = strand_at(r, t, false, tangent) - cam;
 	vec4 a = project(p);
-	uvec4 pd = uvec4(0u, packHalf2x16(vec2(0.0, range_fade)), 0u, 0u);
+	// The tips fade (as the ribbons' alpha); the strand's width (fewer strands drawn wider, decision 0249).
+	float fade = (1.0 - 0.7 * smoothstep(0.8, 1.0, t)) * range_fade;
+	uint width_bits = floatBitsToUint(mix(set_params.widths.x, set_params.widths.y, t) * set_params.widths.z);
+	uvec4 pd = uvec4(0u, packHalf2x16(vec2(0.0, fade)), 0u, width_bits);
 	if (a.w > 0.0) {
 		// Lit once at each point, the light interpolated along the segments (a highlight moves along the strand smoothly).
 		vec3 light = min(fogged(shade(r, p, tangent, t), p, a), vec3(256.0));
@@ -866,7 +1078,7 @@ void main() {
 				motion = clamp(0.5 * (mp.xy / mp.w - mc.xy / mc.w), vec2(-0.25), vec2(0.25));
 			}
 		}
-		pd = uvec4(packHalf2x16(light.rg), packHalf2x16(vec2(light.b, range_fade)), packHalf2x16(motion), 0u);
+		pd = uvec4(packHalf2x16(light.rg), packHalf2x16(vec2(light.b, fade)), packHalf2x16(motion), width_bits);
 	}
 	points.data[o].screen = a;
 	points.data[o].data = pd;
@@ -880,125 +1092,137 @@ void main() {
 	if (s >= set_params.info.w) {
 		return;
 	}
-	uint o = push.offset + uint(s * (segments + 1) + k);
-	vec4 a = points.data[o].screen;
-	vec4 b = points.data[o + 1u].screen;
-	if (a.w <= 0.0 || b.w <= 0.0) {
-		return; // (a strand crossing the near plane: its segments there left out; a grass blade beyond its range)
-	}
-	uvec4 pd0 = points.data[o].data;
-	uvec4 pd1 = points.data[o + 1u].data;
-	vec2 bf0 = unpackHalf2x16(pd0.y);
-	vec2 bf1 = unpackHalf2x16(pd1.y);
-	float range_fade = bf0.y;
-	if (range_fade <= 0.0) {
-		return;
-	}
-	float t0 = float(k) / float(segments);
-	float t1 = float(k + 1) / float(segments);
-	vec2 size = vec2(frame.sizes.xy);
-	if ((a.x < -8.0 && b.x < -8.0) || (a.y < -8.0 && b.y < -8.0) || (a.x > size.x + 8.0 && b.x > size.x + 8.0) || (a.y > size.y + 8.0 && b.y > size.y + 8.0)) {
-		return;
-	}
-	// The strand's width in pixels at each end (fewer strands drawn wider, decision 0249).
-	float width0 = mix(set_params.widths.x, set_params.widths.y, t0) * set_params.widths.z;
-	float width1 = mix(set_params.widths.x, set_params.widths.y, t1) * set_params.widths.z;
-	float wa = width0 * frame.camera_position.w / a.w;
-	float wb = width1 * frame.camera_position.w / b.w;
-	// The tips fade (as the ribbons' alpha).
-	float fade0 = 1.0 - 0.7 * smoothstep(0.8, 1.0, t0);
-	float fade1 = 1.0 - 0.7 * smoothstep(0.8, 1.0, t1);
-	fade0 *= range_fade;
-	fade1 *= range_fade;
-
-#ifdef MODE_ACCUM
-	vec3 light0 = vec3(unpackHalf2x16(pd0.x), bf0.x);
-	vec3 light1 = vec3(unpackHalf2x16(pd1.x), bf1.x);
-	// (the segment's motion: its points')
-	vec2 motion = 0.5 * (unpackHalf2x16(pd0.z) + unpackHalf2x16(pd1.z));
+#ifdef MODE_DEPTH
+	raster_segment(push.offset + uint(s * (segments + 1) + k), false, frame.sizes.zw, frame.sizes.zw + frame.rect.xy - 1);
+#else
+	raster_segment(push.offset + uint(s * (segments + 1) + k), true, frame.sizes.zw, frame.sizes.zw + frame.rect.xy - 1);
+#endif
 #endif
 
-	vec2 d = b.xy - a.xy;
-	bool steep = abs(d.y) > abs(d.x);
-	vec2 am = steep ? a.yx : a.xy; // (major, minor)
-	vec2 bm = steep ? b.yx : b.xy;
-	vec2 dm = bm - am;
-	float lo = min(am.x, bm.x);
-	float hi = max(am.x, bm.x);
-	float slope = abs(dm.x) > 1e-6 ? dm.y / dm.x : 0.0;
-	float lenf = sqrt(1.0 + slope * slope); // the segment's length per pixel along the major axis
-	int c0 = int(floor(lo));
-	int c1 = min(int(floor(hi)), c0 + MAX_COLUMNS - 1);
-	// (within the strands' screen rectangle: their boxes' projection, the screen's part of it)
+#ifdef MODE_BIN_CLEAR
+	ivec2 grid = tile_grid();
+	uint n = uint(grid.x * grid.y) * 2u; // the counts and the fill
+	if (gl_GlobalInvocationID.x < n) {
+		tiles.data[gl_GlobalInvocationID.x] = 0u;
+	}
+#endif
+
+#if defined(MODE_BIN_COUNT) || defined(MODE_BIN_SCATTER)
+	int segments = set_params.info2.x;
+	int index = int(gl_GlobalInvocationID.x);
+	int s = index / segments;
+	int k = index - s * segments;
+	if (s >= set_params.info.w) {
+		return;
+	}
+	uint o = push.offset + uint(s * (segments + 1) + k);
+	vec4 a;
+	vec4 b;
+	float margin;
+	if (!segment_drawn(o, a, b, margin)) {
+		return;
+	}
+	// The tiles the segment's band (its width and the coverage's spread about it) crosses: those of its box within the
+	// band's reach of the line (a long diagonal segment's box holds many it does not cross).
 	ivec2 rect_lo = frame.sizes.zw;
 	ivec2 rect_hi = frame.sizes.zw + frame.rect.xy - 1;
-	int major_lo = steep ? rect_lo.y : rect_lo.x;
-	int major_hi = steep ? rect_hi.y : rect_hi.x;
-	int minor_lo = steep ? rect_lo.x : rect_lo.y;
-	int minor_hi = steep ? rect_hi.x : rect_hi.y;
-	c0 = max(c0, major_lo);
-	c1 = min(c1, major_hi);
-	for (int col = c0; col <= c1; col++) {
-		float xa = max(float(col), lo);
-		float xb = min(float(col + 1), hi);
-		float seg = xb - xa; // the column's share of the segment, along the major axis
-		if (seg <= 0.0) {
-			if (hi - lo > 1e-6) {
+	ivec2 lo = max(ivec2(floor(min(a.xy, b.xy) - margin)), rect_lo);
+	ivec2 hi = min(ivec2(floor(max(a.xy, b.xy) + margin)), rect_hi);
+	if (any(greaterThan(lo, hi))) {
+		return;
+	}
+	ivec2 grid = tile_grid();
+	ivec2 t0 = (lo - rect_lo) / TILE_SIZE;
+	ivec2 t1 = (hi - rect_lo) / TILE_SIZE;
+	vec2 d = b.xy - a.xy;
+	float dl = length(d);
+	vec2 dn = dl > 1e-6 ? d / dl : vec2(1.0, 0.0);
+	float reach = margin + float(TILE_SIZE) * 0.70711 + 1.0;
+	for (int ty = t0.y; ty <= t1.y; ty++) {
+		for (int tx = t0.x; tx <= t1.x; tx++) {
+			vec2 c = vec2(rect_lo) + (vec2(tx, ty) + 0.5) * float(TILE_SIZE);
+			vec2 rel = c - a.xy;
+			float along = clamp(dot(rel, dn), 0.0, dl);
+			if (length(rel - dn * along) > reach) {
 				continue;
 			}
-			seg = 1.0; // a segment seen end on: a dot
+			uint t = uint(ty * grid.x + tx);
+#ifdef MODE_BIN_COUNT
+			atomicAdd(tiles.data[t], 1u);
+#else
+			uint n = uint(grid.x * grid.y);
+			uint at = tiles.data[2u * n + t] + atomicAdd(tiles.data[n + t], 1u);
+			if (at < push.capacity) {
+				tile_list.data[at] = o;
+			}
+#endif
 		}
-		float t = abs(dm.x) > 1e-6 ? clamp(((xa + xb) * 0.5 - am.x) / dm.x, 0.0, 1.0) : 0.5;
-		float ym = am.y + dm.y * t;
-		float wpx = mix(wa, wb, t);
-		float fade = mix(fade0, fade1, t);
-#ifdef MODE_ACCUM
-		vec3 light = mix(light0, light1, t);
+	}
 #endif
-		// The strand's extent across the column (its width seen along the minor axis), spread over at least MIN_SPREAD
-		// pixels so that a thin strand's coverage moves smoothly between rows; its area kept.
-		float h = 0.5 * wpx * lenf;
-		float hh = max(h, 0.5 * MIN_SPREAD);
-		float scale = h / hh;
-		int r0 = max(int(floor(ym - hh)), minor_lo);
-		int r1 = min(min(int(floor(ym + hh)), r0 + MAX_ROWS - 1), minor_hi);
-		// Depth along the segment: the depth buffer's value is affine on the screen, 1 / view depth too.
-		float dbuf = mix(a.z, b.z, t);
-		float vdepth = 1.0 / mix(1.0 / a.w, 1.0 / b.w, t);
-		for (int row = r0; row <= r1; row++) {
-			float cov = (min(float(row + 1), ym + hh) - max(float(row), ym - hh)) * scale * seg;
-			if (cov <= 0.0) {
-				continue;
-			}
-			ivec2 px = steep ? ivec2(row, col) : ivec2(col, row);
-			// In front of the scene (the depth buffer is reversed: nearer is greater).
-			if (dbuf < pixel_depth(px) - 1e-7) {
-				continue;
-			}
-			uint i = accum_index(px);
-#ifdef MODE_DEPTH
-			atomicMin(accum.data[i], floatBitsToUint(vdepth));
+
+#ifdef MODE_BIN_SCAN
+	// Each tile's first entry: the counts' exclusive prefix sums (one workgroup: each invocation a run of tiles).
+	ivec2 grid = tile_grid();
+	uint n = uint(grid.x * grid.y);
+	uint per = (n + 255u) / 256u;
+	uint first = gl_LocalInvocationIndex * per;
+	uint last = min(first + per, n);
+	uint sum = 0u;
+	for (uint i = first; i < last; i++) {
+		sum += tiles.data[i];
+	}
+	scan_sums[gl_LocalInvocationIndex] = sum;
+	barrier();
+	if (gl_LocalInvocationIndex == 0u) {
+		uint run = 0u;
+		for (uint i = 0u; i < 256u; i++) {
+			uint v = scan_sums[i];
+			scan_sums[i] = run;
+			run += v;
+		}
+	}
+	barrier();
+	uint run = scan_sums[gl_LocalInvocationIndex];
+	for (uint i = first; i < last; i++) {
+		tiles.data[2u * n + i] = run;
+		run += tiles.data[i];
+	}
 #endif
-#ifdef MODE_ACCUM
-			float c = min(cov * fade, 0.999);
-			atomicAdd(accum.data[i + 1u], uint(-log(1.0 - c) * TAU_SCALE + 0.5));
-			float front = uintBitsToFloat(accum.data[i]);
-			float w = c * exp(-max(vdepth - front, 0.0) / FRONT_THICKNESS);
-			uint wq = uint(w * LIGHT_SCALE + 0.5);
-			if (wq == 0u) {
-				continue;
+
+#ifdef MODE_TILE
+	ivec2 grid = tile_grid();
+	ivec2 tile = ivec2(gl_WorkGroupID.xy);
+	uint lid = gl_LocalInvocationIndex;
+	ivec2 rect_lo = frame.sizes.zw;
+	ivec2 rect_hi = frame.sizes.zw + frame.rect.xy - 1;
+	tile_origin = rect_lo + tile * TILE_SIZE;
+	ivec2 px = tile_origin + ivec2(gl_LocalInvocationID.xy);
+	bool inside = all(lessThanEqual(px, rect_hi));
+	tile_acc[lid * ACCUM_STRIDE] = floatBitsToUint(3.0e38);
+	for (uint j = 1u; j < ACCUM_STRIDE; j++) {
+		tile_acc[lid * ACCUM_STRIDE + j] = 0u;
+	}
+	tile_scene[lid] = inside ? pixel_depth(px) : 2.0;
+	barrier();
+	uint n = uint(grid.x * grid.y);
+	uint t = uint(tile.y * grid.x + tile.x);
+	uint count = tiles.data[t];
+	uint first = tiles.data[2u * n + t];
+	ivec2 clip_lo = tile_origin;
+	ivec2 clip_hi = min(tile_origin + TILE_SIZE - 1, rect_hi);
+	for (int phase = 0; phase < 2; phase++) {
+		for (uint base = 0u; base < count; base += 256u) {
+			uint e = base + lid;
+			if (e < count && first + e < push.capacity) {
+				raster_segment(tile_list.data[first + e], phase == 1, clip_lo, clip_hi);
 			}
-			atomicAdd(accum.data[i + 2u], wq);
-			vec3 lq = light * (float(wq) * LIGHT_PRECISION);
-			atomicAdd(accum.data[i + 3u], uint(lq.r + 0.5));
-			atomicAdd(accum.data[i + 4u], uint(lq.g + 0.5));
-			atomicAdd(accum.data[i + 5u], uint(lq.b + 0.5));
-			if ((frame.rect.w & 4) != 0) {
-				vec2 mq = round(motion * (float(wq) * MOTION_SCALE));
-				atomicAdd(accum.data[i + 6u], uint(int(mq.x)));
-				atomicAdd(accum.data[i + 7u], uint(int(mq.y)));
-			}
-#endif
+		}
+		barrier();
+	}
+	if (inside) {
+		uint gi = accum_index(px);
+		for (uint j = 0u; j < ACCUM_STRIDE; j++) {
+			accum.data[gi + j] = tile_acc[lid * ACCUM_STRIDE + j];
 		}
 	}
 #endif

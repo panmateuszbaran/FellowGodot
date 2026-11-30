@@ -167,6 +167,11 @@ private:
 		MODE_POINTS_ARRAY,
 		MODE_DEPTH,
 		MODE_ACCUM,
+		MODE_BIN_CLEAR, // milestone 288: the tiled path
+		MODE_BIN_COUNT,
+		MODE_BIN_SCAN,
+		MODE_BIN_SCATTER,
+		MODE_TILE,
 		MODE_COMPOSITE,
 		MODE_MAX
 	};
@@ -185,6 +190,10 @@ private:
 	uint32_t accum_pixels = 0; // its capacity
 	RID points; // milestone 288: the frame's strand points (32 bytes each)
 	uint32_t points_capacity = 0;
+	RID tiles; // milestone 288: the tiled path's tiles (counts, fill, first entries) and entries
+	uint32_t tiles_capacity = 0;
+	RID tile_list;
+	uint32_t tile_list_capacity = 0;
 
 	RID nearest_sampler;
 	RID linear_sampler;
