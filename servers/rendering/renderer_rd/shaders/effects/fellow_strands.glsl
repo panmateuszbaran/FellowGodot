@@ -4,7 +4,7 @@
 
 #VERSION_DEFINES
 
-#ifdef MODE_ACCUM
+#ifdef MODE_POINTS
 #extension GL_EXT_samplerless_texture_functions : enable // the virtual shadow map's pool read by texel
 #endif
 
@@ -12,14 +12,16 @@
 // with their coverage, instead of camera-facing ribbons whose coverage is dithered.
 //
 // MODE_CLEAR      per pixel of the strands' screen rectangle: the accumulation cleared;
-// MODE_DEPTH      per segment of every strand of a set: the nearest strand's view depth at each pixel it covers in
-//                 front of the depth buffer;
-// MODE_ACCUM      per segment: the segment lit at its middle by the directional lights as the ribbons' material lights it
-//                 (Kajiya-Kay's diffuse, two shifted highlights, light through it from behind, the hair's own deep
-//                 opacity, the lights' shadow maps) and by the environment's ambient light and sky, and at each pixel
-//                 its coverage (the strand's width × its length in the pixel, box-filtered over at least 1.5 pixels
-//                 across) added as optical depth, and its light weighted by the coverage and by how near it is to the
-//                 nearest strand (the front strands' light dominates, as front-to-back compositing would give);
+// MODE_POINTS     per point of every strand of a set (milestone 288: once, not at both ends of two segments): its place on
+//                 the screen, its light — as the ribbons' material lights it (Kajiya-Kay's diffuse, two shifted
+//                 highlights, light through it from behind, the hair's own deep opacity, the lights' shadow maps), the
+//                 environment's ambient light and sky, fogged — and its motion;
+// MODE_DEPTH      per segment (its two points): the nearest strand's view depth at each pixel it covers in front of the
+//                 depth buffer;
+// MODE_ACCUM      per segment: at each pixel its coverage (the strand's width × its length in the pixel, box-filtered over
+//                 at least 1.2 pixels across) added as optical depth, and its light (its points' interpolated) weighted
+//                 by the coverage and by how near it is to the nearest strand (the front strands' light dominates, as
+//                 front-to-back compositing would give);
 // MODE_COMPOSITE  per pixel: the strands' average light over the colour buffer by 1 - exp(-optical depth).
 
 #if defined(MODE_CLEAR) || defined(MODE_COMPOSITE)
@@ -28,7 +30,7 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 #endif
 
-#ifdef MODE_ACCUM
+#ifdef MODE_POINTS
 #include "../light_data_inc.glsl"
 #include "../oct_inc.glsl"
 #endif
@@ -74,6 +76,27 @@ layout(set = 0, binding = 1, std430) restrict buffer Accum {
 }
 accum;
 
+#if defined(MODE_POINTS) || defined(MODE_DEPTH) || defined(MODE_ACCUM)
+// Milestone 288: the frame's strand points (a set's from push.offset): their place on the screen (pixels, the depth
+// buffer's value, the view depth; w <= 0 behind the camera), and their light (rgb, half floats), the grass's fade with
+// the camera distance, their motion (half floats).
+struct StrandPoint {
+	vec4 screen;
+	uvec4 data; // x packHalf2x16(r, g), y packHalf2x16(b, fade), z packHalf2x16(motion), w -
+};
+layout(set = 0, binding = 19, std430) restrict buffer Points {
+	StrandPoint data[];
+}
+points;
+layout(push_constant, std430) uniform Push {
+	uint offset; // the set's first point
+	uint pad0;
+	uint pad1;
+	uint pad2;
+}
+push;
+#endif
+
 #if defined(MODE_DEPTH) || defined(MODE_ACCUM)
 layout(set = 0, binding = 2) uniform sampler2D depth_buffer;
 #endif
@@ -83,7 +106,7 @@ layout(rgba16f, set = 0, binding = 3) uniform restrict image2D color_buffer;
 layout(rg16f, set = 0, binding = 9) uniform restrict writeonly image2D velocity_buffer; // the motion vectors (TAA, FSR)
 #endif
 
-#ifdef MODE_ACCUM
+#ifdef MODE_POINTS
 #if defined(FELLOW_RADIANCE_ARRAY)
 layout(set = 0, binding = 4) uniform sampler2DArray radiance_octmap;
 #else
@@ -145,7 +168,7 @@ layout(set = 0, binding = 17) uniform sampler2DArray sdfgi_lightprobe_texture;
 layout(set = 0, binding = 18) uniform sampler3D sdfgi_occlusion_cascades;
 #endif
 
-#if defined(MODE_DEPTH) || defined(MODE_ACCUM)
+#if defined(MODE_POINTS) || defined(MODE_DEPTH) || defined(MODE_ACCUM)
 // FellowEngine's wind (FellowWind3D, decision 0125) as the scene shader has it (decision 0423): the head of its weather
 // block, and its gusts.
 layout(set = 0, binding = 14, std140) uniform FellowWeatherBlock {
@@ -360,12 +383,14 @@ vec3 strand_at(StrandRef r, float t, bool p_previous, out vec3 r_tangent) {
 	return p;
 }
 
+#if defined(MODE_DEPTH) || defined(MODE_ACCUM)
 float pixel_depth(ivec2 p) {
 	return texelFetch(depth_buffer, p, 0).r;
 }
 #endif
+#endif
 
-#ifdef MODE_ACCUM
+#ifdef MODE_POINTS
 // A directional light's shadow map at a point (relative to the camera), as the gas volumes read the sun's
 // (fellow_gas_render.glsl), but sharper: the hair's ribbons are in the map (they cast the shadows), and a strand
 // 1 / SHADOW_SHARPNESS behind the nearest caster gets 1 / e of the light.
@@ -647,7 +672,7 @@ vec3 shade(StrandRef r, vec3 p_rel, vec3 p_tangent, float p_t) {
 }
 #endif
 
-#ifdef MODE_ACCUM
+#ifdef MODE_POINTS
 // The environment's fog at a point (view space; its screen UV for the volumetric fog), as the scene shader's: rgb
 // premultiplied, a the transmittance (decision 0421).
 vec4 strand_fog(vec3 p_view, vec2 p_uv) {
@@ -726,7 +751,7 @@ uint accum_index(ivec2 p) {
 	return (uint(q.y) * uint(frame.rect.x) + uint(q.x)) * ACCUM_STRIDE;
 }
 
-#if defined(MODE_DEPTH) || defined(MODE_ACCUM)
+#ifdef MODE_POINTS
 
 // A point relative to the camera on the screen: pixels (xy), the depth buffer's value (z), the view depth (w); w <= 0
 // behind the camera.
@@ -801,6 +826,52 @@ void main() {
 	imageStore(color_buffer, p, vec4(mix(c.rgb, light, alpha), c.a));
 #endif
 
+#ifdef MODE_POINTS
+	int points_a_strand = set_params.info2.x + 1;
+	int index = int(gl_GlobalInvocationID.x);
+	int s = index / points_a_strand;
+	int k = index - s * points_a_strand;
+	if (s >= set_params.info.w) {
+		return;
+	}
+	uint o = push.offset + uint(index);
+	StrandRef r = strand_ref(s);
+	float t = float(k) / float(set_params.info2.x);
+	vec3 cam = frame.camera_position.xyz;
+	// Decision 0422: grass blades thin out over the band before their range's end (the meshes taking over there).
+	float range_fade = 1.0;
+	if (r.grass) {
+		range_fade = 1.0 - smoothstep(set_params.grass_range.x - set_params.grass_range.y, set_params.grass_range.x, length(r.root - cam));
+		if (range_fade <= 0.0) {
+			points.data[o].screen = vec4(0.0, 0.0, 0.0, -1.0);
+			points.data[o].data = uvec4(0u);
+			return;
+		}
+	}
+	vec3 tangent;
+	vec3 p = strand_at(r, t, false, tangent) - cam;
+	vec4 a = project(p);
+	uvec4 pd = uvec4(0u, packHalf2x16(vec2(0.0, range_fade)), 0u, 0u);
+	if (a.w > 0.0) {
+		// Lit once at each point, the light interpolated along the segments (a highlight moves along the strand smoothly).
+		vec3 light = min(fogged(shade(r, p, tangent, t), p, a), vec3(256.0));
+		// The motion vector (as the scene shader's: the last frame's position less this one's, in UV, without the jitter);
+		// the guides' two halves the same give none.
+		vec2 motion = vec2(0.0);
+		if ((frame.rect.w & 4) != 0) {
+			vec3 unused;
+			vec4 mc = frame.motion_current * vec4(p, 1.0);
+			vec4 mp = frame.motion_previous * vec4(strand_at(r, t, true, unused) - cam, 1.0);
+			if (mc.w > 1e-4 && mp.w > 1e-4) {
+				motion = clamp(0.5 * (mp.xy / mp.w - mc.xy / mc.w), vec2(-0.25), vec2(0.25));
+			}
+		}
+		pd = uvec4(packHalf2x16(light.rg), packHalf2x16(vec2(light.b, range_fade)), packHalf2x16(motion), 0u);
+	}
+	points.data[o].screen = a;
+	points.data[o].data = pd;
+#endif
+
 #if defined(MODE_DEPTH) || defined(MODE_ACCUM)
 	int segments = set_params.info2.x;
 	int index = int(gl_GlobalInvocationID.x);
@@ -809,27 +880,22 @@ void main() {
 	if (s >= set_params.info.w) {
 		return;
 	}
-	StrandRef r = strand_ref(s);
+	uint o = push.offset + uint(s * (segments + 1) + k);
+	vec4 a = points.data[o].screen;
+	vec4 b = points.data[o + 1u].screen;
+	if (a.w <= 0.0 || b.w <= 0.0) {
+		return; // (a strand crossing the near plane: its segments there left out; a grass blade beyond its range)
+	}
+	uvec4 pd0 = points.data[o].data;
+	uvec4 pd1 = points.data[o + 1u].data;
+	vec2 bf0 = unpackHalf2x16(pd0.y);
+	vec2 bf1 = unpackHalf2x16(pd1.y);
+	float range_fade = bf0.y;
+	if (range_fade <= 0.0) {
+		return;
+	}
 	float t0 = float(k) / float(segments);
 	float t1 = float(k + 1) / float(segments);
-	vec3 cam = frame.camera_position.xyz;
-	// Decision 0422: grass blades thin out over the band before their range's end (the meshes taking over there).
-	float range_fade = 1.0;
-	if (r.grass) {
-		range_fade = 1.0 - smoothstep(set_params.grass_range.x - set_params.grass_range.y, set_params.grass_range.x, length(r.root - cam));
-		if (range_fade <= 0.0) {
-			return;
-		}
-	}
-	vec3 tangent0;
-	vec3 tangent1;
-	vec3 p0 = strand_at(r, t0, false, tangent0) - cam;
-	vec3 p1 = strand_at(r, t1, false, tangent1) - cam;
-	vec4 a = project(p0);
-	vec4 b = project(p1);
-	if (a.w <= 0.0 || b.w <= 0.0) {
-		return; // (a strand crossing the near plane: its segments there left out)
-	}
 	vec2 size = vec2(frame.sizes.xy);
 	if ((a.x < -8.0 && b.x < -8.0) || (a.y < -8.0 && b.y < -8.0) || (a.x > size.x + 8.0 && b.x > size.x + 8.0) || (a.y > size.y + 8.0 && b.y > size.y + 8.0)) {
 		return;
@@ -846,21 +912,10 @@ void main() {
 	fade1 *= range_fade;
 
 #ifdef MODE_ACCUM
-	// Lit at both ends, the light interpolated along the segment (a highlight moves along the strand smoothly).
-	vec3 light0 = min(fogged(shade(r, p0, tangent0, t0), p0, a), vec3(256.0));
-	vec3 light1 = min(fogged(shade(r, p1, tangent1, t1), p1, b), vec3(256.0));
-	// The motion vector (as the scene shader's: the last frame's position less this one's, in UV, without the jitter), of
-	// the segment's middle; the guides' two halves the same give none.
-	vec2 motion = vec2(0.0);
-	if ((frame.rect.w & 4) != 0) {
-		float tm = 0.5 * (t0 + t1);
-		vec3 unused;
-		vec4 mc = frame.motion_current * vec4(strand_at(r, tm, false, unused) - cam, 1.0);
-		vec4 mp = frame.motion_previous * vec4(strand_at(r, tm, true, unused) - cam, 1.0);
-		if (mc.w > 1e-4 && mp.w > 1e-4) {
-			motion = clamp(0.5 * (mp.xy / mp.w - mc.xy / mc.w), vec2(-0.25), vec2(0.25));
-		}
-	}
+	vec3 light0 = vec3(unpackHalf2x16(pd0.x), bf0.x);
+	vec3 light1 = vec3(unpackHalf2x16(pd1.x), bf1.x);
+	// (the segment's motion: its points')
+	vec2 motion = 0.5 * (unpackHalf2x16(pd0.z) + unpackHalf2x16(pd1.z));
 #endif
 
 	vec2 d = b.xy - a.xy;

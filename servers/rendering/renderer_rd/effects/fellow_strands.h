@@ -163,9 +163,10 @@ private:
 
 	enum Mode {
 		MODE_CLEAR,
+		MODE_POINTS, // milestone 288: each strand point placed and lit once
+		MODE_POINTS_ARRAY,
 		MODE_DEPTH,
 		MODE_ACCUM,
-		MODE_ACCUM_ARRAY,
 		MODE_COMPOSITE,
 		MODE_MAX
 	};
@@ -182,6 +183,8 @@ private:
 	RID frame_ubo;
 	RID accum;
 	uint32_t accum_pixels = 0; // its capacity
+	RID points; // milestone 288: the frame's strand points (32 bytes each)
+	uint32_t points_capacity = 0;
 
 	RID nearest_sampler;
 	RID linear_sampler;

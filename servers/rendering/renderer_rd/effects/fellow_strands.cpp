@@ -48,6 +48,7 @@ FellowStrands *FellowStrands::singleton = nullptr;
 SafeNumeric<uint32_t> FellowStrands::next_id;
 
 static constexpr uint32_t STRANDS_ACCUM_STRIDE = 8; // fellow_strands.glsl's ACCUM_STRIDE
+static constexpr uint32_t STRANDS_POINT_BYTES = 32; // fellow_strands.glsl's StrandPoint
 static constexpr float STRANDS_SEGMENT_PIXELS = 8.0f;
 static constexpr float STRANDS_DEPTH_COVERAGE = 0.5f; // decision 0420
 
@@ -80,9 +81,10 @@ uint32_t FellowStrands::allocate_id() {
 FellowStrands::FellowStrands() {
 	Vector<String> modes;
 	modes.push_back("\n#define MODE_CLEAR\n");
+	modes.push_back("\n#define MODE_POINTS\n");
+	modes.push_back("\n#define MODE_POINTS\n#define FELLOW_RADIANCE_ARRAY\n");
 	modes.push_back("\n#define MODE_DEPTH\n");
 	modes.push_back("\n#define MODE_ACCUM\n");
-	modes.push_back("\n#define MODE_ACCUM\n#define FELLOW_RADIANCE_ARRAY\n");
 	modes.push_back("\n#define MODE_COMPOSITE\n");
 	const uint32_t max_directional = RendererRD::LightStorage::get_singleton() ? RendererRD::LightStorage::get_singleton()->get_max_directional_lights() : 8;
 	shader.initialize(modes, "\n#define MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS " + itos(max_directional) + "\n#define SDFGI_OCT_SIZE " + itos(GI::SDFGI::LIGHTPROBE_OCT_SIZE) + "\n");
@@ -139,7 +141,7 @@ FellowStrands::~FellowStrands() {
 		}
 	}
 	sets.clear();
-	RID rids[] = { frame_ubo, accum, nearest_sampler, linear_sampler, linear_mip_sampler, linear_repeat_sampler, vsm_dummy_pool, vsm_dummy_buffer, velocity_dummy, weather_dummy, sdfgi_dummy };
+	RID rids[] = { frame_ubo, accum, points, nearest_sampler, linear_sampler, linear_mip_sampler, linear_repeat_sampler, vsm_dummy_pool, vsm_dummy_buffer, velocity_dummy, weather_dummy, sdfgi_dummy };
 	for (RID r : rids) {
 		if (r.is_valid()) {
 			RD::get_singleton()->free_rid(r);
@@ -470,7 +472,7 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 	TextureStorage *ts = TextureStorage::get_singleton();
 	RENDER_TIMESTAMP("FellowEngine Strands");
 	const bool array = RendererSceneRenderRD::get_singleton()->is_using_radiance_octmap_array();
-	const Mode accum_mode = array ? MODE_ACCUM_ARRAY : MODE_ACCUM;
+	const Mode points_mode = array ? MODE_POINTS_ARRAY : MODE_POINTS;
 	RID radiance = frame.radiance;
 	if (radiance.is_null()) {
 		radiance = ts->texture_rd_get_default(array ? TextureStorage::DEFAULT_RD_TEXTURE_2D_ARRAY_BLACK : TextureStorage::DEFAULT_RD_TEXTURE_BLACK);
@@ -504,16 +506,18 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 		LocalVector<RD::Uniform> uniforms;
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, frame_ubo));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, accum));
-		if (p_mode == MODE_DEPTH || p_mode == MODE_ACCUM || p_mode == MODE_ACCUM_ARRAY) {
+		const bool point_mode = p_mode == MODE_POINTS || p_mode == MODE_POINTS_ARRAY;
+		if (point_mode || p_mode == MODE_DEPTH || p_mode == MODE_ACCUM) {
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, Vector<RID>({ nearest_sampler, p_depth })));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 14, weather_ubo));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 15, Vector<RID>({ linear_repeat_sampler, gusts })));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 19, points));
 		}
 		if (p_mode == MODE_COMPOSITE) {
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 3, p_color));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 9, frame.velocity.is_valid() ? frame.velocity : _velocity_dummy()));
 		}
-		if (p_mode == MODE_ACCUM || p_mode == MODE_ACCUM_ARRAY) {
+		if (point_mode) {
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 4, Vector<RID>({ linear_mip_sampler, radiance })));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 5, frame.directional_lights.is_valid() ? frame.directional_lights : ls->get_directional_light_buffer()));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 6, Vector<RID>({ linear_sampler, atlas })));
@@ -548,6 +552,23 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 		return UniformSetCacheRD::get_singleton()->get_cache_vec(sh, 1, uniforms);
 	};
 
+	// Milestone 288: the frame's points buffer, grown to hold every set's points.
+	{
+		uint64_t needed = 0;
+		for (uint32_t id : frame_sets) {
+			if (const Set *s = sets.getptr(id)) {
+				needed += uint64_t(MAX(s->draw_segments, 1) + 1) * uint64_t(s->params.info[3]);
+			}
+		}
+		needed = MAX(needed, uint64_t(1));
+		if (needed > points_capacity) {
+			if (points.is_valid()) {
+				rd->free_rid(points);
+			}
+			points_capacity = uint32_t(MIN(needed + needed / 4, uint64_t(0x7FFFFFFF) / STRANDS_POINT_BYTES));
+			points = rd->storage_buffer_create(points_capacity * STRANDS_POINT_BYTES);
+		}
+	}
 	// Cleared over the rectangle.
 	{
 		RD::ComputeListID list = rd->compute_list_begin();
@@ -557,24 +578,31 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 		rd->compute_list_end();
 	}
 	uint64_t drawn = 0;
-	for (int pass = 0; pass < 2; pass++) {
-		const Mode mode = pass == 0 ? MODE_DEPTH : accum_mode;
+	// Milestone 288: the passes — the points (each placed, lit and moved once), then the segments between them twice
+	// (the nearest depth, then the coverage and the light); each set's points from its offset in the frame's buffer.
+	for (int pass = 0; pass < 3; pass++) {
+		const Mode mode = pass == 0 ? points_mode : (pass == 1 ? MODE_DEPTH : MODE_ACCUM);
 		// (milestone 288: the passes' own timestamps, rendering/fellow/profiling/pass_timestamps)
-		RENDER_TIMESTAMP(pass == 0 ? "FellowEngine Strands Depth" : "FellowEngine Strands Accumulate");
+		RENDER_TIMESTAMP(pass == 0 ? "FellowEngine Strands Points" : (pass == 1 ? "FellowEngine Strands Depth" : "FellowEngine Strands Accumulate"));
 		RD::ComputeListID list = rd->compute_list_begin();
 		rd->compute_list_bind_compute_pipeline(list, pipelines[mode]);
 		rd->compute_list_bind_uniform_set(list, frame_set(mode), 0);
+		uint32_t offset = 0;
 		for (uint32_t id : frame_sets) {
 			const Set *s = sets.getptr(id);
 			if (!s) {
 				continue;
 			}
-			const uint32_t segments = uint32_t(MAX(s->draw_segments, 1)) * uint32_t(s->params.info[3]);
+			const uint32_t strands = uint32_t(s->params.info[3]);
+			const uint32_t segments = uint32_t(MAX(s->draw_segments, 1));
+			uint32_t push[4] = { offset, 0, 0, 0 };
 			rd->compute_list_bind_uniform_set(list, strand_set(mode, *s), 1);
-			rd->compute_list_dispatch_threads(list, segments, 1, 1);
-			if (pass == 0) {
-				drawn += segments;
+			rd->compute_list_set_push_constant(list, push, sizeof(push));
+			rd->compute_list_dispatch_threads(list, (pass == 0 ? segments + 1 : segments) * strands, 1, 1);
+			if (pass == 1) {
+				drawn += segments * strands;
 			}
+			offset += (segments + 1) * strands;
 		}
 		rd->compute_list_end();
 	}
