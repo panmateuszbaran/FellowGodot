@@ -160,6 +160,7 @@ func _brazier(p_downwind: Vector3) -> void:
 	if fl:
 		fl.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
 	_volume.set("fire_light_range", 9.0)
+	_volume.set("fire_light_energy", 1.6) # (milestone 290: the smaller fire's light — half the emission — brought back up)
 	_volume.set("fire_light_smoothing", 0.15)
 	_emitter = _source(0.1)
 	_emitter.set("shape", 2) # a cylinder
@@ -259,7 +260,7 @@ func _process(delta: float) -> void:
 		# The rain or snow falling on it: less fuel burning, more smoke (and steam).
 		var falling: float = _rain.get("rain") # (its rain or its snow: the weather's intensity)
 		_emitter.set("fuel", _fuel * (1.0 - 0.7 * falling))
-		_emitter.set("smoke", _smoke + 0.45 * falling)
+		_emitter.set("smoke", _smoke + 1.0 * falling) # (milestone 290: 0.45 with the smoke four times as dense)
 	# A log burned through is a new one put on (someone keeps the fire).
 	_restock_t += delta
 	if _restock_t >= 3.0:
