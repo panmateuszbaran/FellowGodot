@@ -9,6 +9,24 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 290 — the showcase looked at on the RTX: Giulia's gown, the brazier, the osteria; a crash fixed (2026-11-30)
+
+- Decision 0430: Giulia's gown (MakeHuman's, its weights fitted from the legs under it) parted over the leading leg as
+  she walked — the thigh and the boot through it — and its hanging sleeves swung out at the hips. `FellowPerson`
+  rewrites the gown's skin weights once per mesh: below the hips each side follows its thigh (the shins more towards
+  the hem), the middle blended over 12 cm, the sleeves' drapes hanging partly from the chest. Closed in every phase of
+  the walk from the front and the side (`person_look.gd --skirt=0` for the old weights).
+- Decision 0431: the square's brazier grew, as its logs caught, into a column of pale flame two to three metres tall
+  under a large white cloud (followed over 16-44 s: its usual state, not decision 0413's passing flare). A smaller gas
+  box (its cells 5.7 cm instead of 9.8), less fuel from the emitter and the logs, thinner shorter-lived smoke, half the
+  turbulence: flames about half a metre that lick, a faint plume by day; the same GPU time. Its fire light raised to
+  match (1.6). Tools: `--burn_set_brazier=`, vectors in `--gas_set_<kind>=`.
+- Decision 0432: the persistent instance data (decision 0022) crashed when a frame wrote more entries than its list
+  holds (an instance paired with a soft-shadowed light is made again, its surfaces written once more): an overflowing
+  list now makes the regions catching up from it take every valid entry. Found giving the osteria's chandelier light a
+  size, whose four rods and ring threw dark wedges and bands over the walls; the chandelier now casts no shadow (soft
+  shadows cost 1-2 ms there).
+
 ## Milestone 289 — the strands' dense tiles shared (2026-11-30)
 
 - Decision 0429: a strand tile with more than `rendering/fellow/strands/tile_chunk` (2048) segments is rasterized by a

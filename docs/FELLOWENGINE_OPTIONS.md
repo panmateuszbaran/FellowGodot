@@ -849,7 +849,12 @@ Milestone 227 (decision 0369): footprints in the snow (`rooftops_crowd.gd`: `Fel
 radius 0.06 m, depth 0.1 m; tools: `--tracks=0`).
 Milestone 228 (decision 0370): the osteria fireplace's light dual paraboloid, its seam level (`rooftops_osteria.gd`;
 tools: `climb_look.gd --omni_dp_level=1`, `--omni_dp=fire_cube`). Milestone 229 (decision 0371): the stall keepers home
-at night (`rooftops_crowd.gd`).
+at night (`rooftops_crowd.gd`). Milestone 290: Giulia's gown skinned as a skirt (decision 0430; `fellow_person.gd`:
+`skirt_weights`, `SKIRT_GARMENTS`, `skirt_leg_top` 1, `skirt_leg_hem` 1, `skirt_band` 0.06 m, `skirt_shin` 0.6,
+`drape_body` 0.8, `DRAPE_LENGTH` 0.3 m; tools: `person_look.gd --skirt=0`, `--skirt_set=`); the brazier tamed (decision
+0431; `rooftops_fire.gd`'s `_brazier()`: the box 2.2 x 3.2 x 2.2 m, smoke dissipation 0.5 and density 1, turbulence 2,
+fuel 1.2, the logs' `flame_strength` 0.5, `fire_light_energy` 1.6; tools: `--burn_set_brazier=`, a vector in
+`--gas_set_<kind>=` as `x;y;z`); the osteria's chandelier casts no shadow (decision 0432; tools: `--chandelier_size=`).
 
 ## Vehicles' marks, smoke and sounds (milestone 79)
 
