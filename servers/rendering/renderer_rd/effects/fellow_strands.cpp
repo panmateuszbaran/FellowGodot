@@ -51,6 +51,7 @@ SafeNumeric<uint32_t> FellowStrands::next_id;
 static constexpr uint32_t STRANDS_ACCUM_STRIDE = 8; // fellow_strands.glsl's ACCUM_STRIDE
 static constexpr uint32_t STRANDS_POINT_BYTES = 32; // fellow_strands.glsl's StrandPoint
 static constexpr int32_t STRANDS_TILE = 16; // fellow_strands.glsl's TILE_SIZE
+static constexpr uint32_t STRANDS_TILE_CHUNK = 1024; // fellow_strands.glsl's TILE_CHUNK
 static constexpr float STRANDS_SEGMENT_PIXELS = 8.0f;
 static constexpr float STRANDS_DEPTH_COVERAGE = 0.5f; // decision 0420
 
@@ -92,6 +93,8 @@ FellowStrands::FellowStrands() {
 	modes.push_back("\n#define MODE_BIN_SCAN\n");
 	modes.push_back("\n#define MODE_BIN_SCATTER\n");
 	modes.push_back("\n#define MODE_TILE\n");
+	modes.push_back("\n#define MODE_TILE_DENSE_DEPTH\n");
+	modes.push_back("\n#define MODE_TILE_DENSE_ACCUM\n");
 	modes.push_back("\n#define MODE_COMPOSITE\n");
 	const uint32_t max_directional = RendererRD::LightStorage::get_singleton() ? RendererRD::LightStorage::get_singleton()->get_max_directional_lights() : 8;
 	shader.initialize(modes, "\n#define MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS " + itos(max_directional) + "\n#define SDFGI_OCT_SIZE " + itos(GI::SDFGI::LIGHTPROBE_OCT_SIZE) + "\n");
@@ -148,7 +151,7 @@ FellowStrands::~FellowStrands() {
 		}
 	}
 	sets.clear();
-	RID rids[] = { frame_ubo, accum, points, tiles, tile_list, nearest_sampler, linear_sampler, linear_mip_sampler, linear_repeat_sampler, vsm_dummy_pool, vsm_dummy_buffer, velocity_dummy, weather_dummy, sdfgi_dummy };
+	RID rids[] = { frame_ubo, accum, points, tiles, tile_list, tile_chunks, nearest_sampler, linear_sampler, linear_mip_sampler, linear_repeat_sampler, vsm_dummy_pool, vsm_dummy_buffer, velocity_dummy, weather_dummy, sdfgi_dummy };
 	for (RID r : rids) {
 		if (r.is_valid()) {
 			RD::get_singleton()->free_rid(r);
@@ -522,6 +525,7 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 19, points));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 20, tiles));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 21, tile_list));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 22, tile_chunks));
 		}
 		if (p_mode == MODE_COMPOSITE) {
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 3, p_color));
@@ -580,7 +584,7 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 		}
 		// The tiled path's tiles (counts, fill, first entries) and entries (a segment crosses one to four tiles mostly).
 		const Size2i grid = (frame_rect.size + Size2i(STRANDS_TILE - 1, STRANDS_TILE - 1)) / STRANDS_TILE;
-		const uint32_t tile_words = MAX(uint32_t(grid.x * grid.y) * 3, 3u);
+		const uint32_t tile_words = MAX(uint32_t(grid.x * grid.y) * 4, 4u);
 		if (tile_words > tiles_capacity) {
 			if (tiles.is_valid()) {
 				rd->free_rid(tiles);
@@ -595,6 +599,15 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 			}
 			tile_list_capacity = uint32_t(MIN(entries + entries / 4, uint64_t(0x7FFFFFFF) / 4));
 			tile_list = rd->storage_buffer_create(tile_list_capacity * 4);
+		}
+		// Milestone 289: the dense tiles' chunks (the indirect dispatch's three words, then a chunk's tile each).
+		const uint32_t chunk_words = 3 + tile_list_capacity / STRANDS_TILE_CHUNK + uint32_t(grid.x * grid.y);
+		if (chunk_words > tile_chunks_capacity) {
+			if (tile_chunks.is_valid()) {
+				rd->free_rid(tile_chunks);
+			}
+			tile_chunks_capacity = chunk_words + chunk_words / 4;
+			tile_chunks = rd->storage_buffer_create(tile_chunks_capacity * 4, {}, RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
 		}
 	}
 	const bool tiled = GLOBAL_GET_CACHED(bool, "rendering/fellow/strands/tiled");
@@ -614,7 +627,7 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 			}
 			const uint32_t strands = uint32_t(s->params.info[3]);
 			const uint32_t segments = uint32_t(MAX(s->draw_segments, 1));
-			uint32_t push[4] = { offset, tile_list_capacity, 0, 0 };
+			uint32_t push[4] = { offset, tile_list_capacity, tile_chunks_capacity - 3, 0 };
 			rd->compute_list_bind_uniform_set(list, strand_set(p_mode, *s), 1);
 			rd->compute_list_set_push_constant(list, push, sizeof(push));
 			rd->compute_list_dispatch_threads(list, (p_points ? segments + 1 : segments) * strands, 1, 1);
@@ -628,7 +641,7 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 		rd->compute_list_bind_compute_pipeline(list, pipelines[p_mode]);
 		rd->compute_list_bind_uniform_set(list, frame_set(p_mode), 0);
 		if (p_mode != MODE_CLEAR) {
-			uint32_t push[4] = { 0, tile_list_capacity, 0, 0 };
+			uint32_t push[4] = { 0, tile_list_capacity, tile_chunks_capacity - 3, 0 };
 			rd->compute_list_set_push_constant(list, push, sizeof(push));
 		}
 		if (p_groups) {
@@ -655,6 +668,17 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 		per_set(MODE_BIN_SCATTER, false);
 		RENDER_TIMESTAMP("FellowEngine Strands Tiles");
 		once(MODE_TILE, uint32_t(grid.x), uint32_t(grid.y), true);
+		// Milestone 289: the dense tiles, a workgroup a chunk of their entries (as many as the scan counted).
+		RENDER_TIMESTAMP("FellowEngine Strands Dense Tiles");
+		for (const Mode mode : { MODE_TILE_DENSE_DEPTH, MODE_TILE_DENSE_ACCUM }) {
+			RD::ComputeListID list = rd->compute_list_begin();
+			rd->compute_list_bind_compute_pipeline(list, pipelines[mode]);
+			rd->compute_list_bind_uniform_set(list, frame_set(mode), 0);
+			uint32_t push[4] = { 0, tile_list_capacity, tile_chunks_capacity - 3, 0 };
+			rd->compute_list_set_push_constant(list, push, sizeof(push));
+			rd->compute_list_dispatch_indirect(list, tile_chunks, 0);
+			rd->compute_list_end();
+		}
 	} else {
 		// Cleared over the rectangle; the segments' nearest depth, then their coverage and light.
 		once(MODE_CLEAR, frame_rect.size.x, frame_rect.size.y, false);

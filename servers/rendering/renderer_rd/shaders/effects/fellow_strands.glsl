@@ -28,11 +28,14 @@
 // tiles (MODE_BIN_CLEAR, MODE_BIN_COUNT, MODE_BIN_SCAN: each tile's first entry, MODE_BIN_SCATTER), then MODE_TILE: a
 // workgroup a tile rasterizes its segments twice — the nearest depth, then the coverage and the light — into shared
 // memory, as MODE_DEPTH and MODE_ACCUM do into the accumulation, and writes the tile's pixels out once (the same integer
-// sums: the same picture, without the global atomics' traffic).
+// sums: the same picture, without the global atomics' traffic). Milestone 289: a tile with more than TILE_CHUNK entries
+// is left (cleared) by MODE_TILE to MODE_TILE_DENSE_DEPTH and MODE_TILE_DENSE_ACCUM, a workgroup each TILE_CHUNK of its
+// entries, their shared results merged into the accumulation with atomics (dispatched indirectly: the chunks counted
+// by MODE_BIN_SCAN).
 
 #if defined(MODE_CLEAR) || defined(MODE_COMPOSITE)
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
-#elif defined(MODE_TILE)
+#elif defined(MODE_TILE) || defined(MODE_TILE_DENSE_DEPTH) || defined(MODE_TILE_DENSE_ACCUM)
 layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
 #elif defined(MODE_BIN_SCAN)
 layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
@@ -40,7 +43,10 @@ layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 #endif
 
-#if defined(MODE_BIN_CLEAR) || defined(MODE_BIN_COUNT) || defined(MODE_BIN_SCAN) || defined(MODE_BIN_SCATTER) || defined(MODE_TILE)
+#if defined(MODE_TILE) || defined(MODE_TILE_DENSE_DEPTH) || defined(MODE_TILE_DENSE_ACCUM)
+#define MODE_TILE_ANY
+#endif
+#if defined(MODE_BIN_CLEAR) || defined(MODE_BIN_COUNT) || defined(MODE_BIN_SCAN) || defined(MODE_BIN_SCATTER) || defined(MODE_TILE_ANY)
 #define MODE_BINNED
 #endif
 
@@ -106,20 +112,22 @@ points;
 layout(push_constant, std430) uniform Push {
 	uint offset; // the set's first point
 	uint capacity; // the tiles' entries' (the tiled path)
-	uint pad1;
+	uint pad1; // the dense tiles' chunks' room (milestone 289)
 	uint pad2;
 }
 push;
 #endif
 
-#if defined(MODE_DEPTH) || defined(MODE_ACCUM) || defined(MODE_TILE)
+#if defined(MODE_DEPTH) || defined(MODE_ACCUM) || defined(MODE_TILE_ANY)
 layout(set = 0, binding = 2) uniform sampler2D depth_buffer;
 #endif
 
 #ifdef MODE_BINNED
 #define TILE_SIZE 16
-// The tiles: their entries' counts, their fill (scatter), their first entries' indices (three arrays of the rectangle's
-// tiles, row by row); the entries: segments, by their first point's index.
+#define TILE_CHUNK 1024u // milestone 289: a tile's entries one workgroup takes at most
+// The tiles: their entries' counts, their fill (scatter), their first entries' indices, a dense tile's first chunk (four
+// arrays of the rectangle's tiles, row by row); the entries: segments, by their first point's index; the chunks: the
+// indirect dispatch's three words, then each chunk's tile.
 layout(set = 0, binding = 20, std430) restrict buffer Tiles {
 	uint data[];
 }
@@ -128,6 +136,10 @@ layout(set = 0, binding = 21, std430) restrict buffer TileList {
 	uint data[];
 }
 tile_list;
+layout(set = 0, binding = 22, std430) restrict buffer TileChunks {
+	uint data[];
+}
+tile_chunks;
 
 ivec2 tile_grid() {
 	return (frame.rect.xy + TILE_SIZE - 1) / TILE_SIZE;
@@ -418,7 +430,7 @@ vec3 strand_at(StrandRef r, float t, bool p_previous, out vec3 r_tangent) {
 
 #endif
 
-#if defined(MODE_DEPTH) || defined(MODE_ACCUM) || defined(MODE_TILE)
+#if defined(MODE_DEPTH) || defined(MODE_ACCUM) || defined(MODE_TILE_ANY)
 float pixel_depth(ivec2 p) {
 	return texelFetch(depth_buffer, p, 0).r;
 }
@@ -787,6 +799,7 @@ uint accum_index(ivec2 p) {
 
 #ifdef MODE_BIN_SCAN
 shared uint scan_sums[256];
+shared uint scan_chunks[256];
 #endif
 
 #if defined(MODE_DEPTH) || defined(MODE_ACCUM) || defined(MODE_BINNED)
@@ -813,9 +826,9 @@ bool segment_drawn(uint o, out vec4 a, out vec4 b, out float margin) {
 }
 #endif
 
-#if defined(MODE_DEPTH) || defined(MODE_ACCUM) || defined(MODE_TILE)
-// Where a segment's pixels go: the accumulation (MODE_DEPTH, MODE_ACCUM), or the tile's shared copy of it (MODE_TILE).
-#ifdef MODE_TILE
+#if defined(MODE_DEPTH) || defined(MODE_ACCUM) || defined(MODE_TILE_ANY)
+// Where a segment's pixels go: the accumulation (MODE_DEPTH, MODE_ACCUM), or the tile's shared copy of it (MODE_TILE_ANY).
+#ifdef MODE_TILE_ANY
 shared uint tile_acc[TILE_SIZE * TILE_SIZE * ACCUM_STRIDE];
 shared float tile_scene[TILE_SIZE * TILE_SIZE];
 ivec2 tile_origin;
@@ -1168,62 +1181,136 @@ void main() {
 	uint first = gl_LocalInvocationIndex * per;
 	uint last = min(first + per, n);
 	uint sum = 0u;
+	uint chunks = 0u;
 	for (uint i = first; i < last; i++) {
-		sum += tiles.data[i];
+		uint c = tiles.data[i];
+		sum += c;
+		chunks += c > TILE_CHUNK ? (c + TILE_CHUNK - 1u) / TILE_CHUNK : 0u;
 	}
 	scan_sums[gl_LocalInvocationIndex] = sum;
+	scan_chunks[gl_LocalInvocationIndex] = chunks;
 	barrier();
 	if (gl_LocalInvocationIndex == 0u) {
 		uint run = 0u;
+		uint chunk_run = 0u;
 		for (uint i = 0u; i < 256u; i++) {
 			uint v = scan_sums[i];
 			scan_sums[i] = run;
 			run += v;
+			uint w = scan_chunks[i];
+			scan_chunks[i] = chunk_run;
+			chunk_run += w;
 		}
+		// (milestone 289: the dense tiles' chunks, a workgroup each — the indirect dispatch's size, at most the room kept)
+		tile_chunks.data[0] = min(chunk_run, push.pad1);
+		tile_chunks.data[1] = 1u;
+		tile_chunks.data[2] = 1u;
 	}
 	barrier();
 	uint run = scan_sums[gl_LocalInvocationIndex];
+	uint chunk_run = scan_chunks[gl_LocalInvocationIndex];
 	for (uint i = first; i < last; i++) {
+		uint c = tiles.data[i];
 		tiles.data[2u * n + i] = run;
-		run += tiles.data[i];
+		run += c;
+		tiles.data[3u * n + i] = chunk_run;
+		if (c > TILE_CHUNK) {
+			uint k_n = (c + TILE_CHUNK - 1u) / TILE_CHUNK;
+			for (uint k = 0u; k < k_n; k++) {
+				if (chunk_run + k < push.pad1) {
+					tile_chunks.data[3u + chunk_run + k] = i;
+				}
+			}
+			chunk_run += k_n;
+		}
 	}
 #endif
 
-#ifdef MODE_TILE
+#ifdef MODE_TILE_ANY
 	ivec2 grid = tile_grid();
-	ivec2 tile = ivec2(gl_WorkGroupID.xy);
+	uint n = uint(grid.x * grid.y);
 	uint lid = gl_LocalInvocationIndex;
+#ifdef MODE_TILE
+	ivec2 tile = ivec2(gl_WorkGroupID.xy);
+	uint t = uint(tile.y * grid.x + tile.x);
+	uint begin = 0u;
+#else
+	// A dense tile's chunk (milestone 289).
+	uint chunk = gl_WorkGroupID.x;
+	uint t = tile_chunks.data[3u + chunk];
+	ivec2 tile = ivec2(int(t) % grid.x, int(t) / grid.x);
+	uint begin = (chunk - tiles.data[3u * n + t]) * TILE_CHUNK;
+#endif
 	ivec2 rect_lo = frame.sizes.zw;
 	ivec2 rect_hi = frame.sizes.zw + frame.rect.xy - 1;
 	tile_origin = rect_lo + tile * TILE_SIZE;
 	ivec2 px = tile_origin + ivec2(gl_LocalInvocationID.xy);
 	bool inside = all(lessThanEqual(px, rect_hi));
+	uint gi = inside ? accum_index(px) : 0u;
+	uint count = tiles.data[t];
+	uint first = tiles.data[2u * n + t];
+#ifdef MODE_TILE_DENSE_ACCUM
+	// (the nearest strand's depth: all the chunks' already merged)
+	tile_acc[lid * ACCUM_STRIDE] = inside ? accum.data[gi] : floatBitsToUint(3.0e38);
+#else
 	tile_acc[lid * ACCUM_STRIDE] = floatBitsToUint(3.0e38);
+#endif
 	for (uint j = 1u; j < ACCUM_STRIDE; j++) {
 		tile_acc[lid * ACCUM_STRIDE + j] = 0u;
 	}
+#ifdef MODE_TILE
+	if (count > TILE_CHUNK) {
+		// A dense tile: left cleared for its chunks.
+		if (inside) {
+			for (uint j = 0u; j < ACCUM_STRIDE; j++) {
+				accum.data[gi + j] = tile_acc[lid * ACCUM_STRIDE + j];
+			}
+		}
+		return; // (the whole workgroup: count is the tile's)
+	}
+#endif
 	tile_scene[lid] = inside ? pixel_depth(px) : 2.0;
 	barrier();
-	uint n = uint(grid.x * grid.y);
-	uint t = uint(tile.y * grid.x + tile.x);
-	uint count = tiles.data[t];
-	uint first = tiles.data[2u * n + t];
+	uint end = min(begin + TILE_CHUNK, count);
 	ivec2 clip_lo = tile_origin;
 	ivec2 clip_hi = min(tile_origin + TILE_SIZE - 1, rect_hi);
-	for (int phase = 0; phase < 2; phase++) {
-		for (uint base = 0u; base < count; base += 256u) {
+#if defined(MODE_TILE)
+	const int phase_first = 0;
+	const int phase_last = 1;
+#elif defined(MODE_TILE_DENSE_DEPTH)
+	const int phase_first = 0;
+	const int phase_last = 0;
+#else
+	const int phase_first = 1;
+	const int phase_last = 1;
+#endif
+	for (int phase = phase_first; phase <= phase_last; phase++) {
+		for (uint base = begin; base < end; base += 256u) {
 			uint e = base + lid;
-			if (e < count && first + e < push.capacity) {
+			if (e < end && first + e < push.capacity) {
 				raster_segment(tile_list.data[first + e], phase == 1, clip_lo, clip_hi);
 			}
 		}
 		barrier();
 	}
 	if (inside) {
-		uint gi = accum_index(px);
+#if defined(MODE_TILE)
 		for (uint j = 0u; j < ACCUM_STRIDE; j++) {
 			accum.data[gi + j] = tile_acc[lid * ACCUM_STRIDE + j];
 		}
+#elif defined(MODE_TILE_DENSE_DEPTH)
+		uint d = tile_acc[lid * ACCUM_STRIDE];
+		if (d != floatBitsToUint(3.0e38)) {
+			atomicMin(accum.data[gi], d);
+		}
+#else
+		for (uint j = 1u; j < ACCUM_STRIDE; j++) {
+			uint v = tile_acc[lid * ACCUM_STRIDE + j];
+			if (v != 0u) {
+				atomicAdd(accum.data[gi + j], v);
+			}
+		}
+#endif
 	}
 #endif
 }

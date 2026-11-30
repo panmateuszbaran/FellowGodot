@@ -172,6 +172,8 @@ private:
 		MODE_BIN_SCAN,
 		MODE_BIN_SCATTER,
 		MODE_TILE,
+		MODE_TILE_DENSE_DEPTH, // milestone 289: a dense tile's chunks
+		MODE_TILE_DENSE_ACCUM,
 		MODE_COMPOSITE,
 		MODE_MAX
 	};
@@ -194,6 +196,8 @@ private:
 	uint32_t tiles_capacity = 0;
 	RID tile_list;
 	uint32_t tile_list_capacity = 0;
+	RID tile_chunks; // milestone 289: the dense tiles' chunks (an indirect dispatch's arguments first)
+	uint32_t tile_chunks_capacity = 0;
 
 	RID nearest_sampler;
 	RID linear_sampler;
