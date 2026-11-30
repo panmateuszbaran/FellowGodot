@@ -6220,6 +6220,7 @@ void RenderForwardClustered::_fellow_screen_gather(RenderDataRD *p_render_data, 
 	params.pixel_footprint = 2.0f / MAX(1.0f, Math::abs(float(p_render_data->scene_data->cam_projection.columns[1][1]))) / float(MAX(1, size.y));
 	params.contact = CLAMP(Fellow::sdfgi_screen_gather_contact(), 0.0f, 1.0f); // (FellowEngine: decision 0433)
 	params.contact_reach = MAX(0.01f, Fellow::sdfgi_screen_gather_contact_reach());
+	params.screen_trace = MAX(0.0f, Fellow::sdfgi_screen_gather_screen_trace()); // (FellowEngine: decision 0434)
 	if (p_rt) {
 		params.ambient = fellow_ddgi_screen; // the internal size
 		params.ambient_size = size;

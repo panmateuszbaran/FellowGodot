@@ -83,6 +83,9 @@ public:
 		float pixel_footprint = 0.001; // a pixel's size at 1 m (metres)
 		float contact = 0.0; // the contact detail's strength (sdfgi/screen_gather_contact; decision 0433), 0: none
 		float contact_reach = 0.3; // metres
+		float screen_trace = 0.0; // the rays' first metres through the depth buffer (sdfgi/screen_gather_screen_trace; decision 0434), 0: none
+		int screen_trace_steps = 16;
+		float screen_trace_thickness = 0.25; // metres
 		RID ambient; // SDFGI's ambient buffer (RGBA16F, storage)
 		Size2i ambient_size;
 		// The probes (the grid's size): this frame's and the previous frame's.
@@ -149,7 +152,7 @@ private:
 		float trace[4];
 	};
 
-	struct UBO { // std140, as Params in fellow_sdf_gather.glsl (480 bytes)
+	struct UBO { // std140, as Params in fellow_sdf_gather.glsl (496 bytes)
 		float inv_projection[16];
 		float view_to_world[16];
 		float prev_world_to_clip[16];
@@ -165,6 +168,7 @@ private:
 		int32_t probes[4];
 		int32_t frame[4];
 		float temporal[4];
+		float screen_trace[4];
 	};
 
 	FellowSdfGatherShaderRD shader;

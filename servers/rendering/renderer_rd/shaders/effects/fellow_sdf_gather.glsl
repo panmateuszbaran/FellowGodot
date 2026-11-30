@@ -54,6 +54,7 @@ layout(set = 0, binding = 0, std140) uniform Params {
 	ivec4 probes; // xy the probe grid, z tile (pixels), w rays per probe
 	ivec4 frame; // x frame, y 1: the history is valid, z 1: persistent probes, w 1: the ray-traced hits' further bounces from the previous frame's probes
 	vec4 temporal; // xyz the previous frame's eye, w the pixels' history's largest frame count (0: the previous frame's resolve holds nothing)
+	vec4 screen_trace; // milestone 292: x the rays' screen trace (m; 0: none), y its steps, z the surfaces' thickness (m)
 }
 params;
 
@@ -287,6 +288,98 @@ vec3 ray_origin(vec3 p_pos, vec3 p_normal, vec3 p_dir, float p_distance) {
 	float cell = 1.0 / sdf_cascades_data.data[0].to_cell;
 	return p_pos + p_normal * (params.light.w * cell) + p_dir * (0.5 * cell);
 }
+
+// Milestone 292 (decision 0434, sdfgi/screen_gather_screen_trace): a ray's first metres marched through the depth
+// buffer before the distance field. The field's surface bias stops a ray within a cell of any surface (thin walls do not
+// leak), which closes gaps narrower than two cells and ends rays grazing a floor early: in outdoor shade (a gallery
+// behind columns, slatted shutters, a street) the first bounce was half a stop to three quarters too dark. On screen the
+// surfaces are where they are: a ray that passes in front of every depth sample on its way goes on into the field from
+// there; one that goes behind a sample by less than the surfaces' thickness has hit that surface, its light SDFGI's at
+// that point (as a hit in the field takes it). Off screen, or behind a surface by more than the thickness (what lies
+// behind it unknown), the field takes over from the last point seen free.
+
+// SDFGI's light at a surface point (world) seen from the side p_n faces: its voxel light half a cell off the surface (the
+// voxels around a surface carry its light), from the finest cascade that holds it.
+vec3 voxel_light_at(vec3 p_world, vec3 p_n) {
+	const float y_mult = params.sdf.z;
+	const vec3 grid = vec3(params.sdf.x);
+	const int cascade_count = int(params.sdf.y);
+	vec3 ps = vec3(p_world.x, p_world.y * y_mult, p_world.z);
+	vec3 ns = normalize(vec3(p_n.x, p_n.y * y_mult, p_n.z));
+	int c = -1;
+	vec3 uvw = vec3(0.0);
+	for (int j = 0; j < cascade_count; j++) {
+		vec3 cell = (ps - sdf_cascades_data.data[j].offset) * sdf_cascades_data.data[j].to_cell + ns * 0.5;
+		if (all(greaterThanEqual(cell, vec3(0.5))) && all(lessThanEqual(cell, grid - 0.5))) {
+			c = j;
+			uvw = cell / grid;
+			break;
+		}
+	}
+	vec3 light = vec3(0.0);
+	for (int j = 0; j < cascade_count; j++) {
+		if (j == c) { // (the same texture for every invocation that reads one)
+			vec3 voxel = texture(sampler3D(light_cascades[j], linear_sampler), uvw).rgb;
+			vec4 a0 = texture(sampler3D(aniso0_cascades[j], linear_sampler), uvw);
+			vec3 a1 = vec3(a0.a, texture(sampler3D(aniso1_cascades[j], linear_sampler), uvw).rg);
+			light = voxel * (dot(max(vec3(0.0), ns * a0.rgb), vec3(1.0)) + dot(max(vec3(0.0), -ns * a1), vec3(1.0)));
+		}
+	}
+	return light * params.light.x;
+}
+
+// 1: the ray hit a surface on screen (r_radiance its light); 0: go on in the field from r_reached metres along it.
+int screen_trace(vec3 p_pos, vec3 p_ng, vec3 p_dir, uint p_seed, out vec3 r_radiance, out float r_reached) {
+	r_radiance = vec3(0.0);
+	r_reached = 0.0;
+	const float reach = params.screen_trace.x;
+	const int steps = max(int(params.screen_trace.y), 1);
+	const float thickness = params.screen_trace.z;
+	const mat3 rot = mat3(params.view_to_world);
+	const vec3 eye = params.view_to_world[3].xyz;
+	vec3 start = p_pos + p_ng * 0.02;
+	float jitter = float(hash(p_seed) & 0xFFFFu) / 65536.0;
+	for (int i = 0; i < steps; i++) {
+		float s = (float(i) + jitter) / float(steps);
+		float t = reach * s * s + 0.03;
+		vec3 q = start + p_dir * t;
+		vec4 clip = params.world_to_clip * vec4(q, 1.0);
+		if (clip.w <= 0.0) {
+			return 0;
+		}
+		vec2 px = (clip.xy / clip.w * 0.5 + 0.5) * vec2(params.screen.xy) - 0.5;
+		ivec2 ip = ivec2(round(px));
+		if (any(lessThan(ip, ivec2(0))) || any(greaterThanEqual(ip, params.screen.xy))) {
+			return 0; // off screen: the field from the last point seen free
+		}
+		float d = texelFetch(depth_buffer, ip, 0).r;
+		if (d == 0.0) {
+			r_reached = t; // the sky there
+			continue;
+		}
+		vec3 surface = view_position(ip, d);
+		float ray_z = (transpose(rot) * (q - eye)).z;
+		float behind = surface.z - ray_z; // (view z is negative ahead: the ray beyond the surface when positive)
+		if (behind > 0.0) {
+			vec3 world = (params.view_to_world * vec4(surface, 1.0)).xyz;
+			if (abs(dot(world - p_pos, p_ng)) < 0.02 + 0.05 * t) {
+				r_reached = t; // the probe's own surface, grazed
+				continue;
+			}
+			if (behind < thickness + t * 0.05) {
+				vec3 n = normalize(rot * normalize(texelFetch(normal_roughness_buffer, ip, 0).xyz * 2.0 - 1.0));
+				if (dot(n, p_dir) > 0.0) {
+					n = -n;
+				}
+				r_radiance = voxel_light_at(world, n);
+				return 1;
+			}
+			return 0; // behind a surface by more than its thickness: what is there is unknown
+		}
+		r_reached = t;
+	}
+	return 0;
+}
 #else
 // The light the previous frame's screen probes gathered where a ray's hit was in view (their 2 x 2 around its
 // projection that lie on its surface), and how much of it they cover (0: none, DDGI's probes instead). The further
@@ -516,7 +609,21 @@ void main() {
 		if (below < 0.0) {
 			dir = normalize(dir - 2.0 * below * ng);
 		}
+#if !defined(FELLOW_TRACE_RT)
+		if (params.screen_trace.x > 0.0) {
+			vec3 hit_light;
+			float reached;
+			if (screen_trace(pos, ng, dir, h + ray * 7u, hit_light, reached) == 1) {
+				radiance = hit_light;
+			} else {
+				radiance = trace(ray_origin(pos, ng, dir, distance) + dir * reached, dir);
+			}
+		} else {
+			radiance = trace(ray_origin(pos, ng, dir, distance), dir);
+		}
+#else
 		radiance = trace(ray_origin(pos, ng, dir, distance), dir);
+#endif
 		if (any(isnan(radiance)) || any(isinf(radiance))) {
 			radiance = vec3(0.0);
 		}

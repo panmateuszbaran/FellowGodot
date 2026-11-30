@@ -640,6 +640,11 @@ inline float sdfgi_screen_gather_contact() {
 inline float sdfgi_screen_gather_contact_reach() {
 	return GLOBAL_GET_CACHED(float, "rendering/fellow/sdfgi/screen_gather_contact_reach");
 }
+// sdfgi/screen_gather_screen_trace (decision 0434): the SDF gather's rays' first metres marched through the depth buffer
+// before the distance field (0: off, the image unchanged).
+inline float sdfgi_screen_gather_screen_trace() {
+	return GLOBAL_GET_CACHED(float, "rendering/fellow/sdfgi/screen_gather_screen_trace");
+}
 // raytracing/reflections (decision 0084): where the environment enables SSR, a traced reflection per pixel up to
 // reflections_max_roughness in place of SSR (and of the probes' and the sky's specular light there).
 inline bool raytracing_reflections() {

@@ -144,6 +144,10 @@ void FellowSDFGather::process(const Params &p_params) {
 	u.temporal[1] = p_params.prev_eye.y;
 	u.temporal[2] = p_params.prev_eye.z;
 	u.temporal[3] = (pixel_history && p_params.pixel_history_valid) ? float(p_params.pixel_history) : 0.0f;
+	u.screen_trace[0] = p_params.rt ? 0.0f : p_params.screen_trace;
+	u.screen_trace[1] = float(p_params.screen_trace_steps);
+	u.screen_trace[2] = p_params.screen_trace_thickness;
+	u.screen_trace[3] = 0.0f;
 	RD::get_singleton()->buffer_update(ubo, 0, sizeof(UBO), &u);
 
 	const int cur = p_params.current & 1;
