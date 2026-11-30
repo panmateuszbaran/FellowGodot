@@ -188,7 +188,42 @@ func _open_front() -> void:
 		arrays[Mesh.ARRAY_INDEX] = keep
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+	_behind_walls(mesh)
 	mi.mesh = mesh
+
+
+## Milestone 293: the building's other ground-floor openings — the side facades' arched windows, the back's, its back
+## door — end inside the room: their glass at x ±4.65 and z −4.15, the door at z −4.2, the room's walls at x ±ROOM_X and
+## z ROOM_BACK. Their reveals came 0.1 m through the plaster, thin dark arches on the walls (the glass and the door face
+## out: unseen from inside). Every vertex of the ground floor inside the room goes to just behind the wall nearest it (the
+## reveals 0.1 m shallower from the street).
+func _behind_walls(p_mesh: ArrayMesh) -> void:
+	var redo: Array = [] # [surface, arrays, material, name]
+	for s in p_mesh.get_surface_count():
+		var arrays := p_mesh.surface_get_arrays(s)
+		var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var moved := 0
+		for i in v.size():
+			var p := v[i]
+			if p.y < -0.05 or p.y > ROOM_TOP or absf(p.x) > ROOM_X - 0.001 or p.z < ROOM_BACK + 0.001 or p.z > ROOM_FRONT - 0.3:
+				continue
+			var to_side := ROOM_X - absf(p.x)
+			var to_back := p.z - ROOM_BACK
+			if to_side < to_back:
+				p.x = signf(p.x) * (ROOM_X + 0.02)
+			else:
+				p.z = ROOM_BACK - 0.02
+			v[i] = p
+			moved += 1
+		if moved > 0:
+			arrays[Mesh.ARRAY_VERTEX] = v
+			redo.append([s, arrays, p_mesh.surface_get_material(s), p_mesh.surface_get_name(s)])
+	for k in range(redo.size() - 1, -1, -1):
+		p_mesh.surface_remove(redo[k][0])
+	for r in redo:
+		p_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r[1])
+		p_mesh.surface_set_material(p_mesh.get_surface_count() - 1, r[2])
+		p_mesh.surface_set_name(p_mesh.get_surface_count() - 1, r[3])
 
 
 ## The solid ground floor's collider off; the room's walls, the front round the arches and the ceiling instead.
