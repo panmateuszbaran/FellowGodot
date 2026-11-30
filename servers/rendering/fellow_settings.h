@@ -641,7 +641,7 @@ inline float sdfgi_screen_gather_contact_reach() {
 	return GLOBAL_GET_CACHED(float, "rendering/fellow/sdfgi/screen_gather_contact_reach");
 }
 // sdfgi/screen_gather_screen_trace (decision 0434): the SDF gather's rays' first metres marched through the depth buffer
-// before the distance field (0: off, the image unchanged).
+// before the distance field (1.5 m; 0: off, the gather as before).
 inline float sdfgi_screen_gather_screen_trace() {
 	return GLOBAL_GET_CACHED(float, "rendering/fellow/sdfgi/screen_gather_screen_trace");
 }
