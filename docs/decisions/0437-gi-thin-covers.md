@@ -69,7 +69,9 @@ through for the open share is what the table shows.
 What is not settled: on lavapipe at 320 × 180 the curtains left out of SDFGI come closest to its reference (+0.10 /
 0.27), where on the RTX at 1280 × 720 (decision 0434) they were 0.76 stops too bright and the truth lay half-way. The
 two references differ (the resolution: 20 × 11 screen probes here; whether lavapipe's path tracer fetches the hit
-triangle's positions for its normals, which a scene of back faces of cloth depends on, is not known here). In stops the
+triangle's positions for its normals, which a scene of back faces of cloth depends on, was not known here — milestone
+295: it does, llvmpipe reports `rayTracingPositionFetch`, so its path tracer takes the hit triangles' normals as the
+RTX's does and the resolution is what is left). In stops the
 covers land 58 % of the way from the curtains voxelized to the curtains left out, where the RTX's reference put the
 truth at 47 %. The RTX's 16-bounce reference at 1280 × 720 is the check still to make (GI Arcade, the three arms).
 

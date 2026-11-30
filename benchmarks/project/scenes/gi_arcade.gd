@@ -182,6 +182,27 @@ func _curtain(p_mat: String, p_anchor: Vector3, p_width: float, p_height: float,
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = _mats[p_mat]
+	# (milestone 295: --arcade_curtains_pair=1 makes each curtain two one-sided surfaces facing either way, its material
+	# culling back faces, in place of one double-sided surface: the same cloth to the rasterizer and to rays that test
+	# both faces, but the ray tracing scene's instances without the facing-cull-disabled flag — whether a device honours
+	# that flag for rays that cull front faces, as the path tracer's and the traced sun's shadow rays do)
+	if "--arcade_curtains_pair=1" in OS.get_cmdline_user_args():
+		var back := SurfaceTool.new()
+		back.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for j in range(nv):
+			for i in range(nu):
+				var a: Vector3 = verts[j * (nu + 1) + i]
+				var b: Vector3 = verts[j * (nu + 1) + i + 1]
+				var c: Vector3 = verts[(j + 1) * (nu + 1) + i]
+				var d: Vector3 = verts[(j + 1) * (nu + 1) + i + 1]
+				for p in [a, c, b, b, c, d]:
+					back.add_vertex(p)
+		back.index()
+		back.generate_normals()
+		back.commit(mi.mesh)
+		var one_sided: StandardMaterial3D = _mats[p_mat].duplicate()
+		one_sided.cull_mode = BaseMaterial3D.CULL_BACK
+		mi.material_override = one_sided
 	# (milestone 292: --arcade_curtains_gi=0 leaves the curtains out of SDFGI's voxels — folded thin cloth voxelized as
 	# solid blocks that fill the colonnade's openings; the ray-traced reference still has them)
 	if "--arcade_curtains_gi=0" in OS.get_cmdline_user_args():

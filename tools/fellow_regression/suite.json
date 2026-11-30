@@ -8,7 +8,12 @@
   "max_diff": 0,
   "share_over": 0.0
  },
- "scene_tolerance": {},
+ "scene_tolerance": {
+  "gi_cover": {
+   "max_diff": 1,
+   "share_over": 0.0
+  }
+ },
  "groups": {
   "base": {
    "settings": {},
@@ -43,6 +48,7 @@
     "interiors",
     "weathering",
     "weather_gi",
+    "gi_cover",
     "pos_cache"
    ]
   },
@@ -158,7 +164,17 @@
    "scenes": [
     "pos_cache"
    ]
+  },
+  "sdfgi_gather": {
+   "comment": "SDFGI's light gathered per screen probe (decision 0308) in place of its world probes': the gather's rays, and through covers (decision 0437) in gi_cover.",
+   "settings": {
+    "rendering/fellow/sdfgi/screen_gather": true
+   },
+   "scenes": [
+    "weather_gi",
+    "gi_cover"
+   ]
   }
  },
- "scene_tolerance_comment": "A scene's own tolerance, e.g. \"rain\": {\"max_diff\": 0, \"share_over\": 0.001}: the larger of it and the run's, field by field. None needed on lavapipe: the rain scene has no splashes (stock's GPU sub-emitter particles, emitted through an atomic counter in an order that changes between runs: 20 of 147 456 pixels differed between two runs, none without them)."
+ "scene_tolerance_comment": "A scene's own tolerance, e.g. \"rain\": {\"max_diff\": 0, \"share_over\": 0.001}: the larger of it and the run's, field by field. None needed on lavapipe: the rain scene has no splashes (stock's GPU sub-emitter particles, emitted through an atomic counter in an order that changes between runs: 20 of 147 456 pixels differed between two runs, none without them). gi_cover (milestone 295): up to 1 level — on lavapipe about one run in five draws it 1 level off in up to 1.1 % of its pixels, in both groups (12 runs of SDFGI alone: 2 with the autotune off, 3 with it on; the screen gather 3 pictures in 6 runs without covers). lavapipe on one thread draws it the same every run (10 of 10) but not as its default threads do, with covers and without: some pass's result depends on the order its invocations run (which one is not found yet; not the covers' code, the scene without them changes too), and the covers carry it further into SDFGI's light; the Khronos synchronization validation finds no missing barrier. Its covers taken away move 37 % of its pixels by more than 2 levels (16 % by more than 8, up to 40)."
 }
