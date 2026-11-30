@@ -182,6 +182,10 @@ func _curtain(p_mat: String, p_anchor: Vector3, p_width: float, p_height: float,
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = _mats[p_mat]
+	# (milestone 292: --arcade_curtains_gi=0 leaves the curtains out of SDFGI's voxels — folded thin cloth voxelized as
+	# solid blocks that fill the colonnade's openings; the ray-traced reference still has them)
+	if "--arcade_curtains_gi=0" in OS.get_cmdline_user_args():
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	add_child(mi)
 
 
