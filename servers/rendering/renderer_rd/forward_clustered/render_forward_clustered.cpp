@@ -1726,12 +1726,26 @@ void RenderForwardClustered::_fellow_persistent_map() {
 			}
 		}
 	} else {
+		// (a map whose list overflowed: every valid entry, as for a region not seen before)
+		bool overflowed = false;
 		for (uint64_t m = p.region_map[r] + 1; m < map; m++) {
+			const uint32_t list = uint32_t(m % FellowPersistent::MAPS);
+			overflowed = overflowed || p.written_count[list].load(std::memory_order_relaxed) > p.written[list].size();
+		}
+		for (uint64_t m = p.region_map[r] + 1; m < map && !overflowed; m++) {
 			const uint32_t list = uint32_t(m % FellowPersistent::MAPS);
 			const uint32_t n = p.written_count[list].load(std::memory_order_relaxed);
 			const uint32_t *slots = p.written[list].ptr();
 			for (uint32_t i = 0; i < n; i++) {
 				const uint32_t slot = slots[i];
+				if (p.valid[slot]) {
+					dst[slot] = mirror[slot];
+					count++;
+				}
+			}
+		}
+		if (overflowed) {
+			for (uint32_t slot = 0; slot < p.slot_count; slot++) {
 				if (p.valid[slot]) {
 					dst[slot] = mirror[slot];
 					count++;
@@ -1828,7 +1842,14 @@ void RenderForwardClustered::_fellow_persistent_check(GeometryInstanceSurfaceDat
 	// frames.
 	memcpy(p.region + size_t(slot) * sizeof(SceneState::InstanceData), &data, sizeof(SceneState::InstanceData));
 	const uint32_t list = uint32_t((p.map_seq - 1) % FellowPersistent::MAPS);
-	p.written[list][p.written_count[list].fetch_add(1, std::memory_order_relaxed)] = slot;
+	// Milestone 290: more writes in a map than the list holds — a surface's cache made again within the frame (an
+	// instance paired with a soft-shadowed light marks itself dirty, its surfaces made anew, each written once more) —
+	// crashed on the list's bound. Past it the count alone goes on: a region catching up from this map takes every valid
+	// entry (_fellow_persistent_map()).
+	const uint32_t at = p.written_count[list].fetch_add(1, std::memory_order_relaxed);
+	if (at < p.written[list].size()) {
+		p.written[list][at] = slot;
+	}
 	Fellow::stats().cpu_persistent_uploads.increment();
 }
 
