@@ -30,6 +30,10 @@ layout(set = 0, binding = 7, std140) uniform Cascades {
 }
 cascades;
 
+// FellowEngine (decision 0437): thin covers (FellowGICover3D), at bindings 15 and 16.
+#define FELLOW_GI_COVER_BINDING 15
+#include "../fellow_gi_cover_inc.glsl"
+
 layout(r32ui, set = 0, binding = 8) uniform restrict uimage2DArray lightprobe_texture_data;
 layout(rgba16i, set = 0, binding = 9) uniform restrict iimage2DArray lightprobe_history_texture;
 layout(rgba32i, set = 0, binding = 10) uniform restrict iimage2D lightprobe_average_texture;
@@ -151,6 +155,78 @@ struct SH {
 #endif
 };
 
+// FellowEngine (decision 0437): a ray of a probe through the cascades as below, again (from beyond a thin cover's cloth):
+// its light (a 1: a cell, 0: the sky), where it ended (SDFGI's space) and the size of a cell there (0: the sky).
+vec4 fellow_integrate_trace(vec3 p_pos, vec3 p_dir, out bool r_hit, out vec3 r_hit_pos, out float r_cell) {
+	vec3 ray_pos = p_pos;
+	vec3 inv_dir = 1.0 / p_dir;
+	vec3 pos_to_uvw = 1.0 / params.grid_size;
+	r_hit = false;
+	r_hit_pos = vec3(0.0);
+	r_cell = 0.0;
+	uint hit_cascade = 0u;
+	vec3 uvw = vec3(0.0);
+	for (uint j = params.cascade; j < params.max_cascades; j++) {
+		vec3 pos = (ray_pos - cascades.data[j].offset) * cascades.data[j].to_cell;
+		if (any(lessThan(pos, vec3(0.0))) || any(greaterThanEqual(pos, params.grid_size))) {
+			continue;
+		}
+		vec3 t0 = -pos * inv_dir;
+		vec3 t1 = (params.grid_size - pos) * inv_dir;
+		vec3 tmax = max(t0, t1);
+		float max_advance = min(tmax.x, min(tmax.y, tmax.z));
+		float advance = 0.0;
+		while (advance < max_advance) {
+			uvw = (pos + p_dir * advance) * pos_to_uvw;
+			float distance = texture(sampler3D(sdf_cascades[j], linear_sampler), uvw).r * 255.0 - 1.0;
+			if (distance < 0.05) {
+				r_hit = true;
+				break;
+			}
+			advance += distance;
+		}
+		if (r_hit) {
+			hit_cascade = j;
+			break;
+		}
+		pos += p_dir * max_advance;
+		ray_pos = pos / cascades.data[j].to_cell + cascades.data[j].offset;
+	}
+	vec4 light = vec4(0.0);
+	if (r_hit) {
+		for (uint j = params.cascade; j < params.max_cascades; j++) {
+			if (j == hit_cascade) {
+				const float EPSILON = 0.001;
+				vec3 hit_normal = normalize(vec3(
+						texture(sampler3D(sdf_cascades[j], linear_sampler), uvw + vec3(EPSILON, 0.0, 0.0)).r - texture(sampler3D(sdf_cascades[j], linear_sampler), uvw - vec3(EPSILON, 0.0, 0.0)).r,
+						texture(sampler3D(sdf_cascades[j], linear_sampler), uvw + vec3(0.0, EPSILON, 0.0)).r - texture(sampler3D(sdf_cascades[j], linear_sampler), uvw - vec3(0.0, EPSILON, 0.0)).r,
+						texture(sampler3D(sdf_cascades[j], linear_sampler), uvw + vec3(0.0, 0.0, EPSILON)).r - texture(sampler3D(sdf_cascades[j], linear_sampler), uvw - vec3(0.0, 0.0, EPSILON)).r));
+				vec3 hit_light = texture(sampler3D(light_cascades[j], linear_sampler), uvw).rgb;
+				vec4 aniso0 = texture(sampler3D(aniso0_cascades[j], linear_sampler), uvw);
+				vec3 hit_aniso1 = vec3(aniso0.a, texture(sampler3D(aniso1_cascades[j], linear_sampler), uvw).rg);
+				light.rgb = hit_light * (dot(max(vec3(0.0), (hit_normal * aniso0.rgb)), vec3(1.0)) + dot(max(vec3(0.0), (-hit_normal * hit_aniso1)), vec3(1.0)));
+				light.a = 1.0;
+			}
+		}
+		r_hit_pos = uvw * params.grid_size / cascades.data[hit_cascade].to_cell + cascades.data[hit_cascade].offset;
+		r_cell = 1.0 / cascades.data[hit_cascade].to_cell;
+	} else if (bool(params.sky_flags & SKY_FLAGS_MODE_SKY)) {
+		float sky_sign = bool(params.sky_flags & SKY_FLAGS_ORIENTATION_SIGN) ? 1.0 : -1.0;
+		vec4 sky_quat = vec4(params.sky_color_or_orientation, sky_sign * sqrt(1.0 - dot(params.sky_color_or_orientation, params.sky_color_or_orientation)));
+		vec3 sky_dir = cross(sky_quat.xyz, p_dir);
+		sky_dir = p_dir + ((sky_dir * sky_quat.w) + cross(sky_quat.xyz, sky_dir)) * 2.0;
+#ifdef USE_RADIANCE_OCTMAP_ARRAY
+		light.rgb = textureLod(sampler2DArray(sky_irradiance, linear_sampler_mipmaps), vec3(vec3_to_oct_with_border(sky_dir, params.sky_irradiance_border_size), 0.0), 2.0).rgb;
+#else
+		light.rgb = textureLod(sampler2D(sky_irradiance, linear_sampler_mipmaps), vec3_to_oct_with_border(sky_dir, params.sky_irradiance_border_size), 2.0).rgb;
+#endif
+		light.rgb *= params.sky_energy;
+	} else if (bool(params.sky_flags & SKY_FLAGS_MODE_COLOR)) {
+		light.rgb = params.sky_color_or_orientation * params.sky_energy;
+	}
+	return light;
+}
+
 shared SH sh_accum[64]; //8x8
 
 void main() {
@@ -202,6 +278,7 @@ void main() {
 		vec3 abs_ray_dir = abs(ray_dir);
 		ray_pos += ray_dir * 1.0 / max(abs_ray_dir.x, max(abs_ray_dir.y, abs_ray_dir.z)) * bias / cascades.data[params.cascade].to_cell;
 		vec3 uvw;
+		vec3 fellow_ray_from = ray_pos; // FellowEngine (decision 0437)
 
 		for (uint j = params.cascade; j < params.max_cascades; j++) {
 			//convert to local bounds
@@ -288,6 +365,39 @@ void main() {
 			light.a = 0.0;
 		} else {
 			light = vec4(0, 0, 0, 0);
+		}
+
+		// FellowEngine (decision 0437): a ray that ended on a thin cover's cloth (FellowGICover3D) takes the cloth's light for
+		// the share the cover's mask covers where the ray crosses it, and goes on from beyond the cloth's cells for the rest.
+		if (hit && fellow_gi_covers.count.x > 0u) {
+			vec3 to_w = vec3(1.0, 1.0 / params.y_mult, 1.0);
+			vec3 from_w = fellow_ray_from * to_w;
+			float k = length(ray_dir * to_w); // world metres per metre of SDFGI's space along the ray
+			vec3 dir_w = ray_dir * to_w / k;
+			uvec2 passed = fellow_gi_covers_holding(from_w, 2.0 / cascades.data[params.cascade].to_cell);
+			vec3 cur_pos = uvw * params.grid_size / cascades.data[hit_cascade].to_cell + cascades.data[hit_cascade].offset;
+			float cur_cell = 1.0 / cascades.data[hit_cascade].to_cell;
+			bool cur_hit = true;
+			vec3 cur_light = light.rgb;
+			vec3 acc = vec3(0.0);
+			float weight = 1.0;
+			for (int pass = 0; pass < 5 && cur_hit; pass++) {
+				float cover;
+				float exit_t;
+				int c = fellow_gi_cover_hit(from_w, dir_w, cur_pos * to_w, 2.0 * cur_cell, passed, linear_sampler, cover, exit_t);
+				if (c < 0) {
+					break;
+				}
+				acc += weight * cover * cur_light;
+				weight *= 1.0 - cover;
+				if (weight < 0.005) {
+					break;
+				}
+				passed = fellow_gi_cover_pass(passed, uint(c));
+				float base = max(exit_t / k, distance(fellow_ray_from, cur_pos)) + cur_cell;
+				cur_light = fellow_integrate_trace(fellow_ray_from + ray_dir * base, ray_dir, cur_hit, cur_pos, cur_cell).rgb;
+			}
+			light.rgb = acc + weight * cur_light;
 		}
 
 		vec3 ray_dir2 = ray_dir * ray_dir;

@@ -9,6 +9,18 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 294 — thin cloth in SDFGI (2026-11-30)
+
+- Decision 0437: `FellowGICover3D` (`modules/fellow_world`), thin cloth as SDFGI sees it: a box around curtains, awnings
+  or banners whose mid-plane carries a 64 × 64 coverage mask made from the meshes it holds. The cloth stays in SDFGI's
+  cells; SDFGI's probe rays, its cells' shadow rays and the screen gather's rays that end on a cell inside the box take
+  the cloth's light for the covered share where they cross the plane and go on past the cloth for the rest. Without a
+  cover every pass is as before (the covers' buffer bound with a count of 0).
+- GI Arcade on lavapipe against the path tracer (`gi_arcade.gd --arcade_cover=1`): the gallery and the shutters 1.6-1.9
+  stops too dark with the curtains voxelized, 0.6-0.8 under covers; the four cameras 0.89 → 0.38 stops off a pixel with
+  the screen gather, 0.96 → 0.45 with SDFGI alone. The RTX's reference at 1280 × 720 is still to come.
+- The editor: the cover's box and mid-plane with size handles; the FellowEngine menu's Add GI Cover.
+
 ## Milestone 293 — the osteria's arches; the rain view's lost GPU narrowed (2026-11-30)
 
 - Decision 0435: the thin dark arches on the osteria's walls were CasaRosa's own side and back openings (arched windows,

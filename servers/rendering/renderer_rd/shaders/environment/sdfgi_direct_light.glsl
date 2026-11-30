@@ -54,6 +54,10 @@ layout(set = 0, binding = 9, std140) uniform Cascades {
 }
 cascades;
 
+// FellowEngine (decision 0437): thin covers (FellowGICover3D), at bindings 13 and 14.
+#define FELLOW_GI_COVER_BINDING 13
+#include "../fellow_gi_cover_inc.glsl"
+
 #define LIGHT_TYPE_DIRECTIONAL 0
 #define LIGHT_TYPE_OMNI 1
 #define LIGHT_TYPE_SPOT 2
@@ -174,6 +178,46 @@ void compute_area_light(uint index, vec3 position, out float attenuation, out ve
 	vec3 normal = light_vec;
 	ltc_evaluate_diff(normal, light_points, lights.data[index].area_projector_rect, max_mipmap, area_light_atlas, linear_sampler_with_mipmaps, ltc_diffuse, texture_color);
 	attenuation *= ltc_diffuse;
+}
+
+// FellowEngine (decision 0437): a shadow ray through the cascades as in main(), again (from beyond a thin cover's cloth):
+// whether it hit a cell before p_distance (SDFGI's space), where (SDFGI's space) and the size of a cell there.
+bool fellow_shadow_march(vec3 p_pos, vec3 p_dir, float p_distance, out vec3 r_hit_pos, out float r_cell) {
+	vec3 ray_pos = p_pos;
+	vec3 inv_dir = 1.0 / p_dir;
+	vec3 pos_to_uvw = 1.0 / params.grid_size;
+	float light_distance = p_distance;
+	r_hit_pos = vec3(0.0);
+	r_cell = 0.0;
+	for (uint j = params.cascade; j < params.max_cascades; j++) {
+		vec3 pos = (ray_pos - cascades.data[j].offset) * cascades.data[j].to_cell;
+		float local_distance = light_distance * cascades.data[j].to_cell;
+		if (any(lessThan(pos, vec3(0.0))) || any(greaterThanEqual(pos, params.grid_size))) {
+			continue;
+		}
+		vec3 t0 = -pos * inv_dir;
+		vec3 t1 = (params.grid_size - pos) * inv_dir;
+		vec3 tmax = max(t0, t1);
+		float max_advance = min(min(tmax.x, min(tmax.y, tmax.z)), local_distance);
+		float advance = 0.0;
+		while (advance < max_advance) {
+			vec3 uvw = (pos + p_dir * advance) * pos_to_uvw;
+			float distance = texture(sampler3D(sdf_cascades[j], linear_sampler), uvw).r * 255.0 - 1.0;
+			if (distance < 0.001) {
+				r_hit_pos = (pos + p_dir * advance) / cascades.data[j].to_cell + cascades.data[j].offset;
+				r_cell = 1.0 / cascades.data[j].to_cell;
+				return true;
+			}
+			advance += distance;
+		}
+		if (advance >= local_distance) {
+			return false;
+		}
+		pos += p_dir * max_advance;
+		ray_pos = pos / cascades.data[j].to_cell + cascades.data[j].offset;
+		light_distance -= max_advance / cascades.data[j].to_cell;
+	}
+	return false;
 }
 
 void main() {
@@ -374,11 +418,15 @@ void main() {
 		vec3 ray_pos = position;
 		vec3 ray_dir = direction;
 		vec3 inv_dir = 1.0 / ray_dir;
+		float fellow_light_distance = light_distance; // FellowEngine (decision 0437)
 
 		//this is how to properly bias outgoing rays
 		float cell_size = 1.0 / cascades.data[params.cascade].to_cell;
 		ray_pos += sign(direction) * cell_size * 0.48; // go almost to the box edge but remain inside
 		ray_pos += ray_dir * 0.4 * cell_size; //apply a small bias from there
+		vec3 fellow_ray_from = ray_pos; // FellowEngine (decision 0437)
+		vec3 fellow_hit_pos = vec3(0.0);
+		float fellow_hit_cell = 0.0;
 
 		for (uint j = params.cascade; j < params.max_cascades; j++) {
 			//convert to local bounds
@@ -409,6 +457,8 @@ void main() {
 				if (distance < 0.001) {
 					//consider hit
 					hit = true;
+					fellow_hit_pos = uvw * params.grid_size / cascades.data[j].to_cell + cascades.data[j].offset; // FellowEngine (0437)
+					fellow_hit_cell = 1.0 / cascades.data[j].to_cell;
 					break;
 				}
 
@@ -431,6 +481,31 @@ void main() {
 			pos += cascades.data[j].offset;
 			light_distance -= max_advance / cascades.data[j].to_cell;
 			ray_pos = pos;
+		}
+
+		// FellowEngine (decision 0437): a shadow ray that ended on a thin cover's cloth (FellowGICover3D) lets the light
+		// through for the share the cover's mask leaves open where it crosses, and goes on from beyond the cloth's cells.
+		if (hit && fellow_gi_covers.count.x > 0u) {
+			vec3 to_w = vec3(1.0, 1.0 / params.y_mult, 1.0);
+			vec3 from_w = fellow_ray_from * to_w;
+			float k = length(direction * to_w); // world metres per metre of SDFGI's space along the ray
+			vec3 dir_w = direction * to_w / k;
+			uvec2 passed = fellow_gi_covers_holding(from_w, 2.0 / cascades.data[params.cascade].to_cell);
+			for (int pass = 0; pass < 5 && hit; pass++) {
+				float cover;
+				float exit_t;
+				int c = fellow_gi_cover_hit(from_w, dir_w, fellow_hit_pos * to_w, 2.0 * fellow_hit_cell, passed, linear_sampler, cover, exit_t);
+				if (c < 0) {
+					break;
+				}
+				attenuation *= 1.0 - cover;
+				if (attenuation < 0.001) {
+					break;
+				}
+				passed = fellow_gi_cover_pass(passed, uint(c));
+				float base = max(exit_t / k, distance(fellow_ray_from, fellow_hit_pos)) + fellow_hit_cell;
+				hit = base < fellow_light_distance && fellow_shadow_march(fellow_ray_from + direction * base, direction, fellow_light_distance - base, fellow_hit_pos, fellow_hit_cell);
+			}
 		}
 
 		if (!hit) {

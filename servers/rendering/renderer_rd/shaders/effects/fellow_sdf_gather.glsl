@@ -168,6 +168,10 @@ layout(set = 0, binding = 9, std140) uniform SDFCascades {
 	FellowSDFCascade data[FELLOW_SDF_MAX_CASCADES];
 }
 sdf_cascades_data;
+
+// Milestone 294 (decision 0437): thin covers (FellowGICover3D), at bindings 25 and 26.
+#define FELLOW_GI_COVER_BINDING 25
+#include "../fellow_gi_cover_inc.glsl"
 #endif
 
 layout(rgba16f, set = 0, binding = 10) uniform restrict writeonly image2D out_irradiance; // rgb irradiance, a samples
@@ -222,8 +226,9 @@ float radical_inverse(uint p_bits) {
 }
 
 #if !defined(FELLOW_TRACE_RT)
-// The radiance a ray from p_origin (world) brings: the voxel it reaches through SDFGI's cascades, or the ambient light.
-vec3 trace(vec3 p_origin, vec3 p_dir) {
+// The radiance a ray from p_origin (world) brings: the voxel it reaches through SDFGI's cascades, or the ambient light;
+// r_t how far (world, m) it went (1e9: nothing hit), r_cell the size of a cell where it ended (m).
+vec3 trace(vec3 p_origin, vec3 p_dir, out float r_t, out float r_cell) {
 	const float y_mult = params.sdf.z;
 	const vec3 grid = vec3(params.sdf.x);
 	const vec3 pos_to_uvw = 1.0 / grid;
@@ -263,8 +268,13 @@ vec3 trace(vec3 p_origin, vec3 p_dir) {
 		ray_pos = pos / sdf_cascades_data.data[j].to_cell + sdf_cascades_data.data[j].offset;
 	}
 	if (!hit) {
+		r_t = 1e9;
+		r_cell = 0.0;
 		return ambient_in(p_dir);
 	}
+	vec3 hit_sdf = uvw * grid / sdf_cascades_data.data[hit_cascade].to_cell + sdf_cascades_data.data[hit_cascade].offset;
+	r_t = distance(p_origin, vec3(hit_sdf.x, hit_sdf.y / y_mult, hit_sdf.z));
+	r_cell = 1.0 / sdf_cascades_data.data[hit_cascade].to_cell;
 	vec3 light = vec3(0.0);
 	for (int j = 0; j < cascade_count; j++) {
 		if (j == hit_cascade) { // the same texture for every invocation that reads one (as SDFGI's)
@@ -281,6 +291,45 @@ vec3 trace(vec3 p_origin, vec3 p_dir) {
 		}
 	}
 	return light * params.light.x;
+}
+
+// Milestone 294 (decision 0437): a ray through the field past thin covers' cloth. A ray that ends on a cell of a cover's
+// cloth (FellowGICover3D) takes the cloth's light for the share its mask covers where the ray crosses it, and goes on
+// from beyond the cloth's cells for the rest — up to five times; a cover whose box holds the ray's start is its own
+// cloth's, gone through without stopping.
+vec3 trace_covers(vec3 p_origin, vec3 p_dir) {
+	float t;
+	float cell;
+	if (fellow_gi_covers.count.x == 0u) {
+		return trace(p_origin, p_dir, t, cell);
+	}
+	const float margin_cells = 2.0;
+	uvec2 passed = fellow_gi_covers_holding(p_origin, margin_cells / sdf_cascades_data.data[0].to_cell);
+	vec3 result = vec3(0.0);
+	float weight = 1.0;
+	float base = 0.0;
+	for (int k = 0; k < 6; k++) {
+		vec3 light = trace(p_origin + p_dir * base, p_dir, t, cell);
+		if (t >= 1e8 || k == 5) {
+			result += weight * light;
+			break;
+		}
+		float cover;
+		float exit_t;
+		int c = fellow_gi_cover_hit(p_origin, p_dir, p_origin + p_dir * (base + t), margin_cells * cell, passed, linear_sampler, cover, exit_t);
+		if (c < 0) {
+			result += weight * light;
+			break;
+		}
+		result += weight * cover * light;
+		weight *= 1.0 - cover;
+		if (weight < 0.005) {
+			break;
+		}
+		passed = fellow_gi_cover_pass(passed, uint(c));
+		base = max(exit_t, base + t) + cell;
+	}
+	return result;
 }
 
 // Where the rays start: off the surface's own voxels.
@@ -610,16 +659,13 @@ void main() {
 			dir = normalize(dir - 2.0 * below * ng);
 		}
 #if !defined(FELLOW_TRACE_RT)
-		if (params.screen_trace.x > 0.0) {
-			vec3 hit_light;
-			float reached;
-			if (screen_trace(pos, ng, dir, h + ray * 7u, hit_light, reached) == 1) {
-				radiance = hit_light;
-			} else {
-				radiance = trace(ray_origin(pos, ng, dir, distance) + dir * reached, dir);
-			}
+		vec3 hit_light;
+		float reached = 0.0;
+		if (params.screen_trace.x > 0.0 && screen_trace(pos, ng, dir, h + ray * 7u, hit_light, reached) == 1) {
+			radiance = hit_light;
 		} else {
-			radiance = trace(ray_origin(pos, ng, dir, distance), dir);
+			// Through the field from where the screen trace left it (decision 0434), past thin covers' cloth (0437).
+			radiance = trace_covers(ray_origin(pos, ng, dir, distance) + dir * reached, dir);
 		}
 #else
 		radiance = trace(ray_origin(pos, ng, dir, distance), dir);

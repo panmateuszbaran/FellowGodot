@@ -33,6 +33,7 @@
 #include "core/config/project_settings.h"
 #include "core/math/geometry_3d.h"
 #include "servers/rendering/fellow_gi_follow.h"
+#include "servers/rendering/renderer_rd/effects/fellow_gi_cover.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
 #include "servers/rendering/renderer_rd/environment/fog.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
@@ -833,6 +834,9 @@ void GI::SDFGI::create(RID p_env, const Vector3 &p_world_position, uint32_t p_re
 			u.append_id(occlusion_texture);
 			uniforms.push_back(u);
 		}
+		// FellowEngine (decision 0437): the thin covers (FellowGICover3D; none: a count of 0).
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 13, RendererRD::FellowGICover::get_singleton()->get_ubo()));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 14, RendererRD::FellowGICover::get_singleton()->get_masks()));
 
 		cascade.sdf_direct_light_static_uniform_set = RD::get_singleton()->uniform_set_create(uniforms, gi->sdfgi_shader.direct_light.version_get_shader(gi->sdfgi_shader.direct_light_shader, SDFGIShader::DIRECT_LIGHT_MODE_STATIC), 0);
 		cascade.sdf_direct_light_dynamic_uniform_set = RD::get_singleton()->uniform_set_create(uniforms, gi->sdfgi_shader.direct_light.version_get_shader(gi->sdfgi_shader.direct_light_shader, SDFGIShader::DIRECT_LIGHT_MODE_DYNAMIC), 0);
@@ -1121,6 +1125,9 @@ void GI::SDFGI::create(RID p_env, const Vector3 &p_world_position, uint32_t p_re
 			u.append_id(ambient_texture);
 			uniforms.push_back(u);
 		}
+		// FellowEngine (decision 0437): the thin covers (FellowGICover3D; none: a count of 0).
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 15, RendererRD::FellowGICover::get_singleton()->get_ubo()));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 16, RendererRD::FellowGICover::get_singleton()->get_masks()));
 
 		cascades[i].integrate_uniform_set = RD::get_singleton()->uniform_set_create(uniforms, gi->sdfgi_shader.integrate.version_get_shader(gi->sdfgi_shader.integrate_shader, 0), 0);
 	}
@@ -1193,6 +1200,7 @@ GI::SDFGI::~SDFGI() {
 }
 
 void GI::SDFGI::update(RID p_env, const Vector3 &p_world_position) {
+	RendererRD::FellowGICover::get_singleton()->get_ubo(); // FellowEngine (decision 0437): the thin covers brought up to date
 	bounce_feedback = RendererSceneRenderRD::get_singleton()->environment_get_sdfgi_bounce_feedback(p_env);
 	energy = RendererSceneRenderRD::get_singleton()->environment_get_sdfgi_energy(p_env);
 	normal_bias = RendererSceneRenderRD::get_singleton()->environment_get_sdfgi_normal_bias(p_env);

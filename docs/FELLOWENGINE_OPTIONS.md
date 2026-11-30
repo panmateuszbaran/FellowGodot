@@ -1819,6 +1819,21 @@ texture; decision 0393); from milestone 252 `KHR_materials_diffuse_transmission`
 Files that require one of them load. Packed textures are embedded
 uncompressed, as the stock specular-glossiness conversion's are. Off, as stock: the extensions are ignored.
 
+## Thin cloth in SDFGI (milestone 294)
+
+`FellowGICover3D` (a `Node3D`, `modules/fellow_world`; decision 0437; Forward+): curtains, awnings and banners as SDFGI
+sees them. SDFGI's 0.2 m cells voxelize folded cloth as solid blocks that close the gaps between its folds and around
+its gathered hems. A cover is a box of `size` (2 × 3 × 0.3 m; its Z the thin axis) around the cloth whose mid-plane
+carries a 64 × 64 mask, the share of each texel the cloth covers seen along Z (`mask_from_meshes`, on: its
+`MeshInstance3D` descendants' triangles, 4 × 4 samples a texel; off: covered all over), times `strength` (1). The cloth
+stays in SDFGI's cells; a ray of SDFGI's probes, of its cells' direct light or of the screen gather that ends on a cell
+inside the box takes the cloth's light for the covered share where it crosses the plane and goes on past the cloth for
+the rest (up to five covers). Put only the cloth in the box. `rebuild()` makes the mask again after what it holds
+changed; `get_coverage()` is the mask's mean. Up to 64 covers; without one SDFGI and the gather are as before. The 3D
+toolbar's FellowEngine menu: Add GI Cover. On lavapipe against the path tracer, GI Arcade's gallery and shutters 1.6-1.9
+stops too dark with its curtains voxelized, 0.6-0.8 under covers (the four cameras 0.89 → 0.38 stops off a pixel with
+the screen gather); the RTX's check is to come.
+
 ## Options that change the image (off by default)
 
 | setting | what it does | image cost | record |

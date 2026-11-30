@@ -35,6 +35,7 @@
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/fellow_settings_look.h"
 #include "servers/rendering/renderer_rd/effects/fellow_gas.h"
+#include "servers/rendering/renderer_rd/effects/fellow_gi_cover.h"
 #include "servers/rendering/renderer_rd/effects/fellow_strands.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
 #include "servers/rendering/renderer_rd/environment/fog.h"
@@ -2222,6 +2223,7 @@ RendererSceneRenderRD::~RendererSceneRenderRD() {
 	if (is_dynamic_gi_supported()) {
 		gi.free();
 	}
+	RendererRD::FellowGICover::finalize(); // FellowEngine (decision 0437): after SDFGI, whose uniform sets read its data
 
 	if (is_volumetric_supported()) {
 		RendererRD::Fog::get_singleton()->free_fog_shader();

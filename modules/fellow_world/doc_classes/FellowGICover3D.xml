@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="FellowGICover3D" inherits="Node3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		FellowEngine: thin cloth — curtains, awnings, banners — as SDFGI sees it.
+	</brief_description>
+	<description>
+		SDFGI's cells are 0.2 m and more: folded cloth is voxelized as solid blocks that close the gaps between its folds and around its gathered hems, and what lies behind it sees a wall where the light comes through a good part of it. A cover is a box of [member size] around the cloth, centred on the node, its Z the thin axis, whose mid-plane carries the share of each of its 64 × 64 texels the cloth covers, seen along Z. The cloth stays in SDFGI's cells (their light is the cloth's). A ray of SDFGI's probes, of its cells' direct light or of the screen gather ([code]rendering/fellow/sdfgi/screen_gather[/code]) that ends on a cell inside the box (widened across the cloth by two of the cascade's cells) takes the cloth's light for the share the mask covers where the ray crosses the mid-plane, times [member strength], and goes on from beyond the box for the rest — through five covers at most. A ray that starts inside a cover's box (one leaving the cloth itself) goes through that cover without stopping.
+		Put the cloth under the cover, the cover's Z across its folds, and nothing else in its box (any surface of SDFGI's inside it is taken for its cloth). The mask is made from the meshes when the cover enters the tree, is shown again or its properties change; after changing what it holds, call [method rebuild]. Forward+ only (SDFGI's renderer); up to 64 covers in a scene. Positions are in world space as SDFGI's are. See decision 0437 in [code]docs/decisions/[/code].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_coverage" qualifiers="const">
+			<return type="float" />
+			<description>
+				The mask's mean, 0 to 1: how much of the box's face the cloth covers (before [member strength]).
+			</description>
+		</method>
+		<method name="rebuild">
+			<return type="void" />
+			<description>
+				Makes the mask again from the meshes it holds (at the end of the frame).
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="mask_from_meshes" type="bool" setter="set_mask_from_meshes" getter="is_mask_from_meshes" default="true">
+			The mask from its [MeshInstance3D] descendants: their triangles reaching into the box's slab, seen along its Z, 4 × 4 samples a texel. Off: the cover covers all of its face (times [member strength]) — a loose weave or a net.
+		</member>
+		<member name="size" type="Vector3" setter="set_size" getter="get_size" default="Vector3(2, 3, 0.3)">
+			The box's width (X) and height (Y), the mask's axes, and its thickness (Z), in metres, centred on the node (scaled with it).
+		</member>
+		<member name="strength" type="float" setter="set_strength" getter="get_strength" default="1.0">
+			How much of the light the covered share keeps out: 1 opaque cloth, less a thin or loosely woven one.
+		</member>
+	</members>
+</class>

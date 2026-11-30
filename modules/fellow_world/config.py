@@ -12,6 +12,7 @@ def configure(env):
 def get_doc_classes():
     return [
         "FellowDestructible3D",
+        "FellowGICover3D",
         "FellowHLOD3D",
         "FellowInteriorMaterial3D",
         "FellowPipelineWarmer3D",

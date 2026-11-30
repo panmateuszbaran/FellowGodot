@@ -32,6 +32,7 @@
 
 #include "fellow_sdf_gather.h"
 
+#include "servers/rendering/renderer_rd/effects/fellow_gi_cover.h"
 #include "servers/rendering/renderer_rd/storage_rd/material_storage.h"
 #include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
 #include "servers/rendering/renderer_rd/uniform_set_cache_rd.h"
@@ -226,10 +227,14 @@ void FellowSDFGather::process(const Params &p_params) {
 		RD::Uniform u_prev_irr(RD::UNIFORM_TYPE_TEXTURE, 13, p_params.irradiance[prev]);
 		RD::Uniform u_prev_pos(RD::UNIFORM_TYPE_TEXTURE, 14, p_params.position[prev]);
 		RD::Uniform u_prev_nrm(RD::UNIFORM_TYPE_TEXTURE, 15, p_params.normal[prev]);
+		// Milestone 294 (decision 0437): the thin covers (FellowGICover3D; none: a count of 0).
+		FellowGICover *covers = FellowGICover::get_singleton();
+		RD::Uniform u_covers(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 25, covers->get_ubo());
+		RD::Uniform u_cover_masks(RD::UNIFORM_TYPE_TEXTURE, 26, covers->get_masks());
 		RD::ComputeListID list = RD::get_singleton()->compute_list_begin();
 		RID shader_rd = shader.version_get_shader(shader_version, mode);
 		RD::get_singleton()->compute_list_bind_compute_pipeline(list, pipelines[mode]);
-		RD::get_singleton()->compute_list_bind_uniform_set(list, uniform_set_cache->get_cache(shader_rd, 0, u_params, u_depth, u_nr, u_sdf, u_light, u_aniso0, u_aniso1, u_sampler, u_rad, u_cascades, u_out_irr, u_out_pos, u_out_nrm, u_prev_irr, u_prev_pos, u_prev_nrm), 0);
+		RD::get_singleton()->compute_list_bind_uniform_set(list, uniform_set_cache->get_cache(shader_rd, 0, u_params, u_depth, u_nr, u_sdf, u_light, u_aniso0, u_aniso1, u_sampler, u_rad, u_cascades, u_out_irr, u_out_pos, u_out_nrm, u_prev_irr, u_prev_pos, u_prev_nrm, u_covers, u_cover_masks), 0);
 		RD::get_singleton()->compute_list_dispatch(list, p_params.grid.x, p_params.grid.y, 1);
 		RD::get_singleton()->compute_list_end();
 	}

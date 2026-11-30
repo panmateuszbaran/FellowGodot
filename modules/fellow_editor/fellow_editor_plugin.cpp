@@ -89,6 +89,7 @@ static const char *FELLOW_GIZMO_CLASSES[] = {
 	"FellowLadder3D",
 	"FellowWheel3D",
 	"FellowAcousticPortal3D",
+	"FellowGICover3D",
 };
 
 // The properties each class's lines are drawn from.
@@ -116,6 +117,8 @@ static Vector<StringName> _fellow_gizmo_properties(const StringName &p_class) {
 	} else if (p_class == SNAME("FellowWheel3D")) {
 		return { SNAME("radius"), SNAME("suspension_length") };
 	} else if (p_class == SNAME("FellowAcousticPortal3D")) {
+		return { SNAME("size") };
+	} else if (p_class == SNAME("FellowGICover3D")) {
 		return { SNAME("size") };
 	}
 	return {};
@@ -275,6 +278,21 @@ Vector<Vector3> FellowGizmoPlugin::lines_for(const StringName &p_class, const Di
 		lines.push_back(Vector3(0.08, h * 0.5, 0.3));
 		lines.push_back(Vector3(0, h * 0.5, 0.4));
 		lines.push_back(Vector3(-0.08, h * 0.5, 0.3));
+	} else if (p_class == SNAME("FellowGICover3D")) {
+		// Milestone 294: the box, and its mid-plane (the mask's, across its thin z) with its diagonals.
+		const Vector3 size = p_properties.get("size", Vector3(2, 3, 0.3));
+		_box_lines(AABB(-size * 0.5, size), lines);
+		const real_t w = size.x * 0.5;
+		const real_t h = size.y * 0.5;
+		const Vector3 c[4] = { Vector3(-w, -h, 0), Vector3(w, -h, 0), Vector3(w, h, 0), Vector3(-w, h, 0) };
+		for (int i = 0; i < 4; i++) {
+			lines.push_back(c[i]);
+			lines.push_back(c[(i + 1) % 4]);
+		}
+		lines.push_back(c[0]);
+		lines.push_back(c[2]);
+		lines.push_back(c[1]);
+		lines.push_back(c[3]);
 	} else if (p_class == SNAME("FellowAcousticPortal3D")) {
 		// Milestone 99: the opening (its XY plane, centred) and a short line through it each way: sound passes across.
 		const Vector2 size = p_properties.get("size", Vector2(1.0, 2.1));
@@ -392,6 +410,10 @@ FellowGizmoPlugin::HandleKind FellowGizmoPlugin::_handle_kind(const Node3D *p_no
 	}
 	if (p_class == SNAME("FellowStreamingCell3D")) {
 		return HANDLES_BOUNDS;
+	}
+	if (p_class == SNAME("FellowGICover3D")) {
+		r_size_property = SNAME("size");
+		return HANDLES_BOX;
 	}
 	if (p_class == SNAME("FellowWater3D") || p_class == SNAME("FellowShallowWater3D") || p_class == SNAME("FellowSnowTracker3D") || p_class == SNAME("FellowLightning3D") || p_class == SNAME("FellowAcousticPortal3D")) {
 		return HANDLES_AXES;
@@ -1273,6 +1295,11 @@ Node3D *FellowEditorPlugin::make_preset(int p_preset, const Node *p_root) {
 			// milestone 111: two reverbs more for the rooms the sources are in; milestone 148: round edges.
 			top = Object::cast_to<Node3D>(_fellow_make("FellowAcoustics3D", "Acoustics", nullptr, Dictionary{ { "source_rooms", 2 }, { "edge_diffraction", true } }));
 		} break;
+		case PRESET_GI_COVER: {
+			// Milestone 294: a cover 2 x 3 m (its centre 1.5 m up, its thin axis Z) letting half of SDFGI's light through
+			// all over; with the cloth under it and Mask From Meshes on, where the cloth is.
+			top = Object::cast_to<Node3D>(_fellow_make("FellowGICover3D", "GICover", nullptr, Dictionary{ { "position", Vector3(0, 1.5, 0) }, { "mask_from_meshes", false }, { "strength", 0.5 } }));
+		} break;
 		case PRESET_ACOUSTIC_PORTAL: {
 			// Milestone 99: a doorway 1 x 2.1 m (its centre 1.05 m up, facing along Z): set it in a wall's opening.
 			top = Object::cast_to<Node3D>(_fellow_make("FellowAcousticPortal3D", "Doorway", nullptr, Dictionary{ { "position", Vector3(0, 1.05, 0) } }));
@@ -1526,6 +1553,7 @@ FellowEditorPlugin::FellowEditorPlugin() {
 	popup->add_separator();
 	popup->add_item(TTR("Add Flag (cloth on a pole)"), PRESET_FLAG);
 	popup->add_item(TTR("Add Curtain (cloth)"), PRESET_CURTAIN);
+	popup->add_item(TTR("Add GI Cover (thin cloth as SDFGI sees it: put the cloth under it)"), PRESET_GI_COVER);
 	popup->add_item(TTR("Add Hair (strands; put it under the head's BoneAttachment3D)"), PRESET_HAIR);
 	popup->add_separator();
 	popup->add_item(TTR("Add Destructible Crate (breaks when hit)"), PRESET_DESTRUCTIBLE_CRATE);

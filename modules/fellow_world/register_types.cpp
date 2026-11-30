@@ -34,6 +34,7 @@
 #include "fellow_acoustics_3d.h"
 #include "fellow_audio_director.h"
 #include "fellow_destructible_3d.h"
+#include "fellow_gi_cover_3d.h"
 #include "fellow_hlod_3d.h"
 #include "fellow_interior_material_3d.h"
 #include "fellow_pipeline_warmer_3d.h"
@@ -128,6 +129,7 @@ void initialize_fellow_world_module(ModuleInitializationLevel p_level) {
 		GDREGISTER_CLASS(FellowMixSnapshot);
 		GDREGISTER_CLASS(FellowAudioDirector);
 		GDREGISTER_CLASS(FellowInteriorMaterial3D); // milestone 188
+		GDREGISTER_CLASS(FellowGICover3D); // milestone 294
 		FellowBakeShaders::register_provider(&FellowTerrain3D::fellow_bake_shader_codes); // milestone 61
 		FellowBakeShaders::register_provider(&FellowInteriorMaterial3D::fellow_bake_shader_codes);
 

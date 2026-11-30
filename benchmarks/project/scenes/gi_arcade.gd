@@ -186,6 +186,17 @@ func _curtain(p_mat: String, p_anchor: Vector3, p_width: float, p_height: float,
 	# solid blocks that fill the colonnade's openings; the ray-traced reference still has them)
 	if "--arcade_curtains_gi=0" in OS.get_cmdline_user_args():
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	# (milestone 294: --arcade_cover=1 puts each curtain under a FellowGICover3D, a box across its folds whose mid-plane's
+	# mask is the cloth's share of each texel seen from the front: SDFGI's rays go past the cloth's cells where it is open)
+	if "--arcade_cover=1" in OS.get_cmdline_user_args() and ClassDB.class_exists("FellowGICover3D"):
+		var cover: Node3D = ClassDB.instantiate("FellowGICover3D")
+		var centre := Vector3(p_anchor.x + p_side * p_width * 0.5, p_anchor.y + p_height * 0.5, p_anchor.z + 0.03)
+		cover.position = centre
+		cover.set("size", Vector3(p_width + 0.3, p_height + 0.1, 0.45))
+		mi.position = -centre
+		cover.add_child(mi)
+		add_child(cover)
+		return
 	add_child(mi)
 
 
