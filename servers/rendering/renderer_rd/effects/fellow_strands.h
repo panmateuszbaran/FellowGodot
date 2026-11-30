@@ -198,6 +198,7 @@ private:
 	uint32_t tile_list_capacity = 0;
 	RID tile_chunks; // milestone 289: the dense tiles' chunks (an indirect dispatch's arguments first)
 	uint32_t tile_chunks_capacity = 0;
+	uint32_t tile_chunk = 1024; // rendering/fellow/strands/tile_chunk
 
 	RID nearest_sampler;
 	RID linear_sampler;

@@ -113,7 +113,7 @@ layout(push_constant, std430) uniform Push {
 	uint offset; // the set's first point
 	uint capacity; // the tiles' entries' (the tiled path)
 	uint pad1; // the dense tiles' chunks' room (milestone 289)
-	uint pad2;
+	uint pad2; // a dense tile's chunk (milestone 289)
 }
 push;
 #endif
@@ -124,7 +124,7 @@ layout(set = 0, binding = 2) uniform sampler2D depth_buffer;
 
 #ifdef MODE_BINNED
 #define TILE_SIZE 16
-#define TILE_CHUNK 1024u // milestone 289: a tile's entries one workgroup takes at most
+#define TILE_CHUNK push.pad2 // milestone 289: a tile's entries one workgroup takes at most (rendering/fellow/strands/tile_chunk)
 // The tiles: their entries' counts, their fill (scatter), their first entries' indices, a dense tile's first chunk (four
 // arrays of the rectangle's tiles, row by row); the entries: segments, by their first point's index; the chunks: the
 // indirect dispatch's three words, then each chunk's tile.

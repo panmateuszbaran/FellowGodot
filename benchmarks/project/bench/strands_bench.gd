@@ -38,6 +38,9 @@ func _initialize() -> void:
 	# --tiled=0 (milestone 288): the strand rasterizer without its tiles (rendering/fellow/strands/tiled).
 	if _arg("tiled", "1") == "0":
 		ProjectSettings.set_setting("rendering/fellow/strands/tiled", false)
+	# --tile_chunk=<n> (milestone 289): a dense tile's entries a workgroup takes (rendering/fellow/strands/tile_chunk).
+	if _arg("tile_chunk", "") != "":
+		ProjectSettings.set_setting("rendering/fellow/strands/tile_chunk", int(_arg("tile_chunk", "1024")))
 	# --passes=1: the renderer's per-pass timestamps (they fence the passes: the GPU's total is then not comparable).
 	if _arg("passes", "0") == "1":
 		ProjectSettings.set_setting("rendering/fellow/profiling/pass_timestamps", true)

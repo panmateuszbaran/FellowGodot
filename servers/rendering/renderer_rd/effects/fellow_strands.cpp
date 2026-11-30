@@ -51,7 +51,6 @@ SafeNumeric<uint32_t> FellowStrands::next_id;
 static constexpr uint32_t STRANDS_ACCUM_STRIDE = 8; // fellow_strands.glsl's ACCUM_STRIDE
 static constexpr uint32_t STRANDS_POINT_BYTES = 32; // fellow_strands.glsl's StrandPoint
 static constexpr int32_t STRANDS_TILE = 16; // fellow_strands.glsl's TILE_SIZE
-static constexpr uint32_t STRANDS_TILE_CHUNK = 1024; // fellow_strands.glsl's TILE_CHUNK
 static constexpr float STRANDS_SEGMENT_PIXELS = 8.0f;
 static constexpr float STRANDS_DEPTH_COVERAGE = 0.5f; // decision 0420
 
@@ -601,7 +600,8 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 			tile_list = rd->storage_buffer_create(tile_list_capacity * 4);
 		}
 		// Milestone 289: the dense tiles' chunks (the indirect dispatch's three words, then a chunk's tile each).
-		const uint32_t chunk_words = 3 + tile_list_capacity / STRANDS_TILE_CHUNK + uint32_t(grid.x * grid.y);
+		tile_chunk = uint32_t(CLAMP(int(GLOBAL_GET_CACHED(int32_t, "rendering/fellow/strands/tile_chunk")), 256, 1 << 20));
+		const uint32_t chunk_words = 3 + tile_list_capacity / tile_chunk + uint32_t(grid.x * grid.y);
 		if (chunk_words > tile_chunks_capacity) {
 			if (tile_chunks.is_valid()) {
 				rd->free_rid(tile_chunks);
@@ -627,7 +627,7 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 			}
 			const uint32_t strands = uint32_t(s->params.info[3]);
 			const uint32_t segments = uint32_t(MAX(s->draw_segments, 1));
-			uint32_t push[4] = { offset, tile_list_capacity, tile_chunks_capacity - 3, 0 };
+			uint32_t push[4] = { offset, tile_list_capacity, tile_chunks_capacity - 3, tile_chunk };
 			rd->compute_list_bind_uniform_set(list, strand_set(p_mode, *s), 1);
 			rd->compute_list_set_push_constant(list, push, sizeof(push));
 			rd->compute_list_dispatch_threads(list, (p_points ? segments + 1 : segments) * strands, 1, 1);
@@ -641,7 +641,7 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 		rd->compute_list_bind_compute_pipeline(list, pipelines[p_mode]);
 		rd->compute_list_bind_uniform_set(list, frame_set(p_mode), 0);
 		if (p_mode != MODE_CLEAR) {
-			uint32_t push[4] = { 0, tile_list_capacity, tile_chunks_capacity - 3, 0 };
+			uint32_t push[4] = { 0, tile_list_capacity, tile_chunks_capacity - 3, tile_chunk };
 			rd->compute_list_set_push_constant(list, push, sizeof(push));
 		}
 		if (p_groups) {
@@ -674,7 +674,7 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 			RD::ComputeListID list = rd->compute_list_begin();
 			rd->compute_list_bind_compute_pipeline(list, pipelines[mode]);
 			rd->compute_list_bind_uniform_set(list, frame_set(mode), 0);
-			uint32_t push[4] = { 0, tile_list_capacity, tile_chunks_capacity - 3, 0 };
+			uint32_t push[4] = { 0, tile_list_capacity, tile_chunks_capacity - 3, tile_chunk };
 			rd->compute_list_set_push_constant(list, push, sizeof(push));
 			rd->compute_list_dispatch_indirect(list, tile_chunks, 0);
 			rd->compute_list_end();
