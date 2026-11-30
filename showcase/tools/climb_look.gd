@@ -130,6 +130,11 @@ func _init() -> void:
 		elif a.begins_with("--gas_set="):
 			# (milestone 265: --gas_set=<part of a gas volume's path>:<property>:<value>, e.g. Osteria:sleep_distance:1)
 			_gas_set.append(a.get_slice("=", 1))
+		elif a.begins_with("--rain_set="):
+			# (milestone 293: --rain_set=<property>:<value>,...: every FellowRain3D's, after the weather's first key, e.g.
+			# splashes:false,max_drops:1)
+			for kv in a.get_slice("=", 1).split(","):
+				_rain_set.append(kv)
 		elif a == "--perf=1":
 			_perf = true
 			_draw_all = true
@@ -207,6 +212,10 @@ func _init() -> void:
 			if str(n3.get_path()).ends_with(hp):
 				(n3 as Node3D).visible = false
 				print("climb_look: hidden %s" % n3.get_path())
+	for rs in _rain_set:
+		for r in sc.find_children("*", "FellowRain3D", true, false):
+			r.set(rs.get_slice(":", 0), str_to_var(rs.get_slice(":", 1)))
+			print("climb_look: rain %s %s = %s" % [r.get_path(), rs.get_slice(":", 0), r.get(rs.get_slice(":", 0))])
 	for gs in _gas_set:
 		for g in sc.find_children("*", "FellowGasVolume3D", true, false):
 			if str(g.get_path()).contains(gs.get_slice(":", 0)):
@@ -666,6 +675,7 @@ var _shadow_prims := 0
 var _shadow_frames := 0
 var _vsm_sum := {} # milestone 263: the virtual shadow map's counts summed over the measured frames
 var _gas_set: PackedStringArray = [] # milestone 265: --gas_set=<path part>:<property>:<value>
+var _rain_set: PackedStringArray = [] # milestone 293: --rain_set=<property>:<value>,...
 var _hide: PackedStringArray = [] # milestone 266: --hide=<the end of a node's path>
 var _vis_draws := 0.0 # milestone 266: the view's draw calls and primitives, summed over the measured frames
 var _vis_prims := 0.0
