@@ -3904,6 +3904,12 @@
 		<member name="rendering/fellow/sdfgi/screen_gather" type="bool" setter="" getter="" default="false">
 			Where the environment enables SDFGI, its diffuse light gathered per screen probe in place of its world probes' interpolated light: a probe every screen_gather_tile pixels traces rays from its surface through SDFGI's distance fields (the voxels' light at the hits, the ambient light beyond), averaged over frames where its surface stays in view. SDFGI's reflections stay. Needs no ray tracing hardware. Decision 0308.
 		</member>
+		<member name="rendering/fellow/sdfgi/screen_gather_contact" type="float" setter="" getter="" default="0.0">
+			Off by default (0). The gathered light's contact detail, its strength: each pixel's light times the share of the hemisphere over it (cosine-weighted) that the depth buffer leaves open within sdfgi/screen_gather_contact_reach — what the screen probes cannot have (their rays start off their surface by SDFGI's normal bias and half a cell, and the pixels interpolate the probes at their tiles' corners): corners, creases, the ground under a bench. Horizon-based (two slices a pixel turned by the pixel and the frame, six samples each way), its occluders fading out towards the reach. Applies to raytracing/gi_screen_gather too. Decision 0433.
+		</member>
+		<member name="rendering/fellow/sdfgi/screen_gather_contact_reach" type="float" setter="" getter="" default="0.3">
+			With sdfgi/screen_gather_contact: how far from a pixel (metres) the depth buffer's surfaces occlude its light, fading out towards it (about what the probes' rays skip: SDFGI's normal bias and half a cell of its first cascade, 0.3 m at its default 0.2 m cells). Decision 0433.
+		</member>
 		<member name="rendering/fellow/sdfgi/screen_gather_filter" type="bool" setter="" getter="" default="true">
 			The screen probes' light averaged over their neighbours on the same surface (5 x 5 probes, by their distance from its plane and their normals) before the pixels read it; the frames' average keeps the unfiltered light.
 		</member>
