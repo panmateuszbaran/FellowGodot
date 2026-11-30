@@ -1,9 +1,9 @@
-# 0436 — The brazier's rain view's lost GPU: a soft-shadowed omni light, the gas volumes drawn, the storm
+# 0436 — The brazier's rain view's lost GPU: a soft-shadowed omni light and the brazier's smoke drawn in the storm
 
 Status: **OPEN** (narrowed, not explained; no engine change — the showcase's lights are points) · Branch
 `fellow/geometry` · Tool: `benchmarks/tools/repeat_runs.py` (new) · Check: `climb_look.gd --program=weather
 --view=brazier --weather=4` drawing only its saved frames (`--every=300 --seconds=13 --skip=240`), on the RTX 5070 Ti
-laptop at 1080p (driver's events from the Windows System log), jobs m293g-r, 163 runs
+laptop at 1080p (driver's events from the Windows System log), jobs m293g-t, 193 runs
 
 ## Problem
 
@@ -30,11 +30,11 @@ of the brazier's view, but within the frame's lights. Since it is a point again 
 sparse bricks or its batched steps) and 10 with the very build that had lost it (m290n, m293k).
 
 **Narrowed.** The light sized again (`--chandelier_size=0.84`) in every run, one thing changed per arm, the arms
-interleaved, a hung run killed after a minute (jobs m293l-r):
+interleaved, a hung run killed after a minute (jobs m293l-t):
 
 | the light sized, and | lost or hung / runs |
 |---|---:|
-| nothing else | **12 / 34** (2/3, 1/6, 4/8, 3/7, 0/4, 2/6) |
+| nothing else | **15 / 40** (2/3, 1/6, 4/8, 3/7, 0/4, 2/6, 3/6) |
 | the persistent instance data off (`cpu/persistent_instances`) | 1 / 5 |
 | the positional shadow cache off (`shadows/positional_cache`) | 2 / 5 |
 | the positional shadows' max-mip off (`shadows/positional_max_mip`) | 3 / 5 |
@@ -48,21 +48,25 @@ interleaved, a hung run killed after a minute (jobs m293l-r):
 | one drop of rain (`max_drops` 1) | 1 / 4 |
 | the clouds off (`post/clouds/enabled`) | 1 / 6 |
 | the gas volumes' rendering off (`fluid/gas_rendering`: the brazier's and the chimneys' smoke and flames) | **0 / 6** |
+| the brazier's gas volume hidden (`climb_look.gd --gas_set=Brazier:visible:false`) | **0 / 12** |
+| the osteria fire's gas volume hidden (in the sized light's reach) | 1 / 12 |
 
-Of the 75 runs with the light sized, the storm and FellowEngine's rendering on (whatever else was off), 26 were lost or
-hung (35 %): none of 14 is a chance of about 1 in 390, none of 13 (the gas's rendering off, alone or with the fluids'
-switch) of 1 in 250; one of four to six is nothing. None of the five features of FellowEngine's renderer on the light's
-path stops it alone, nor the rain's wetness, splashes or drops, nor the clouds; FellowEngine's renderer off, the gas
-volumes' rendering off, or the weather clear does. The clear weather changes more than the rain — the sun, the clouds,
-the fog and the brazier's smoke, which the rain thickens (decision 0431) — and the stable scene bits keep the wetted
-materials' pipelines in both weathers (decision 0161). So: a soft-shadowed omni light in the frame, the gas volumes
-drawn, and the storm. (On lavapipe the Khronos validation layer ran the showcase out of the cloud's 7 GB before its
-first frame.)
+Of the 93 runs with the light sized, the storm and the brazier's smoke drawn (whatever else was off), 30 were lost or
+hung (32 %): none of 14 is a chance of about 1 in 230, none of 13 (the gas's rendering off, alone or with the fluids'
+switch) of 1 in 160, none of 12 (the brazier's volume hidden) of 1 in 110; one of four to twelve is nothing. None of the
+five features of FellowEngine's renderer on the light's path stops it alone, nor the rain's wetness, splashes or drops,
+nor the clouds, nor the osteria fire's smoke (the volume in the sized light's reach); FellowEngine's renderer off, the
+gas volumes' rendering off, the brazier's volume hidden, or the weather clear does. The clear weather changes more than
+the rain — the sun, the clouds, the fog, and the brazier's smoke, which the rain thickens (decision 0431) — and the
+stable scene bits keep the wetted materials' pipelines in both weathers (decision 0161). So: a soft-shadowed omni light
+in the frame (out of view, behind walls) and the brazier's smoke drawn as the storm makes it. (On lavapipe the Khronos
+validation layer ran the showcase out of the cloud's 7 GB before its first frame.)
 
 ## Decision
 
 OPEN. The showcase keeps the chandelier a point (decision 0432), so nothing the showcase does loses the GPU; a sized
-omni light where FellowEngine's gas volumes are drawn in the storm is not safe on NVIDIA until this is found. Next: the
+omni light in a frame with FellowEngine's gas volumes drawn is not safe on NVIDIA until this is found. Next: the
 validation layer (core, synchronization, GPU-assisted) on the RTX itself with the light sized, or NVIDIA's Nsight
-Aftermath to name the faulting shader; then the gas volumes' rendering passes one at a time (the light volumes, the
-march and its composite, the brazier's denser smoke in the rain) with the soft-shadowed light in the frame.
+Aftermath to name the faulting shader; then the brazier's gas rendering's passes one at a time (its light volume, the
+march and its composite, its shadow on the scene) with the soft-shadowed light in the frame, and the brazier's smoke as
+the storm makes it without the storm.
