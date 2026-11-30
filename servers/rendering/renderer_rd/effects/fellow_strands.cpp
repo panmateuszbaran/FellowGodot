@@ -559,6 +559,8 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 	uint64_t drawn = 0;
 	for (int pass = 0; pass < 2; pass++) {
 		const Mode mode = pass == 0 ? MODE_DEPTH : accum_mode;
+		// (milestone 288: the passes' own timestamps, rendering/fellow/profiling/pass_timestamps)
+		RENDER_TIMESTAMP(pass == 0 ? "FellowEngine Strands Depth" : "FellowEngine Strands Accumulate");
 		RD::ComputeListID list = rd->compute_list_begin();
 		rd->compute_list_bind_compute_pipeline(list, pipelines[mode]);
 		rd->compute_list_bind_uniform_set(list, frame_set(mode), 0);
@@ -577,6 +579,7 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 		rd->compute_list_end();
 	}
 	segments_drawn = drawn;
+	RENDER_TIMESTAMP("FellowEngine Strands Composite");
 	{
 		RD::ComputeListID list = rd->compute_list_begin();
 		rd->compute_list_bind_compute_pipeline(list, pipelines[MODE_COMPOSITE]);
@@ -587,6 +590,7 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 	// Decision 0420: their nearest depth where they cover half the pixel or more (the gas volumes, the transparent pass,
 	// TAA's nearest-depth motion and the depth of field then see the hair).
 	if (frame.write_depth) {
+		RENDER_TIMESTAMP("FellowEngine Strands Depth Write");
 		RID fb = FramebufferCacheRD::get_singleton()->get_cache(p_depth);
 		RID depth_sh = depth_shader.version_get_shader(depth_version, 0);
 		if (fb.is_valid() && depth_sh.is_valid()) {
