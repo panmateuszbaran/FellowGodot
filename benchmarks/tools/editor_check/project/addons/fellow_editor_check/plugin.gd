@@ -14,7 +14,7 @@ const ICON_CLASSES := ["FellowBurnable3D", "FellowGasEmitter3D", "FellowGasVolum
 	"FellowPipelineWarmer3D", "FellowTraversal3D", "FellowTraversalPose3D", "FellowCloth3D",
 	"FellowDestructible3D", "FellowLadder3D", "FellowVehicle3D", "FellowWheel3D", "FellowAcoustics3D",
 	"FellowVehicleEffects3D", "FellowAudioDirector", "FellowSoundEvent", "FellowMixSnapshot", "FellowFaceAnimator",
-	"FellowAcousticPortal3D", "FellowHeadMotion3D", "FellowVehicleDamage3D"]
+	"FellowAcousticPortal3D", "FellowHeadMotion3D", "FellowVehicleDamage3D", "FellowGICover3D"]
 const MONITORS := ["FellowEngine/Texture streaming resident", "FellowEngine/Texture streaming wanted",
 	"FellowEngine/Texture streaming pending", "FellowEngine/World cells loaded", "FellowEngine/World cells loading",
 	"FellowEngine/Motion matching time", "FellowEngine/Motion matching updates", "FellowEngine/Traversal time", "FellowEngine/Cloth time",
@@ -205,6 +205,26 @@ func _check_warnings() -> void:
 			n.name = node_name
 		parent.add_child(n)
 		return n
+	# Thin covers (milestone 295): one holding no mesh, one covering all over, one over a cloth in its box, one whose
+	# mesh lies outside its box's slab.
+	_expect_warning("cover holding no mesh", mk.call("FellowGICover3D", box), "holds no MeshInstance3D")
+	var cover_all: Node = mk.call("FellowGICover3D", box)
+	cover_all.set("mask_from_meshes", false)
+	_expect_warning("cover all over", cover_all, "")
+	var cover_cloth: Node = mk.call("FellowGICover3D", box)
+	var cloth := MeshInstance3D.new()
+	cloth.mesh = QuadMesh.new() # 1 x 1 m in the cover's xy plane: a sixth of its default 2 x 3 m face
+	cover_cloth.add_child(cloth)
+	var cover_off: Node = mk.call("FellowGICover3D", box)
+	var far_cloth := MeshInstance3D.new()
+	far_cloth.mesh = QuadMesh.new()
+	far_cloth.position = Vector3(0, 0, 2)
+	cover_off.add_child(far_cloth)
+	await _frames(2) # (the masks are made at the end of the frame)
+	_expect_warning("cover over a cloth", cover_cloth, "")
+	_expect_warning("cover over a cloth outside its box", cover_off, "reaches into its box")
+	if absf(float(cover_cloth.call("get_coverage")) - 1.0 / 6.0) > 0.01:
+		_fail("warnings, cover over a cloth: its mask covers %.3f of its box, not 1/6" % float(cover_cloth.call("get_coverage")))
 	# Gas: an emitter outside a volume, one inside; a volume nothing fills.
 	_expect_warning("emitter alone", mk.call("FellowGasEmitter3D", box), "direct child of a FellowGasVolume3D")
 	var volume: Node = mk.call("FellowGasVolume3D", box)
@@ -477,6 +497,8 @@ func _check_handles() -> void:
 		["GasVolume", Vector3(0, 1, 0), Vector3(0, 1.5, 0), "size", Vector3(1, 1.5, 1)],
 		# milestone 99: an opening's width, centred on the node
 		["Portal", Vector3(0.5, 0, 0), Vector3(0.75, 0, 0), "size", Vector2(1.5, 1.0)],
+		# milestone 295: a thin cover's box, centred on the node; a face dragged, the opposite one stays
+		["Cover", Vector3(0.3, 0, 0), Vector3(0.5, 0, 0), "size", Vector3(0.8, 0.6, 0.2)],
 	]
 	for c in cases:
 		var node: Node3D = root.get_node(c[0])

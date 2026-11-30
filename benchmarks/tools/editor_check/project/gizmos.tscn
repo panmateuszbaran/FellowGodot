@@ -60,3 +60,8 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 0.34, 0.8)
 [node name="Portal" type="FellowAcousticPortal3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 0.5, 0.2)
 size = Vector2(1, 1)
+
+[node name="Cover" type="FellowGICover3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.75, 1.2, -0.75)
+size = Vector3(0.6, 0.6, 0.2)
+mask_from_meshes = false

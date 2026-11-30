@@ -56,8 +56,9 @@ run. The rain scene has no splashes: they are GPU sub-emitter particles (stock G
 counter in an order that changes between runs on lavapipe's threads (two runs: 20 of 147 456 pixels more than 8 levels
 apart; none without splashes). A scene that cannot be exact gets its own tolerance in `suite.json`
 (`scene_tolerance`): `gi_cover` 1 level (milestone 295: about one run in five draws it 1 level off in up to 1 % of its
-pixels — a pass whose result depends on the order lavapipe's threads run it, the scene without covers too; on one
-thread it is the same every run).
+pixels — a pass whose result depends on the order lavapipe's threads run it, the scene without covers too, likely
+SDFGI's voxelization storing the albedo of a cell the curtains share with their columns from whichever fragment comes
+last: with the curtains in the stone's colour 12 of 12 runs are the same).
 
 **When a check fails**: look at the picture against the golden (`fellow_agent.py compare` writes a difference image).
 A change you meant gets new goldens (`bless`, then look at them and commit them with the change and why); one you did
