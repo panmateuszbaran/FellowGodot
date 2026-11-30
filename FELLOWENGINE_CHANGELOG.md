@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 292 — the screen gather in outdoor shade: a screen trace before the field (2026-11-30)
+
+- Decision 0434: the gather's light in outdoor shade (Bistro's street, GI Arcade's gallery) is half a stop to a stop
+  too dark against the path tracer, mostly in its first bounce. SDFGI's bounce feedback is not the cause (more of it
+  lights GI Lab's sealed room); the field's surface bias is part of it (it closes gaps narrower than two cells — less
+  bias opens them and leaks through thin walls). `rendering/fellow/sdfgi/screen_gather_screen_trace` (1.5 m, on with the
+  SDF gather) marches each probe ray's first metres through the depth buffer before the field: 0.35 → 0.34 stops off a
+  pixel (the first bounce 0.35 → 0.32), 16 of 22 cameras better, no leak of its own, no measurable GPU time. The
+  gallery and the darkest street stay dark.
+
 ## Milestone 291 — the screen gather's contact detail, measured and rejected (2026-11-30)
 
 - Decision 0433: `rendering/fellow/sdfgi/screen_gather_contact` (off) multiplies each pixel's gathered light by the

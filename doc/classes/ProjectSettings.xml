@@ -3925,6 +3925,9 @@
 		<member name="rendering/fellow/sdfgi/screen_gather_rays" type="int" setter="" getter="" default="16">
 			Rays per screen probe and frame.
 		</member>
+		<member name="rendering/fellow/sdfgi/screen_gather_screen_trace" type="float" setter="" getter="" default="1.5">
+			With sdfgi/screen_gather: each probe ray's first metres (this many; 0: none, the gather as before milestone 292) marched through the depth buffer before SDFGI's distance field. The field stops a ray within a cell of any surface (so that thin walls do not leak), which closes gaps narrower than two cells and ends rays grazing a floor early — in outdoor shade (behind columns, slatted shutters, a street) the first bounce was half a stop and more too dark. A ray that passes in front of every depth sample goes on into the field from where it got; one that goes behind a sample by less than 0.25 m has hit that surface, its light SDFGI's voxel light there; off screen, or behind a surface by more, the field takes over from the last point seen free. Against the path tracer 0.34 stops off a pixel instead of 0.35 (the first bounce 0.32 instead of 0.35), better on 16 of 22 cameras, at no measurable GPU time. Decision 0434.
+		</member>
 		<member name="rendering/fellow/sdfgi/screen_gather_tile" type="int" setter="" getter="" default="16">
 			A screen probe per square of this many pixels (of the internal resolution).
 		</member>
