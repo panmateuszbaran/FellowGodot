@@ -9,6 +9,18 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 293 — the osteria's arches; the rain view's lost GPU narrowed (2026-11-30)
+
+- Decision 0435: the thin dark arches on the osteria's walls were CasaRosa's own side and back openings (arched windows,
+  a back door), their glass 0.1 m inside the room's walls and their reveals through the plaster — not light. The
+  building's mesh copy has every vertex inside the room moved behind the nearest wall: gone, the rest the same.
+- Decision 0436 (open): the brazier's rain view lost the GPU (NVIDIA's Xid 13,
+  `SKEDCHECK36_DEPENDENCE_COUNTER_UNDERFLOW`, then a reset) only with the osteria's chandelier light sized (soft omni
+  shadows) — none of 54 runs with it a point. Sized again: 10 of 24 runs lost or hung; none of 14 with FellowEngine's
+  renderer off, of 7 with its fluids' rendering off, of 14 in clear weather; any one of five features on the light's
+  path off does not stop it. The showcase's lights stay points. `benchmarks/tools/repeat_runs.py`: runs a command many
+  times, arms interleaved, under a timeout, and sorts the runs.
+
 ## Milestone 292 — the screen gather in outdoor shade: a screen trace before the field (2026-11-30)
 
 - Decision 0434: the gather's light in outdoor shade (Bistro's street, GI Arcade's gallery) is half a stop to a stop
