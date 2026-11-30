@@ -49,7 +49,7 @@ layout(set = 0, binding = 0, std140) uniform Params {
 	vec4 radiance_border; // x border, y 1 - 2 border
 	vec4 sdf; // x SDFGI's cascade size (cells), y its cascades, z its y scale, w steps per cascade
 	vec4 light; // x the voxels' light to the scene shader's units, y energy, z the history's largest sample count, w normal bias (cascade 0 cells)
-	vec4 footprint; // x a pixel's size at 1 m from the camera (metres), y the field's surface bias (cells: a hit that much short of the stored distance)
+	vec4 footprint; // x a pixel's size at 1 m from the camera (metres), y the field's surface bias (cells: a hit that much short of the stored distance), z the contact detail's reach (m), w its strength (0: none)
 	ivec4 screen; // xy the internal size, zw SDFGI's ambient buffer size
 	ivec4 probes; // xy the probe grid, z tile (pixels), w rays per probe
 	ivec4 frame; // x frame, y 1: the history is valid, z 1: persistent probes, w 1: the ray-traced hits' further bounces from the previous frame's probes
@@ -655,6 +655,81 @@ vec4 pixel_history(vec3 p_pos, vec3 p_normal) {
 }
 #endif
 
+// Milestone 291 (decision 0433): the light's contact detail (sdfgi/screen_gather_contact). The probes' rays start off
+// their surface (SDFGI's normal bias and half a cell: nothing nearer is in their light) and the pixels interpolate the
+// probes of their tiles' corners: a corner, a crease, the ground under a bench or round a foot get the open surface's
+// light. The share of the hemisphere over the pixel (cosine-weighted) that the depth buffer leaves open within
+// footprint.z metres — horizon-based (GTAO's integral, Jimenez et al. 2016), two slices a pixel turned by the pixel and
+// the frame, CONTACT_STEPS samples each way — its occluders fading out towards that distance.
+#define CONTACT_SLICES 2
+#define CONTACT_STEPS 6
+
+float contact_visibility(ivec2 p_pixel, float p_depth) {
+	vec3 p = view_position(p_pixel, p_depth);
+	vec3 v = normalize(-p);
+	vec3 n = normalize(texelFetch(normal_roughness_buffer, p_pixel, 0).xyz * 2.0 - 1.0);
+	float reach = params.footprint.z;
+	float reach_px = reach / max(params.footprint.x * length(p), 1e-6);
+	if (reach_px < 1.0) {
+		return 1.0; // less than a pixel across
+	}
+	reach_px = min(reach_px, 96.0);
+	uint h = hash(uint(p_pixel.x) * 7919u + hash(uint(p_pixel.y) * 104729u + hash(uint(params.frame.x) * 31u)));
+	float turn = float(h & 0xFFFFu) / 65536.0;
+	float jitter = float((h >> 16u) & 0xFFFFu) / 65536.0;
+	float visibility = 0.0;
+	for (int s = 0; s < CONTACT_SLICES; s++) {
+		float phi = (float(s) + turn) * 3.14159265 / float(CONTACT_SLICES);
+		vec2 dir = vec2(cos(phi), sin(phi));
+		// The slice's direction in view space: a point a few pixels along it at the pixel's depth.
+		vec3 side = view_position(p_pixel + ivec2(round(dir * 4.0)), p_depth) - p;
+		vec3 along = side - dot(side, v) * v;
+		if (dot(along, along) < 1e-12) {
+			visibility += 1.0;
+			continue;
+		}
+		along = normalize(along);
+		vec3 axis = normalize(cross(along, v));
+		vec3 np = n - axis * dot(n, axis);
+		float np_len = length(np);
+		if (np_len < 1e-4) {
+			visibility += 1.0;
+			continue;
+		}
+		float cos_n = clamp(dot(np, v) / np_len, -1.0, 1.0);
+		float ang_n = (dot(np, along) >= 0.0 ? 1.0 : -1.0) * acos(cos_n);
+		float horizon[2];
+		for (int k = 0; k < 2; k++) {
+			float cos_h = -1.0;
+			vec2 d = k == 0 ? -dir : dir;
+			for (int i = 0; i < CONTACT_STEPS; i++) {
+				float t = (float(i) + jitter) / float(CONTACT_STEPS);
+				ivec2 q = p_pixel + ivec2(round(d * max(1.0, t * t * reach_px)));
+				if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, params.screen.xy))) {
+					break;
+				}
+				float qd = texelFetch(depth_buffer, q, 0).r;
+				if (qd == 0.0) {
+					continue; // the sky
+				}
+				vec3 delta = view_position(q, qd) - p;
+				float dist2 = dot(delta, delta);
+				if (dist2 < 1e-10) {
+					continue;
+				}
+				float fade = clamp(1.0 - dist2 / (reach * reach), 0.0, 1.0);
+				cos_h = max(cos_h, mix(-1.0, dot(delta, v) * inversesqrt(dist2), fade));
+			}
+			horizon[k] = acos(clamp(cos_h, -1.0, 1.0));
+		}
+		float h0 = ang_n + max(-horizon[0] - ang_n, -1.5707963);
+		float h1 = ang_n + min(horizon[1] - ang_n, 1.5707963);
+		float sin_n = sin(ang_n);
+		visibility += np_len * 0.25 * ((-cos(2.0 * h0 - ang_n) + cos_n + 2.0 * h0 * sin_n) + (-cos(2.0 * h1 - ang_n) + cos_n + 2.0 * h1 * sin_n));
+	}
+	return clamp(visibility / float(CONTACT_SLICES), 0.0, 1.0);
+}
+
 void main() {
 	ivec2 at = ivec2(gl_GlobalInvocationID.xy);
 	if (any(greaterThanEqual(at, params.screen.zw))) {
@@ -697,6 +772,10 @@ void main() {
 		sum += texelFetch(sampler2D(probe_irradiance, linear_sampler), p, 0).rgb * w;
 		wsum += w;
 	}
+	float contact = 1.0;
+	if (params.footprint.w > 0.0) {
+		contact = mix(1.0, contact_visibility(pixel, texelFetch(depth_buffer, pixel, 0).r), params.footprint.w);
+	}
 #if defined(FELLOW_PIXEL_HISTORY)
 	vec4 sdfgi = imageLoad(ambient_buffer, at);
 	vec3 light = sdfgi.rgb; // no probe on this surface nearby: SDFGI's own light
@@ -706,6 +785,7 @@ void main() {
 		light = mix(sdfgi.rgb, sum / wsum, confidence);
 		alpha = max(sdfgi.a, confidence);
 	}
+	light *= contact;
 	float frames = 1.0;
 	if (params.temporal.w > 1.0) {
 		vec4 h = pixel_history(pos, normal);
@@ -719,11 +799,15 @@ void main() {
 	imageStore(ambient_buffer, at, vec4(light, alpha));
 #else
 	if (wsum <= 1e-4) {
+		if (params.footprint.w > 0.0) {
+			vec4 own = imageLoad(ambient_buffer, at);
+			imageStore(ambient_buffer, at, vec4(own.rgb * contact, own.a));
+		}
 		return; // no probe on this surface nearby: SDFGI's own light stays
 	}
 	vec4 sdfgi = imageLoad(ambient_buffer, at);
 	float confidence = clamp(wsum * 8.0, 0.0, 1.0);
-	imageStore(ambient_buffer, at, vec4(mix(sdfgi.rgb, sum / wsum, confidence), max(sdfgi.a, confidence)));
+	imageStore(ambient_buffer, at, vec4(mix(sdfgi.rgb, sum / wsum, confidence) * contact, max(sdfgi.a, confidence)));
 #endif
 }
 

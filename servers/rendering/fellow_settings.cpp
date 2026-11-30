@@ -145,6 +145,8 @@ void Fellow::register_settings() {
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/sdfgi/follow_interval", PROPERTY_HINT_RANGE, "1,120,1"), 8); // frames between two cascades' refreshes
 	GLOBAL_DEF("rendering/fellow/sdfgi/screen_gather_persistent", true); // a probe keeps its point and its history while that point stays in view in its tile (milestone 168)
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/sdfgi/screen_gather_pixel_history", PROPERTY_HINT_RANGE, "1,32,1"), 8); // frames a pixel's gathered light is averaged over where its surface point stays in view, followed by the camera's motion (1: none; milestone 191)
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/sdfgi/screen_gather_contact", PROPERTY_HINT_RANGE, "0,1,0.05"), 0.0); // decision 0433: the gathered light's contact detail, its strength (0: off)
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/sdfgi/screen_gather_contact_reach", PROPERTY_HINT_RANGE, "0.05,2,0.01,suffix:m"), 0.3); // how far from each pixel the depth buffer's occluders count for it
 	GLOBAL_DEF("rendering/fellow/raytracing/gi_screen_gather", false); // decision 0308: with DDGI's screen pass, the first bounce traced per screen probe (sdfgi/screen_gather_* tile, rays, history, filter), DDGI's probes for the further bounces; no sky leak then
 	GLOBAL_DEF("rendering/fellow/raytracing/gi_screen_gather_feedback", true); // the gather's rays' further bounces from the previous frame's screen probes where it saw their hits (DDGI's probes elsewhere)
 	GLOBAL_DEF("rendering/fellow/raytracing/reflections", false); // decision 0084: traced reflections in place of SSR

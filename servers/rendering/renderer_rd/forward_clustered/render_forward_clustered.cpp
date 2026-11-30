@@ -6218,6 +6218,8 @@ void RenderForwardClustered::_fellow_screen_gather(RenderDataRD *p_render_data, 
 	params.world_to_clip = world_to_clip;
 	// A pixel's size 1 m from the camera (the vertical field of view over the internal height).
 	params.pixel_footprint = 2.0f / MAX(1.0f, Math::abs(float(p_render_data->scene_data->cam_projection.columns[1][1]))) / float(MAX(1, size.y));
+	params.contact = CLAMP(Fellow::sdfgi_screen_gather_contact(), 0.0f, 1.0f); // (FellowEngine: decision 0433)
+	params.contact_reach = MAX(0.01f, Fellow::sdfgi_screen_gather_contact_reach());
 	if (p_rt) {
 		params.ambient = fellow_ddgi_screen; // the internal size
 		params.ambient_size = size;

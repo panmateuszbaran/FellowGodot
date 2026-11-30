@@ -632,6 +632,14 @@ inline bool sdfgi_screen_gather_persistent() {
 inline int sdfgi_screen_gather_pixel_history() {
 	return GLOBAL_GET_CACHED(int, "rendering/fellow/sdfgi/screen_gather_pixel_history");
 }
+// sdfgi/screen_gather_contact (decision 0433): the gathered light's contact detail — the share of the hemisphere the
+// depth buffer leaves open within screen_gather_contact_reach metres of each pixel (0: off, the image unchanged).
+inline float sdfgi_screen_gather_contact() {
+	return GLOBAL_GET_CACHED(float, "rendering/fellow/sdfgi/screen_gather_contact");
+}
+inline float sdfgi_screen_gather_contact_reach() {
+	return GLOBAL_GET_CACHED(float, "rendering/fellow/sdfgi/screen_gather_contact_reach");
+}
 // raytracing/reflections (decision 0084): where the environment enables SSR, a traced reflection per pixel up to
 // reflections_max_roughness in place of SSR (and of the probes' and the sky's specular light there).
 inline bool raytracing_reflections() {

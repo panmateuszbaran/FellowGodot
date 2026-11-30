@@ -81,6 +81,8 @@ public:
 		Projection prev_world_to_clip;
 		Projection world_to_clip;
 		float pixel_footprint = 0.001; // a pixel's size at 1 m (metres)
+		float contact = 0.0; // the contact detail's strength (sdfgi/screen_gather_contact; decision 0433), 0: none
+		float contact_reach = 0.3; // metres
 		RID ambient; // SDFGI's ambient buffer (RGBA16F, storage)
 		Size2i ambient_size;
 		// The probes (the grid's size): this frame's and the previous frame's.

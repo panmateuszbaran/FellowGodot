@@ -125,8 +125,8 @@ void FellowSDFGather::process(const Params &p_params) {
 	u.light[3] = p_params.normal_bias;
 	u.footprint[0] = p_params.pixel_footprint;
 	u.footprint[1] = p_params.surface_bias;
-	u.footprint[2] = 0.0f;
-	u.footprint[3] = 0.0f;
+	u.footprint[2] = p_params.contact_reach;
+	u.footprint[3] = p_params.contact;
 	u.screen[0] = p_params.internal_size.x;
 	u.screen[1] = p_params.internal_size.y;
 	u.screen[2] = p_params.ambient_size.x;
