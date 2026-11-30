@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 291 — the screen gather's contact detail, measured and rejected (2026-11-30)
+
+- Decision 0433: `rendering/fellow/sdfgi/screen_gather_contact` (off) multiplies each pixel's gathered light by the
+  hemisphere the depth buffer leaves open within `screen_gather_contact_reach` (0.3 m; GTAO's integral) — what the
+  screen probes, started off their surface and interpolated over tiles, cannot have. Against the path tracer (GI Lab,
+  GI Arcade, Sponza, Bistro, 22 cameras) it moves the light away from the truth: 0.37 stops off a pixel against the
+  gather's 0.35, +0.6 ms at 1080p; SSAO and SSIL on top of the gather do the same (0.37, 0.38). Rejected, left in off.
+
 ## Milestone 290 — the showcase looked at on the RTX: Giulia's gown, the brazier, the osteria; a crash fixed (2026-11-30)
 
 - Decision 0430: Giulia's gown (MakeHuman's, its weights fitted from the legs under it) parted over the leading leg as

@@ -1895,6 +1895,9 @@ Lab with `benchmarks/tools/physics_deviation.py`; not stock's results bit for bi
 
 ## Measured and rejected (left in, off)
 
+The screen gather's contact detail (`sdfgi/screen_gather_contact` 0 = off, `screen_gather_contact_reach` 0.3 m; 0433:
+each pixel's gathered light times the hemisphere the depth buffer leaves open within the reach — against the path tracer
+0.37 stops off a pixel against the gather's 0.35, darker where the gather was already too dark; +0.6 ms at 1080p).
 Volumetric fog's light loops walked by the subgroup (`postfx/fog_light_loop`, 0053: no frame gain), SSR's roughness filter with a padded shared layout (`postfx/ssr_filter_padded`, 0052: exact, no gain), SSR's resolve with its samples shared per workgroup (`postfx/ssr_resolve_shared`, 0074: exact, no gain; sharing their preparation too, −0.5 % GPU, rounds otherwise on the RTX), SSAO/SSIL gather taps fetched in batches (0041), a PCSS blocker search shared by pixel quads (`shadows/pcss_quad_search`, 0042: not visually lossless in Foliage Lab), occlusion culling of the opaque pass (0026), the depth pre-pass in two orders (0029), SSAO/SSIL coherent gathers
 (0024), TAA in 16 × 16 groups (0023), Jolt's jobs through a lock-free queue and pump tasks (`physics/jolt_job_pumps`, 0092: exact, no consistent gain), TAA's tile loaded by all 64 invocations of its 8 × 8 groups (`postfx/taa_strided_load`, 0075: exact, no gain), instance buffers in system memory (0021), early submit (0009), TAA camera motion
 vectors (0013), shared-memory SSAO tiles (0011). Not merged: soft shadows with half their taps under TAA (0032).
