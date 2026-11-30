@@ -51,6 +51,7 @@ SafeNumeric<uint32_t> FellowStrands::next_id;
 static constexpr uint32_t STRANDS_ACCUM_STRIDE = 8; // fellow_strands.glsl's ACCUM_STRIDE
 static constexpr uint32_t STRANDS_POINT_BYTES = 32; // fellow_strands.glsl's StrandPoint
 static constexpr int32_t STRANDS_TILE = 16; // fellow_strands.glsl's TILE_SIZE
+static constexpr uint32_t STRANDS_BIN_RUN = 4; // fellow_strands.glsl's BIN_RUN
 static constexpr float STRANDS_SEGMENT_PIXELS = 8.0f;
 static constexpr float STRANDS_DEPTH_COVERAGE = 0.5f; // decision 0420
 
@@ -615,7 +616,8 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 	const uint32_t grid_tiles = uint32_t(grid.x * grid.y);
 	uint64_t drawn = 0;
 	// Each set's points (p_points) or segments in one compute list, each set from its first point in the frame's buffer.
-	auto per_set = [&](Mode p_mode, bool p_points) {
+	// (p_points: a thread a point; else a thread a segment, or with p_runs a thread four consecutive segments — the bins')
+	auto per_set = [&](Mode p_mode, bool p_points, bool p_runs = false) {
 		RD::ComputeListID list = rd->compute_list_begin();
 		rd->compute_list_bind_compute_pipeline(list, pipelines[p_mode]);
 		rd->compute_list_bind_uniform_set(list, frame_set(p_mode), 0);
@@ -630,7 +632,7 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 			uint32_t push[4] = { offset, tile_list_capacity, tile_chunks_capacity - 3, tile_chunk };
 			rd->compute_list_bind_uniform_set(list, strand_set(p_mode, *s), 1);
 			rd->compute_list_set_push_constant(list, push, sizeof(push));
-			rd->compute_list_dispatch_threads(list, (p_points ? segments + 1 : segments) * strands, 1, 1);
+			rd->compute_list_dispatch_threads(list, (p_points ? segments + 1 : (p_runs ? (segments + STRANDS_BIN_RUN - 1) / STRANDS_BIN_RUN : segments)) * strands, 1, 1);
 			offset += (segments + 1) * strands;
 		}
 		rd->compute_list_end();
@@ -663,9 +665,11 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 		// The segments binned into the rectangle's tiles, then rasterized a tile at a time in shared memory.
 		RENDER_TIMESTAMP("FellowEngine Strands Bin");
 		once(MODE_BIN_CLEAR, grid_tiles * 2, 1, false);
-		per_set(MODE_BIN_COUNT, false);
+		per_set(MODE_BIN_COUNT, false, true);
+		RENDER_TIMESTAMP("FellowEngine Strands Bin Scan");
 		once(MODE_BIN_SCAN, 1, 1, true);
-		per_set(MODE_BIN_SCATTER, false);
+		RENDER_TIMESTAMP("FellowEngine Strands Bin Scatter");
+		per_set(MODE_BIN_SCATTER, false, true);
 		RENDER_TIMESTAMP("FellowEngine Strands Tiles");
 		once(MODE_TILE, uint32_t(grid.x), uint32_t(grid.y), true);
 		// Milestone 289: the dense tiles, a workgroup a chunk of their entries (as many as the scan counted).

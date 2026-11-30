@@ -234,7 +234,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/fluid/burn_vertices_cached", true);
 	GLOBAL_DEF("rendering/fellow/profiling/pass_timestamps", false);
 	GLOBAL_DEF("rendering/fellow/strands/tiled", true); // milestone 288: the strand rasterizer's segments binned into tiles
-	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/strands/tile_chunk", PROPERTY_HINT_RANGE, "256,65536,256"), 1024); // milestone 289: a dense tile's entries a workgroup takes
+	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/strands/tile_chunk", PROPERTY_HINT_RANGE, "256,65536,256"), 2048); // milestone 289: a dense tile's entries a workgroup takes
 	GLOBAL_DEF("rendering/fellow/profiling/list_markers", false);
 	GLOBAL_DEF("rendering/fellow/shadows/enabled", true);
 	GLOBAL_DEF("rendering/fellow/shadows/directional_cache", true);

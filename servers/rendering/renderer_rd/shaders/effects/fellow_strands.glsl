@@ -826,6 +826,71 @@ bool segment_drawn(uint o, out vec4 a, out vec4 b, out float margin) {
 }
 #endif
 
+#if defined(MODE_BIN_COUNT) || defined(MODE_BIN_SCATTER)
+#define BIN_RUN 4
+#define BIN_NONE 0xFFFFFFFFu
+
+// A run of n segments from point o on, all in tile t alone: counted, or entered (their entries side by side).
+void bin_flush(uint t, uint o, uint n) {
+	if (n == 0u || t == BIN_NONE) {
+		return;
+	}
+#ifdef MODE_BIN_COUNT
+	atomicAdd(tiles.data[t], n);
+#else
+	ivec2 grid = tile_grid();
+	uint tn = uint(grid.x * grid.y);
+	uint at = tiles.data[2u * tn + t] + atomicAdd(tiles.data[tn + t], n);
+	for (uint i = 0u; i < n; i++) {
+		if (at + i < push.capacity) {
+			tile_list.data[at + i] = o + i;
+		}
+	}
+#endif
+}
+
+// The tiles the segment's band (its width and the coverage's spread about it) crosses: those of its box within the
+// band's reach of the line (a long diagonal segment's box holds many it does not cross). One tile alone: returned (for
+// a run); several: counted or entered here; none: BIN_NONE.
+uint bin_segment(uint o) {
+	vec4 a;
+	vec4 b;
+	float margin;
+	if (!segment_drawn(o, a, b, margin)) {
+		return BIN_NONE;
+	}
+	ivec2 rect_lo = frame.sizes.zw;
+	ivec2 rect_hi = frame.sizes.zw + frame.rect.xy - 1;
+	ivec2 lo = max(ivec2(floor(min(a.xy, b.xy) - margin)), rect_lo);
+	ivec2 hi = min(ivec2(floor(max(a.xy, b.xy) + margin)), rect_hi);
+	if (any(greaterThan(lo, hi))) {
+		return BIN_NONE;
+	}
+	ivec2 grid = tile_grid();
+	ivec2 t0 = (lo - rect_lo) / TILE_SIZE;
+	ivec2 t1 = (hi - rect_lo) / TILE_SIZE;
+	if (all(equal(t0, t1))) {
+		return uint(t0.y * grid.x + t0.x);
+	}
+	vec2 d = b.xy - a.xy;
+	float dl = length(d);
+	vec2 dn = dl > 1e-6 ? d / dl : vec2(1.0, 0.0);
+	float reach = margin + float(TILE_SIZE) * 0.70711 + 1.0;
+	for (int ty = t0.y; ty <= t1.y; ty++) {
+		for (int tx = t0.x; tx <= t1.x; tx++) {
+			vec2 c = vec2(rect_lo) + (vec2(tx, ty) + 0.5) * float(TILE_SIZE);
+			vec2 rel = c - a.xy;
+			float along = clamp(dot(rel, dn), 0.0, dl);
+			if (length(rel - dn * along) > reach) {
+				continue;
+			}
+			bin_flush(uint(ty * grid.x + tx), o, 1u);
+		}
+	}
+	return BIN_NONE;
+}
+#endif
+
 #if defined(MODE_DEPTH) || defined(MODE_ACCUM) || defined(MODE_TILE_ANY)
 // Where a segment's pixels go: the accumulation (MODE_DEPTH, MODE_ACCUM), or the tile's shared copy of it (MODE_TILE_ANY).
 #ifdef MODE_TILE_ANY
@@ -1121,56 +1186,33 @@ void main() {
 #endif
 
 #if defined(MODE_BIN_COUNT) || defined(MODE_BIN_SCATTER)
+	// Milestone 289: BIN_RUN consecutive segments of a strand an invocation, the runs of them in one tile alone entered
+	// with one atomic (at a distance a strand's segments lie a few to a tile: the tiles' counters were contended).
 	int segments = set_params.info2.x;
+	int runs = (segments + BIN_RUN - 1) / BIN_RUN;
 	int index = int(gl_GlobalInvocationID.x);
-	int s = index / segments;
-	int k = index - s * segments;
+	int s = index / runs;
+	int r = index - s * runs;
 	if (s >= set_params.info.w) {
 		return;
 	}
-	uint o = push.offset + uint(s * (segments + 1) + k);
-	vec4 a;
-	vec4 b;
-	float margin;
-	if (!segment_drawn(o, a, b, margin)) {
-		return;
-	}
-	// The tiles the segment's band (its width and the coverage's spread about it) crosses: those of its box within the
-	// band's reach of the line (a long diagonal segment's box holds many it does not cross).
-	ivec2 rect_lo = frame.sizes.zw;
-	ivec2 rect_hi = frame.sizes.zw + frame.rect.xy - 1;
-	ivec2 lo = max(ivec2(floor(min(a.xy, b.xy) - margin)), rect_lo);
-	ivec2 hi = min(ivec2(floor(max(a.xy, b.xy) + margin)), rect_hi);
-	if (any(greaterThan(lo, hi))) {
-		return;
-	}
-	ivec2 grid = tile_grid();
-	ivec2 t0 = (lo - rect_lo) / TILE_SIZE;
-	ivec2 t1 = (hi - rect_lo) / TILE_SIZE;
-	vec2 d = b.xy - a.xy;
-	float dl = length(d);
-	vec2 dn = dl > 1e-6 ? d / dl : vec2(1.0, 0.0);
-	float reach = margin + float(TILE_SIZE) * 0.70711 + 1.0;
-	for (int ty = t0.y; ty <= t1.y; ty++) {
-		for (int tx = t0.x; tx <= t1.x; tx++) {
-			vec2 c = vec2(rect_lo) + (vec2(tx, ty) + 0.5) * float(TILE_SIZE);
-			vec2 rel = c - a.xy;
-			float along = clamp(dot(rel, dn), 0.0, dl);
-			if (length(rel - dn * along) > reach) {
-				continue;
-			}
-			uint t = uint(ty * grid.x + tx);
-#ifdef MODE_BIN_COUNT
-			atomicAdd(tiles.data[t], 1u);
-#else
-			uint n = uint(grid.x * grid.y);
-			uint at = tiles.data[2u * n + t] + atomicAdd(tiles.data[n + t], 1u);
-			if (at < push.capacity) {
-				tile_list.data[at] = o;
-			}
-#endif
+	int k_end = min((r + 1) * BIN_RUN, segments);
+	uint run_tile = BIN_NONE;
+	uint run_o = 0u;
+	uint run_n = 0u;
+	for (int k = r * BIN_RUN; k < k_end; k++) {
+		uint o = push.offset + uint(s * (segments + 1) + k);
+		uint single = bin_segment(o);
+		if (single != BIN_NONE && single == run_tile && run_o + run_n == o) {
+			run_n++;
+			continue;
 		}
+		bin_flush(run_tile, run_o, run_n);
+		run_tile = single;
+		run_o = o;
+		run_n = single != BIN_NONE ? 1u : 0u;
 	}
+	bin_flush(run_tile, run_o, run_n);
 #endif
 
 #ifdef MODE_BIN_SCAN
