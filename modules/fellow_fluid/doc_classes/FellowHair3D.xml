@@ -163,7 +163,7 @@
 			How far the highlights are shifted along the strand (the cuticle's tilt): the light's-colour highlight one way, the hair's-colour one twice as far the other.
 		</member>
 		<member name="specular_strength" type="float" setter="set_specular_strength" getter="get_specular_strength" default="0.5">
-			The highlights' strength.
+			The highlights' strength. Milestone 287 (decision 0427): at 0.5, hair facing a light is about as bright as a matte surface of its colour, a little more where its highlight runs (before, three to eight times as bright).
 		</member>
 		<member name="spread" type="float" setter="set_spread" getter="get_spread" default="0.6">
 			How far between its three nearest guides a strand's root may lie (0: on its nearest guide, in clumps; 1: anywhere between them).
@@ -184,7 +184,7 @@
 			A drawn strand's width at its tip (millimetres).
 		</member>
 		<member name="transmission" type="float" setter="set_transmission" getter="get_transmission" default="0.35">
-			Light through the hair from behind it.
+			Light through the hair from behind it, shadowed as the light on it is (milestone 287, decision 0427: half of it had come through what stood between the hair and the light — the head).
 		</member>
 		<member name="wind_scale" type="float" setter="set_wind_scale" getter="get_wind_scale" default="1.0">
 			The scene's [FellowWind3D] on the strands, in multiples of its speed.

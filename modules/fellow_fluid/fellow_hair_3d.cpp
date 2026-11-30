@@ -185,9 +185,12 @@ void light() {
 	float r = pow(sqrt(max(0.0, 1.0 - h1 * h1)), specular_sharpness);
 	float trt = pow(sqrt(max(0.0, 1.0 - h2 * h2)), specular_sharpness * 0.25);
 	float facing = clamp(dot(NORMAL, LIGHT) * 2.0 + 0.6, 0.0, 1.0);
-	SPECULAR_LIGHT += lc * facing * specular_strength * (vec3(r) * 0.12 + ALBEDO * trt * 1.2);
+	// (milestone 287, decision 0427: the lobes a fifth and a quarter of what they were — the hair had been three to eight
+	// times as bright as a matte surface of its colour under one light — and the light through it from behind shadowed:
+	// half of it had come through the head)
+	SPECULAR_LIGHT += lc * facing * specular_strength * (vec3(r) * 0.025 + ALBEDO * trt * 0.3);
 	float back = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 4.0) * transmission;
-	SPECULAR_LIGHT += ALBEDO * LIGHT_COLOR * mix(ATTENUATION, 1.0, 0.5) * back;
+	SPECULAR_LIGHT += ALBEDO * LIGHT_COLOR * ATTENUATION * back;
 }
 )";
 	if (!p_self_shadow) {
@@ -213,7 +216,7 @@ void vertex() {
 	// Milestone 149 (decision 0280): an omni or spot light's too — the light that is not directional whose direction at the
 	// fragment is within about 18 degrees of the one the map was made for (towards the light from the hair's centre).
 	code = code.replace("\tvec3 lc = LIGHT_COLOR * ATTENUATION;\n", "\tfloat ss_dot = dot(LIGHT, normalize(mat3(VIEW_MATRIX) * self_shadow_dir));\n\tfloat through = (self_shadow_point ? (!LIGHT_IS_DIRECTIONAL && ss_dot > 0.95) : (LIGHT_IS_DIRECTIONAL && ss_dot > 0.999)) ? mix(1.0, hair_through, self_shadow) : 1.0;\n\tvec3 lc = LIGHT_COLOR * ATTENUATION * through;\n");
-	code = code.replace("mix(ATTENUATION, 1.0, 0.5) * back;", "mix(ATTENUATION, 1.0, 0.5) * back * through;");
+	code = code.replace("LIGHT_COLOR * ATTENUATION * back;", "LIGHT_COLOR * ATTENUATION * back * through;");
 	return code;
 }
 

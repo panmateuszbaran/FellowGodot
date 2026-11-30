@@ -541,11 +541,11 @@ vec3 hair_light(vec3 L, vec3 light_color, float att, float through, vec3 T, vec3
 	float rr = pow(sqrt(max(0.0, 1.0 - h1 * h1)), set_params.spec.z);
 	float trt = pow(sqrt(max(0.0, 1.0 - h2 * h2)), set_params.spec.z * 0.25);
 	float facing = clamp(dot(N, L) * 2.0 + 0.6, 0.0, 1.0);
-	vec3 specular_light = lc * facing * set_params.spec.y * (vec3(rr) * 0.12 + albedo * trt * 1.2);
+	// (decision 0427: the ribbons' material's lobes, a fifth and a quarter of decision 0248's)
+	vec3 specular_light = lc * facing * set_params.spec.y * (vec3(rr) * 0.025 + albedo * trt * 0.3);
 	float back = pow(clamp(dot(-L, V), 0.0, 1.0), 4.0) * set_params.spec.w;
-	// (the light through the hair: half its shadow, as the ribbons' material)
-	float att_back = att > 0.0 ? att : 0.0;
-	specular_light += albedo * light_color * mix(att_back, 1.0, 0.5) * back * through;
+	// (the light through the hair, its shadow and its falloff as the ribbons' material's: decision 0427)
+	specular_light += albedo * light_color * max(att, 0.0) * back * through;
 	// (AO_LIGHT_AFFECT 0.4, as the ribbons' material)
 	return (diffuse_light * albedo + specular_light) * mix(1.0, ao, 0.4);
 }

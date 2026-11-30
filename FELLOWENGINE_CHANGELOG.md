@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 287 — the hair's light calibrated (2026-11-30)
+
+- Decision 0427: FellowHair3D (ribbons and strands) measured against a matte surface of its colour under one light
+  (`bench/hair_light_check.gd`): it was 3.3 times as bright lit from the front and 7.8 from the side (its white lobe
+  about five times a fibre's surface reflection, its coloured lobe twice the diffuse light), and half the light from
+  behind came through whatever shadowed it. The lobes are now a fifth and a quarter of what they were (1.1 and 2.4
+  times the matte surface), the light from behind shadowed and attenuated as the light on it. Every FellowHair3D's look
+  changes (browner, less sheen); the goldens `hair` and `hair_strands` are blessed.
+
 ## Milestone 286 — the people's hair guides traced again (2026-11-29)
 
 - Decision 0426: the tracer of the showcase people's strand guides (`tools/fellow_characters/hair_guides.py`) fits the

@@ -1128,6 +1128,8 @@ without the viewport's 3D MSAA or XR (otherwise the ribbons, with a configuratio
 the scalp's sphere, move with the head (hair tied, pinned or lying on it); the next three blend into the simulation.
 With the rasterized strands, cards drawn under them should be cut by their alpha (alpha scissor), not blended after a
 depth pre-pass: the strands are composited before the transparent pass and write their depth where dense.
+Milestone 287 (decision 0427): the hair's light measured against a matte surface of its colour and brought near it (its
+lobes a fifth and a quarter of before; the light from behind shadowed); `bench/hair_light_check.gd`.
 
 ## Characters up and down steps (milestone 169)
 
