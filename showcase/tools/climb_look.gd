@@ -110,6 +110,8 @@ func _init() -> void:
 			_look_away = int(a.get_slice("=", 1))
 		elif a.begins_with("--hay_turn="):
 			_hay_turn = float(a.get_slice("=", 1))
+		elif a.begins_with("--env="):
+			_env_set = a.get_slice("=", 1)
 		elif a.begins_with("--setting="):
 			# (a project setting for this run: --setting=rendering/fellow/...:value)
 			var kv := a.get_slice("=", 1)
@@ -207,6 +209,14 @@ func _init() -> void:
 			if str(n3.get_path()).ends_with(hp):
 				(n3 as Node3D).visible = false
 				print("climb_look: hidden %s" % n3.get_path())
+	if _env_set != "":
+		# (milestone 291: --env=<property>:<value>,... on the scene's WorldEnvironment's Environment, e.g.
+		# --env=ssao_enabled:false,ssil_enabled:false)
+		for we in sc.find_children("*", "WorldEnvironment", true, false):
+			var env := (we as WorldEnvironment).environment
+			for kv in _env_set.split(","):
+				env.set(kv.get_slice(":", 0), str_to_var(kv.get_slice(":", 1)))
+			print("climb_look: environment %s" % _env_set)
 	for gs in _gas_set:
 		for g in sc.find_children("*", "FellowGasVolume3D", true, false):
 			if str(g.get_path()).contains(gs.get_slice(":", 0)):
@@ -666,6 +676,7 @@ var _shadow_prims := 0
 var _shadow_frames := 0
 var _vsm_sum := {} # milestone 263: the virtual shadow map's counts summed over the measured frames
 var _gas_set: PackedStringArray = [] # milestone 265: --gas_set=<path part>:<property>:<value>
+var _env_set := "" # milestone 291: --env=<property>:<value>,... on the scene's Environment
 var _hide: PackedStringArray = [] # milestone 266: --hide=<the end of a node's path>
 var _vis_draws := 0.0 # milestone 266: the view's draw calls and primitives, summed over the measured frames
 var _vis_prims := 0.0
