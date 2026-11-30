@@ -61,7 +61,12 @@ func _ready() -> void:
 				for kv in a.substr(pre.length()).split(","):
 					var key := kv.get_slice(":", 0)
 					var val := kv.get_slice(":", 1)
-					target.set(key, Color(val) if val.begins_with("#") else float(val))
+					if val.begins_with("#"):
+						target.set(key, Color(val))
+					elif val.contains(";"): # (a vector: x;y;z)
+						target.set(key, Vector3(float(val.get_slice(";", 0)), float(val.get_slice(";", 1)), float(val.get_slice(";", 2))))
+					else:
+						target.set(key, float(val))
 					if pre.begins_with("--emit") and key == "smoke":
 						_smoke = float(val)
 					if pre.begins_with("--emit") and key == "fuel":
