@@ -142,10 +142,13 @@ func _brazier(p_downwind: Vector3) -> void:
 	ember.emission_energy_multiplier = 1.6
 	ember.roughness = 0.95
 	_mesh(bed, Transform3D(Basis(), Vector3(0.0, 0.92, 0.0)), ember)
-	# The gas: its floor at the bowl's, tall enough for the smoke to thin out before the top.
-	_volume = _gas(Vector3(3.0, 5.5, 3.0), 0.9, p_downwind * 0.6)
-	_volume.set("smoke_dissipation", 0.25)
-	_volume.set("turbulence", 4.0)
+	# The gas: its floor at the bowl's. Milestone 290 (decision 0431): a smaller box (3 x 5.5 x 3 m before) — its cells
+	# 5.7 cm instead of 9.8, the flames licking tongues instead of blobs — and its smoke thinner and shorter-lived
+	# (by day it was a large white cloud over the square), the turbulence halved (with less fuel its flames lay sideways).
+	_volume = _gas(Vector3(2.2, 3.2, 2.2), 0.9, p_downwind * 0.6)
+	_volume.set("smoke_dissipation", 0.5)
+	_volume.set("smoke_density", 1.0)
+	_volume.set("turbulence", 2.0)
 	_volume.set("vorticity", 0.3)
 	_volume.set("fire_intensity", 16.0)
 	_volume.set("closed_faces", 4) # the floor
@@ -162,7 +165,7 @@ func _brazier(p_downwind: Vector3) -> void:
 	_emitter.set("shape", 2) # a cylinder
 	_emitter.set("radius", 0.22)
 	_emitter.set("height", 0.12)
-	_fuel = 2.2
+	_fuel = 1.2 # (milestone 290: 2.2 before — with the logs' own flames a column taller than the people round it)
 	_smoke = 0.12
 	_emitter.set("fuel", _fuel)
 	_emitter.set("temperature", 900.0)
@@ -184,6 +187,7 @@ func _brazier(p_downwind: Vector3) -> void:
 		var burn: Node = ClassDB.instantiate(&"FellowBurnable3D")
 		burn.set("resolution", 24)
 		burn.set("pyrolysis_rate", 0.015) # (a third of the default's: a log lasts)
+		burn.set("flame_strength", 0.5) # (milestone 290: half the volatiles' fuel to the gas — the flames' size)
 		mi.add_child(burn)
 		# (its gas named: milestone 211's engines found none round the logs — their voxel box's middle, reaching down to the
 		# bowl for the ash heap, was under the volume's floor; fixed in FellowBurnable3D since)
