@@ -213,6 +213,7 @@ D = {
     "fluid/gas_profile_passes": "Profiling: a GPU timestamp before each group of a gas step's passes.",
     "fluid/burn_vertices_cached": "A burning mesh's vertices march into its voxels once per frame in a compute pass, instead of in every pass that draws it. Decision 0120.",
     # ---------------------------------------------------------------- profiling
+    "strands/tiled": "The strand rasterizer (FellowHair3D's [code]RENDER_MODE_STRANDS[/code], FellowTerrainFoliage's grass blades): its segments binned into 16 x 16 pixel tiles and each tile's rasterized in shared memory, written out once; off: every segment's pixels added to the frame's accumulation with global atomics. The same picture (the same integer sums); on the RTX 5070 Ti laptop four heads of 10 000 strands close up 2.0 ms of strand passes instead of 5.2. Decision 0428.",
     "profiling/pass_timestamps": "Profiling: the renderer's per-pass timestamps kept on (the visual profiler's and the benchmarks' pass times).",
     "profiling/list_markers": "Profiling: extra timestamps inside the render list and cull steps (they split stock's regions).",
     # ---------------------------------------------------------------- shadows

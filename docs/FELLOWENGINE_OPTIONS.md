@@ -1129,7 +1129,12 @@ the scalp's sphere, move with the head (hair tied, pinned or lying on it); the n
 With the rasterized strands, cards drawn under them should be cut by their alpha (alpha scissor), not blended after a
 depth pre-pass: the strands are composited before the transparent pass and write their depth where dense.
 Milestone 287 (decision 0427): the hair's light measured against a matte surface of its colour and brought near it (its
-lobes a fifth and a quarter of before; the light from behind shadowed); `bench/hair_light_check.gd`.
+lobes a fifth and a quarter of before; the light from behind shadowed); `bench/hair_light_check.gd`. Milestone 288
+(decision 0428): the strand rasterizer places, lights and moves each strand point once (a points pass), and
+`rendering/fellow/strands/tiled` (on) bins the segments into 16 x 16 pixel tiles rasterized in shared memory (the same
+picture; on the RTX 5070 Ti laptop four heads close up 2.0 ms of strand passes instead of 5.2); its passes' own
+timestamps with `profiling/pass_timestamps` (`FellowEngine Strands Points`, `Bin`, `Tiles`, `Composite`, `Depth
+Write`); `strands_bench.gd --tiled=0`.
 
 ## Characters up and down steps (milestone 169)
 

@@ -4111,6 +4111,9 @@
 		<member name="rendering/fellow/shadows/wind_cached_from_cascade" type="int" setter="" getter="" default="2">
 			Casters moved only by the wind are cached from this directional cascade on (their far shadows keep the pose of the cache's last build); -1: never. Decision 0125.
 		</member>
+		<member name="rendering/fellow/strands/tiled" type="bool" setter="" getter="" default="true">
+			The strand rasterizer (FellowHair3D's [code]RENDER_MODE_STRANDS[/code], FellowTerrainFoliage's grass blades): its segments binned into 16 x 16 pixel tiles and each tile's rasterized in shared memory, written out once; off: every segment's pixels added to the frame's accumulation with global atomics. The same picture (the same integer sums); on the RTX 5070 Ti laptop four heads of 10 000 strands close up 2.0 ms of strand passes instead of 5.2. Decision 0428.
+		</member>
 		<member name="rendering/fellow/streaming/terrain_region_uploads" type="bool" setter="" getter="" default="true">
 			FellowTerrain3D's sculpting, painting and blits upload to the GPU only the texels they changed and the mips over them (the heights, the normals, the splat maps), not the whole textures: the same textures. Read once. Decision 0168.
 		</member>

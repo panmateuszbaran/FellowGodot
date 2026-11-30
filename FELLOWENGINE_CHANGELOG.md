@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 288 — the strands on the RTX, rasterized a tile at a time (2026-11-30)
+
+- Decision 0428: the strand rasterizer's GPU time measured at last (RTX 5070 Ti laptop, 1080p): four heads of 10 000
+  strands close up 5.8-6.2 ms of frame against the ribbons' 2.0, nearly all of it the accumulation's global atomic sums.
+  Each strand point is now placed, lit and moved once (a points pass), and `rendering/fellow/strands/tiled` (on) bins
+  the segments into 16 × 16 pixel tiles that a workgroup each rasterizes in shared memory and writes out once: the same
+  picture bit for bit, the strand passes close up 2.0 ms instead of 5.2 (the frame 2.7 ms). The passes' own
+  timestamps with `profiling/pass_timestamps`. Each pixel's light from its nearest strand alone was tried and rejected
+  (blotchy). The ribbons and the grass meshes stay the defaults (the strands 1.3-1.35 times their frame).
+
 ## Milestone 287 — the hair's light calibrated (2026-11-30)
 
 - Decision 0427: FellowHair3D (ribbons and strands) measured against a matte surface of its colour under one light
