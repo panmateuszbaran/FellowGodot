@@ -37,10 +37,15 @@ var _candles: Array = [] # [OmniLight3D, base energy, phase]
 var _t := 0.0
 var _fire: Node3D
 var _rn: Node3D # the room: everything built, FLOOR up
+## Milestone 290: the chandelier's light's size (m; its soft shadows); tools: --chandelier_size=<m> (0: a point).
+var chandelier_size := 0.84
 
 
 func _ready() -> void:
 	add_to_group(&"osteria")
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--chandelier_size="):
+			chandelier_size = float(a.get_slice("=", 1))
 	_rn = Node3D.new()
 	_rn.name = "Room"
 	_rn.position = Vector3(0, FLOOR, 0)
@@ -760,6 +765,9 @@ func _hanging() -> void:
 	big.omni_range = 7.5
 	big.omni_attenuation = 1.3
 	big.shadow_enabled = true
+	# Milestone 290: the light as large as its ring of candles — its shadows soft. A point at the ring's centre, inside
+	# the four rods that hold it, threw four hard wedges of shadow across the walls and the ceiling.
+	big.light_size = chandelier_size
 	big.position = c + Vector3(0, 0.25, 0)
 	_rn.add_child(big)
 	_candles.append([big, big.light_energy, 3.3, null])
