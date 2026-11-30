@@ -77,12 +77,130 @@ static func dress(p_npc: Node3D, p_person: PackedScene, p_rng: RandomNumberGener
 		hair_tint = Color.from_hsv(0.08, p_rng.randf_range(0.0, 0.3), p_rng.randf_range(0.55, 1.0))
 	for mi in pskel.find_children("*", "MeshInstance3D", true, false):
 		_materials(mi as MeshInstance3D, dye_seed, hair_tint, p_person.resource_path.get_basename())
+		if skirt_weights and SKIRT_GARMENTS.any(func(g: String) -> bool: return String(mi.name).contains(g)):
+			_skirt_weights(mi as MeshInstance3D)
 	_face(pskel, skel, p_rng)
 	if parts_lod:
 		_small_parts(pskel)
 	if strand_hair:
 		_strands(pskel, p_person.resource_path.get_basename() + "_hair.json", hair_tint, p_match_height)
 	return pskel
+
+
+## Milestone 290: a long gown skinned as a skirt (decision 0430). MakeHuman's clothes take their weights from the body
+## under them, so Giulia's gown followed each leg as trousers do — walking, it parted over the leading leg (the thigh
+## and the boot through it) — and its hanging sleeves followed the forearms rigidly (wings swung out at the hips). Below
+## the hips the gown's weights are made a skirt's (the hips', and down it more of the thighs': each side its own thigh,
+## the middle between them, the shins a little at the hem), blended into its own over the hips; a sleeve's drape hangs
+## partly from the chest, more of it the lower it hangs below the forearm. The skin's buffer is rewritten in place once
+## per mesh (every person wearing it shares it).
+static var skirt_weights := true
+const SKIRT_GARMENTS := ["goddess_dress"]
+static var skirt_leg_top := 1.0 # the thighs' share (the rest the hips') at the hip joints (less: the thigh through it)
+static var skirt_leg_hem := 1.0 # ... at the floor
+static var skirt_band := 0.06 # m: across the middle the share goes from one thigh to the other within this of it
+static var skirt_shin := 0.6 # the shins' share of the legs' at the floor (from the knees down)
+static var drape_body := 0.8 # the share of a sleeve's lowest point that hangs from the chest
+const DRAPE_LENGTH := 0.3 # m below the forearm where drape_body is reached
+static var _reweighted := {}
+
+static func _skirt_weights(p_mi: MeshInstance3D) -> void:
+	var mesh := p_mi.mesh as ArrayMesh
+	var skin := p_mi.skin
+	if mesh == null or skin == null or _reweighted.has(mesh.get_rid()):
+		return
+	_reweighted[mesh.get_rid()] = true
+	var skel := p_mi.get_node_or_null(p_mi.skeleton) as Skeleton3D
+	# The binds: their bones' names and rests in the mesh's space.
+	var nb := skin.get_bind_count()
+	var bind := {}
+	var arm := PackedByteArray()
+	arm.resize(nb)
+	var rest := PackedVector3Array()
+	rest.resize(nb)
+	for i in nb:
+		var n := String(skin.get_bind_name(i))
+		if n.is_empty() and skel and skin.get_bind_bone(i) >= 0:
+			n = skel.get_bone_name(skin.get_bind_bone(i))
+		bind[n] = i
+		rest[i] = skin.get_bind_pose(i).affine_inverse().origin
+		for k in ["Arm", "Hand", "Thumb", "Index", "Middle", "Ring", "Little"]:
+			if n.contains(k):
+				arm[i] = 1
+	for n in ["Hips", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "UpperChest", "LeftLowerArm",
+			"RightLowerArm", "LeftHand", "RightHand"]:
+		if not bind.has(n):
+			return
+	var hips: int = bind["Hips"]
+	var thigh := [bind["LeftUpperLeg"], bind["RightUpperLeg"]]
+	var shin := [bind["LeftLowerLeg"], bind["RightLowerLeg"]]
+	var forearm := [[rest[bind["LeftLowerArm"]], rest[bind["LeftHand"]]], [rest[bind["RightLowerArm"]], rest[bind["RightHand"]]]]
+	var chest: int = bind["UpperChest"]
+	var hip_y := (rest[thigh[0]].y + rest[thigh[1]].y) * 0.5
+	var knee_y := (rest[shin[0]].y + rest[shin[1]].y) * 0.5
+	var left_x := signf(rest[thigh[0]].x - rest[thigh[1]].x) # (the left side's sign along x)
+	for s in mesh.get_surface_count():
+		var verts: PackedVector3Array = mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+		var data: PackedByteArray = RenderingServer.mesh_get_surface(mesh.get_rid(), s).get("skin_data", PackedByteArray())
+		var count := verts.size()
+		if count == 0 or data.size() % count != 0:
+			continue
+		var stride := data.size() / count # (the bones' u16s, then the weights' unorm16s)
+		var per := stride / 4
+		for v in count:
+			var o := v * stride
+			var w := {}
+			var arm_share := 0.0
+			for j in per:
+				var wj := float(data.decode_u16(o + 2 * per + 2 * j)) / 65535.0
+				if wj > 0.0:
+					var b := data.decode_u16(o + 2 * j)
+					w[b] = w.get(b, 0.0) + wj
+					if arm[b]:
+						arm_share += wj
+			var p := verts[v]
+			var mix := {}
+			if arm_share < 0.5:
+				# The skirt: blended in over the hips, from 5 cm above their joints to 10 cm below.
+				var s_in := clampf((hip_y + 0.05 - p.y) / 0.15, 0.0, 1.0)
+				if s_in <= 0.0:
+					continue
+				var u := clampf((hip_y - p.y) / hip_y, 0.0, 1.0)
+				var t := lerpf(skirt_leg_top, skirt_leg_hem, u)
+				var side := clampf(0.5 + left_x * p.x / (2.0 * skirt_band), 0.0, 1.0)
+				var sh := skirt_shin * clampf((knee_y - p.y) / knee_y, 0.0, 1.0)
+				for b in w:
+					mix[b] = w[b] * (1.0 - s_in)
+				var scheme := {hips: 1.0 - t}
+				for k in 2:
+					var share := t * (side if k == 0 else 1.0 - side)
+					scheme[thigh[k]] = scheme.get(thigh[k], 0.0) + share * (1.0 - sh)
+					scheme[shin[k]] = scheme.get(shin[k], 0.0) + share * sh
+				for b in scheme:
+					mix[b] = mix.get(b, 0.0) + scheme[b] * s_in
+			else:
+				# A sleeve: below its forearm (at rest) a share hangs from the chest.
+				var fa: Array = forearm[0 if p.x * left_x > 0.0 else 1]
+				var seg: Vector3 = fa[1] - fa[0]
+				var q: Vector3 = fa[0] + seg * clampf((p - fa[0]).dot(seg) / seg.length_squared(), 0.0, 1.0)
+				var hang := drape_body * clampf((q.y - p.y) / DRAPE_LENGTH, 0.0, 1.0)
+				if hang <= 0.0:
+					continue
+				for b in w:
+					mix[b] = w[b] * (1.0 - hang)
+				mix[chest] = mix.get(chest, 0.0) + hang
+			# The four heaviest kept, normalised.
+			var keys := mix.keys()
+			keys.sort_custom(func(a, b) -> bool: return mix[a] > mix[b])
+			var total := 0.0
+			for j in mini(per, keys.size()):
+				total += mix[keys[j]]
+			for j in per:
+				var b: int = keys[j] if j < keys.size() else 0
+				var wj: float = mix[keys[j]] / total if j < keys.size() and total > 0.0 else 0.0
+				data.encode_u16(o + 2 * j, b)
+				data.encode_u16(o + 2 * per + 2 * j, int(roundf(wj * 65535.0)))
+		RenderingServer.mesh_surface_update_skin_region(mesh.get_rid(), s, 0, data)
 
 
 ## Milestone 247: the person's small parts — eyes, eyebrows, eyelashes, teeth, tongue: five of its nine meshes, each a

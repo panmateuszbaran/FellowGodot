@@ -16,6 +16,8 @@ extends SceneTree
 ##   tens of metres between frames (a face lit in one picture, shaded in the next) and the clip left the hair behind.
 ##   --parts=0: the small parts (eyes, brows, lashes, teeth, tongue) as before milestone 247.
 ##   --view=hair (milestone 261): the head from behind and above, three-quarters.
+##   --skirt=0 (milestone 290): Giulia's gown with its own weights (as trousers); --skirt_set=leg_top:<share>,
+##   leg_hem:<share>,band:<m>,shin:<share>,drape:<share>: FellowPerson's skirt and drape weights.
 ##   --relief=0: the skin without its baked occlusion and micro-relief (milestone 249); --dist=<m>: the face view's
 ##   distance (0.62).
 
@@ -86,6 +88,19 @@ func _init() -> void:
 			_face_dist = float(a.get_slice("=", 1))
 		elif a == "--flow=0":
 			FellowPerson.hair_flow = false
+		elif a == "--skirt=0":
+			FellowPerson.skirt_weights = false
+		elif a.begins_with("--skirt_set="):
+			# (milestone 290: --skirt_set=leg_top:0.35,leg_hem:0.85,band:0.08,shin:0.25,drape:0.5)
+			for pair in a.get_slice("=", 1).split(","):
+				var key := pair.get_slice(":", 0)
+				var val := float(pair.get_slice(":", 1))
+				match key:
+					"leg_top": FellowPerson.skirt_leg_top = val
+					"leg_hem": FellowPerson.skirt_leg_hem = val
+					"band": FellowPerson.skirt_band = val
+					"shin": FellowPerson.skirt_shin = val
+					"drape": FellowPerson.drape_body = val
 		elif a.begins_with("--light="):
 			_light = a.get_slice("=", 1)
 		elif a.begins_with("--mood="):
