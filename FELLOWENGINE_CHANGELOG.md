@@ -16,10 +16,11 @@ Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.m
   building's mesh copy has every vertex inside the room moved behind the nearest wall: gone, the rest the same.
 - Decision 0436 (open): the brazier's rain view lost the GPU (NVIDIA's Xid 13,
   `SKEDCHECK36_DEPENDENCE_COUNTER_UNDERFLOW`, then a reset) only with the osteria's chandelier light sized (soft omni
-  shadows) — none of 54 runs with it a point. Sized again: 10 of 28 runs lost or hung, 23 of 63 with any one of five
-  features on the light's path or of the rain's parts off; none of 14 with FellowEngine's renderer off, of 7 with its
-  fluids' rendering off, of 14 in clear weather. The showcase's lights stay points. `benchmarks/tools/repeat_runs.py`:
-  runs a command many times, arms interleaved, under a timeout, and sorts the runs; `climb_look.gd --rain_set=`.
+  shadows) — none of 54 runs with it a point. Sized again: 12 of 34 runs lost or hung, 26 of 75 with any one of five
+  features on the light's path, of the rain's parts or the clouds off; none of 14 with FellowEngine's renderer off, of
+  13 with the gas volumes' rendering off, of 14 in clear weather. The showcase's lights stay points.
+  `benchmarks/tools/repeat_runs.py`: runs a command many times, arms interleaved, under a timeout, and sorts the runs;
+  `climb_look.gd --rain_set=`.
 
 ## Milestone 292 — the screen gather in outdoor shade: a screen trace before the field (2026-11-30)
 
