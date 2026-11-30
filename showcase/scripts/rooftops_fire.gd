@@ -48,8 +48,13 @@ func _ready() -> void:
 		_brazier(downwind)
 	else:
 		_chimney(downwind)
-	# (tools: --gas_set_<kind>=name:value,... and --emit_set_<kind>=... set the gas's or the emitter's properties)
+	# (tools: --gas_set_<kind>=name:value,... and --emit_set_<kind>=... set the gas's or the emitter's properties,
+	# --burn_set_<kind>=... the logs')
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--burn_set_%s=" % kind):
+			for kv in a.get_slice("=", 1).split(","):
+				for b in _logs:
+					b.set(kv.get_slice(":", 0), float(kv.get_slice(":", 1)))
 		for pre in ["--gas_set_%s=" % kind, "--emit_set_%s=" % kind]:
 			if a.begins_with(pre):
 				var target: Node = _volume if pre.begins_with("--gas") else _emitter
