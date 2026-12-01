@@ -580,6 +580,13 @@ void main() {
 	vec2 aniso1;
 	aniso1.r = lumas[4] / luma_total;
 	aniso1.g = lumas[5] / luma_total;
+#ifdef FELLOW_ANISO_UNLIT_ZERO
+	// FellowEngine (decision 0440): an unlit cell's shares are 0 / 0, which a driver stores in a UNORM image as 0 or as 1.
+	if (!(luma_total > 0.0)) {
+		aniso0 = vec4(0.0);
+		aniso1 = vec2(0.0);
+	}
+#endif
 
 	//save to 3D textures
 	imageStore(dst_aniso0, positioni, aniso0);

@@ -611,6 +611,11 @@ inline bool raytracing_gi_screen_gather_feedback() {
 inline bool raytracing_gi_probe_relocation() {
 	return GLOBAL_GET_CACHED(bool, "rendering/fellow/raytracing/gi_probe_relocation");
 }
+// sdfgi/precise (decision 0440, start-up): SDFGI's distance field stored in 16 bits (R16_UNORM where it can be stored
+// and filtered) and its unlit cells' anisotropy 0, so that it is the same on every driver.
+inline bool sdfgi_precise() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/sdfgi/precise");
+}
 inline int sdfgi_trace_max_steps() {
 	return GLOBAL_GET_CACHED(int, "rendering/fellow/sdfgi/trace_max_steps");
 }

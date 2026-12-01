@@ -3910,6 +3910,9 @@
 		<member name="rendering/fellow/sdfgi/follow_interval" type="int" setter="" getter="" default="8">
 			With sdfgi/follow_changes: frames between two cascades voxelized again (each is a cascade's voxelization, its distance field and occlusion: a frame's spike; 8 spreads SDFGI's four cascades over half a second). Read every frame. Decision 0397.
 		</member>
+		<member name="rendering/fellow/sdfgi/precise" type="bool" setter="" getter="" default="true">
+			SDFGI computed without what Vulkan leaves to the driver, so that it is the same on every GPU: its distance field stored in 16 bits ([code]R16_UNORM[/code], where the device can store and filter it; 8 bits otherwise) and an unlit cell's anisotropy 0. SDFGI's marches stop within a thousandth of a cell of a surface; Vulkan lets a driver filter an 8-bit texture at 8 bits, and one that does (lavapipe) rounded a sun ray's first sample beside a sunlit wall to a hit and left the wall unlit — GI Lab's room 0.9-1.0 stops darker than on an RTX GPU; an unlit cell's shares of its light are 0 / 0, stored by one driver as 0 and by another as 1. On an RTX GPU the image barely changes (the field's diagonal distances no longer rounded to whole 8-bit steps); 2 MB more per cascade. Read at start-up. Decision 0440.
+		</member>
 		<member name="rendering/fellow/sdfgi/screen_gather" type="bool" setter="" getter="" default="false">
 			Where the environment enables SDFGI, its diffuse light gathered per screen probe in place of its world probes' interpolated light: a probe every screen_gather_tile pixels traces rays from its surface through SDFGI's distance fields (the voxels' light at the hits, the ambient light beyond), averaged over frames where its surface stays in view. SDFGI's reflections stay. Needs no ray tracing hardware. Decision 0308.
 		</member>

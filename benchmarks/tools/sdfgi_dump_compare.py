@@ -8,7 +8,13 @@ reports, for B against A, in stops (log2 of B's sum over A's): the distance fiel
 cells (the same cells, their albedo), the cells' light (E5B9G9R9) and its anisotropy, the probes' newest history entry
 (the rays of this update), their averages (SH, the first coefficient) and the octahedral irradiance the screen and the
 cells read. With --base (the dump both A and B were loaded from, rendering/fellow/debug/sdfgi_load_frame), the cells
-and probes either changed since the base are compared on their own: one update from the same data on both.
+and probes either changed since the base are compared on their own: one update from the same data on both. --box
+x0,y0,z0,x1,y1,z1 keeps the cells and probes in a world box. A dump's distance field is 8-bit, or 16-bit with
+rendering/fellow/sdfgi/precise (both read as distances in 8-bit steps).
+
+Milestone 296 found with it why lavapipe's SDFGI was darker than the RTX's (decision 0440): the same cells, albedo,
+lights and facing, but sunlit walls unlit on lavapipe (its 8-bit distance field filtered to 8 bits: a shadow ray's
+first sample beside the wall rounded to "hit") and unlit cells' anisotropy 1 instead of 0 (0 / 0 stored in UNORM).
 
 Needs numpy.
 """
@@ -94,7 +100,12 @@ def read_dump(path):
         if version >= 2:
             c["baked_exposure"] = f32()
             c["light_count"] = u32()
-        c["sdf"] = np.frombuffer(blob("SDF_"), np.uint8).reshape(n, n, n)
+        sdf = blob("SDF_")
+        if len(sdf) == 2 * n * n * n:  # rendering/fellow/sdfgi/precise (decision 0440): R16_UNORM
+            c["sdf"] = np.frombuffer(sdf, np.uint16).reshape(n, n, n).astype(np.float32) * np.float32(255.0 / 65535.0)
+        else:
+            c["sdf"] = np.frombuffer(sdf, np.uint8).reshape(n, n, n).astype(np.float32)
+        # c["sdf"]: the stored distance in 8-bit steps (a cell's distance + 1; 0 inside)
         c["light"] = np.frombuffer(blob("LITE"), np.uint32).reshape(n, n, n)
         c["aniso0"] = np.frombuffer(blob("ANI0"), np.uint8).reshape(n, n, n, 4)
         c["aniso1"] = np.frombuffer(blob("ANI1"), np.uint8).reshape(n, n, n, 2)
@@ -222,8 +233,8 @@ def compare(pa, pb, pbase=None, box=None):
                 r[key + "_a"] = a[key]
             if key in b:
                 r[key + "_b"] = b[key]
-        r["sdf_equal"] = round(float((a["sdf"] == b["sdf"]).mean()), 5)
-        r["sdf_mean_abs"] = round(float(np.abs(a["sdf"].astype(np.int32) - b["sdf"].astype(np.int32)).mean()), 5)
+        r["sdf_equal"] = round(float((np.abs(a["sdf"] - b["sdf"]) < 0.01).mean()), 5)
+        r["sdf_mean_abs"] = round(float(np.abs(a["sdf"] - b["sdf"]).mean()), 5)
         ka = cell_keys(a["cells"])
         kb = cell_keys(b["cells"])
         common, ia, ib = np.intersect1d(ka, kb, return_indices=True)

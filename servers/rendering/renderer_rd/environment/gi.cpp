@@ -435,7 +435,7 @@ void GI::SDFGI::create(RID p_env, const Vector3 &p_world_position, uint32_t p_re
 	float base_cell_size = min_cell_size;
 
 	RD::TextureFormat tf_sdf;
-	tf_sdf.format = RD::DATA_FORMAT_R8_UNORM;
+	tf_sdf.format = gi->fellow_sdf_r16 ? RD::DATA_FORMAT_R16_UNORM : RD::DATA_FORMAT_R8_UNORM; // FellowEngine (decision 0440)
 	tf_sdf.width = cascade_size; // Always 64x64
 	tf_sdf.height = cascade_size;
 	tf_sdf.depth = cascade_size;
@@ -3879,6 +3879,13 @@ void GI::init(SkyRD *p_sky) {
 		preprocess_modes.push_back("\n#define MODE_OCCLUSION\n");
 		preprocess_modes.push_back("\n#define MODE_STORE\n");
 		String defines = "\n#define OCCLUSION_SIZE " + itos(SDFGI::CASCADE_SIZE / SDFGI::PROBE_DIVISOR) + "\n";
+		// FellowEngine (decision 0440): the distance field in 16 bits where R16_UNORM can be stored and filtered. The
+		// marches stop within a thousandth of a cell of a surface; an 8-bit field filtered at 8 bits (as lavapipe does,
+		// as Vulkan allows) rounded a ray's first sample beside a sunlit wall to "hit" and left the wall unlit.
+		fellow_sdf_r16 = Fellow::sdfgi_precise() && RD::get_singleton()->texture_is_format_supported_for_usage(RD::DATA_FORMAT_R16_UNORM, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT) && RD::get_singleton()->sampler_is_format_supported_for_filter(RD::DATA_FORMAT_R16_UNORM, RD::SAMPLER_FILTER_LINEAR);
+		if (fellow_sdf_r16) {
+			defines += "\n#define FELLOW_SDF_R16\n";
+		}
 		sdfgi_shader.preprocess.initialize(preprocess_modes, defines);
 		sdfgi_shader.preprocess_shader = sdfgi_shader.preprocess.version_create();
 		for (int i = 0; i < SDFGIShader::PRE_PROCESS_MAX; i++) {
@@ -3893,6 +3900,9 @@ void GI::init(SkyRD *p_sky) {
 		Vector<String> direct_light_modes;
 		direct_light_modes.push_back("\n#define MODE_PROCESS_STATIC\n");
 		direct_light_modes.push_back("\n#define MODE_PROCESS_DYNAMIC\n");
+		if (Fellow::sdfgi_precise()) {
+			defines += "\n#define FELLOW_ANISO_UNLIT_ZERO\n"; // FellowEngine (decision 0440)
+		}
 		sdfgi_shader.direct_light.initialize(direct_light_modes, defines);
 		sdfgi_shader.direct_light_shader = sdfgi_shader.direct_light.version_create();
 		for (int i = 0; i < SDFGIShader::DIRECT_LIGHT_MODE_MAX; i++) {

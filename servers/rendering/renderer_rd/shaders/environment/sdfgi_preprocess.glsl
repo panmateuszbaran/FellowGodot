@@ -89,7 +89,11 @@ layout(r32ui, set = 0, binding = 4) uniform restrict readonly uimage3D src_light
 layout(r32ui, set = 0, binding = 5) uniform restrict readonly uimage3D src_light_aniso;
 layout(r32ui, set = 0, binding = 6) uniform restrict readonly uimage3D src_facing;
 
+#ifdef FELLOW_SDF_R16
+layout(r16, set = 0, binding = 7) uniform restrict writeonly image3D dst_sdf; // FellowEngine (decision 0440)
+#else
 layout(r8, set = 0, binding = 7) uniform restrict writeonly image3D dst_sdf;
+#endif
 layout(r16ui, set = 0, binding = 8) uniform restrict writeonly uimage3D dst_occlusion;
 
 layout(set = 0, binding = 10, std430) restrict buffer DispatchData {
