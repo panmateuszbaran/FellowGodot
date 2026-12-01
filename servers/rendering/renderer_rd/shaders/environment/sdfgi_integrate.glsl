@@ -529,7 +529,14 @@ void main() {
 
 		vec4 sh = (vec4(average) / float(params.history_size)) / float(1 << HISTORY_BITS);
 
+#ifdef FELLOW_PROBE_LIGHT_PI
+		// FellowEngine (decision 0441): the coefficients are the light's projection over pi (4 / ray count where 4 pi /
+		// ray count projects), so pi turns them back into irradiance over pi and radiance; stock's 4 made both 27 %
+		// brighter than Godot's own sky light (the fog's ambient below reads them right).
+		vec3 m = sh.rgb * c[i] * 3.14159265;
+#else
 		vec3 m = sh.rgb * c[i] * 4.0;
+#endif
 
 		irradiance += m * l_mult[i];
 		radiance += m;

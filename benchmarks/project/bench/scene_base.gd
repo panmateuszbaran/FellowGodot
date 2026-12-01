@@ -74,6 +74,9 @@ func apply_sun_overrides(sun: DirectionalLight3D) -> void:
 	if args.has("sun_angular"):
 		sun.light_angular_distance = float(args["sun_angular"])
 		sun_overrides["angular_distance"] = sun.light_angular_distance
+	if args.has("sun_sky_only"): # milestone 297: the sun drawing the sky but lighting nothing (ambient light's own scale)
+		sun.sky_mode = DirectionalLight3D.SKY_MODE_SKY_ONLY if str(args["sun_sky_only"]) == "1" else DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY
+		sun_overrides["sky_only"] = sun.sky_mode == DirectionalLight3D.SKY_MODE_SKY_ONLY
 
 
 func describe() -> Dictionary:

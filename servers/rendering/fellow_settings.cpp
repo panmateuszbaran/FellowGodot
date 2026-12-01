@@ -142,6 +142,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/sdfgi/screen_gather_filter", true); // the probes' light averaged over their neighbours on the same surface before the pixels read it
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/sdfgi/screen_gather_history", PROPERTY_HINT_RANGE, "1,64,1"), 16); // frames a probe's light is averaged over (where its surface stays in view)
 	GLOBAL_DEF_RST("rendering/fellow/sdfgi/precise", true); // decision 0440: SDFGI without what Vulkan leaves to the driver: its distance field in 16 bits (an 8-bit one filtered at 8 bits self-shadowed sunlit walls), an unlit cell's anisotropy 0 (not 0 / 0)
+	GLOBAL_DEF_RST("rendering/fellow/sdfgi/exact_probe_light", true); // decision 0441: SDFGI's probes' light at the scale of Godot's sky light (stock multiplied their spherical harmonics by 4 where pi is right: 27 % too bright)
 	GLOBAL_DEF("rendering/fellow/sdfgi/follow_changes", false); // decision 0397: cascades voxelized again where static GI geometry or its materials changed
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/sdfgi/follow_interval", PROPERTY_HINT_RANGE, "1,120,1"), 8); // frames between two cascades' refreshes
 	GLOBAL_DEF("rendering/fellow/sdfgi/screen_gather_persistent", true); // a probe keeps its point and its history while that point stays in view in its tile (milestone 168)

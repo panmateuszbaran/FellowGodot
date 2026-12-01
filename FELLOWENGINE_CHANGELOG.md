@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 297 — SDFGI's probes at the scale of Godot's sky light (2026-12-01)
+
+- Decision 0441: `rendering/fellow/sdfgi/exact_probe_light` (on, read at start-up). SDFGI's probes project their rays'
+  light onto spherical harmonics over pi and turned them back into irradiance and radiance with 4 instead of pi: every
+  probe 27 % (0.35 stops) too bright. Under the sky alone SDFGI lit open ground 0.29-0.42 stops above Godot's own sky
+  ambient (now within 0.07); GI Lab's room 0.78 → 0.34 stops above sixteen path-traced bounces (0.11 with the
+  environment's SDFGI occlusion), its first bounce 0.97 → 0.65 above one. What remains in the room is leaks from probes
+  inside its sunlit walls and in its window. GI Arcade's gallery, dark from its voxelized curtains, loses the excess that
+  had hidden it (SDFGI alone −0.29 → −0.64; under covers −0.16).
+- Benchmark project: `--sun_sky_only=1` (the sun draws the physical sky and lights nothing).
+
 ## Milestone 296 — SDFGI the same on every driver; GI covers on the RTX's reference (2026-12-01)
 
 - Decision 0440: `rendering/fellow/sdfgi/precise` (on, read at start-up): SDFGI's distance field in 16 bits

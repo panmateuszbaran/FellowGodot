@@ -3920,6 +3920,10 @@ void GI::init(SkyRD *p_sky) {
 			defines += "\n#define USE_RADIANCE_OCTMAP_ARRAY\n";
 		}
 
+		if (Fellow::sdfgi_exact_probe_light()) {
+			defines += "\n#define FELLOW_PROBE_LIGHT_PI\n"; // FellowEngine (decision 0441)
+		}
+
 		Vector<String> integrate_modes;
 		integrate_modes.push_back("\n#define MODE_PROCESS\n");
 		integrate_modes.push_back("\n#define MODE_STORE\n");

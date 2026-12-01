@@ -616,6 +616,10 @@ inline bool raytracing_gi_probe_relocation() {
 inline bool sdfgi_precise() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/sdfgi/precise");
 }
+// sdfgi/exact_probe_light (decision 0441, start-up): SDFGI's probes turn their spherical harmonics into light with pi.
+inline bool sdfgi_exact_probe_light() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/sdfgi/exact_probe_light");
+}
 inline int sdfgi_trace_max_steps() {
 	return GLOBAL_GET_CACHED(int, "rendering/fellow/sdfgi/trace_max_steps");
 }
