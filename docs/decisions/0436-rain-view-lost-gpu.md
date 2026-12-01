@@ -70,3 +70,12 @@ validation layer (core, synchronization, GPU-assisted) on the RTX itself with th
 Aftermath to name the faulting shader; then the brazier's gas rendering's passes one at a time (its light volume, the
 march and its composite, its shadow on the scene) with the soft-shadowed light in the frame, and the brazier's smoke as
 the storm makes it without the storm.
+
+## Afterwards (milestone 296)
+
+On the RTX (job m296a) `showcase/tools/lost_gpu_repro.gd` (decision 0439's small scene of these ingredients) ran five
+times at 1280 × 720, 600 frames, without a lost GPU: it does not reproduce the showcase's. The validation layer is not
+installed on the laptop (no Vulkan SDK, no explicit layer registered), so the run meant to be under it checked nothing.
+Still open: the showcase's brazier view under a validation layer on the RTX (one installed with the owner's consent,
+or built into the FellowGodot folder), then Nsight Aftermath.
+

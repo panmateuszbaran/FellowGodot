@@ -9,6 +9,22 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 296 — SDFGI the same on every driver; GI covers on the RTX's reference (2026-12-01)
+
+- Decision 0440: `rendering/fellow/sdfgi/precise` (on, read at start-up): SDFGI's distance field in 16 bits
+  (`R16_UNORM` where the device can store and filter it) and an unlit cell's anisotropy 0. Stock SDFGI's marches stop
+  within a thousandth of a cell of a surface; Vulkan lets a driver filter an 8-bit texture at 8 bits, and lavapipe did,
+  so a sun ray's first sample beside a sunlit wall rounded to a hit and the walls facing the sun stayed unlit in SDFGI's
+  cells; unlit cells' 0 / 0 anisotropy was 1 on lavapipe, 0 on the RTX. Decision 0438's split (1.4-1.5 stops in rooms)
+  is gone: lavapipe within 0.1 stops of the RTX in GI Lab, 0.16 in GI Arcade; 0438's rule withdrawn. On every driver
+  stock SDFGI's first bounce in GI Lab's room is about twice the path tracer's; the screen gather is within 0.1.
+- Diagnostics: `debug/sdfgi_dump_frame`, `debug/sdfgi_dump_frames` (SDFGI's state written after a probe update),
+  `debug/sdfgi_load_frame` (replaced by a dump: one update of two drivers from the same data);
+  `benchmarks/tools/sdfgi_dump_compare.py`.
+- Decision 0437 on the RTX's reference (GI Arcade, 1280 × 720): under covers the gallery −0.15 stops and the shutters
+  −0.25 (curtains voxelized −0.67 / −0.76, left out +0.76 / +0.90): the covers are the best of the three arms.
+- Decision 0436: `lost_gpu_repro.gd` does not lose the RTX (5 of 5 runs); the laptop has no validation layer.
+
 ## Milestone 295 — cloud GI checked against the RTX; two invalid Vulkan uses in SDFGI (2026-11-30)
 
 - The regression suite: `base/gi_cover` (FellowGICover3D's curtains in a sunlit gallery; the scene checks each cover's

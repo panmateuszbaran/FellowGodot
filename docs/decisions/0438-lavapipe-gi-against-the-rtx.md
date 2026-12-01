@@ -1,6 +1,7 @@
 # 0438 — GI on lavapipe against the RTX: the path tracer agrees, SDFGI's bounces do not
 
-Status: **KEEP** (a rule for measurements; no engine change) · Branch `fellow/geometry` · Tools:
+Status: **KEEP; its rule withdrawn by decision 0440** (milestone 296: the split was an 8-bit filtering precision in SDFGI's
+shadow march, fixed by `rendering/fellow/sdfgi/precise`; no engine change here) · Branch `fellow/geometry` · Tools:
 `benchmarks/project/scenes/gi_arcade.gd` (`--arcade_curtains_pair=1`), `benchmarks/tools/gi_reference_compare.py` ·
 Check: GI Arcade and GI Lab on lavapipe (Mesa 25.2.8, llvmpipe with LLVM 20.1.2) at 320 × 180 and 640 × 360 against the
 RTX 5070 Ti laptop's captures of milestones 178, 291 and 292 (sessions `m178_f537_platform`, `m291a_capture`, 1280 ×
@@ -71,3 +72,13 @@ Open: SDFGI's bounce feedback differs between the drivers (stock code). Next, on
 bounce split above (SDFGI with feedback 0 and 0.5 against one and sixteen bounces); then SDFGI's probe textures
 (`lightprobe_history`, `lightprobe_average`, the octahedral irradiance) and its cells' light read back at the same frame
 on both and compared texel by texel.
+
+## Afterwards (milestone 296, decision 0440)
+
+The attribution above was wrong: the "first bounce" compared was FellowEngine's screen gather's, not SDFGI's. SDFGI's
+own first bounce (its bounce feedback 0 against one bounce) was −0.04 on lavapipe and +0.97 on the RTX: the split is in
+SDFGI's cells, not its feedback. Its shadow rays stop within a thousandth of a cell of a surface, and lavapipe filters
+the 8-bit distance field at 8 bits: a sun ray's first sample beside a sunlit wall rounded to a hit, the walls facing the
+sun unlit in SDFGI's cells (the RTX lit them); unlit cells' anisotropy was also 1 on lavapipe and 0 on the RTX (0 / 0 in
+a UNORM texture). With `rendering/fellow/sdfgi/precise` (on) lavapipe's GI Lab is the RTX's within 0.1 stops, and the
+rule above — interiors' absolute numbers from the RTX — no longer applies.

@@ -7,7 +7,8 @@ Status: **KEEP** (a node: `FellowGICover3D`; nothing changes without one) · Bra
 `effects/fellow_sdf_gather.cpp`; the editor's gizmo and preset (`modules/fellow_editor`);
 `benchmarks/project/scenes/gi_arcade.gd` (`--arcade_cover=1`) · Check: decision 0308's method on lavapipe (GI Arcade at
 320 × 180, 240 frames a camera, linear EXRs, the exposure frozen, against the path tracer's 16 bounces — lavapipe has
-`VK_KHR_ray_query`), the regression suite; the RTX's own reference still to come
+`VK_KHR_ray_query`), the regression suite; the RTX 5070 Ti laptop's own reference at 1280 × 720 (milestone 296, job
+m296a)
 
 ## Problem
 
@@ -74,10 +75,33 @@ but lavapipe's SDFGI bounces in the gallery are about a stop darker than the RTX
 land 58 % of the way from the curtains voxelized to the curtains left out, where the RTX's reference put the truth at
 47 %. The RTX's 16-bounce reference at 1280 × 720 with the three arms is the check still to make.
 
+**On the RTX** (milestone 296, job m296a: the current build, 1280 × 720, 600 frames a camera, the same method):
+
+| the screen gather | curtains voxelized | curtains left out of SDFGI | under covers |
+|---|---:|---:|---:|
+| along the colonnade | −0.05 / 0.08 | +0.10 / 0.11 | +0.01 / 0.04 |
+| the gallery | −0.67 / 0.69 | +0.76 / 0.78 | **−0.15 / 0.28** |
+| the shutters | −0.76 / 0.77 | +0.90 / 0.96 | **−0.25 / 0.30** |
+| the tree | −0.02 / 0.06 | +0.06 / 0.07 | +0.01 / 0.04 |
+| all four | −0.37 / 0.40 | +0.46 / 0.48 | **−0.09 / 0.16** |
+
+SDFGI alone: curtains voxelized the gallery −0.45 / 0.55, the shutters −0.43 / 0.50 (all four −0.22 / 0.31); under
+covers +0.16 / 0.47 and +0.09 / 0.33 (all four +0.09 / 0.25). On the RTX the covers are the closest of the three arms
+wherever a curtain is in the way: the error in the gallery 0.69 → 0.28 and the shutters 0.77 → 0.30 with the gather
+(0.55 → 0.47, 0.50 → 0.33 with SDFGI alone), where leaving the cloth out of SDFGI overshoots by 0.8-0.9 stops. In stops
+they land 31-36 % of the way from the curtains voxelized to left out, the truth at 46-47 %: still a little dark (the
+cloth's own cells hold some light back), half as far off as either alternative. Lavapipe's numbers above were its
+dark sunlit walls (decision 0440: its 8-bit filtering of SDFGI's distance field); with `rendering/fellow/sdfgi/precise`
+lavapipe gives the RTX's within 0.16 (the gallery and the shutters: voxelized −0.51 / −0.71, left out +0.81 / +0.94,
+under covers −0.04 / −0.21; the error over the four cameras 0.34 / 0.49 / 0.15).
+
 Cost: with no cover a branch on the count in each pass (the regression suite: the frames exact). With covers, per ray
-that ends on cloth a loop over the covers and up to five more marches; on lavapipe not measurable, on the RTX to come.
+that ends on cloth a loop over the covers and up to five more marches; on lavapipe not measurable. The RTX's timing
+(job m296a) did not run (a wrong argument), and milestone 296 left it out: the owner had turned the laptop's cooling
+down.
 
 ## Decision
 
-KEEP: an opt-in node for thin cloth, and the frame unchanged without one. Next: the RTX's reference for GI Arcade with
-covers; the rooftops showcase's awnings and banners under covers once it is looked at there.
+KEEP: an opt-in node for thin cloth, and the frame unchanged without one; on the RTX's own reference (milestone 296) the
+best of the three ways to have thin cloth in SDFGI. Next: its GPU time on the RTX; the rooftops showcase's awnings and
+banners under covers once it is looked at there.
