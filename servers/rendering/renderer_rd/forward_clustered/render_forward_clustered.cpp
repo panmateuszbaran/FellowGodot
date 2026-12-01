@@ -6869,6 +6869,15 @@ void RenderForwardClustered::_pre_opaque_render(RenderDataRD *p_render_data, boo
 	if (rb.is_valid() && p_use_gi && rb->has_custom_data(RB_SCOPE_SDFGI)) {
 		Ref<RendererRD::GI::SDFGI> sdfgi = rb->get_custom_data(RB_SCOPE_SDFGI);
 		sdfgi->store_probes();
+		// FellowEngine (decision 0440): SDFGI's state replaced by a dump, or written (diagnostics).
+		const int fellow_load_at = Fellow::sdfgi_load_frame();
+		if (fellow_load_at > 0 && sdfgi->render_pass == uint32_t(fellow_load_at)) {
+			sdfgi->fellow_load("user://fellow_sdfgi_load.bin");
+		}
+		const int fellow_dump_at = Fellow::sdfgi_dump_frame();
+		if (fellow_dump_at > 0 && sdfgi->render_pass >= uint32_t(fellow_dump_at) && sdfgi->render_pass < uint32_t(fellow_dump_at + Fellow::sdfgi_dump_frames())) {
+			sdfgi->fellow_dump(vformat("user://fellow_sdfgi_%d.bin", sdfgi->render_pass));
+		}
 	}
 
 	Size2i viewport_size = Size2i(1, 1);

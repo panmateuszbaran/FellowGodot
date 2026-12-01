@@ -3217,6 +3217,15 @@
 		<member name="rendering/fellow/debug/scene_shader_experiments" type="int" setter="" getter="" default="0">
 			Diagnostics: experiments on the compiled scene shaders, bits. Read at start-up. Decision 0037.
 		</member>
+		<member name="rendering/fellow/debug/sdfgi_dump_frame" type="int" setter="" getter="" default="0">
+			Diagnostics (decision 0440): n > 0, SDFGI's state written to [code]user://[/code] after its n-th probe update ([code]fellow_sdfgi_200.bin[/code] for n = 200) — each cascade's distance field, cells' light and its anisotropy, solid cells, probe history and averages; the probes' octahedral light and occlusion (about 200 MB; stalls the GPU). [code]benchmarks/tools/sdfgi_dump_compare.py[/code] compares two.
+		</member>
+		<member name="rendering/fellow/debug/sdfgi_dump_frames" type="int" setter="" getter="" default="1">
+			Diagnostics: with [member rendering/fellow/debug/sdfgi_dump_frame], the state written after as many probe updates in a row.
+		</member>
+		<member name="rendering/fellow/debug/sdfgi_load_frame" type="int" setter="" getter="" default="0">
+			Diagnostics (decision 0440): n > 0, after its n-th probe update SDFGI's state is replaced by [code]user://fellow_sdfgi_load.bin[/code] (a dump of the same scene at the same update, from another GPU or driver): the next updates start from the same data on both.
+		</member>
 		<member name="rendering/fellow/debug/segment_barriers" type="int" setter="" getter="" default="1">
 			The render graph's barriers for a resource used again with the same usage after an earlier command buffer of the frame wrote it (0 off, 1 resources, 2 resources and full barriers). Decision 0054.
 		</member>

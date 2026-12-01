@@ -31,6 +31,7 @@
 #include "gi.h"
 
 #include "core/config/project_settings.h"
+#include "core/io/file_access.h"
 #include "core/math/geometry_3d.h"
 #include "servers/rendering/fellow_gi_follow.h"
 #include "servers/rendering/renderer_rd/effects/fellow_gi_cover.h"
@@ -440,6 +441,10 @@ void GI::SDFGI::create(RID p_env, const Vector3 &p_world_position, uint32_t p_re
 	tf_sdf.depth = cascade_size;
 	tf_sdf.texture_type = RD::TEXTURE_TYPE_3D;
 	tf_sdf.usage_bits = RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT;
+	const bool fellow_loads = Fellow::sdfgi_load_frame() > 0; // FellowEngine (decision 0440): its state replaced by a dump
+	if (fellow_loads) {
+		tf_sdf.usage_bits |= RD::TEXTURE_USAGE_CAN_UPDATE_BIT;
+	}
 
 	{
 		RD::TextureFormat tf_render = tf_sdf;
@@ -499,6 +504,9 @@ void GI::SDFGI::create(RID p_env, const Vector3 &p_world_position, uint32_t p_re
 	tf_probes.width = probe_axis_count * probe_axis_count;
 	tf_probes.height = probe_axis_count * SDFGI::SH_SIZE;
 	tf_probes.usage_bits = RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT;
+	if (fellow_loads) {
+		tf_probes.usage_bits |= RD::TEXTURE_USAGE_CAN_UPDATE_BIT;
+	}
 	tf_probes.texture_type = RD::TEXTURE_TYPE_2D_ARRAY;
 
 	history_size = p_requested_history_size;
@@ -1524,6 +1532,151 @@ void GI::SDFGI::store_probes() {
 	RD::get_singleton()->compute_list_end();
 
 	RD::get_singleton()->draw_command_end_label();
+}
+
+// FellowEngine (decision 0440): SDFGI's state written after a probe update, and read back in place of a run's own: the
+// probes' light fed back into the cells differed between two drivers (decision 0438), and a loop's state compared, or
+// stepped once from the same data on both, shows which pass differs. Diagnostics: synchronous readbacks and uploads.
+static const uint32_t FELLOW_SDFGI_DUMP_MAGIC = 0x4644534C; // "LSDF"
+static const uint32_t FELLOW_SDFGI_DUMP_VERSION = 2;
+
+static uint32_t fellow_fourcc(const char *p_tag) {
+	return uint32_t(uint8_t(p_tag[0])) | (uint32_t(uint8_t(p_tag[1])) << 8) | (uint32_t(uint8_t(p_tag[2])) << 16) | (uint32_t(uint8_t(p_tag[3])) << 24);
+}
+
+static void fellow_store_blob(Ref<FileAccess> p_file, const char *p_tag, const Vector<uint8_t> &p_data) {
+	p_file->store_32(fellow_fourcc(p_tag));
+	p_file->store_32(uint32_t(p_data.size()));
+	p_file->store_buffer(p_data.ptr(), p_data.size());
+}
+
+static Vector<uint8_t> fellow_texture_layers(RID p_texture, uint32_t p_layers) {
+	Vector<uint8_t> all;
+	for (uint32_t l = 0; l < p_layers; l++) {
+		all.append_array(RD::get_singleton()->texture_get_data(p_texture, l));
+	}
+	return all;
+}
+
+void GI::SDFGI::fellow_dump(const String &p_path) {
+	Ref<FileAccess> f = FileAccess::open(p_path, FileAccess::WRITE);
+	ERR_FAIL_COND_MSG(f.is_null(), "SDFGI dump: cannot write " + p_path);
+	f->store_32(FELLOW_SDFGI_DUMP_MAGIC);
+	f->store_32(FELLOW_SDFGI_DUMP_VERSION);
+	f->store_32(render_pass);
+	f->store_64(RSG::rasterizer->get_frame_number());
+	f->store_32(cascade_size);
+	f->store_32(probe_axis_count);
+	f->store_32(history_size);
+	f->store_32(cascades.size());
+	f->store_32(SDFGI::LIGHTPROBE_OCT_SIZE);
+	f->store_32(SDFGI::SH_SIZE);
+	f->store_float(bounce_feedback);
+	f->store_float(energy);
+	f->store_float(y_mult);
+	f->store_32(uses_occlusion ? 1 : 0);
+	f->store_32(solid_cell_count);
+	for (const SDFGI::Cascade &c : cascades) {
+		f->store_32(uint32_t(c.position.x));
+		f->store_32(uint32_t(c.position.y));
+		f->store_32(uint32_t(c.position.z));
+		f->store_float(c.cell_size);
+		f->store_float(c.baked_exposure_normalization);
+		const uint32_t light_count = uint32_t(MAX(0, cascade_dynamic_light_count[&c - cascades.ptr()]));
+		f->store_32(light_count); // the dynamic lights of the last update (energies with the camera's exposure normalization)
+		const Vector<uint8_t> dispatch = RD::get_singleton()->buffer_get_data(c.solid_cell_dispatch_buffer_storage);
+		const uint32_t solid = dispatch.size() >= 16 ? MIN(reinterpret_cast<const uint32_t *>(dispatch.ptr())[3], solid_cell_count) : 0;
+		fellow_store_blob(f, "SDF_", RD::get_singleton()->texture_get_data(c.sdf_tex, 0));
+		fellow_store_blob(f, "LITE", RD::get_singleton()->texture_get_data(c.light_data, 0));
+		fellow_store_blob(f, "ANI0", RD::get_singleton()->texture_get_data(c.light_aniso_0_tex, 0));
+		fellow_store_blob(f, "ANI1", RD::get_singleton()->texture_get_data(c.light_aniso_1_tex, 0));
+		fellow_store_blob(f, "DISP", dispatch);
+		fellow_store_blob(f, "CELL", solid > 0 ? RD::get_singleton()->buffer_get_data(c.solid_cell_buffer, 0, solid * sizeof(SDFGI::Cascade::SolidCell)) : Vector<uint8_t>());
+		fellow_store_blob(f, "HIST", fellow_texture_layers(c.lightprobe_history_tex, history_size));
+		fellow_store_blob(f, "AVRG", RD::get_singleton()->texture_get_data(c.lightprobe_average_tex, 0));
+		fellow_store_blob(f, "LGHT", light_count > 0 ? RD::get_singleton()->buffer_get_data(c.lights_buffer, 0, light_count * sizeof(GI::SDFGIShader::Light)) : Vector<uint8_t>());
+	}
+	fellow_store_blob(f, "PROB", fellow_texture_layers(lightprobe_data, cascades.size() * 2));
+	fellow_store_blob(f, "OCCL", RD::get_singleton()->texture_get_data(occlusion_data, 0));
+	print_line(vformat("SDFGI dump: %s (update %d, frame %d, %d cascades)", ProjectSettings::get_singleton()->globalize_path(p_path), render_pass, RSG::rasterizer->get_frame_number(), cascades.size()));
+}
+
+static bool fellow_read_blob(Ref<FileAccess> p_file, const char *p_tag, Vector<uint8_t> &r_data) {
+	const uint32_t tag = p_file->get_32();
+	const uint32_t size = p_file->get_32();
+	ERR_FAIL_COND_V_MSG(tag != fellow_fourcc(p_tag), false, vformat("SDFGI load: expected the block %s.", String(p_tag)));
+	ERR_FAIL_COND_V_MSG(uint64_t(size) > p_file->get_length() - p_file->get_position(), false, "SDFGI load: the file is cut short.");
+	r_data.resize(size);
+	return size == 0 || p_file->get_buffer(r_data.ptrw(), size) == size;
+}
+
+static void fellow_update_layers(RID p_texture, uint32_t p_layers, const Vector<uint8_t> &p_data) {
+	ERR_FAIL_COND(p_layers == 0 || p_data.size() % p_layers != 0);
+	const int64_t layer_size = p_data.size() / p_layers;
+	for (uint32_t l = 0; l < p_layers; l++) {
+		RD::get_singleton()->texture_update(p_texture, l, p_data.slice(l * layer_size, (l + 1) * layer_size));
+	}
+}
+
+bool GI::SDFGI::fellow_load(const String &p_path) {
+	Ref<FileAccess> f = FileAccess::open(p_path, FileAccess::READ);
+	ERR_FAIL_COND_V_MSG(f.is_null(), false, "SDFGI load: cannot read " + p_path);
+	ERR_FAIL_COND_V_MSG(f->get_32() != FELLOW_SDFGI_DUMP_MAGIC || f->get_32() != FELLOW_SDFGI_DUMP_VERSION, false, "SDFGI load: not a dump of this version: " + p_path);
+	const uint32_t pass = f->get_32();
+	const uint64_t frame = f->get_64();
+	const uint32_t size = f->get_32();
+	const uint32_t axis = f->get_32();
+	const uint32_t history = f->get_32();
+	const uint32_t count = f->get_32();
+	const uint32_t oct = f->get_32();
+	const uint32_t sh = f->get_32();
+	f->get_float(); // bounce feedback, energy, y scale: the environment's (a dump of the same scene)
+	f->get_float();
+	f->get_float();
+	f->get_32(); // occlusion
+	const uint32_t capacity = f->get_32();
+	ERR_FAIL_COND_V_MSG(size != cascade_size || axis != probe_axis_count || history != history_size || count != cascades.size() || oct != SDFGI::LIGHTPROBE_OCT_SIZE || sh != SDFGI::SH_SIZE || capacity != solid_cell_count, false, "SDFGI load: the dump's SDFGI is set up differently: " + p_path);
+	if (pass != render_pass || frame != RSG::rasterizer->get_frame_number()) {
+		WARN_PRINT(vformat("SDFGI load: the dump is of update %d, frame %d; this is update %d, frame %d.", pass, frame, render_pass, RSG::rasterizer->get_frame_number()));
+	}
+	Vector<uint8_t> data;
+	for (SDFGI::Cascade &c : cascades) {
+		Vector3i position;
+		position.x = int32_t(f->get_32());
+		position.y = int32_t(f->get_32());
+		position.z = int32_t(f->get_32());
+		f->get_float(); // the cell size
+		f->get_float(); // the baked exposure normalization
+		f->get_32(); // the dynamic lights (written by every update)
+		ERR_FAIL_COND_V_MSG(position != c.position, false, "SDFGI load: a cascade of the dump is elsewhere (the camera moved?).");
+		ERR_FAIL_COND_V(!fellow_read_blob(f, "SDF_", data), false);
+		RD::get_singleton()->texture_update(c.sdf_tex, 0, data);
+		ERR_FAIL_COND_V(!fellow_read_blob(f, "LITE", data), false);
+		RD::get_singleton()->texture_update(c.light_data, 0, data);
+		ERR_FAIL_COND_V(!fellow_read_blob(f, "ANI0", data), false);
+		RD::get_singleton()->texture_update(c.light_aniso_0_tex, 0, data);
+		ERR_FAIL_COND_V(!fellow_read_blob(f, "ANI1", data), false);
+		RD::get_singleton()->texture_update(c.light_aniso_1_tex, 0, data);
+		ERR_FAIL_COND_V(!fellow_read_blob(f, "DISP", data), false);
+		ERR_FAIL_COND_V(data.size() != 16, false);
+		RD::get_singleton()->buffer_update(c.solid_cell_dispatch_buffer_storage, 0, 16, data.ptr());
+		ERR_FAIL_COND_V(!fellow_read_blob(f, "CELL", data), false);
+		if (data.size() > 0) {
+			ERR_FAIL_COND_V(uint64_t(data.size()) > uint64_t(solid_cell_count) * sizeof(SDFGI::Cascade::SolidCell), false);
+			RD::get_singleton()->buffer_update(c.solid_cell_buffer, 0, data.size(), data.ptr());
+		}
+		ERR_FAIL_COND_V(!fellow_read_blob(f, "HIST", data), false);
+		fellow_update_layers(c.lightprobe_history_tex, history_size, data);
+		ERR_FAIL_COND_V(!fellow_read_blob(f, "AVRG", data), false);
+		RD::get_singleton()->texture_update(c.lightprobe_average_tex, 0, data);
+		ERR_FAIL_COND_V(!fellow_read_blob(f, "LGHT", data), false);
+	}
+	ERR_FAIL_COND_V(!fellow_read_blob(f, "PROB", data), false);
+	fellow_update_layers(lightprobe_data, cascades.size() * 2, data);
+	ERR_FAIL_COND_V(!fellow_read_blob(f, "OCCL", data), false);
+	RD::get_singleton()->texture_update(occlusion_data, 0, data);
+	print_line(vformat("SDFGI load: %s (its update %d, frame %d) in place of update %d, frame %d", ProjectSettings::get_singleton()->globalize_path(p_path), pass, frame, render_pass, RSG::rasterizer->get_frame_number()));
+	return true;
 }
 
 int GI::SDFGI::get_pending_region_data(int p_region, Vector3i &r_local_offset, Vector3i &r_local_size, AABB &r_bounds) const {

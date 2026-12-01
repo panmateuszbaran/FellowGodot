@@ -155,6 +155,9 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/raytracing/reflections_interleaved", true); // surfaces rougher than 0.3 traced a quarter of the pixels per frame
 	GLOBAL_DEF("rendering/fellow/debug/raytracing_decode_positions", false);
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/raytracing_gi_dump_every", PROPERTY_HINT_RANGE, "0,10000,1"), 0); // DDGI probes written to user://fellow_ddgi_dump.bin every n updates (diagnostics; stalls the GPU)
+	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/sdfgi_dump_frame", PROPERTY_HINT_RANGE, "0,100000,1"), 0); // decision 0440: SDFGI's state written to user://fellow_sdfgi_n.bin after its n-th probe update (diagnostics; stalls the GPU)
+	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/sdfgi_dump_frames", PROPERTY_HINT_RANGE, "1,64,1"), 1); // and after as many updates in a row
+	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/sdfgi_load_frame", PROPERTY_HINT_RANGE, "0,100000,1"), 0); // decision 0440: after its n-th probe update SDFGI's state is replaced by user://fellow_sdfgi_load.bin (a dump of the same scene)
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/raytracing_gi_reference", PROPERTY_HINT_RANGE, "0,16,1"), 0); // n > 0: a path traced per pixel (n bounces, accumulated while the camera stands still) in place of the probes' irradiance: a reference for DDGI
 	GLOBAL_DEF("rendering/fellow/debug/raytracing_gi_in_shader", false); // DDGI looked up by the opaque passes themselves (no screen pass): for comparisons
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/raytracing_view", PROPERTY_HINT_ENUM, "Off,Hit Distance,Depth Match"), 0); // compressed positions decoded even where the device builds from them

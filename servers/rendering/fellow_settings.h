@@ -576,6 +576,15 @@ inline float raytracing_gi_energy() {
 inline int raytracing_gi_dump_every() {
 	return GLOBAL_GET_CACHED(int, "rendering/fellow/debug/raytracing_gi_dump_every");
 }
+inline int sdfgi_dump_frame() {
+	return GLOBAL_GET_CACHED(int, "rendering/fellow/debug/sdfgi_dump_frame");
+}
+inline int sdfgi_dump_frames() {
+	return GLOBAL_GET_CACHED(int, "rendering/fellow/debug/sdfgi_dump_frames");
+}
+inline int sdfgi_load_frame() {
+	return GLOBAL_GET_CACHED(int, "rendering/fellow/debug/sdfgi_load_frame");
+}
 inline int raytracing_gi_reference() {
 	return GLOBAL_GET_CACHED(int, "rendering/fellow/debug/raytracing_gi_reference");
 }

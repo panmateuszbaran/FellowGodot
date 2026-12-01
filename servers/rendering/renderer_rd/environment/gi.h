@@ -701,6 +701,9 @@ public:
 		void update_light();
 		void update_probes(RID p_env, RendererRD::SkyRD::Sky *p_sky);
 		void store_probes();
+		// FellowEngine (decision 0440): the state after a probe update written, or replaced by a written one (diagnostics).
+		void fellow_dump(const String &p_path);
+		bool fellow_load(const String &p_path);
 		int get_pending_region_data(int p_region, Vector3i &r_local_offset, Vector3i &r_local_size, AABB &r_bounds) const;
 		void update_cascades();
 
