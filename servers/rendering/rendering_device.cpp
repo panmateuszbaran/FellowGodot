@@ -8847,7 +8847,7 @@ void RenderingDevice::_end_frame() {
 		} else {
 			draw_graph.fellow_set_barrier_probe(0, 0, String(), String());
 		}
-		draw_graph.fellow_set_graph_dump(GLOBAL_GET_CACHED(int, "rendering/fellow/debug/graph_dump"), GLOBAL_GET_CACHED(bool, "rendering/fellow/debug/graph_dump_after_idle"), GLOBAL_GET_CACHED(int, "rendering/fellow/debug/graph_dump_following"));
+		draw_graph.fellow_set_graph_dump(GLOBAL_GET_CACHED(int, "rendering/fellow/debug/graph_dump"), GLOBAL_GET_CACHED(bool, "rendering/fellow/debug/graph_dump_after_idle"), GLOBAL_GET_CACHED(int, "rendering/fellow/debug/graph_dump_following"), GLOBAL_GET_CACHED(int, "rendering/fellow/debug/graph_dump") > 0 ? String(GLOBAL_GET("rendering/fellow/debug/graph_dump_label")) : String());
 	}
 	draw_graph.end(fellow_reorder, fellow_full_barriers, command_buffer, frames[frame].command_buffer_pool);
 	GodotProfileZoneGrouped(_profile_zone, "driver->command_buffer_end");

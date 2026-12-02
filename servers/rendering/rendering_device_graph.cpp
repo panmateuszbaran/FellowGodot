@@ -1702,8 +1702,11 @@ void RenderingDeviceGraph::_fellow_usage_conflict(LocalVector<ResourceTracker *>
 	r_list_usage = merged;
 }
 
-void RenderingDeviceGraph::fellow_set_graph_dump(int32_t p_count, bool p_after_idle, int32_t p_following) {
+void RenderingDeviceGraph::fellow_set_graph_dump(int32_t p_count, bool p_after_idle, int32_t p_following, const String &p_label) {
 	fellow_graph_dump_following = uint32_t(MAX(p_following, 0));
+	if (p_label.is_empty() != (fellow_graph_dump_label.length() == 0) || (!p_label.is_empty() && fellow_graph_dump_label != p_label.utf8())) {
+		fellow_graph_dump_label = p_label.utf8();
+	}
 	if (p_count != fellow_graph_dump_setting || p_after_idle != fellow_graph_dump_after_idle) {
 		fellow_graph_dump_setting = p_count;
 		fellow_graph_dump_after_idle = p_after_idle;
@@ -2197,7 +2200,7 @@ void RenderingDeviceGraph::begin() {
 	command_synchronization_pending = false;
 	command_label_index = -1;
 	fellow_usage_records.clear(); // decision 0444: the graph dump's resources, kept for the graph after one not drawn
-	fellow_record_usages = fellow_graph_dump_left > 0 && (!fellow_graph_dump_after_idle || !fellow_previous_graph_drawn || fellow_graph_dump_following_left > 0);
+	fellow_record_usages = fellow_graph_dump_left > 0 && (!fellow_graph_dump_after_idle || !fellow_previous_graph_drawn || fellow_graph_dump_following_left > 0 || fellow_graph_dump_label.length() > 0);
 	frames[frame].secondary_command_buffers_used = 0;
 	draw_instruction_list.index = 0;
 	compute_instruction_list.index = 0;
@@ -3104,7 +3107,14 @@ void RenderingDeviceGraph::end(bool p_reorder_commands, bool p_full_barriers, RD
 	for (uint32_t i = 0; i < command_label_offsets.size() && !fellow_graph_drawn; i++) {
 		fellow_graph_drawn = strcmp(&command_label_chars[command_label_offsets[i]], "Render Opaque Pass") == 0;
 	}
-	if (fellow_graph_dump_after_idle) {
+	if (fellow_graph_dump_label.length() > 0) {
+		// A graph not drawn holding a command of the label (graph_dump_label: the gas's steps between the frames drawn).
+		bool has_label = false;
+		for (uint32_t i = 0; i < command_label_offsets.size() && !has_label; i++) {
+			has_label = strstr(&command_label_chars[command_label_offsets[i]], fellow_graph_dump_label.get_data()) != nullptr;
+		}
+		fellow_graph_dumping = fellow_graph_dump_left > 0 && has_label && !fellow_graph_drawn;
+	} else if (fellow_graph_dump_after_idle) {
 		// The first graph drawn after one not drawn.
 		const bool drawn = fellow_graph_drawn;
 		if (fellow_graph_dump_left > 0 && drawn && !fellow_previous_graph_drawn) {

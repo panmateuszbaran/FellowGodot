@@ -78,7 +78,7 @@ def parse(path):
 			continue
 		m = RE_CMD.search(line)
 		if m:
-			command = {"index": int(m.group(1)), "type": m.group(2), "label": m.group(3), "uses": []}
+			command = {"index": int(m.group(1)), "type": m.group(2), "label": m.group(3), "self": int(m.group(6), 16), "uses": []}
 			group["commands"].append(command)
 			continue
 		m = RE_USES.search(line)
@@ -99,7 +99,29 @@ def parse(path):
 	return graphs
 
 
-def check(graph, pending=None, graph_index=0):
+SHADER_STAGES = 0x8 | 0x10 | 0x20 | 0x40 | 0x80 | 0x800 | 0x200000
+ALL_COMMANDS = 0x10000
+
+
+def read_stages(usage, command):
+	# The pipeline stage a usage's read happens in (where a barrier's destination must reach).
+	if usage == 6:
+		return 0x2  # draw indirect
+	if usage in (11, 12):
+		return 0x4  # vertex input
+	if usage == 1:
+		return 0x1000  # copy
+	if usage == 3:
+		return 0x4000  # resolve
+	if usage == 16:
+		return 0x400  # color attachment output
+	if usage == 17:
+		return 0x300  # fragment tests
+	shaders = command["self"] & SHADER_STAGES
+	return shaders if shaders else command["self"]
+
+
+def check(graph, pending=None, graph_index=0, stages=False):
 	# pending: the writes left by the graph before (--from), carried over: a resource written there and read here.
 	pending = {} if pending is None else pending
 	for p in pending.values():
@@ -109,10 +131,15 @@ def check(graph, pending=None, graph_index=0):
 		barrier = group["barrier"]
 		if barrier is not None:
 			for rid, p in pending.items():
-				p["visible"] |= barrier[3]
+				if not stages or (barrier[0] & (p["command"]["self"] | ALL_COMMANDS)):
+					p["visible"] |= barrier[3]
+					p["reach"].append((barrier[1], barrier[3]))
 		for image_id, src, dst in group["images"]:
-			if image_id in pending:
-				pending[image_id]["visible"] |= dst
+			if image_id in pending and barrier is not None:
+				p = pending[image_id]
+				if not stages or (barrier[0] & (p["command"]["self"] | ALL_COMMANDS)):
+					p["visible"] |= dst
+					p["reach"].append((barrier[1], dst))
 		writes_here = {}
 		reads_here = defaultdict(list)
 		for command in group["commands"]:
@@ -121,8 +148,14 @@ def check(graph, pending=None, graph_index=0):
 				if read:
 					reads_here[rid].append(command)
 					p = pending.get(rid)
-					if p is not None and p["group"] < gi and not (p["visible"] & (read | MEMORY_READ)):
-						findings.append(("read not made visible", group["level"], command, rid, kind, usage, p))
+					if p is not None and p["group"] < gi:
+						if stages:
+							need = read_stages(usage, command)
+							ok = any((dst_access & (read | MEMORY_READ)) and (dst_stages & (need | ALL_COMMANDS)) for dst_stages, dst_access in p["reach"])
+						else:
+							ok = bool(p["visible"] & (read | MEMORY_READ))
+						if not ok:
+							findings.append(("read not made visible", group["level"], command, rid, kind, usage, p))
 				if write:
 					if rid in writes_here and writes_here[rid][0] is not command:
 						findings.append(("two writes in one group", group["level"], command, rid, kind, usage, None))
@@ -131,7 +164,7 @@ def check(graph, pending=None, graph_index=0):
 			for reader in reads_here.get(rid, []):
 				if reader is not command:
 					findings.append(("a read and a write in one group", group["level"], reader, rid, "?", usage, {"command": command}))
-			pending[rid] = {"group": gi, "graph": graph_index, "level": group["level"], "command": command, "usage": usage, "visible": 0}
+			pending[rid] = {"group": gi, "graph": graph_index, "level": group["level"], "command": command, "usage": usage, "visible": 0, "reach": []}
 	return findings, pending
 
 
@@ -141,6 +174,7 @@ def main():
 	ap.add_argument("--graph", type=int, default=-1, help="which dumped graph (default: the last)")
 	ap.add_argument("--from", dest="first", type=int, default=None, help="check the graphs from this one to --graph as one sequence (writes carried over)")
 	ap.add_argument("--all", action="store_true", help="every finding, not the first 40")
+	ap.add_argument("--stages", action="store_true", help="a barrier counts for a write only if its source stages include the writer's, and for a read only if its destination stages include the read's")
 	a = ap.parse_args()
 	graphs = parse(a.log)
 	if not graphs:
@@ -153,7 +187,7 @@ def main():
 		graph = graphs[gi]
 		uses = sum(len(c["uses"]) for g in graph["groups"] for c in g["commands"])
 		print("graph %d: %d commands, %d groups, %d resource uses" % (gi, graph["commands"], len(graph["groups"]), uses))
-		f, pending = check(graph, pending, gi)
+		f, pending = check(graph, pending, gi, a.stages)
 		findings += [(x[0] + " (graph %d)" % gi,) + x[1:] for x in f]
 	kinds = defaultdict(int)
 	for f in findings:
