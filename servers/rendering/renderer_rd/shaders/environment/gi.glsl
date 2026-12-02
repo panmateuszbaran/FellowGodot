@@ -228,6 +228,15 @@ void sdfvoxel_gi_process(uint cascade, vec3 cascade_pos, vec3 cam_pos, vec3 cam_
 		vec3 trilinear = vec3(1.0) - abs(probe_to_pos);
 		float weight = trilinear.x * trilinear.y * trilinear.z * max(0.005, dot(cam_normal, probe_dir));
 
+#ifdef FELLOW_SDFGI_SKIP_EMBEDDED
+		// FellowEngine (decision 0447): a probe inside a solid (a wall, a slab, the ground) sees both of its sides — its
+		// rays start past SDFGI's probe bias, out of thin solids either way — and lit a room's floor and ceiling near a
+		// sunlit wall with the outside; it weighs as an occluded probe.
+		if (textureLod(sampler3D(sdf_cascades[cascade], linear_sampler), probe_pos * sdfgi.probe_to_uvw, 0.0).r * 255.0 - 1.0 < 0.05) {
+			weight *= 0.01;
+		}
+#endif
+
 		// Compute lightprobe occlusion
 
 		if (sdfgi.use_occlusion) {

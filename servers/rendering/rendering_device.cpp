@@ -8774,6 +8774,7 @@ void RenderingDevice::_begin_frame(bool p_presented) {
 		const int fellow_sb = is_main_instance ? Fellow::segment_barriers() : 1;
 		draw_graph.fellow_segment_barriers = fellow_sb >= 1;
 		fellow_segment_full_barriers = fellow_sb >= 2;
+		draw_graph.fellow_frame_barriers = Fellow::graph_frame_barriers(); // decision 0448
 	}
 
 	// Erase pending resources.

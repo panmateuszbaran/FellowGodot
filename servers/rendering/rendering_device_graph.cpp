@@ -690,6 +690,23 @@ void RenderingDeviceGraph::_add_command_to_graph(ResourceTracker **p_resource_tr
 				r_command->previous_stages = r_command->previous_stages | search_tracker->fellow_write_stages;
 			}
 		}
+		// FellowEngine (decision 0448): the same across frames. Consecutive frames are command buffers on one queue with
+		// no semaphore between them; a resource last written in an earlier frame (a depth or color attachment, a storage
+		// buffer or image written every frame) and used again with the same writing usage gets from stock only the
+		// stages of the graph that last used it, an execution dependency, and only where its level has a barrier for
+		// something else: the write is never made available. Its first use from a stage it was not made visible to gets
+		// a memory barrier from the writer's stages and access. (A read-only usage the resource kept was entered by a
+		// transition, whose barrier made the write visible.)
+		if (fellow_frame_barriers && fellow_async_phase != 1 && !different_usage && search_tracker->fellow_write_frame >= 0 && search_tracker->fellow_write_frame < fellow_frame_first_graph && search_tracker->write_command_or_list_index < 0 && !r_command->self_stages.is_empty() && (r_command->self_stages & ~search_tracker->fellow_visible_stages) != 0) {
+			const BitField<RDD::BarrierAccessBits> earlier_writes = _fellow_write_accesses(resource_tracker->usage_access);
+			if (!earlier_writes.is_empty()) {
+				r_command->memory_barrier.src_access = r_command->memory_barrier.src_access | earlier_writes;
+				r_command->memory_barrier.dst_access = r_command->memory_barrier.dst_access | (new_usage_access.is_empty() ? BitField<RDD::BarrierAccessBits>(RDD::BARRIER_ACCESS_MEMORY_READ_BIT) : new_usage_access);
+				r_command->previous_stages = r_command->previous_stages | search_tracker->fellow_write_stages;
+				search_tracker->fellow_visible_stages = search_tracker->fellow_visible_stages | r_command->self_stages;
+				Fellow::stats().rd_graph_frame_barriers.increment();
+			}
+		}
 		// FellowEngine: a read with the usage the resource already has needs no barrier of stock's kind, but the barrier
 		// that made this graph's last write visible covered only the stages of the commands that followed the write with
 		// a new usage. A read from another stage (the light buffers, written by a copy and read by the cluster pass's

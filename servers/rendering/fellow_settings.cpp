@@ -143,6 +143,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/sdfgi/screen_gather_history", PROPERTY_HINT_RANGE, "1,64,1"), 16); // frames a probe's light is averaged over (where its surface stays in view)
 	GLOBAL_DEF_RST("rendering/fellow/sdfgi/precise", true); // decision 0440: SDFGI without what Vulkan leaves to the driver: its distance field in 16 bits (an 8-bit one filtered at 8 bits self-shadowed sunlit walls), an unlit cell's anisotropy 0 (not 0 / 0)
 	GLOBAL_DEF_RST("rendering/fellow/sdfgi/exact_probe_light", true); // decision 0441: SDFGI's probes' light at the scale of Godot's sky light (stock multiplied their spherical harmonics by 4 where pi is right: 27 % too bright)
+	GLOBAL_DEF_RST("rendering/fellow/sdfgi/skip_embedded_probes", true); // decision 0447: the gather weighs a probe inside a solid (a wall, a slab) as an occluded one: it sees both sides, a room lit from outside
 	GLOBAL_DEF("rendering/fellow/sdfgi/follow_changes", false); // decision 0397: cascades voxelized again where static GI geometry or its materials changed
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/sdfgi/follow_interval", PROPERTY_HINT_RANGE, "1,120,1"), 8); // frames between two cascades' refreshes
 	GLOBAL_DEF("rendering/fellow/sdfgi/screen_gather_persistent", true); // a probe keeps its point and its history while that point stays in view in its tile (milestone 168)
@@ -348,6 +349,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/debug/visibility_barriers", true); // decision 0062
 	GLOBAL_DEF("rendering/fellow/frame/graph_merge_usages", true); // decision 0445
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/frame/graph_indirect_barriers", PROPERTY_HINT_ENUM, "Off,Indirect Read,Any Read"), 2); // decision 0446
+	GLOBAL_DEF("rendering/fellow/frame/graph_frame_barriers", true); // decision 0448
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/lights/hot_fields_buffer", PROPERTY_HINT_ENUM, "Off,Storage Buffer,Uniform Buffer"), 0);
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/lights/prefetch_next", PROPERTY_HINT_ENUM, "Off,Range Test Fields,All Hot Fields,Range Test Fields And Words,All Hot Fields And Words"), 0);
 	GLOBAL_DEF("rendering/fellow/postfx/ssao_shared_tile", false);
@@ -1033,6 +1035,7 @@ Dictionary Fellow::get_stats_dictionary() {
 	d["rd_graph_visibility_barriers"] = s.rd_graph_visibility_barriers.get();
 	d["rd_graph_usage_conflicts"] = s.rd_graph_usage_conflicts.get();
 	d["rd_graph_indirect_barriers"] = s.rd_graph_indirect_barriers.get();
+	d["rd_graph_frame_barriers"] = s.rd_graph_frame_barriers.get();
 	d["rd_segment_full_barriers"] = s.rd_segment_full_barriers.get();
 	d["rd_graph_draw_nsec"] = s.rd_graph_draw_nsec.get();
 	d["rd_graph_draw_lists"] = s.rd_graph_draw_lists.get();

@@ -1026,6 +1026,9 @@ public:
 	int64_t fellow_frame_first_graph = 0;
 	bool fellow_segment_barriers = true;
 	bool fellow_segment_log = false;
+	// Decision 0448: the same for a resource written in an earlier frame (frame/graph_frame_barriers): its first use with
+	// a writing usage from a stage the write was not made visible to gets a memory barrier from the writer's stages.
+	bool fellow_frame_barriers = false;
 	void fellow_begin_frame() { fellow_frame_first_graph = tracking_frame; }
 	void fellow_set_barrier_probe(uint32_t p_bits, uint32_t p_types, const String &p_label, const String &p_levels);
 	void fellow_set_graph_dump(int32_t p_count, bool p_after_idle, int32_t p_following, const String &p_label);

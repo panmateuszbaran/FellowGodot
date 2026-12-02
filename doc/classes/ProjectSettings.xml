@@ -3331,6 +3331,9 @@
 		<member name="rendering/fellow/frame/early_submit" type="bool" setter="" getter="" default="false">
 			Measured and rejected: the frame's command buffers submitted early. Decision 0009.
 		</member>
+		<member name="rendering/fellow/frame/graph_frame_barriers" type="bool" setter="" getter="" default="true">
+			Correctness: a resource written in an earlier frame and used again with the same writing usage — a depth or color attachment, a storage buffer or image written every frame — gets a memory barrier from that write (the writer's stages and write access) at its first use from a stage the write was not made visible to. Consecutive frames are command buffers on one queue with no semaphore between them; stock's render graph gives such a use only the stages of the graph that last used the resource, an execution dependency, and only where its level has a barrier for something else. Read every frame; off with FellowEngine disabled (stock). Decision 0448.
+		</member>
 		<member name="rendering/fellow/frame/graph_indirect_barriers" type="int" setter="" getter="" default="2">
 			The render graph's barrier before a group of commands with an indirect dispatch or draw: Indirect Read adds the indirect arguments' read to its destination access (and the indirect stage), Any Read (the default) every read — whatever barrier made the arguments visible before, which is all Vulkan asks. On NVIDIA's Windows driver the GPU was lost (Xid 13, SKEDCHECK36_DEPENDENCE_COUNTER_UNDERFLOW) in the long chains of indirect dispatches of FellowGasVolume3D's sparse steps without it: Any Read none of 8 runs, Indirect Read 1 of 8, off 4 of 8; the frame's time unchanged within 1 %. Off with FellowEngine disabled (stock). Decision 0446.
 		</member>
@@ -3978,6 +3981,9 @@
 		</member>
 		<member name="rendering/fellow/sdfgi/screen_gather_tile" type="int" setter="" getter="" default="16">
 			A screen probe per square of this many pixels (of the internal resolution).
+		</member>
+		<member name="rendering/fellow/sdfgi/skip_embedded_probes" type="bool" setter="" getter="" default="true">
+			SDFGI's gather weighs a probe inside a solid (a wall, a ceiling, the ground: SDFGI's distance field under 0.05 cells at its point) as the environment's occlusion weighs a probe that does not see the point: its weight multiplied by 0.01. Such a probe's rays start SDFGI's probe bias out from it, out of a thin solid on both sides, so it sees the room and the sunlit outside at once; stock weighs it in where its direction is not behind the surface, the floor and ceiling along a wall. Against the path tracer GI Lab's room 0.54 → 0.41 stops off a pixel (bias +0.33 → +0.27), GI Arcade 0.39 → 0.33 (−0.34 → −0.26), every view as good or better. Eight more reads of a 3D texture per pixel of the GI pass. Read at start-up; off with FellowEngine disabled (stock). Decision 0447.
 		</member>
 		<member name="rendering/fellow/sdfgi/trace_max_steps" type="int" setter="" getter="" default="64">
 			A screen gather ray's steps through each of SDFGI's cascades before it goes on in the next, coarser one.

@@ -620,6 +620,11 @@ inline bool sdfgi_precise() {
 inline bool sdfgi_exact_probe_light() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/sdfgi/exact_probe_light");
 }
+
+// sdfgi/skip_embedded_probes (decision 0447, start-up): the gather weighs a probe inside a solid as an occluded one.
+inline bool sdfgi_skip_embedded_probes() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/sdfgi/skip_embedded_probes");
+}
 inline int sdfgi_trace_max_steps() {
 	return GLOBAL_GET_CACHED(int, "rendering/fellow/sdfgi/trace_max_steps");
 }
@@ -923,10 +928,6 @@ inline bool graph_visibility_barriers() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/debug/visibility_barriers");
 }
 
-// Render graph (decision 0445): a resource used two ways in one compute or draw list — a buffer written as storage and
-// read as indirect arguments, a storage image bound read-only and read-write — gets a usage that covers both for the
-// list's barriers (a buffer the general usage; a texture the writing one when both share a layout); stock keeps the
-// first usage only. Off with FellowEngine disabled (stock).
 // Render graph (decision 0446): a group of commands with an indirect dispatch or draw gets the indirect read (1) or any
 // read (2, the default: NVIDIA's GPU was lost in long chains of the gas's indirect dispatches without it) in its
 // barrier's destination access. Read every frame; off with FellowEngine disabled (stock).
@@ -934,8 +935,20 @@ inline int graph_indirect_barriers() {
 	return enabled() ? GLOBAL_GET_CACHED(int, "rendering/fellow/frame/graph_indirect_barriers") : 0;
 }
 
+// Render graph (decision 0445): a resource used two ways in one compute or draw list — a buffer written as storage and
+// read as indirect arguments, a storage image bound read-only and read-write — gets a usage that covers both for the
+// list's barriers (a buffer the general usage; a texture the writing one when both share a layout); stock keeps the
+// first usage only. Off with FellowEngine disabled (stock).
 inline bool graph_merge_usages() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/graph_merge_usages");
+}
+
+// Render graph (decision 0448): a resource written in an earlier frame and used again with the same writing usage (a
+// depth or color attachment, a storage buffer or image written every frame) gets a memory barrier from the write at
+// its first use from a stage the write was not made visible to; stock gives it at most an execution dependency.
+// Read every frame; off with FellowEngine disabled (stock).
+inline bool graph_frame_barriers() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/graph_frame_barriers");
 }
 
 // The colour passes' pipelines specialized for what the frame does not have (bits): 1 no decal, 2 no reflection probe,
@@ -1715,6 +1728,7 @@ struct Stats {
 	SafeNumeric<uint64_t> rd_graph_visibility_barriers; // reads given a memory barrier for a stage the last write was not made visible to (decision 0062)
 	SafeNumeric<uint64_t> rd_graph_usage_conflicts; // a resource's second usage in one compute or draw list (decision 0445)
 	SafeNumeric<uint64_t> rd_graph_indirect_barriers; // groups with an indirect command given the indirect read (decision 0446)
+	SafeNumeric<uint64_t> rd_graph_frame_barriers; // uses given a memory barrier from a write of an earlier frame (decision 0448)
 	SafeNumeric<uint64_t> rd_graph_draw_nsec; // draw lists replayed (vkCmd* calls)
 	SafeNumeric<uint64_t> rd_graph_draw_lists; // draw lists replayed
 	SafeNumeric<uint64_t> rd_graph_draw_bytes; // their instruction bytes

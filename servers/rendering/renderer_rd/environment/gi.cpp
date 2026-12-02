@@ -3966,6 +3966,9 @@ void GI::init(SkyRD *p_sky) {
 	{
 		//calculate tables
 		String defines = "\n#define SDFGI_OCT_SIZE " + itos(SDFGI::LIGHTPROBE_OCT_SIZE) + "\n";
+		if (Fellow::sdfgi_skip_embedded_probes()) {
+			defines += "\n#define FELLOW_SDFGI_SKIP_EMBEDDED\n"; // FellowEngine (decision 0447): a probe inside a solid weighs as an occluded one
+		}
 
 		Vector<ShaderRD::VariantDefine> variants;
 		for (uint32_t vrs = 0; vrs < 2; vrs++) {

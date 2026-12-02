@@ -9,6 +9,23 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 299 — SDFGI's probes inside walls left out; a frame's writes made visible to the next (2026-12-02)
+
+- Decision 0447: `rendering/fellow/sdfgi/skip_embedded_probes` (on, read at start-up): SDFGI's gather weighs a probe
+  inside a solid (a wall, a ceiling, the ground) as the environment's occlusion weighs one that does not see the point.
+  Its rays start the probe bias out, out of a thin solid either way: it lit GI Lab's floor and ceiling along the walls
+  with the sunlit outside, and darkened GI Arcade's gallery. Against the path tracer GI Lab's room 0.54 → 0.41 stops off
+  a pixel (bias +0.33 → +0.27), GI Arcade 0.39 → 0.33 (−0.34 → −0.26), every view as good or better. Tried and
+  rejected: an embedded probe's rays traced from where they leave the solid, a probe's rays started no further out than
+  its nearest surface.
+- Decision 0448: `rendering/fellow/frame/graph_frame_barriers` (on): a resource written in an earlier frame and used
+  again with the same writing usage (a depth or color attachment, a storage buffer or image) gets a memory barrier from
+  that write at its first use from a stage it was not made visible to; stock's graph gave it only the earlier graph's
+  stages. `graph_dump_check.py --from` found it in the RTX's dump (the depth buffer, the tonemapper's output) and in Fire
+  Lab's frames on lavapipe (the depth pre-pass); with it none. About ten uses a frame, no extra barrier, the same
+  pictures.
+- No GPU this milestone (the owner's choice): everything measured on lavapipe in the cloud.
+
 ## Milestone 298 — the rain view's lost GPU found and fixed; the render graph's barriers probed (2026-12-02)
 
 - Decision 0446: `rendering/fellow/frame/graph_indirect_barriers` (Any Read by default; Indirect Read, Off): the barrier
