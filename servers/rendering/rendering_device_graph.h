@@ -860,7 +860,9 @@ private:
 	// graph_barrier_probe_types / _label), a diagnostic for decision 0436. Bits: 1 the emitted barriers' stages widened to
 	// all commands, 2 their memory access widened to any read and write, 4 an execution barrier (all commands) where the
 	// graph emits none, 8 a full memory barrier where the graph emits none, 16 only the graph's first barrier group, 32
-	// only their source access widened, 64 only their destination access widened.
+	// only their source access widened, 64 only their destination access widened, 128 only in graphs with the scene's
+	// opaque pass (frames drawn), 256 only in graphs without it.
+	bool fellow_graph_drawn = false; // this graph has the scene's opaque pass (known when labels are recorded)
 	uint32_t fellow_barrier_probe = 0;
 	uint32_t fellow_barrier_probe_types = 0; // bits of RecordedCommand::Type a group must contain; 0: any
 	CharString fellow_barrier_probe_label; // a substring of a label one of the group's commands must carry; empty: any
@@ -878,7 +880,8 @@ private:
 	bool fellow_record_usages = false; // this graph's resources and usages kept for a dump
 	struct FellowUsageRecord {
 		int32_t command = -1;
-		uint64_t id = 0; // the driver's buffer or texture
+		uint64_t id = 0; // the driver's buffer or texture (a slice's own view)
+		uint64_t root = 0; // a slice's texture
 		uint32_t usage = 0;
 		uint32_t flags = 0; // 1 a texture, 2 a slice
 	};
@@ -1025,7 +1028,7 @@ public:
 	void fellow_set_graph_dump(int32_t p_count, bool p_after_idle);
 	// Decision 0444: the probe's label filter and the graph dump need the commands' labels, recorded then without the
 	// debug utils too.
-	bool fellow_labels_wanted() const { return (fellow_barrier_probe != 0 && fellow_barrier_probe_label.length() > 0) || fellow_graph_dump_left > 0; }
+	bool fellow_labels_wanted() const { return (fellow_barrier_probe != 0 && (fellow_barrier_probe_label.length() > 0 || (fellow_barrier_probe & (128 | 256)) != 0)) || fellow_graph_dump_left > 0; }
 	void add_blas_build(RDD::AccelerationStructureID p_blas, RDD::BufferID p_scratch_buffer, ResourceTracker *p_dst_tracker, VectorView<ResourceTracker *> p_src_trackers);
 	void add_tlas_build(RDD::AccelerationStructureID p_tlas, RDD::BufferID p_scratch_buffer, RDD::BufferID p_instance_buffer, uint32_t p_instance_offset, uint32_t p_instance_count, ResourceTracker *p_dst_tracker, VectorView<ResourceTracker *> p_src_trackers);
 	void add_buffer_clear(RDD::BufferID p_dst, ResourceTracker *p_dst_tracker, uint32_t p_offset, uint32_t p_size);

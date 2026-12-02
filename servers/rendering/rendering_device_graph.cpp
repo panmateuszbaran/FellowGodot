@@ -476,8 +476,8 @@ void RenderingDeviceGraph::_add_command_to_graph(ResourceTracker **p_resource_tr
 			// FellowEngine (decision 0444): the graph dump's record of the command's resources.
 			FellowUsageRecord r;
 			r.command = p_command_index;
-			const ResourceTracker *root = resource_tracker->parent != nullptr ? resource_tracker->parent : resource_tracker;
-			r.id = resource_tracker->buffer_driver_id.id != 0 ? resource_tracker->buffer_driver_id.id : root->texture_driver_id.id;
+			r.id = resource_tracker->buffer_driver_id.id != 0 ? resource_tracker->buffer_driver_id.id : resource_tracker->texture_driver_id.id;
+			r.root = resource_tracker->parent != nullptr ? resource_tracker->parent->texture_driver_id.id : 0;
 			r.usage = uint32_t(p_resource_usages[i]);
 			r.flags = (resource_tracker->buffer_driver_id.id != 0 ? 0u : 1u) | (resource_tracker->parent != nullptr ? 2u : 0u);
 			fellow_usage_records.push_back(r);
@@ -1746,7 +1746,7 @@ void RenderingDeviceGraph::_fellow_dump_group(const RecordedCommandSort *p_sorte
 			String uses;
 			for (uint32_t j = lo; j < fellow_usage_records.size() && fellow_usage_records[j].command == index; j++) {
 				const FellowUsageRecord &r = fellow_usage_records[j];
-				uses += vformat(" %s%x:%d", (r.flags & 1) ? ((r.flags & 2) ? "s" : "t") : "b", r.id, r.usage);
+				uses += (r.flags & 2) ? vformat(" s%x/%x:%d", r.id, r.root, r.usage) : vformat(" %s%x:%d", (r.flags & 1) ? "t" : "b", r.id, r.usage);
 			}
 			if (!uses.is_empty()) {
 				print_line("FellowEngine graph dump:     uses" + uses);
@@ -1794,6 +1794,9 @@ bool RenderingDeviceGraph::_fellow_probe_barrier_group(const RecordedCommandSort
 	const bool first = fellow_barrier_probe_first_group;
 	fellow_barrier_probe_first_group = false;
 	if ((fellow_barrier_probe & 16) && !first) {
+		return false;
+	}
+	if (((fellow_barrier_probe & 128) && !fellow_graph_drawn) || ((fellow_barrier_probe & 256) && fellow_graph_drawn)) {
 		return false;
 	}
 	if (fellow_barrier_probe_level_from >= 0 && p_sorted_commands_count > 0) {
@@ -3093,14 +3096,16 @@ void RenderingDeviceGraph::end(bool p_reorder_commands, bool p_full_barriers, RD
 	const uint64_t fellow_end_from = _fellow_nsec();
 	Fellow::stats().rd_graph_commands.add(command_count);
 	fellow_barrier_probe_first_group = true; // decision 0444
+	// Decision 0444: whether the graph has the scene's opaque pass (a frame drawn; other draw lists, SDFGI's or the
+	// particles' collision heightfields, are drawn in frames that are not), from the labels — recorded while a dump is
+	// pending or the probe asks for it.
+	fellow_graph_drawn = false;
+	for (uint32_t i = 0; i < command_label_offsets.size() && !fellow_graph_drawn; i++) {
+		fellow_graph_drawn = strcmp(&command_label_chars[command_label_offsets[i]], "Render Opaque Pass") == 0;
+	}
 	if (fellow_graph_dump_after_idle) {
-		// The first graph with a scene's opaque pass after one without (the first frame drawn after frames not drawn;
-		// other draw lists, SDFGI's or the particles' collision heightfields, are drawn in those too). The labels are
-		// recorded while a dump is pending.
-		bool drawn = false;
-		for (uint32_t i = 0; i < command_label_offsets.size() && !drawn; i++) {
-			drawn = strcmp(&command_label_chars[command_label_offsets[i]], "Render Opaque Pass") == 0;
-		}
+		// The first graph drawn after one not drawn.
+		const bool drawn = fellow_graph_drawn;
 		fellow_graph_dumping = fellow_graph_dump_left > 0 && drawn && !fellow_previous_graph_drawn;
 		fellow_previous_graph_drawn = drawn;
 	} else {

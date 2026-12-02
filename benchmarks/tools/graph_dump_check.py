@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+# FellowEngine (decision 0444): checks a render graph printed by rendering/fellow/debug/graph_dump (with
+# graph_dump_after_idle, which also prints every command's resources) for reads that no barrier made a write visible to.
+#
+#     python benchmarks/tools/graph_dump_check.py <engine log> [--graph N] [--all]
+#
+# The graph's groups (levels) run in the printed order, each after its barrier. A resource written in one group and read
+# in a later one needs, in a barrier between them, the reader's access in the destination access (a global memory
+# barrier, or an image barrier on that texture), or any read (MEMORY_READ). A read in the same group as a write of the
+# same resource is reported too (the group's commands run without a barrier between them). Writes of earlier frames are
+# not in the dump: a resource's first use in the graph is taken as visible. Execution dependencies (the stages) are not
+# checked.
+
+import argparse
+import re
+import sys
+from collections import defaultdict
+
+# RenderingDeviceGraph::ResourceUsage -> (read access bits, write access bits), as _usage_to_access_bits() gives them.
+USAGE = {
+	0: (0, 0),  # none
+	1: (0x800, 0),  # copy from
+	2: (0, 0x1000),  # copy to
+	3: (0x2000000, 0),  # resolve from
+	4: (0, 0x4000000),  # resolve to
+	5: (0x8, 0),  # uniform buffer read
+	6: (0x1, 0),  # indirect buffer read
+	7: (0x20, 0),  # texture buffer read
+	8: (0x20, 0x40),  # texture buffer read write
+	9: (0x20, 0),  # storage buffer read
+	10: (0x20, 0x40),  # storage buffer read write
+	11: (0x4, 0),  # vertex buffer read
+	12: (0x2, 0),  # index buffer read
+	13: (0x20, 0),  # texture sample
+	14: (0x20, 0),  # storage image read
+	15: (0x20, 0x40),  # storage image read write
+	16: (0x80, 0x100),  # color attachment
+	17: (0x200, 0x400),  # depth stencil attachment
+	18: (0x800000, 0),  # shading rate
+	19: (0x1000000, 0),  # density map
+	20: (0x8000, 0x10000),  # general
+	21: (0x200000, 0),  # acceleration structure read
+	22: (0x200000, 0x400000),  # acceleration structure read write
+}
+USAGE_NAME = {
+	1: "copy from", 2: "copy to", 3: "resolve from", 4: "resolve to", 5: "uniform", 6: "indirect", 7: "texel read",
+	8: "texel rw", 9: "storage read", 10: "storage rw", 11: "vertex", 12: "index", 13: "sample", 14: "image read",
+	15: "image rw", 16: "color attachment", 17: "depth attachment", 20: "general", 21: "as read", 22: "as rw",
+}
+MEMORY_READ = 0x8000
+
+RE_GRAPH = re.compile(r"graph dump: a graph of (\d+) commands")
+RE_LEVEL = re.compile(r"graph dump: level (\d+), (\d+) commands")
+RE_CMD = re.compile(r"graph dump:   #(\d+) (.+?) \[(.*?)\] crumb (0x[0-9a-f]+), stages (0x[0-9a-f]+) -> (0x[0-9a-f]+), access (0x[0-9a-f]+) -> (0x[0-9a-f]+)")
+RE_USES = re.compile(r"graph dump:     uses (.*)")
+RE_BAR = re.compile(r"graph dump:   barrier: stages (0x[0-9a-f]+) -> (0x[0-9a-f]+), access (0x[0-9a-f]+) -> (0x[0-9a-f]+)")
+RE_IMG = re.compile(r"graph dump:     image (0x[0-9a-f]+): layout (\d+) -> (\d+), access (0x[0-9a-f]+) -> (0x[0-9a-f]+)")
+
+
+def parse(path):
+	graphs = []
+	group = None
+	command = None
+	for line in open(path, encoding="utf-8", errors="replace"):
+		m = RE_GRAPH.search(line)
+		if m:
+			graphs.append({"commands": int(m.group(1)), "groups": []})
+			group = None
+			continue
+		if not graphs:
+			continue
+		m = RE_LEVEL.search(line)
+		if m:
+			group = {"level": int(m.group(1)), "commands": [], "barrier": None, "images": []}
+			graphs[-1]["groups"].append(group)
+			continue
+		if group is None:
+			continue
+		m = RE_CMD.search(line)
+		if m:
+			command = {"index": int(m.group(1)), "type": m.group(2), "label": m.group(3), "uses": []}
+			group["commands"].append(command)
+			continue
+		m = RE_USES.search(line)
+		if m and command is not None:
+			for u in m.group(1).split():
+				kind = u[0]
+				rid, usage = u[1:].split(":")
+				rid = rid.split("/")[0]  # a slice: its own view (its image barriers name it), then its texture
+				command["uses"].append((kind, int(rid, 16), int(usage)))
+			continue
+		m = RE_BAR.search(line)
+		if m:
+			group["barrier"] = tuple(int(x, 16) for x in m.groups())
+			continue
+		m = RE_IMG.search(line)
+		if m:
+			group["images"].append((int(m.group(1), 16), int(m.group(4), 16), int(m.group(5), 16)))
+	return graphs
+
+
+def check(graph):
+	pending = {}  # resource -> {"group", "command", "usage", "visible"}
+	findings = []
+	for gi, group in enumerate(graph["groups"]):
+		barrier = group["barrier"]
+		if barrier is not None:
+			for rid, p in pending.items():
+				p["visible"] |= barrier[3]
+		for image_id, src, dst in group["images"]:
+			if image_id in pending:
+				pending[image_id]["visible"] |= dst
+		writes_here = {}
+		reads_here = defaultdict(list)
+		for command in group["commands"]:
+			for kind, rid, usage in command["uses"]:
+				read, write = USAGE.get(usage, (0, 0))
+				if read:
+					reads_here[rid].append(command)
+					p = pending.get(rid)
+					if p is not None and p["group"] < gi and not (p["visible"] & (read | MEMORY_READ)):
+						findings.append(("read not made visible", group["level"], command, rid, kind, usage, p))
+				if write:
+					if rid in writes_here and writes_here[rid][0] is not command:
+						findings.append(("two writes in one group", group["level"], command, rid, kind, usage, None))
+					writes_here[rid] = (command, usage)
+		for rid, (command, usage) in writes_here.items():
+			for reader in reads_here.get(rid, []):
+				if reader is not command:
+					findings.append(("a read and a write in one group", group["level"], reader, rid, "?", usage, {"command": command}))
+			pending[rid] = {"group": gi, "level": group["level"], "command": command, "usage": usage, "visible": 0}
+	return findings
+
+
+def main():
+	ap = argparse.ArgumentParser()
+	ap.add_argument("log")
+	ap.add_argument("--graph", type=int, default=-1, help="which dumped graph (default: the last)")
+	ap.add_argument("--all", action="store_true", help="every finding, not the first 40")
+	a = ap.parse_args()
+	graphs = parse(a.log)
+	if not graphs:
+		sys.exit("no graph dump in the log")
+	graph = graphs[a.graph]
+	uses = sum(len(c["uses"]) for g in graph["groups"] for c in g["commands"])
+	print("graph of %d commands, %d groups, %d resource uses" % (graph["commands"], len(graph["groups"]), uses))
+	findings = check(graph)
+	kinds = defaultdict(int)
+	for f in findings:
+		kinds[f[0]] += 1
+	print("findings:", dict(kinds))
+	for f in findings if a.all else findings[:40]:
+		what, level, command, rid, kind, usage, p = f
+		writer = ""
+		if p is not None and "level" in p:
+			writer = " written at level %d by #%d %s [%s] as %s" % (p["level"], p["command"]["index"], p["command"]["type"], p["command"]["label"], USAGE_NAME.get(p["usage"], p["usage"]))
+		elif p is not None:
+			writer = " with #%d %s [%s]" % (p["command"]["index"], p["command"]["type"], p["command"]["label"])
+		print("%s: level %d #%d %s [%s] %s%x as %s%s" % (what, level, command["index"], command["type"], command["label"], kind, rid, USAGE_NAME.get(usage, usage), writer))
+
+
+if __name__ == "__main__":
+	main()
