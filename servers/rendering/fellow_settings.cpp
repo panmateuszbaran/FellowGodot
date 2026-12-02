@@ -412,6 +412,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/debug/graph_barrier_probe_label", "");
 	GLOBAL_DEF("rendering/fellow/debug/graph_barrier_probe_levels", "");
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/graph_dump", PROPERTY_HINT_RANGE, "0,16,1"), 0);
+	GLOBAL_DEF("rendering/fellow/debug/graph_dump_after_idle", false);
 	// Milestone 152 (decision 0284): the hot workers' gate open in one frame of every this many and closed in the others,
 	// whatever the GPU waits; -1: always closed (0: off, the gate follows the waits). Diagnostics.
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/gate_open_every", PROPERTY_HINT_RANGE, "-1,1024,1,suffix:frames"), 0);

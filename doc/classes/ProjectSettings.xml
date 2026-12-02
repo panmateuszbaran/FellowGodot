@@ -3181,8 +3181,17 @@
 		<member name="rendering/fellow/debug/graph_barrier_probe_label" type="String" setter="" getter="" default="&quot;&quot;">
 			Diagnostics: the barrier probe (graph_barrier_probe) only before groups of the render graph that hold a command whose debug label contains this text (case-sensitive; the labels are recorded for it without the debug utils too); empty: every group. Decision 0444.
 		</member>
+		<member name="rendering/fellow/debug/graph_barrier_probe_levels" type="String" setter="" getter="" default="&quot;&quot;">
+			Diagnostics: the barrier probe (graph_barrier_probe) only before these levels of the reordered render graph — a level, or a range such as 12-20 (inclusive); empty: every level. Decision 0444.
+		</member>
 		<member name="rendering/fellow/debug/graph_barrier_probe_types" type="int" setter="" getter="" default="0">
 			Diagnostics: the barrier probe (graph_barrier_probe) only before groups of the render graph that hold a command of one of these types; none: every group. Decision 0444.
+		</member>
+		<member name="rendering/fellow/debug/graph_dump" type="int" setter="" getter="" default="0">
+			Diagnostics: prints this many of the next render graphs that hold more commands than any before them (the first frame drawn after frames that only simulate, say): each level, its commands — their index in recorded order, type, debug label (recorded for this without the debug utils too), stages and access — and the barrier before it. Decision 0444.
+		</member>
+		<member name="rendering/fellow/debug/graph_dump_after_idle" type="bool" setter="" getter="" default="false">
+			Diagnostics: graph_dump prints the graphs with a draw list that follow a graph without one (the first frame drawn after frames not drawn) instead of the largest so far, with each command's resources (the driver's buffer or texture and its usage). Decision 0444.
 		</member>
 		<member name="rendering/fellow/debug/graph_full_barriers" type="bool" setter="" getter="" default="false">
 			Diagnostics: a full barrier between every two commands of the render graph (Godot's compile-time RENDER_GRAPH_FULL_BARRIERS): the GPU runs the frame's commands one after another — to tell whether a problem is a missing barrier. Slower. Decision 0270.

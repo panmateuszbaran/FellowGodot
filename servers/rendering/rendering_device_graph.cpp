@@ -472,6 +472,17 @@ void RenderingDeviceGraph::_add_command_to_graph(ResourceTracker **p_resource_tr
 		ResourceTracker *resource_tracker = p_resource_trackers[i];
 		DEV_ASSERT(resource_tracker != nullptr);
 
+		if (fellow_record_usages) {
+			// FellowEngine (decision 0444): the graph dump's record of the command's resources.
+			FellowUsageRecord r;
+			r.command = p_command_index;
+			const ResourceTracker *root = resource_tracker->parent != nullptr ? resource_tracker->parent : resource_tracker;
+			r.id = resource_tracker->buffer_driver_id.id != 0 ? resource_tracker->buffer_driver_id.id : root->texture_driver_id.id;
+			r.usage = uint32_t(p_resource_usages[i]);
+			r.flags = (resource_tracker->buffer_driver_id.id != 0 ? 0u : 1u) | (resource_tracker->parent != nullptr ? 2u : 0u);
+			fellow_usage_records.push_back(r);
+		}
+
 		if (fellow_async_phase != 0) {
 			// FellowEngine async compute (decision 0015): a slice counts as its whole texture.
 			ResourceTracker *fellow_root = resource_tracker->parent != nullptr ? resource_tracker->parent : resource_tracker;
@@ -1691,9 +1702,10 @@ void RenderingDeviceGraph::_fellow_usage_conflict(LocalVector<ResourceTracker *>
 	r_list_usage = merged;
 }
 
-void RenderingDeviceGraph::fellow_set_graph_dump(int32_t p_count) {
-	if (p_count != fellow_graph_dump_setting) {
+void RenderingDeviceGraph::fellow_set_graph_dump(int32_t p_count, bool p_after_idle) {
+	if (p_count != fellow_graph_dump_setting || p_after_idle != fellow_graph_dump_after_idle) {
 		fellow_graph_dump_setting = p_count;
+		fellow_graph_dump_after_idle = p_after_idle;
 		fellow_graph_dump_left = uint32_t(MAX(p_count, 0));
 		fellow_graph_dump_record = 0;
 	}
@@ -1718,6 +1730,28 @@ void RenderingDeviceGraph::_fellow_dump_group(const RecordedCommandSort *p_sorte
 		}
 		const char *label = command->label_index >= 0 && uint32_t(command->label_index) < command_label_offsets.size() ? &command_label_chars[command_label_offsets[command->label_index]] : "-";
 		print_line(vformat("FellowEngine graph dump:   #%d %s [%s] crumb 0x%x, stages 0x%x -> 0x%x, access 0x%x -> 0x%x, images %d + %d", p_sorted_commands[i].index, _fellow_command_type_name(uint32_t(command->type)), String::utf8(label), breadcrumb, uint64_t(command->previous_stages), uint64_t(command->self_stages), uint64_t(command->memory_barrier.src_access), uint64_t(command->memory_barrier.dst_access), command->normalization_barrier_count, command->transition_barrier_count));
+		if (!fellow_usage_records.is_empty()) {
+			// The command's resources (recorded in command order): binary search for its first.
+			const int32_t index = p_sorted_commands[i].index;
+			uint32_t lo = 0;
+			uint32_t hi = fellow_usage_records.size();
+			while (lo < hi) {
+				const uint32_t mid = (lo + hi) / 2;
+				if (fellow_usage_records[mid].command < index) {
+					lo = mid + 1;
+				} else {
+					hi = mid;
+				}
+			}
+			String uses;
+			for (uint32_t j = lo; j < fellow_usage_records.size() && fellow_usage_records[j].command == index; j++) {
+				const FellowUsageRecord &r = fellow_usage_records[j];
+				uses += vformat(" %s%x:%d", (r.flags & 1) ? ((r.flags & 2) ? "s" : "t") : "b", r.id, r.usage);
+			}
+			if (!uses.is_empty()) {
+				print_line("FellowEngine graph dump:     uses" + uses);
+			}
+		}
 	}
 }
 
@@ -2158,6 +2192,8 @@ void RenderingDeviceGraph::begin() {
 	command_synchronization_index = -1;
 	command_synchronization_pending = false;
 	command_label_index = -1;
+	fellow_usage_records.clear(); // decision 0444: the graph dump's resources, kept for the graph after one not drawn
+	fellow_record_usages = fellow_graph_dump_left > 0 && (!fellow_graph_dump_after_idle || !fellow_previous_graph_drawn);
 	frames[frame].secondary_command_buffers_used = 0;
 	draw_instruction_list.index = 0;
 	compute_instruction_list.index = 0;
@@ -3057,7 +3093,17 @@ void RenderingDeviceGraph::end(bool p_reorder_commands, bool p_full_barriers, RD
 	const uint64_t fellow_end_from = _fellow_nsec();
 	Fellow::stats().rd_graph_commands.add(command_count);
 	fellow_barrier_probe_first_group = true; // decision 0444
-	fellow_graph_dumping = fellow_graph_dump_left > 0 && command_count > fellow_graph_dump_record;
+	if (fellow_graph_dump_after_idle) {
+		// The first graph with a draw list after one without (the first frame drawn after frames not drawn).
+		bool drawn = false;
+		for (uint32_t i = 0; i < command_count && !drawn; i++) {
+			drawn = reinterpret_cast<const RecordedCommand *>(&command_data[command_data_offsets[i]])->type == RecordedCommand::TYPE_DRAW_LIST;
+		}
+		fellow_graph_dumping = fellow_graph_dump_left > 0 && drawn && !fellow_previous_graph_drawn;
+		fellow_previous_graph_drawn = drawn;
+	} else {
+		fellow_graph_dumping = fellow_graph_dump_left > 0 && command_count > fellow_graph_dump_record;
+	}
 	if (fellow_graph_dumping) {
 		fellow_graph_dump_record = command_count;
 		fellow_graph_dump_left--;
