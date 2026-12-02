@@ -9,6 +9,33 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 298 — the rain view's lost GPU found and fixed; the render graph's barriers probed (2026-12-02)
+
+- Decision 0446: `rendering/fellow/frame/graph_indirect_barriers` (Any Read by default; Indirect Read, Off): the barrier
+  before every group of the render graph with an indirect dispatch or draw takes any read in its destination. Decision
+  0436's lost GPU (NVIDIA's Xid 13, `SKEDCHECK36_DEPENDENCE_COUNTER_UNDERFLOW`, in the brazier's storm view with a sized
+  omni light) came from FellowGasVolume3D's chains of about 55 indirect dispatches (its sparse bricks) behind barriers
+  that are right by Vulkan's rules: as is 8 of 20 runs lost or hung, the indirect read alone 1 of 8, any read 0 of 20;
+  the frame's time unchanged within 1 %. Decision 0436 closed (FIXED).
+- Decision 0445: `rendering/fellow/frame/graph_merge_usages` (on): a resource used two ways in one compute or draw list
+  gets a usage covering both (a buffer the general one, a texture the writing one when both share a layout); stock's
+  graph kept the first and dropped the second (the gas's brick mask, bound read-only and read-write in one list, was
+  taken as only read). Frames unchanged on lavapipe.
+- Decision 0442: `rendering/fellow/frame/present_image_semaphores` (on): the present thread presents on its swap chain
+  image's own semaphore, passed on by an empty submission, as stock presents (the validation layer's
+  `VUID-vkQueueSubmit-pSignalSemaphores-00067` in every run before). Not decision 0436's cause.
+- Decision 0443: stock SSIL's storage images declared `rgba16f`, as their textures are (they were declared 16-bit UNORM:
+  undefined loads and stores).
+- Diagnostics (decision 0444): `debug/graph_barrier_probe` (with `_types`, `_label`, `_levels`) widens or adds the
+  render graph's barriers by kind, frame, level, label or command type; `debug/graph_dump` (with `_after_idle`,
+  `_following`, `_label`) prints graphs with their barriers and every command's resources;
+  `benchmarks/tools/graph_dump_check.py` replays them by Vulkan's rules. Under the validation layers buffers are named
+  after their creator's address. The gas's light, shadow, trace and composite passes carry debug labels.
+- The Khronos validation layer built from source on the laptop (nothing installed); `climb_look.gd --setting=` takes
+  text.
+- Decisions 0437 and 0441 measured on the RTX: GI covers cost 0.12 ms at 1080p; SDFGI's probes at pi there as on
+  lavapipe.
+
 ## Milestone 297 — SDFGI's probes at the scale of Godot's sky light (2026-12-01)
 
 - Decision 0441: `rendering/fellow/sdfgi/exact_probe_light` (on, read at start-up). SDFGI's probes project their rays'

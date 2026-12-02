@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-# FellowEngine (decision 0444): checks a render graph printed by rendering/fellow/debug/graph_dump (with
-# graph_dump_after_idle, which also prints every command's resources) for reads that no barrier made a write visible to.
+# FellowEngine (decision 0444): checks render graphs printed by rendering/fellow/debug/graph_dump (which also prints
+# every command's resources) for reads that no barrier made a write visible to.
 #
-#     python benchmarks/tools/graph_dump_check.py <engine log> [--graph N] [--all]
+#     python benchmarks/tools/graph_dump_check.py <engine log> [--graph N] [--from M] [--stages] [--all]
+#
+# --from M checks the dumped graphs M to N as one sequence (a write in one graph, its read in a later one); --stages
+# counts a barrier for a write only when its source stages hold the writer's, for a read only when its destination
+# stages hold the read's (the indirect stage for indirect arguments, the vertex input for vertices and indices...).
 #
 # The graph's groups (levels) run in the printed order, each after its barrier. A resource written in one group and read
 # in a later one needs, in a barrier between them, the reader's access in the destination access (a global memory
 # barrier, or an image barrier on that texture), or any read (MEMORY_READ). A read in the same group as a write of the
 # same resource is reported too (the group's commands run without a barrier between them). Writes of earlier frames are
-# not in the dump: a resource's first use in the graph is taken as visible. Execution dependencies (the stages) are not
-# checked.
+# not in the dump: a resource's first use in the graph is taken as visible. Without --stages execution dependencies are
+# not checked.
 
 import argparse
 import re

@@ -4,8 +4,8 @@ Status: **KEEP** (`rendering/fellow/sdfgi/exact_probe_light`, on, read at start-
 `servers/rendering/renderer_rd/shaders/environment/sdfgi_integrate.glsl` (its store), `environment/gi.cpp`,
 `servers/rendering/fellow_settings.*` · Tool: `benchmarks/project/bench/scene_base.gd` (`--sun_sky_only=1`: the sun
 draws the physical sky and lights nothing) · Check: GI Lab and GI Arcade against the path tracer on lavapipe (which
-decision 0440 made the RTX's within 0.1-0.16 stops), the sky alone with and without SDFGI, the regression suite. No GPU
-(the owner).
+decision 0440 made the RTX's within 0.1-0.16 stops), the sky alone with and without SDFGI, the regression suite; GI
+Lab on the RTX afterwards (job m297a).
 
 ## Problem
 
@@ -70,6 +70,10 @@ Here the excess had hidden an error the other way: the gallery is dark because o
 The regression suite on lavapipe (the editor build and the release template): 48 of 52 scenes exact; the four SDFGI
 pictures a little darker (`base/weather_gi` and `base/gi_cover` up to 15-17 levels in 38-58 % of their pixels, the
 screen gather's two under 1 %), looked at and blessed; FellowEngine off exact.
+
+**On the RTX** (milestone 297, job m297a: 1280 × 720, 600 frames, against job m296a's references): SDFGI's first bounce
+in the room +0.65 / +0.57 against one bounce (stock +0.97 / +0.85), SDFGI against sixteen +0.27 / +0.25 (stock +0.72 /
++0.63); outdoors (the outside and overview views) 0.00 to +0.02 (stock +0.02 to +0.05) — lavapipe's numbers within 0.07.
 
 ## Decision
 

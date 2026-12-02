@@ -96,12 +96,12 @@ lavapipe gives the RTX's within 0.16 (the gallery and the shutters: voxelized �
 under covers −0.04 / −0.21; the error over the four cameras 0.34 / 0.49 / 0.15).
 
 Cost: with no cover a branch on the count in each pass (the regression suite: the frames exact). With covers, per ray
-that ends on cloth a loop over the covers and up to five more marches; on lavapipe not measurable. The RTX's timing
-(job m296a) did not run (a wrong argument), and milestone 296 left it out: the owner had turned the laptop's cooling
-down.
+that ends on cloth a loop over the covers and up to five more marches; on lavapipe not measurable. On the RTX
+(milestone 297, job m297a: GI Arcade at 1920 × 1080, its four covers, the screen gather, six interleaved runs each after
+a minute's heat soak): the GPU's frame 2.33 → 2.45 ms (+0.12 ms, +5 %; the covers' runs at a 3 % higher clock).
 
 ## Decision
 
 KEEP: an opt-in node for thin cloth, and the frame unchanged without one; on the RTX's own reference (milestone 296) the
-best of the three ways to have thin cloth in SDFGI. Next: its GPU time on the RTX; the rooftops showcase's awnings and
+best of the three ways to have thin cloth in SDFGI, for 0.12 ms at 1080p. Next: the rooftops showcase's awnings and
 banners under covers once it is looked at there.

@@ -1,6 +1,6 @@
 # 0436 — The brazier's rain view's lost GPU: a soft-shadowed omni light and the brazier's smoke drawn in the storm
 
-Status: **OPEN** (narrowed, not explained; no engine change — the showcase's lights are points) · Branch
+Status: **FIXED in milestone 298 by decision 0446** (was OPEN: narrowed, not explained; see the last section) · Branch
 `fellow/geometry` · Tool: `benchmarks/tools/repeat_runs.py` (new) · Check: `climb_look.gd --program=weather
 --view=brazier --weather=4` drawing only its saved frames (`--every=300 --seconds=13 --skip=240`), on the RTX 5070 Ti
 laptop at 1080p (driver's events from the Windows System log), jobs m293g-t, 193 runs
@@ -79,3 +79,34 @@ installed on the laptop (no Vulkan SDK, no explicit layer registered), so the ru
 Still open: the showcase's brazier view under a validation layer on the RTX (one installed with the owner's consent,
 or built into the FellowGodot folder), then Nsight Aftermath.
 
+
+## Afterwards (milestones 297-298): the render graph's barriers
+
+On the RTX, the brazier's view with the chandelier sized (`climb_look.gd --chandelier_size=0.84`), the arms interleaved,
+a hung run killed after a minute:
+
+* **The Khronos validation layer** (1.4.335, built from source into the laptop's `.tools\vvl`, nothing installed; job
+  m297c2, two rounds of synchronization, core and GPU-assisted validation; no run lost under it): the present thread
+  signalled a semaphore a presentation could still hold (decision 0442, fixed — not this: 4 of 10 runs hung with the
+  fix, 4 of 10 hung or lost without, job m298a); SSIL's storage images declared UNORM (decision 0443); an intermittent
+  write-after-write between two buffer copies on one unnamed buffer (by elimination a readback's staging block); no
+  out-of-bounds access GPU-assisted validation could check.
+* **NVIDIA's checkpoints before every command** (`debug/gpu_checkpoints`, job m298b): none lost in 18 runs (every frame
+  drawn or not, the lists recorded in parallel or not).
+* **The render graph serialized** (job m298c): as is 3 of 6 lost or hung; with `debug/graph_full_barriers` 0 of 6; with
+  `debug/graph_reorder` off (the commands in their recorded order, each with its own barrier) 0 of 6.
+* **Which part of the full barriers, where** (decision 0444's probe and dump, jobs m299a-k, about 330 runs): the
+  barriers the graph emits with any read in their destination access (0 of 24 with the access widened, 0 of 8 with only
+  the destination's; the stages widened 4 of 8, barriers where the graph emits none 6 of 16, the source access 4 of 8);
+  in the frames not drawn only (0 of 16; in the frames drawn 7 of 16), whose groups are the gas's steps — about 55
+  levels of the sparse bricks' indirect dispatches in a row — and before the groups with an indirect command only
+  (0 of 16). A dumped graph replayed with Vulkan's rules (`graph_dump_check.py --stages`) has no read its barriers do
+  not make visible: the driver wants more than Vulkan asks.
+* **The fix** (decision 0446, `frame/graph_indirect_barriers`, Any Read by default): any read in the destination of the
+  barrier before every group with an indirect command. Jobs m299l and m299n: as is 8 of 20, the indirect read alone 1 of
+  8, any read **0 of 20**; the frame's time unchanged within 1 % (job m299m). A resource's two usages in one list merged
+  (decision 0445, the brazier's brick mask) did not matter. With the sparse bricks off 1 of 16 (as is 5 of 16): the
+  indirect dispatches are most of it, not all.
+
+**Status since milestone 298: FIXED by decision 0446** (a workaround for NVIDIA's driver). The showcase keeps the
+chandelier a point (decision 0432) until the sized light has been run without loss in its other views.
