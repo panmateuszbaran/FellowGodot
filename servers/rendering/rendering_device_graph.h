@@ -866,7 +866,18 @@ private:
 	CharString fellow_barrier_probe_label; // a substring of a label one of the group's commands must carry; empty: any
 	bool fellow_barrier_probe_first_group = false;
 	bool fellow_barrier_probe_announced = false;
+	int32_t fellow_barrier_probe_level_from = -1; // graph_barrier_probe_levels: only the groups of these levels; -1: any
+	int32_t fellow_barrier_probe_level_to = -1;
+	String fellow_barrier_probe_levels;
 	bool _fellow_probe_barrier_group(const RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count, bool p_empty);
+	// Decision 0444: rendering/fellow/debug/graph_dump prints the next graphs with more commands than any before (the
+	// first frame drawn after frames that only simulate): each group (level), its commands and the barrier before it.
+	int32_t fellow_graph_dump_setting = 0;
+	uint32_t fellow_graph_dump_left = 0;
+	uint32_t fellow_graph_dump_record = 0;
+	bool fellow_graph_dumping = false;
+	void _fellow_dump_group(const RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count);
+	void _fellow_dump_barrier(bool p_emitted);
 	// FellowEngine (decision 0445): a resource used two ways in one compute or draw list. Stock keeps the first usage
 	// (only DEV builds report it), so the list's barrier misses the second's access: a buffer written as storage and
 	// read as indirect arguments in one list is not made visible to the indirect read; a storage image read and written
@@ -1000,9 +1011,11 @@ public:
 	bool fellow_segment_barriers = true;
 	bool fellow_segment_log = false;
 	void fellow_begin_frame() { fellow_frame_first_graph = tracking_frame; }
-	void fellow_set_barrier_probe(uint32_t p_bits, uint32_t p_types, const String &p_label);
-	// Decision 0444: the probe's label filter needs the commands' labels, recorded then without the debug utils too.
-	bool fellow_labels_wanted() const { return fellow_barrier_probe != 0 && fellow_barrier_probe_label.length() > 0; }
+	void fellow_set_barrier_probe(uint32_t p_bits, uint32_t p_types, const String &p_label, const String &p_levels);
+	void fellow_set_graph_dump(int32_t p_count);
+	// Decision 0444: the probe's label filter and the graph dump need the commands' labels, recorded then without the
+	// debug utils too.
+	bool fellow_labels_wanted() const { return (fellow_barrier_probe != 0 && fellow_barrier_probe_label.length() > 0) || fellow_graph_dump_left > 0; }
 	void add_blas_build(RDD::AccelerationStructureID p_blas, RDD::BufferID p_scratch_buffer, ResourceTracker *p_dst_tracker, VectorView<ResourceTracker *> p_src_trackers);
 	void add_tlas_build(RDD::AccelerationStructureID p_tlas, RDD::BufferID p_scratch_buffer, RDD::BufferID p_instance_buffer, uint32_t p_instance_offset, uint32_t p_instance_count, ResourceTracker *p_dst_tracker, VectorView<ResourceTracker *> p_src_trackers);
 	void add_buffer_clear(RDD::BufferID p_dst, ResourceTracker *p_dst_tracker, uint32_t p_offset, uint32_t p_size);

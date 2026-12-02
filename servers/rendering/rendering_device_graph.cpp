@@ -1627,9 +1627,18 @@ void RenderingDeviceGraph::_group_barriers_for_render_commands(RDD::CommandBuffe
 		fellow_probe_emit = _fellow_probe_barrier_group(p_sorted_commands, p_sorted_commands_count, empty);
 		is_memory_barrier_empty = barrier_group.memory_barrier.src_access.is_empty() && barrier_group.memory_barrier.dst_access.is_empty();
 	}
+	if (fellow_graph_dumping) {
+		_fellow_dump_group(p_sorted_commands, p_sorted_commands_count); // decision 0444
+	}
 	if (is_memory_barrier_empty && are_texture_barriers_empty && are_buffer_barriers_empty && are_acceleration_structure_barriers_empty && !fellow_probe_emit) {
 		// Commands don't require synchronization.
+		if (fellow_graph_dumping) {
+			_fellow_dump_barrier(false);
+		}
 		return;
+	}
+	if (fellow_graph_dumping) {
+		_fellow_dump_barrier(true);
 	}
 
 	const VectorView<RDD::MemoryAccessBarrier> memory_barriers = !is_memory_barrier_empty ? barrier_group.memory_barrier : VectorView<RDD::MemoryAccessBarrier>();
@@ -1682,9 +1691,61 @@ void RenderingDeviceGraph::_fellow_usage_conflict(LocalVector<ResourceTracker *>
 	r_list_usage = merged;
 }
 
-void RenderingDeviceGraph::fellow_set_barrier_probe(uint32_t p_bits, uint32_t p_types, const String &p_label) {
+void RenderingDeviceGraph::fellow_set_graph_dump(int32_t p_count) {
+	if (p_count != fellow_graph_dump_setting) {
+		fellow_graph_dump_setting = p_count;
+		fellow_graph_dump_left = uint32_t(MAX(p_count, 0));
+		fellow_graph_dump_record = 0;
+	}
+}
+
+static const char *_fellow_command_type_name(uint32_t p_type) {
+	static const char *names[] = { "none", "blas build", "tlas build", "buffer clear", "buffer copy", "buffer get data", "buffer update", "compute list", "raytracing list", "draw list", "texture clear color", "texture clear depth", "texture copy", "texture get data", "texture resolve", "texture update", "timestamp", "driver callback" };
+	return p_type < sizeof(names) / sizeof(names[0]) ? names[p_type] : "?";
+}
+
+void RenderingDeviceGraph::_fellow_dump_group(const RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count) {
+	// Decision 0444: a group of the graph being dumped — its level and commands (index in recorded order, type, label,
+	// breadcrumb, the stages before it and its own, its memory barrier's access, its image barriers).
+	print_line(vformat("FellowEngine graph dump: level %d, %d commands", p_sorted_commands_count > 0 ? p_sorted_commands[0].level : 0, p_sorted_commands_count));
+	for (uint32_t i = 0; i < p_sorted_commands_count; i++) {
+		const RecordedCommand *command = reinterpret_cast<const RecordedCommand *>(&command_data[command_data_offsets[p_sorted_commands[i].index]]);
+		uint32_t breadcrumb = 0;
+		if (command->type == RecordedCommand::TYPE_COMPUTE_LIST) {
+			breadcrumb = reinterpret_cast<const RecordedComputeListCommand *>(command)->breadcrumb;
+		} else if (command->type == RecordedCommand::TYPE_DRAW_LIST) {
+			breadcrumb = reinterpret_cast<const RecordedDrawListCommand *>(command)->breadcrumb;
+		}
+		const char *label = command->label_index >= 0 && uint32_t(command->label_index) < command_label_offsets.size() ? &command_label_chars[command_label_offsets[command->label_index]] : "-";
+		print_line(vformat("FellowEngine graph dump:   #%d %s [%s] crumb 0x%x, stages 0x%x -> 0x%x, access 0x%x -> 0x%x, images %d + %d", p_sorted_commands[i].index, _fellow_command_type_name(uint32_t(command->type)), String::utf8(label), breadcrumb, uint64_t(command->previous_stages), uint64_t(command->self_stages), uint64_t(command->memory_barrier.src_access), uint64_t(command->memory_barrier.dst_access), command->normalization_barrier_count, command->transition_barrier_count));
+	}
+}
+
+void RenderingDeviceGraph::_fellow_dump_barrier(bool p_emitted) {
+	if (!p_emitted) {
+		print_line("FellowEngine graph dump:   no barrier");
+		return;
+	}
+	print_line(vformat("FellowEngine graph dump:   barrier: stages 0x%x -> 0x%x, access 0x%x -> 0x%x, images %d + %d", uint64_t(barrier_group.src_stages), uint64_t(barrier_group.dst_stages), uint64_t(barrier_group.memory_barrier.src_access), uint64_t(barrier_group.memory_barrier.dst_access), barrier_group.normalization_barriers.size(), barrier_group.transition_barriers.size()));
+	for (const RDD::TextureBarrier &b : barrier_group.transition_barriers) {
+		print_line(vformat("FellowEngine graph dump:     image 0x%x: layout %d -> %d, access 0x%x -> 0x%x", b.texture.id, int(b.prev_layout), int(b.next_layout), uint64_t(b.src_access), uint64_t(b.dst_access)));
+	}
+}
+
+void RenderingDeviceGraph::fellow_set_barrier_probe(uint32_t p_bits, uint32_t p_types, const String &p_label, const String &p_levels) {
 	fellow_barrier_probe = p_bits;
 	fellow_barrier_probe_types = p_types;
+	if (p_levels != fellow_barrier_probe_levels) {
+		fellow_barrier_probe_levels = p_levels;
+		fellow_barrier_probe_level_from = -1;
+		fellow_barrier_probe_level_to = -1;
+		const String t = p_levels.strip_edges();
+		if (!t.is_empty()) {
+			// "a" or "a-b" (inclusive).
+			fellow_barrier_probe_level_from = t.get_slicec('-', 0).to_int();
+			fellow_barrier_probe_level_to = t.contains_char('-') ? t.get_slicec('-', 1).to_int() : fellow_barrier_probe_level_from;
+		}
+	}
 	if (p_label.is_empty()) {
 		if (fellow_barrier_probe_label.length() > 0) {
 			fellow_barrier_probe_label = CharString();
@@ -1700,6 +1761,12 @@ bool RenderingDeviceGraph::_fellow_probe_barrier_group(const RecordedCommandSort
 	fellow_barrier_probe_first_group = false;
 	if ((fellow_barrier_probe & 16) && !first) {
 		return false;
+	}
+	if (fellow_barrier_probe_level_from >= 0 && p_sorted_commands_count > 0) {
+		const int32_t level = int32_t(p_sorted_commands[0].level);
+		if (level < fellow_barrier_probe_level_from || level > fellow_barrier_probe_level_to) {
+			return false;
+		}
 	}
 	if (fellow_barrier_probe_types != 0 || fellow_barrier_probe_label.length() > 0) {
 		bool match = false;
@@ -2990,6 +3057,12 @@ void RenderingDeviceGraph::end(bool p_reorder_commands, bool p_full_barriers, RD
 	const uint64_t fellow_end_from = _fellow_nsec();
 	Fellow::stats().rd_graph_commands.add(command_count);
 	fellow_barrier_probe_first_group = true; // decision 0444
+	fellow_graph_dumping = fellow_graph_dump_left > 0 && command_count > fellow_graph_dump_record;
+	if (fellow_graph_dumping) {
+		fellow_graph_dump_record = command_count;
+		fellow_graph_dump_left--;
+		print_line(vformat("FellowEngine graph dump: a graph of %d commands (frame slot %d, reordered: %s, full barriers: %s)", command_count, frame, p_reorder_commands ? "yes" : "no", p_full_barriers ? "yes" : "no"));
+	}
 	if (fellow_replay_parallel != nullptr && Fellow::frame_parallel_replay()) {
 		// Hot workers posted now wake up while the commands are sorted (the frame's list loops ended a while ago).
 		const uint64_t linger = (uint64_t)Fellow::cpu_hot_workers_usec();
@@ -3177,6 +3250,7 @@ void RenderingDeviceGraph::end(bool p_reorder_commands, bool p_full_barriers, RD
 		}
 
 		_run_label_command_change(r_command_buffer, -1, -1, false, false, nullptr, 0, current_label_index, current_label_level);
+		fellow_graph_dumping = false;
 
 		if (fellow_plan_active) {
 			// Every planned list has been executed, so its segments are done; this closes the loop.
