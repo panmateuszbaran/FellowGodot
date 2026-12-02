@@ -3176,7 +3176,7 @@
 			Diagnostics (read at start-up; NVIDIA GPUs, VK_NV_device_diagnostic_checkpoints): a marker before each command of the frame the GPU records as it passes it — the command's type, a draw or compute list's pass, its index in the frame — and a late fence's report ([code]debug/late_fence_report_s[/code]) names the last one each queue's stages passed: where in the frame the GPU stopped, without the order the pass timestamps impose on the frame's commands. Changes no frame. Decision 0270.
 		</member>
 		<member name="rendering/fellow/debug/graph_barrier_probe" type="int" setter="" getter="" default="0">
-			Diagnostics: a probe of the render graph's barriers. Stages Widened: every barrier the graph emits waits for all commands and blocks all commands; Access Widened: it makes any memory write visible to any read; Execution Barrier Where None and Memory Barrier Where None: between two groups of commands that need no barrier, an execution barrier or a full memory barrier; First Group Only: only before the first group of each command buffer; Source Access Widened and Destination Access Widened: one side of Access Widened; Frames Drawn Only and Frames Not Drawn Only: only in the graphs that hold the scene's opaque pass, or only in the others (the labels are recorded for it). Stages Widened, Access Widened and Memory Barrier Where None together are graph_full_barriers; one at a time they tell which part of it a problem needs. Decision 0444.
+			Diagnostics: a probe of the render graph's barriers. Stages Widened: every barrier the graph emits waits for all commands and blocks all commands; Access Widened: it makes any memory write visible to any read; Execution Barrier Where None and Memory Barrier Where None: between two groups of commands that need no barrier, an execution barrier or a full memory barrier; First Group Only: only before the first group of each command buffer; Source Access Widened and Destination Access Widened: one side of Access Widened; Frames Drawn Only and Frames Not Drawn Only: only in the graphs that hold the scene's opaque pass, or only in the others (the labels are recorded for it); Indirect Groups Only: only before groups with an indirect dispatch or draw. Stages Widened, Access Widened and Memory Barrier Where None together are graph_full_barriers; one at a time they tell which part of it a problem needs. Decision 0444.
 		</member>
 		<member name="rendering/fellow/debug/graph_barrier_probe_label" type="String" setter="" getter="" default="&quot;&quot;">
 			Diagnostics: the barrier probe (graph_barrier_probe) only before groups of the render graph that hold a command whose debug label contains this text (case-sensitive; the labels are recorded for it without the debug utils too); empty: every group. Decision 0444.
@@ -3195,6 +3195,9 @@
 		</member>
 		<member name="rendering/fellow/debug/graph_dump_following" type="int" setter="" getter="" default="0">
 			Diagnostics: with graph_dump_after_idle, this many graphs after each one dumped are dumped too (within graph_dump's count): a write in the frame drawn and a read in the frames after it. Decision 0444.
+		</member>
+		<member name="rendering/fellow/debug/graph_dump_label" type="String" setter="" getter="" default="&quot;&quot;">
+			Diagnostics: graph_dump prints the graphs without the scene's opaque pass (frames not drawn) that hold a command whose debug label contains this text — FellowEngine Gas Steps, say — with each command's resources. Decision 0444.
 		</member>
 		<member name="rendering/fellow/debug/graph_full_barriers" type="bool" setter="" getter="" default="false">
 			Diagnostics: a full barrier between every two commands of the render graph (Godot's compile-time RENDER_GRAPH_FULL_BARRIERS): the GPU runs the frame's commands one after another — to tell whether a problem is a missing barrier. Slower. Decision 0270.
@@ -3327,6 +3330,9 @@
 		</member>
 		<member name="rendering/fellow/frame/early_submit" type="bool" setter="" getter="" default="false">
 			Measured and rejected: the frame's command buffers submitted early. Decision 0009.
+		</member>
+		<member name="rendering/fellow/frame/graph_indirect_barriers" type="int" setter="" getter="" default="2">
+			The render graph's barrier before a group of commands with an indirect dispatch or draw: Indirect Read adds the indirect arguments' read to its destination access (and the indirect stage), Any Read (the default) every read — whatever barrier made the arguments visible before, which is all Vulkan asks. On NVIDIA's Windows driver the GPU was lost (Xid 13, SKEDCHECK36_DEPENDENCE_COUNTER_UNDERFLOW) in the long chains of indirect dispatches of FellowGasVolume3D's sparse steps without it: Any Read none of 8 runs, Indirect Read 1 of 8, off 4 of 8; the frame's time unchanged within 1 %. Off with FellowEngine disabled (stock). Decision 0446.
 		</member>
 		<member name="rendering/fellow/frame/graph_merge_usages" type="bool" setter="" getter="" default="true">
 			Correctness: a resource used two ways in one compute or draw list of the render graph gets a usage that covers both for the list's barriers — a buffer written or read as storage and read as indirect arguments, the general usage (any access); a storage image bound both read-only and read-write, the read-write usage. Stock keeps only the first usage (only its development builds report the second): the barrier before the list then misses the second usage's access, or a write in the list is taken for a read and no later command waits for it. A texture used in two layouts is left as it is. Off: stock's. Decision 0445.

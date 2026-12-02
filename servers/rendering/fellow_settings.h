@@ -928,9 +928,10 @@ inline bool graph_visibility_barriers() {
 // list's barriers (a buffer the general usage; a texture the writing one when both share a layout); stock keeps the
 // first usage only. Off with FellowEngine disabled (stock).
 // Render graph (decision 0446): a group of commands with an indirect dispatch or draw gets the indirect read (1) or any
-// read (2) in its barrier's destination access. Read every frame.
+// read (2, the default: NVIDIA's GPU was lost in long chains of the gas's indirect dispatches without it) in its
+// barrier's destination access. Read every frame; off with FellowEngine disabled (stock).
 inline int graph_indirect_barriers() {
-	return GLOBAL_GET_CACHED(int, "rendering/fellow/frame/graph_indirect_barriers");
+	return enabled() ? GLOBAL_GET_CACHED(int, "rendering/fellow/frame/graph_indirect_barriers") : 0;
 }
 
 inline bool graph_merge_usages() {

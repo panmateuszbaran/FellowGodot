@@ -347,7 +347,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/segment_barriers", PROPERTY_HINT_ENUM, "Off,Resources,Resources And Full"), 1);
 	GLOBAL_DEF("rendering/fellow/debug/visibility_barriers", true); // decision 0062
 	GLOBAL_DEF("rendering/fellow/frame/graph_merge_usages", true); // decision 0445
-	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/frame/graph_indirect_barriers", PROPERTY_HINT_ENUM, "Off,Indirect Read,Any Read"), 0); // decision 0446
+	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/frame/graph_indirect_barriers", PROPERTY_HINT_ENUM, "Off,Indirect Read,Any Read"), 2); // decision 0446
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/lights/hot_fields_buffer", PROPERTY_HINT_ENUM, "Off,Storage Buffer,Uniform Buffer"), 0);
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/lights/prefetch_next", PROPERTY_HINT_ENUM, "Off,Range Test Fields,All Hot Fields,Range Test Fields And Words,All Hot Fields And Words"), 0);
 	GLOBAL_DEF("rendering/fellow/postfx/ssao_shared_tile", false);
