@@ -156,6 +156,26 @@ static RD::HitShaderBindingTableRange _encode_hit_sbt_range(uint32_t p_offset, u
 
 #define SECONDARY_COMMAND_BUFFERS_PER_FRAME 0
 
+// FellowEngine (milestone 298): with the validation layers on, every buffer named after its size and the address that
+// created it, relative to the executable's base (the build's linker map names the function), so that a message of the
+// layer says whose buffer it is. set_resource_name() replaces the name.
+#if defined(_MSC_VER)
+#include <intrin.h>
+extern "C" char __ImageBase;
+#define FELLOW_CALLER() _ReturnAddress()
+static uintptr_t fellow_image_base() { return reinterpret_cast<uintptr_t>(&__ImageBase); }
+#else
+#define FELLOW_CALLER() __builtin_return_address(0)
+static uintptr_t fellow_image_base() { return 0; }
+#endif
+
+static void fellow_name_buffer(RenderingDeviceDriver *p_driver, RDD::BufferID p_id, uint64_t p_size, const char *p_kind, const void *p_caller) {
+	if (!Engine::get_singleton()->is_validation_layers_enabled()) {
+		return;
+	}
+	p_driver->set_object_name(RDD::OBJECT_TYPE_BUFFER, p_id, vformat("fellow %s %d B, created at +0x%x", String(p_kind), p_size, uint64_t(reinterpret_cast<uintptr_t>(p_caller) - fellow_image_base())));
+}
+
 RenderingDevice *RenderingDevice::singleton = nullptr;
 
 RenderingDevice *RenderingDevice::get_singleton() {
@@ -1519,6 +1539,7 @@ RID RenderingDevice::storage_buffer_create(uint32_t p_size_bytes, Span<uint8_t> 
 	}
 
 	buffer.driver_id = driver->buffer_create(buffer.size, buffer.usage, RDD::MEMORY_ALLOCATION_TYPE_GPU, frames_drawn);
+	fellow_name_buffer(driver, buffer.driver_id, buffer.size, "storage", FELLOW_CALLER()); // FellowEngine (milestone 298)
 	ERR_FAIL_COND_V(!buffer.driver_id, RID());
 
 	// Storage buffers are assumed to be mutable.
@@ -1551,6 +1572,7 @@ RID RenderingDevice::texture_buffer_create(uint32_t p_size_elements, DataFormat 
 	texture_buffer.size = size_bytes;
 	BitField<RDD::BufferUsageBits> usage = (RDD::BUFFER_USAGE_TRANSFER_FROM_BIT | RDD::BUFFER_USAGE_TRANSFER_TO_BIT | RDD::BUFFER_USAGE_TEXEL_BIT);
 	texture_buffer.driver_id = driver->buffer_create(size_bytes, usage, RDD::MEMORY_ALLOCATION_TYPE_GPU, frames_drawn);
+	fellow_name_buffer(driver, texture_buffer.driver_id, size_bytes, "texture", FELLOW_CALLER()); // FellowEngine (milestone 298)
 	ERR_FAIL_COND_V(!texture_buffer.driver_id, RID());
 
 	// Texture buffers are assumed to be immutable unless they don't have initial data.
@@ -4072,6 +4094,7 @@ RID RenderingDevice::vertex_buffer_create(uint32_t p_size_bytes, Span<uint8_t> p
 		buffer.usage.set_flag(RDD::BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT);
 	}
 	buffer.driver_id = driver->buffer_create(buffer.size, buffer.usage, RDD::MEMORY_ALLOCATION_TYPE_GPU, frames_drawn);
+	fellow_name_buffer(driver, buffer.driver_id, buffer.size, "vertex", FELLOW_CALLER()); // FellowEngine (milestone 298)
 	ERR_FAIL_COND_V(!buffer.driver_id, RID());
 
 	// Vertex buffers are assumed to be immutable unless they don't have initial data or they've been marked for storage explicitly.
@@ -4296,6 +4319,7 @@ RID RenderingDevice::index_buffer_create(uint32_t p_index_count, IndexBufferForm
 		index_buffer.usage.set_flag(RDD::BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT);
 	}
 	index_buffer.driver_id = driver->buffer_create(index_buffer.size, index_buffer.usage, RDD::MEMORY_ALLOCATION_TYPE_GPU, frames_drawn);
+	fellow_name_buffer(driver, index_buffer.driver_id, index_buffer.size, "index", FELLOW_CALLER()); // FellowEngine (milestone 298)
 	ERR_FAIL_COND_V(!index_buffer.driver_id, RID());
 
 	// Index buffers are assumed to be immutable unless they don't have initial data.
@@ -4573,6 +4597,7 @@ RID RenderingDevice::uniform_buffer_create(uint32_t p_size_bytes, Span<uint8_t> 
 		buffer.usage.clear_flag(RDD::BUFFER_USAGE_TRANSFER_TO_BIT);
 	}
 	buffer.driver_id = driver->buffer_create(buffer.size, buffer.usage, RDD::MEMORY_ALLOCATION_TYPE_GPU, frames_drawn);
+	fellow_name_buffer(driver, buffer.driver_id, buffer.size, "uniform", FELLOW_CALLER()); // FellowEngine (milestone 298)
 	ERR_FAIL_COND_V(!buffer.driver_id, RID());
 
 	// Uniform buffers are assumed to be immutable unless they don't have initial data.
