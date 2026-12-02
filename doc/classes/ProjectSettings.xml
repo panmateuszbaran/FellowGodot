@@ -3191,7 +3191,7 @@
 			Diagnostics: prints this many of the next render graphs that hold more commands than any before them (the first frame drawn after frames that only simulate, say): each level, its commands — their index in recorded order, type, debug label (recorded for this without the debug utils too), stages and access — and the barrier before it. Decision 0444.
 		</member>
 		<member name="rendering/fellow/debug/graph_dump_after_idle" type="bool" setter="" getter="" default="false">
-			Diagnostics: graph_dump prints the graphs with a draw list that follow a graph without one (the first frame drawn after frames not drawn) instead of the largest so far, with each command's resources (the driver's buffer or texture and its usage). Decision 0444.
+			Diagnostics: graph_dump prints the graphs with a scene's opaque pass that follow a graph without one (the first frame drawn after frames not drawn) instead of the largest so far, with each command's resources (the driver's buffer or texture and its usage). Decision 0444.
 		</member>
 		<member name="rendering/fellow/debug/graph_full_barriers" type="bool" setter="" getter="" default="false">
 			Diagnostics: a full barrier between every two commands of the render graph (Godot's compile-time RENDER_GRAPH_FULL_BARRIERS): the GPU runs the frame's commands one after another — to tell whether a problem is a missing barrier. Slower. Decision 0270.

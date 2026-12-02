@@ -873,7 +873,7 @@ private:
 	// Decision 0444: rendering/fellow/debug/graph_dump prints the next graphs with more commands than any before (the
 	// first frame drawn after frames that only simulate): each group (level), its commands and the barrier before it.
 	int32_t fellow_graph_dump_setting = 0;
-	bool fellow_graph_dump_after_idle = false; // graph_dump_after_idle: the graphs with draw lists after one without
+	bool fellow_graph_dump_after_idle = false; // graph_dump_after_idle: the graphs with an opaque pass after one without
 	bool fellow_previous_graph_drawn = true;
 	bool fellow_record_usages = false; // this graph's resources and usages kept for a dump
 	struct FellowUsageRecord {

@@ -3094,10 +3094,12 @@ void RenderingDeviceGraph::end(bool p_reorder_commands, bool p_full_barriers, RD
 	Fellow::stats().rd_graph_commands.add(command_count);
 	fellow_barrier_probe_first_group = true; // decision 0444
 	if (fellow_graph_dump_after_idle) {
-		// The first graph with a draw list after one without (the first frame drawn after frames not drawn).
+		// The first graph with a scene's opaque pass after one without (the first frame drawn after frames not drawn;
+		// other draw lists, SDFGI's or the particles' collision heightfields, are drawn in those too). The labels are
+		// recorded while a dump is pending.
 		bool drawn = false;
-		for (uint32_t i = 0; i < command_count && !drawn; i++) {
-			drawn = reinterpret_cast<const RecordedCommand *>(&command_data[command_data_offsets[i]])->type == RecordedCommand::TYPE_DRAW_LIST;
+		for (uint32_t i = 0; i < command_label_offsets.size() && !drawn; i++) {
+			drawn = strcmp(&command_label_chars[command_label_offsets[i]], "Render Opaque Pass") == 0;
 		}
 		fellow_graph_dumping = fellow_graph_dump_left > 0 && drawn && !fellow_previous_graph_drawn;
 		fellow_previous_graph_drawn = drawn;
