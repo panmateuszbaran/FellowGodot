@@ -927,6 +927,12 @@ inline bool graph_visibility_barriers() {
 // read as indirect arguments, a storage image bound read-only and read-write — gets a usage that covers both for the
 // list's barriers (a buffer the general usage; a texture the writing one when both share a layout); stock keeps the
 // first usage only. Off with FellowEngine disabled (stock).
+// Render graph (decision 0446): a group of commands with an indirect dispatch or draw gets the indirect read (1) or any
+// read (2) in its barrier's destination access. Read every frame.
+inline int graph_indirect_barriers() {
+	return GLOBAL_GET_CACHED(int, "rendering/fellow/frame/graph_indirect_barriers");
+}
+
 inline bool graph_merge_usages() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/graph_merge_usages");
 }
@@ -1707,6 +1713,7 @@ struct Stats {
 	SafeNumeric<uint64_t> rd_graph_segment_hazards; // uses of a resource written in an earlier graph of the frame, with its usage unchanged (no barrier from the usage tracking)
 	SafeNumeric<uint64_t> rd_graph_visibility_barriers; // reads given a memory barrier for a stage the last write was not made visible to (decision 0062)
 	SafeNumeric<uint64_t> rd_graph_usage_conflicts; // a resource's second usage in one compute or draw list (decision 0445)
+	SafeNumeric<uint64_t> rd_graph_indirect_barriers; // groups with an indirect command given the indirect read (decision 0446)
 	SafeNumeric<uint64_t> rd_graph_draw_nsec; // draw lists replayed (vkCmd* calls)
 	SafeNumeric<uint64_t> rd_graph_draw_lists; // draw lists replayed
 	SafeNumeric<uint64_t> rd_graph_draw_bytes; // their instruction bytes

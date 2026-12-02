@@ -1632,6 +1632,25 @@ void RenderingDeviceGraph::_group_barriers_for_render_commands(RDD::CommandBuffe
 #endif
 	const bool are_acceleration_structure_barriers_empty = barrier_group.acceleration_structure_barriers.is_empty();
 	bool fellow_probe_emit = false;
+	const int fellow_indirect = Fellow::graph_indirect_barriers();
+	if (fellow_indirect != 0) {
+		// FellowEngine (decision 0446): a group with an indirect dispatch or draw gets the indirect read in its barrier's
+		// destination (1), or any read (2), whatever made the arguments visible before.
+		bool indirect = false;
+		for (uint32_t i = 0; i < p_sorted_commands_count && !indirect; i++) {
+			const RecordedCommand *command = reinterpret_cast<const RecordedCommand *>(&command_data[command_data_offsets[p_sorted_commands[i].index]]);
+			indirect = command->self_stages.has_flag(RDD::PIPELINE_STAGE_DRAW_INDIRECT_BIT);
+		}
+		if (indirect) {
+			barrier_group.dst_stages = barrier_group.dst_stages | RDD::PIPELINE_STAGE_DRAW_INDIRECT_BIT;
+			barrier_group.memory_barrier.dst_access = barrier_group.memory_barrier.dst_access | (fellow_indirect == 2 ? RDD::BARRIER_ACCESS_MEMORY_READ_BIT : RDD::BARRIER_ACCESS_INDIRECT_COMMAND_READ_BIT);
+			if (uint64_t(barrier_group.src_stages) == uint64_t(RDD::PIPELINE_STAGE_TOP_OF_PIPE_BIT)) {
+				barrier_group.src_stages = RDD::PIPELINE_STAGE_ALL_COMMANDS_BIT; // (no stage before it in this graph)
+			}
+			is_memory_barrier_empty = false;
+			Fellow::stats().rd_graph_indirect_barriers.increment();
+		}
+	}
 	if (fellow_barrier_probe != 0) {
 		// FellowEngine (decision 0444): the barrier probe may widen this group's barrier or emit one where none is needed.
 		const bool empty = is_memory_barrier_empty && are_texture_barriers_empty && are_buffer_barriers_empty && are_acceleration_structure_barriers_empty;
