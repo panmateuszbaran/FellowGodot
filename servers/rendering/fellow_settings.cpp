@@ -406,7 +406,7 @@ void Fellow::register_settings() {
 	// (their stages to all commands, their access to any memory) or barriers where it emits none (an execution or a full
 	// memory barrier), only in the graph's first group, in groups holding a command of these types, of a label holding
 	// this text. Diagnostics.
-	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/graph_barrier_probe", PROPERTY_HINT_FLAGS, "Stages Widened,Access Widened,Execution Barrier Where None,Memory Barrier Where None,First Group Only"), 0);
+	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/graph_barrier_probe", PROPERTY_HINT_FLAGS, "Stages Widened,Access Widened,Execution Barrier Where None,Memory Barrier Where None,First Group Only,Source Access Widened,Destination Access Widened"), 0);
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/graph_barrier_probe_types", PROPERTY_HINT_FLAGS, "BLAS Build:2,TLAS Build:4,Buffer Clear:8,Buffer Copy:16,Buffer Get Data:32,Buffer Update:64,Compute List:128,Raytracing List:256,Draw List:512,Texture Clear Color:1024,Texture Clear Depth Stencil:2048,Texture Copy:4096,Texture Get Data:8192,Texture Resolve:16384,Texture Update:32768,Capture Timestamp:65536,Driver Callback:131072"), 0);
 	GLOBAL_DEF("rendering/fellow/debug/graph_barrier_probe_label", "");
 	// Milestone 152 (decision 0284): the hot workers' gate open in one frame of every this many and closed in the others,

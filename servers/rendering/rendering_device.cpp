@@ -8454,7 +8454,7 @@ void RenderingDevice::_draw_command_begin_label(String p_label_name, const Color
 void RenderingDevice::draw_command_begin_label(const Span<char> p_label_name, const Color &p_color) {
 	ERR_RENDER_THREAD_GUARD();
 
-	if (!context->is_debug_utils_enabled()) {
+	if (!context->is_debug_utils_enabled() && !draw_graph.fellow_labels_wanted()) { // FellowEngine: decision 0444's label filter
 		return;
 	}
 

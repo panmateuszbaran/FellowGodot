@@ -859,7 +859,8 @@ private:
 	// FellowEngine (decision 0444): a probe of the graph's barriers (rendering/fellow/debug/graph_barrier_probe and
 	// graph_barrier_probe_types / _label), a diagnostic for decision 0436. Bits: 1 the emitted barriers' stages widened to
 	// all commands, 2 their memory access widened to any read and write, 4 an execution barrier (all commands) where the
-	// graph emits none, 8 a full memory barrier where the graph emits none, 16 only the graph's first barrier group.
+	// graph emits none, 8 a full memory barrier where the graph emits none, 16 only the graph's first barrier group, 32
+	// only their source access widened, 64 only their destination access widened.
 	uint32_t fellow_barrier_probe = 0;
 	uint32_t fellow_barrier_probe_types = 0; // bits of RecordedCommand::Type a group must contain; 0: any
 	CharString fellow_barrier_probe_label; // a substring of a label one of the group's commands must carry; empty: any
@@ -993,6 +994,8 @@ public:
 	bool fellow_segment_log = false;
 	void fellow_begin_frame() { fellow_frame_first_graph = tracking_frame; }
 	void fellow_set_barrier_probe(uint32_t p_bits, uint32_t p_types, const String &p_label);
+	// Decision 0444: the probe's label filter needs the commands' labels, recorded then without the debug utils too.
+	bool fellow_labels_wanted() const { return fellow_barrier_probe != 0 && fellow_barrier_probe_label.length() > 0; }
 	void add_blas_build(RDD::AccelerationStructureID p_blas, RDD::BufferID p_scratch_buffer, ResourceTracker *p_dst_tracker, VectorView<ResourceTracker *> p_src_trackers);
 	void add_tlas_build(RDD::AccelerationStructureID p_tlas, RDD::BufferID p_scratch_buffer, RDD::BufferID p_instance_buffer, uint32_t p_instance_offset, uint32_t p_instance_count, ResourceTracker *p_dst_tracker, VectorView<ResourceTracker *> p_src_trackers);
 	void add_buffer_clear(RDD::BufferID p_dst, ResourceTracker *p_dst_tracker, uint32_t p_offset, uint32_t p_size);

@@ -115,7 +115,8 @@ func _init() -> void:
 			var kv := a.get_slice("=", 1)
 			var key := kv.get_slice(":", 0)
 			var val := kv.get_slice(":", 1)
-			ProjectSettings.set_setting(key, (val == "true") if val in ["true", "false"] else float(val))
+			# (true / false, a number, else the text: a label for rendering/fellow/debug/graph_barrier_probe_label)
+			ProjectSettings.set_setting(key, (val == "true") if val in ["true", "false"] else (float(val) if val.is_valid_float() else val))
 		elif a == "--skin_relief=0":
 			FellowPerson.skin_relief = false # (milestone 249: the people's skin without its baked occlusion and relief)
 		elif a.begins_with("--omni_dp="):

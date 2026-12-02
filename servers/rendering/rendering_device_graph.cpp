@@ -1693,9 +1693,13 @@ bool RenderingDeviceGraph::_fellow_probe_barrier_group(const RecordedCommandSort
 			barrier_group.src_stages = RDD::PIPELINE_STAGE_ALL_COMMANDS_BIT;
 			barrier_group.dst_stages = RDD::PIPELINE_STAGE_ALL_COMMANDS_BIT;
 		}
-		if ((fellow_barrier_probe & 2) && uint64_t(barrier_group.src_stages) != uint64_t(RDD::PIPELINE_STAGE_TOP_OF_PIPE_BIT)) {
-			barrier_group.memory_barrier.src_access = any_access;
-			barrier_group.memory_barrier.dst_access = any_access;
+		if (uint64_t(barrier_group.src_stages) != uint64_t(RDD::PIPELINE_STAGE_TOP_OF_PIPE_BIT)) {
+			if (fellow_barrier_probe & (2 | 32)) {
+				barrier_group.memory_barrier.src_access = any_access;
+			}
+			if (fellow_barrier_probe & (2 | 64)) {
+				barrier_group.memory_barrier.dst_access = any_access;
+			}
 		}
 		return false;
 	}

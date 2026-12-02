@@ -1231,6 +1231,7 @@ bool FellowGas::begin_frame(const FrameParams &p_frame) {
 				continue;
 			}
 			RENDER_TIMESTAMP("FellowEngine Gas Light");
+			RD::get_singleton()->draw_command_begin_label("FellowEngine Gas Light");
 			LocalVector<RD::Uniform> uniforms;
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, render_ubo));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 1, Vector<RID>({ linear_sampler, v.scalars[v.current] })));
@@ -1245,6 +1246,7 @@ bool FellowGas::begin_frame(const FrameParams &p_frame) {
 			const Vector3i ls = _fellow_gas_light_size(v.res);
 			RD::get_singleton()->compute_list_dispatch_threads(list, ls.x, ls.y, ls.z);
 			RD::get_singleton()->compute_list_end();
+			RD::get_singleton()->draw_command_end_label();
 			v.light_step = v.steps;
 			v.light_sun = sun;
 		}
@@ -1269,6 +1271,7 @@ bool FellowGas::frame_has_shadows() const {
 void FellowGas::apply_shadow(RID p_mask, bool p_multiply, RID p_depth) {
 	ERR_FAIL_COND(!frame_active);
 	RENDER_TIMESTAMP("FellowEngine Gas Shadow");
+	RD::get_singleton()->draw_command_begin_label("FellowEngine Gas Shadow");
 	RID shader = render_shader.version_get_shader(render_version, RENDER_SHADOW);
 	Vector<RID> lights;
 	for (int i = 0; i < MAX_RENDERED; i++) {
@@ -1288,6 +1291,7 @@ void FellowGas::apply_shadow(RID p_mask, bool p_multiply, RID p_depth) {
 	RD::get_singleton()->compute_list_set_push_constant(list, push, 16);
 	RD::get_singleton()->compute_list_dispatch_threads(list, frame.size.x, frame.size.y, 1);
 	RD::get_singleton()->compute_list_end();
+	RD::get_singleton()->draw_command_end_label();
 }
 
 void FellowGas::render(RID p_color, RID p_depth, RID p_trace, RID p_trace_depth) {
@@ -1296,6 +1300,7 @@ void FellowGas::render(RID p_color, RID p_depth, RID p_trace, RID p_trace_depth)
 	}
 	ERR_FAIL_COND(p_trace.is_null() || p_trace_depth.is_null());
 	RENDER_TIMESTAMP("FellowEngine Gas Trace");
+	RD::get_singleton()->draw_command_begin_label("FellowEngine Gas Trace");
 	const RID trace_tex = p_trace;
 	const RID trace_depth_tex = p_trace_depth;
 	const bool array = RendererSceneRenderRD::get_singleton()->is_using_radiance_octmap_array();
@@ -1353,7 +1358,9 @@ void FellowGas::render(RID p_color, RID p_depth, RID p_trace, RID p_trace_depth)
 		}
 		RD::get_singleton()->buffer_get_data_async(seen_buffer, callable_mp_static(&FellowGas::_seen_read).bind(ids), 0, 4);
 	}
+	RD::get_singleton()->draw_command_end_label();
 	RENDER_TIMESTAMP("FellowEngine Gas Composite");
+	RD::get_singleton()->draw_command_begin_label("FellowEngine Gas Composite");
 	{
 		RID cshader = render_shader.version_get_shader(render_version, RENDER_COMPOSITE);
 		LocalVector<RD::Uniform> uniforms;
@@ -1369,4 +1376,5 @@ void FellowGas::render(RID p_color, RID p_depth, RID p_trace, RID p_trace_depth)
 		RD::get_singleton()->compute_list_dispatch_threads(list, frame_rect.size.x, frame_rect.size.y, 1);
 		RD::get_singleton()->compute_list_end();
 	}
+	RD::get_singleton()->draw_command_end_label();
 }
