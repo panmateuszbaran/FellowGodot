@@ -923,9 +923,10 @@ inline bool graph_visibility_barriers() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/debug/visibility_barriers");
 }
 
-// Render graph (decision 0445): a buffer used two ways in one compute or draw list (written as storage, read as indirect
-// arguments) takes the general usage, any access, for the list's barriers; stock keeps the first usage only. Off with
-// FellowEngine disabled (stock).
+// Render graph (decision 0445): a resource used two ways in one compute or draw list — a buffer written as storage and
+// read as indirect arguments, a storage image bound read-only and read-write — gets a usage that covers both for the
+// list's barriers (a buffer the general usage; a texture the writing one when both share a layout); stock keeps the
+// first usage only. Off with FellowEngine disabled (stock).
 inline bool graph_merge_usages() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/graph_merge_usages");
 }

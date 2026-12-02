@@ -869,8 +869,9 @@ private:
 	bool _fellow_probe_barrier_group(const RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count, bool p_empty);
 	// FellowEngine (decision 0445): a resource used two ways in one compute or draw list. Stock keeps the first usage
 	// (only DEV builds report it), so the list's barrier misses the second's access: a buffer written as storage and
-	// read as indirect arguments in one list is not made visible to the indirect read. With frame/graph_merge_usages a
-	// buffer's usages merge into the general one (any access); a texture's stay (a layout can serve only one).
+	// read as indirect arguments in one list is not made visible to the indirect read; a storage image read and written
+	// in one list is taken as only read (no later command waits for its write). With frame/graph_merge_usages a buffer's
+	// usages merge into the general one (any access), a texture's into the one that writes when they share a layout.
 	uint32_t fellow_usage_conflict_prints = 0;
 	void _fellow_usage_conflict(LocalVector<ResourceTracker *> &r_trackers, LocalVector<ResourceUsage> &r_usages, ResourceTracker *p_tracker, ResourceUsage &r_list_usage, ResourceUsage p_usage, const char *p_list);
 

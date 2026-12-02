@@ -1650,28 +1650,36 @@ void RenderingDeviceGraph::_group_barriers_for_render_commands(RDD::CommandBuffe
 }
 
 void RenderingDeviceGraph::_fellow_usage_conflict(LocalVector<ResourceTracker *> &r_trackers, LocalVector<ResourceUsage> &r_usages, ResourceTracker *p_tracker, ResourceUsage &r_list_usage, ResourceUsage p_usage, const char *p_list) {
-	// FellowEngine (decision 0445): stock drops the second usage (DEV builds only report it).
-	if (r_list_usage == RESOURCE_USAGE_GENERAL) {
-		return; // already merged
-	}
+	// FellowEngine (decision 0445): stock keeps the first usage and drops this one (DEV builds only report it). A buffer's
+	// usages merge into the general usage (any access); a texture's into the one that writes when both have one layout
+	// (a storage image read and written); a texture's in two layouts stay as stock leaves them.
 	const bool buffer = p_tracker->buffer_driver_id.id != 0;
-	const bool merge = buffer && Fellow::graph_merge_usages();
+	ResourceUsage merged = RESOURCE_USAGE_NONE;
+	if (buffer) {
+		merged = RESOURCE_USAGE_GENERAL;
+	} else if (_usage_to_image_layout(r_list_usage) == _usage_to_image_layout(p_usage)) {
+		merged = _is_write_usage(p_usage) && !_is_write_usage(r_list_usage) ? p_usage : r_list_usage;
+	}
+	if (merged != RESOURCE_USAGE_NONE && merged == r_list_usage) {
+		return; // the list's usage covers this one
+	}
+	const bool merge = merged != RESOURCE_USAGE_NONE && Fellow::graph_merge_usages();
 	Fellow::stats().rd_graph_usage_conflicts.increment();
 	if (fellow_usage_conflict_prints < 16) {
 		fellow_usage_conflict_prints++;
 		const String label = command_label_index >= 0 ? String::utf8(&command_label_chars[command_label_offsets[command_label_index]]) : String("-");
-		print_line(vformat("FellowEngine: a %s used as %s and then as %s in one %s list (label %s)%s.", buffer ? "buffer" : vformat("texture (%dx%d)", p_tracker->texture_size.x, p_tracker->texture_size.y), _usage_to_string(r_list_usage), _usage_to_string(p_usage), p_list, label, merge ? ": merged into the general usage" : ""));
+		print_line(vformat("FellowEngine: a %s used as %s and then as %s in one %s list (label %s)%s.", buffer ? String("buffer") : vformat("texture (%dx%d)", p_tracker->texture_size.x, p_tracker->texture_size.y), _usage_to_string(r_list_usage), _usage_to_string(p_usage), p_list, label, merge ? vformat(": merged into %s", _usage_to_string(merged)) : String()));
 	}
 	if (!merge) {
 		return;
 	}
 	for (int64_t i = int64_t(r_trackers.size()) - 1; i >= 0; i--) {
 		if (r_trackers[i] == p_tracker) {
-			r_usages[i] = RESOURCE_USAGE_GENERAL;
+			r_usages[i] = merged;
 			break;
 		}
 	}
-	r_list_usage = RESOURCE_USAGE_GENERAL;
+	r_list_usage = merged;
 }
 
 void RenderingDeviceGraph::fellow_set_barrier_probe(uint32_t p_bits, uint32_t p_types, const String &p_label) {
