@@ -877,6 +877,8 @@ private:
 	int32_t fellow_graph_dump_setting = 0;
 	bool fellow_graph_dump_after_idle = false; // graph_dump_after_idle: the graphs with an opaque pass after one without
 	bool fellow_previous_graph_drawn = true;
+	uint32_t fellow_graph_dump_following = 0; // graph_dump_following: the graphs after an after-idle dump dumped too
+	uint32_t fellow_graph_dump_following_left = 0;
 	bool fellow_record_usages = false; // this graph's resources and usages kept for a dump
 	struct FellowUsageRecord {
 		int32_t command = -1;
@@ -1025,7 +1027,7 @@ public:
 	bool fellow_segment_log = false;
 	void fellow_begin_frame() { fellow_frame_first_graph = tracking_frame; }
 	void fellow_set_barrier_probe(uint32_t p_bits, uint32_t p_types, const String &p_label, const String &p_levels);
-	void fellow_set_graph_dump(int32_t p_count, bool p_after_idle);
+	void fellow_set_graph_dump(int32_t p_count, bool p_after_idle, int32_t p_following);
 	// Decision 0444: the probe's label filter and the graph dump need the commands' labels, recorded then without the
 	// debug utils too.
 	bool fellow_labels_wanted() const { return (fellow_barrier_probe != 0 && (fellow_barrier_probe_label.length() > 0 || (fellow_barrier_probe & (128 | 256)) != 0)) || fellow_graph_dump_left > 0; }

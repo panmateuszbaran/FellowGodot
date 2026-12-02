@@ -99,8 +99,11 @@ def parse(path):
 	return graphs
 
 
-def check(graph):
-	pending = {}  # resource -> {"group", "command", "usage", "visible"}
+def check(graph, pending=None, graph_index=0):
+	# pending: the writes left by the graph before (--from), carried over: a resource written there and read here.
+	pending = {} if pending is None else pending
+	for p in pending.values():
+		p["group"] = -1
 	findings = []
 	for gi, group in enumerate(graph["groups"]):
 		barrier = group["barrier"]
@@ -128,23 +131,30 @@ def check(graph):
 			for reader in reads_here.get(rid, []):
 				if reader is not command:
 					findings.append(("a read and a write in one group", group["level"], reader, rid, "?", usage, {"command": command}))
-			pending[rid] = {"group": gi, "level": group["level"], "command": command, "usage": usage, "visible": 0}
-	return findings
+			pending[rid] = {"group": gi, "graph": graph_index, "level": group["level"], "command": command, "usage": usage, "visible": 0}
+	return findings, pending
 
 
 def main():
 	ap = argparse.ArgumentParser()
 	ap.add_argument("log")
 	ap.add_argument("--graph", type=int, default=-1, help="which dumped graph (default: the last)")
+	ap.add_argument("--from", dest="first", type=int, default=None, help="check the graphs from this one to --graph as one sequence (writes carried over)")
 	ap.add_argument("--all", action="store_true", help="every finding, not the first 40")
 	a = ap.parse_args()
 	graphs = parse(a.log)
 	if not graphs:
 		sys.exit("no graph dump in the log")
-	graph = graphs[a.graph]
-	uses = sum(len(c["uses"]) for g in graph["groups"] for c in g["commands"])
-	print("graph of %d commands, %d groups, %d resource uses" % (graph["commands"], len(graph["groups"]), uses))
-	findings = check(graph)
+	last = a.graph if a.graph >= 0 else len(graphs) + a.graph
+	first = last if a.first is None else a.first
+	pending = None
+	findings = []
+	for gi in range(first, last + 1):
+		graph = graphs[gi]
+		uses = sum(len(c["uses"]) for g in graph["groups"] for c in g["commands"])
+		print("graph %d: %d commands, %d groups, %d resource uses" % (gi, graph["commands"], len(graph["groups"]), uses))
+		f, pending = check(graph, pending, gi)
+		findings += [(x[0] + " (graph %d)" % gi,) + x[1:] for x in f]
 	kinds = defaultdict(int)
 	for f in findings:
 		kinds[f[0]] += 1
@@ -153,7 +163,7 @@ def main():
 		what, level, command, rid, kind, usage, p = f
 		writer = ""
 		if p is not None and "level" in p:
-			writer = " written at level %d by #%d %s [%s] as %s" % (p["level"], p["command"]["index"], p["command"]["type"], p["command"]["label"], USAGE_NAME.get(p["usage"], p["usage"]))
+			writer = " written in graph %d at level %d by #%d %s [%s] as %s" % (p.get("graph", 0), p["level"], p["command"]["index"], p["command"]["type"], p["command"]["label"], USAGE_NAME.get(p["usage"], p["usage"]))
 		elif p is not None:
 			writer = " with #%d %s [%s]" % (p["command"]["index"], p["command"]["type"], p["command"]["label"])
 		print("%s: level %d #%d %s [%s] %s%x as %s%s" % (what, level, command["index"], command["type"], command["label"], kind, rid, USAGE_NAME.get(usage, usage), writer))
