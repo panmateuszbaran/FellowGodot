@@ -54,7 +54,8 @@ viewport's timestamps), median 11.54, 11.61, 11.63 ms — under 1 %, within the 
 The sparse bricks are not all of it: with them off (`fluid/gas_sparse` 1, every pass dispatched directly) 1 of 16 runs
 was lost (as is 5 of 16, jobs m299i and m299k); the gas's steps unbatched (`fluid/gas_batch_steps` off) 4 of 8.
 
-The regression suite on lavapipe (the editor build and the release template): (pending).
+The regression suite on lavapipe (the editor build and the release template, Any Read by default): 52 of 52 scenes
+exact, the template's pictures the editor build's.
 
 ## Decision
 
