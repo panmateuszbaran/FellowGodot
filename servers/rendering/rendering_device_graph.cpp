@@ -1803,6 +1803,17 @@ bool RenderingDeviceGraph::_fellow_probe_barrier_group(const RecordedCommandSort
 	if (((fellow_barrier_probe & 128) && !fellow_graph_drawn) || ((fellow_barrier_probe & 256) && fellow_graph_drawn)) {
 		return false;
 	}
+	if (fellow_barrier_probe & 512) {
+		// Only before groups with an indirect dispatch or draw (a command whose stages include the indirect one).
+		bool indirect = false;
+		for (uint32_t i = 0; i < p_sorted_commands_count && !indirect; i++) {
+			const RecordedCommand *command = reinterpret_cast<const RecordedCommand *>(&command_data[command_data_offsets[p_sorted_commands[i].index]]);
+			indirect = command->self_stages.has_flag(RDD::PIPELINE_STAGE_DRAW_INDIRECT_BIT);
+		}
+		if (!indirect) {
+			return false;
+		}
+	}
 	if (fellow_barrier_probe_level_from >= 0 && p_sorted_commands_count > 0) {
 		const int32_t level = int32_t(p_sorted_commands[0].level);
 		if (level < fellow_barrier_probe_level_from || level > fellow_barrier_probe_level_to) {

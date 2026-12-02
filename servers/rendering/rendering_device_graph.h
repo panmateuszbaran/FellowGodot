@@ -861,7 +861,7 @@ private:
 	// all commands, 2 their memory access widened to any read and write, 4 an execution barrier (all commands) where the
 	// graph emits none, 8 a full memory barrier where the graph emits none, 16 only the graph's first barrier group, 32
 	// only their source access widened, 64 only their destination access widened, 128 only in graphs with the scene's
-	// opaque pass (frames drawn), 256 only in graphs without it.
+	// opaque pass (frames drawn), 256 only in graphs without it, 512 only before groups with an indirect dispatch or draw.
 	bool fellow_graph_drawn = false; // this graph has the scene's opaque pass (known when labels are recorded)
 	uint32_t fellow_barrier_probe = 0;
 	uint32_t fellow_barrier_probe_types = 0; // bits of RecordedCommand::Type a group must contain; 0: any
