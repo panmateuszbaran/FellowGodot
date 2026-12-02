@@ -1214,6 +1214,11 @@ inline bool frame_submit_thread() {
 inline bool frame_present_thread() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/present_thread");
 }
+// frame/present_image_semaphores (decision 0442): the present thread's presentation waits on its swap chain image's own
+// semaphore (relayed from the frame's), not on the frame's, which its slot signals again before the image comes back.
+inline bool frame_present_image_semaphores() {
+	return GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/present_image_semaphores");
+}
 
 // Shaders read from the shader cache: a version's variants are created on worker threads at once instead of one after
 // the other on the thread that needs them, and the driver's part of creating a shader (decoding the SPIR-V, the shader
@@ -1682,6 +1687,7 @@ struct Stats {
 	SafeNumeric<uint64_t> rd_free_pending_usec; // resources freed when their frame came round again (milestone 69)
 	SafeNumeric<uint64_t> rd_free_pendings;
 	SafeNumeric<uint64_t> rd_vk_presents; // Vulkan: presentations
+	SafeNumeric<uint64_t> rd_vk_present_relays; // Vulkan: present thread's presentations moved to their image's semaphore (decision 0442)
 	SafeNumeric<uint64_t> frame_present_thread_uses; // presentations handed to the present thread
 	SafeNumeric<uint64_t> frame_present_thread_wait_usec; // time the render thread waited for the present thread
 	SafeNumeric<uint64_t> frame_replay_lists; // draw lists replayed by worker threads (parallel replay)

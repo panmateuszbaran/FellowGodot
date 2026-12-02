@@ -305,6 +305,7 @@ D = {
     "frame/movie_wait_pipelines": "While Movie Maker mode writes a video, a 3D draw waits for its pipeline instead of drawing with the ubershader: the same recording every run. Decision 0072.",
     "frame/async_ss_split": "With async compute: 0 stock's split, 1 SSIL on the main queue beside the async SSAO, 2 SSR too, 3 autotune decides SSR. Decision 0060.",
     "frame/early_submit": "Measured and rejected: the frame's command buffers submitted early. Decision 0009.",
+    "frame/present_image_semaphores": "With [member rendering/fellow/frame/present_thread], the presentation waits on its swap chain image's own semaphore, signalled by an empty submission that waits on the frame's; false waits on the frame's semaphore, which the frame slot signals again while a presentation may still hold it (the validation layer's VUID-vkQueueSubmit-pSignalSemaphores-00067; on an RTX GPU the GPU lost at a heavy frame after light ones). A diagnostic switch. Decision 0442.",
     "frame/present_thread": "Presentation on a thread of its own. Decision 0017.",
     "frame/parallel_shader_create": "Shaders read from the shader cache created in parallel: scenes load faster. Decision 0061.",
     "frame/lazy_shader_variants": "Shader variants created only when first asked for: scenes load faster. Decision 0061.",

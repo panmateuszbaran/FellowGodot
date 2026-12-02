@@ -469,6 +469,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/cpu/hot_workers_idle_priority", false); // decision 0065
 	GLOBAL_DEF("rendering/fellow/frame/early_submit", false);
 	GLOBAL_DEF("rendering/fellow/frame/present_thread", true);
+	GLOBAL_DEF("rendering/fellow/frame/present_image_semaphores", true); // decision 0442: the present thread's presentation waits on its image's own semaphore (false: on the frame's, which its slot signals again while the presentation may still hold it - diagnostics)
 	GLOBAL_DEF("rendering/fellow/frame/parallel_shader_create", true); // decision 0061
 	GLOBAL_DEF("rendering/fellow/frame/lazy_shader_variants", true); // decision 0061
 	GLOBAL_DEF("rendering/fellow/frame/lazy_shader_variants_fill", true); // decision 0176
@@ -1006,6 +1007,7 @@ Dictionary Fellow::get_stats_dictionary() {
 	d["rd_free_pendings"] = s.rd_free_pendings.get();
 	d["rd_vk_present_usec"] = s.rd_vk_present_usec.get();
 	d["rd_vk_presents"] = s.rd_vk_presents.get();
+	d["rd_vk_present_relays"] = s.rd_vk_present_relays.get();
 	d["frame_present_thread_uses"] = s.frame_present_thread_uses.get();
 	d["frame_present_thread_wait_usec"] = s.frame_present_thread_wait_usec.get();
 	d["frame_replay_lists"] = s.frame_replay_lists.get();

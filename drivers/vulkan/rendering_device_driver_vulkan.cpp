@@ -3828,13 +3828,55 @@ Error RenderingDeviceDriverVulkan::fellow_command_queue_present(CommandQueueID p
 	LocalVector<VkSwapchainKHR> swapchains;
 	LocalVector<uint32_t> image_indices;
 	LocalVector<VkResult> results;
+	LocalVector<VkSemaphore> image_semaphores;
 	for (uint32_t i = 0; i < p_swap_chains.size(); i++) {
 		SwapChain *swap_chain = (SwapChain *)(p_swap_chains[i].id);
 		swapchains.push_back(swap_chain->vk_swapchain);
 		DEV_ASSERT(swap_chain->image_index < swap_chain->images.size());
 		image_indices.push_back(swap_chain->image_index);
+		image_semaphores.push_back(swap_chain->present_semaphores[swap_chain->image_index]);
 	}
 	results.resize(swapchains.size());
+
+	// FellowEngine (decision 0442): a presentation holds the semaphore it waits on until its image is acquired again, and
+	// the frame's semaphore (what the present thread is handed) is signalled again when its frame slot comes round,
+	// which can be sooner: a binary semaphore signalled while a wait on it is pending, undefined behaviour (the
+	// validation layer's VUID-vkQueueSubmit-pSignalSemaphores-00067; on NVIDIA, with a heavy first frame after many
+	// light ones, the GPU lost: Xid 13 SKEDCHECK36_DEPENDENCE_COUNTER_UNDERFLOW). As stock does when it presents, the
+	// presentation waits on its image's own semaphore instead, signalled by an empty submission that waits on the
+	// frame's (a queue's wait, consumed in order before the slot's next signal).
+	if (!wait_semaphores.is_empty() && Fellow::frame_present_image_semaphores()) {
+		LocalVector<VkPipelineStageFlags> stages;
+		for (uint32_t i = 0; i < wait_semaphores.size(); i++) {
+			stages.push_back(VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+		}
+		VkSubmitInfo relay = {};
+		relay.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+		relay.waitSemaphoreCount = wait_semaphores.size();
+		relay.pWaitSemaphores = wait_semaphores.ptr();
+		relay.pWaitDstStageMask = stages.ptr();
+		relay.signalSemaphoreCount = image_semaphores.size();
+		relay.pSignalSemaphores = image_semaphores.ptr();
+		uint64_t fellow_relay_serial = 0;
+		if (fellow_sync.is_enabled()) {
+			MutexLock fellow_lock(fellow_sync.get_mutex()); // decision 0270
+			FellowVulkanSyncLog::Op &op = fellow_sync.record(FellowVulkanSyncLog::KIND_SUBMIT, command_queue->fellow_label, wait_semaphores.ptr(), wait_semaphores.size(), image_semaphores.ptr(), image_semaphores.size(), VK_NULL_HANDLE, 0);
+			fellow_relay_serial = op.serial;
+		}
+		device_queue.submit_mutex.lock();
+		const VkResult relay_err = vkQueueSubmit(device_queue.queue, 1, &relay, VK_NULL_HANDLE);
+		device_queue.submit_mutex.unlock();
+		if (fellow_relay_serial != 0) {
+			fellow_sync.set_result(fellow_relay_serial, relay_err);
+		}
+		if (relay_err == VK_ERROR_DEVICE_LOST) {
+			print_lost_device_info();
+			CRASH_NOW_MSG("Vulkan device was lost. This could be due to a driver issue, a hardware issue, or the driver resetting itself because it was unresponsive for too long (TDR).");
+		}
+		ERR_FAIL_COND_V_MSG(relay_err != VK_SUCCESS, FAILED, vformat("Couldn't submit the presentation's semaphore relay (VkResult error %d).", relay_err));
+		wait_semaphores = image_semaphores;
+		Fellow::stats().rd_vk_present_relays.increment();
+	}
 
 	VkPresentInfoKHR present_info = {};
 	present_info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;

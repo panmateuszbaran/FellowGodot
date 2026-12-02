@@ -3334,6 +3334,9 @@
 		<member name="rendering/fellow/frame/pipeline_fallback" type="bool" setter="" getter="" default="false">
 			Measured and rejected: while a pipeline compiles, a compiled one differing in bits that give the same image drawn instead of the ubershader. Decision 0059.
 		</member>
+		<member name="rendering/fellow/frame/present_image_semaphores" type="bool" setter="" getter="" default="true">
+			With [member rendering/fellow/frame/present_thread], the presentation waits on its swap chain image's own semaphore, signalled by an empty submission that waits on the frame's; false waits on the frame's semaphore, which the frame slot signals again while a presentation may still hold it (the validation layer's VUID-vkQueueSubmit-pSignalSemaphores-00067; on an RTX GPU the GPU lost at a heavy frame after light ones). A diagnostic switch. Decision 0442.
+		</member>
 		<member name="rendering/fellow/frame/present_thread" type="bool" setter="" getter="" default="true">
 			Presentation on a thread of its own. Decision 0017.
 		</member>
