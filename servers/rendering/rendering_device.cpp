@@ -8840,6 +8840,13 @@ void RenderingDevice::_end_frame() {
 	if (fellow_graph_settings_registered) {
 		fellow_reorder = fellow_reorder && GLOBAL_GET_CACHED(bool, "rendering/fellow/debug/graph_reorder");
 		fellow_full_barriers = fellow_full_barriers || GLOBAL_GET_CACHED(bool, "rendering/fellow/debug/graph_full_barriers");
+		// Decision 0444: the barrier probe (diagnostics).
+		const uint32_t fellow_probe = uint32_t(GLOBAL_GET_CACHED(int, "rendering/fellow/debug/graph_barrier_probe"));
+		if (fellow_probe != 0) {
+			draw_graph.fellow_set_barrier_probe(fellow_probe, uint32_t(GLOBAL_GET_CACHED(int, "rendering/fellow/debug/graph_barrier_probe_types")), GLOBAL_GET("rendering/fellow/debug/graph_barrier_probe_label"));
+		} else {
+			draw_graph.fellow_set_barrier_probe(0, 0, String());
+		}
 	}
 	draw_graph.end(fellow_reorder, fellow_full_barriers, command_buffer, frames[frame].command_buffer_pool);
 	GodotProfileZoneGrouped(_profile_zone, "driver->command_buffer_end");

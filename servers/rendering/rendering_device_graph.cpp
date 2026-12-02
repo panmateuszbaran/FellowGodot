@@ -1612,7 +1612,7 @@ void RenderingDeviceGraph::_group_barriers_for_render_commands(RDD::CommandBuffe
 		barrier_group.memory_barrier.dst_access = RDD::BARRIER_ACCESS_MEMORY_READ_BIT | RDD::BARRIER_ACCESS_MEMORY_WRITE_BIT;
 	}
 
-	const bool is_memory_barrier_empty = barrier_group.memory_barrier.src_access.is_empty() && barrier_group.memory_barrier.dst_access.is_empty();
+	bool is_memory_barrier_empty = barrier_group.memory_barrier.src_access.is_empty() && barrier_group.memory_barrier.dst_access.is_empty();
 	const bool are_texture_barriers_empty = barrier_group.normalization_barriers.is_empty() && barrier_group.transition_barriers.is_empty();
 #if USE_BUFFER_BARRIERS
 	const bool are_buffer_barriers_empty = barrier_group.buffer_barriers.is_empty();
@@ -1620,7 +1620,14 @@ void RenderingDeviceGraph::_group_barriers_for_render_commands(RDD::CommandBuffe
 	const bool are_buffer_barriers_empty = true;
 #endif
 	const bool are_acceleration_structure_barriers_empty = barrier_group.acceleration_structure_barriers.is_empty();
-	if (is_memory_barrier_empty && are_texture_barriers_empty && are_buffer_barriers_empty && are_acceleration_structure_barriers_empty) {
+	bool fellow_probe_emit = false;
+	if (fellow_barrier_probe != 0) {
+		// FellowEngine (decision 0444): the barrier probe may widen this group's barrier or emit one where none is needed.
+		const bool empty = is_memory_barrier_empty && are_texture_barriers_empty && are_buffer_barriers_empty && are_acceleration_structure_barriers_empty;
+		fellow_probe_emit = _fellow_probe_barrier_group(p_sorted_commands, p_sorted_commands_count, empty);
+		is_memory_barrier_empty = barrier_group.memory_barrier.src_access.is_empty() && barrier_group.memory_barrier.dst_access.is_empty();
+	}
+	if (is_memory_barrier_empty && are_texture_barriers_empty && are_buffer_barriers_empty && are_acceleration_structure_barriers_empty && !fellow_probe_emit) {
 		// Commands don't require synchronization.
 		return;
 	}
@@ -1640,6 +1647,68 @@ void RenderingDeviceGraph::_group_barriers_for_render_commands(RDD::CommandBuffe
 	if (separate_texture_barriers) {
 		driver->command_pipeline_barrier(p_command_buffer, barrier_group.src_stages, barrier_group.dst_stages, VectorView<RDD::MemoryAccessBarrier>(), VectorView<RDD::BufferBarrier>(), barrier_group.transition_barriers, VectorView<RDD::AccelerationStructureBarrier>());
 	}
+}
+
+void RenderingDeviceGraph::fellow_set_barrier_probe(uint32_t p_bits, uint32_t p_types, const String &p_label) {
+	fellow_barrier_probe = p_bits;
+	fellow_barrier_probe_types = p_types;
+	if (p_label.is_empty()) {
+		if (fellow_barrier_probe_label.length() > 0) {
+			fellow_barrier_probe_label = CharString();
+		}
+	} else if (fellow_barrier_probe_label != p_label.utf8()) {
+		fellow_barrier_probe_label = p_label.utf8();
+	}
+}
+
+bool RenderingDeviceGraph::_fellow_probe_barrier_group(const RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count, bool p_empty) {
+	// FellowEngine (decision 0444): returns whether a barrier must be emitted although the group needs none.
+	const bool first = fellow_barrier_probe_first_group;
+	fellow_barrier_probe_first_group = false;
+	if ((fellow_barrier_probe & 16) && !first) {
+		return false;
+	}
+	if (fellow_barrier_probe_types != 0 || fellow_barrier_probe_label.length() > 0) {
+		bool match = false;
+		for (uint32_t i = 0; i < p_sorted_commands_count && !match; i++) {
+			const RecordedCommand *command = reinterpret_cast<const RecordedCommand *>(&command_data[command_data_offsets[p_sorted_commands[i].index]]);
+			const bool type_match = fellow_barrier_probe_types == 0 || (fellow_barrier_probe_types & (1u << uint32_t(command->type))) != 0;
+			bool label_match = fellow_barrier_probe_label.length() == 0;
+			if (!label_match && command->label_index >= 0 && uint32_t(command->label_index) < command_label_offsets.size()) {
+				label_match = strstr(&command_label_chars[command_label_offsets[command->label_index]], fellow_barrier_probe_label.get_data()) != nullptr;
+			}
+			match = type_match && label_match;
+		}
+		if (!match) {
+			return false;
+		}
+	}
+	if (!fellow_barrier_probe_announced) {
+		fellow_barrier_probe_announced = true;
+		print_line(vformat("FellowEngine: the graph's barrier probe %d (types 0x%x, label \"%s\") applied.", fellow_barrier_probe, fellow_barrier_probe_types, String::utf8(fellow_barrier_probe_label.get_data())));
+	}
+	const BitField<RDD::BarrierAccessBits> any_access = RDD::BARRIER_ACCESS_MEMORY_READ_BIT | RDD::BARRIER_ACCESS_MEMORY_WRITE_BIT;
+	if (!p_empty) {
+		if (fellow_barrier_probe & 1) {
+			barrier_group.src_stages = RDD::PIPELINE_STAGE_ALL_COMMANDS_BIT;
+			barrier_group.dst_stages = RDD::PIPELINE_STAGE_ALL_COMMANDS_BIT;
+		}
+		if ((fellow_barrier_probe & 2) && uint64_t(barrier_group.src_stages) != uint64_t(RDD::PIPELINE_STAGE_TOP_OF_PIPE_BIT)) {
+			barrier_group.memory_barrier.src_access = any_access;
+			barrier_group.memory_barrier.dst_access = any_access;
+		}
+		return false;
+	}
+	if (fellow_barrier_probe & (4 | 8)) {
+		barrier_group.src_stages = RDD::PIPELINE_STAGE_ALL_COMMANDS_BIT;
+		barrier_group.dst_stages = RDD::PIPELINE_STAGE_ALL_COMMANDS_BIT;
+		if (fellow_barrier_probe & 8) {
+			barrier_group.memory_barrier.src_access = any_access;
+			barrier_group.memory_barrier.dst_access = any_access;
+		}
+		return true;
+	}
+	return false;
 }
 
 void RenderingDeviceGraph::_print_render_commands(const RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count) {
@@ -2877,6 +2946,7 @@ void RenderingDeviceGraph::end(bool p_reorder_commands, bool p_full_barriers, RD
 	}
 	const uint64_t fellow_end_from = _fellow_nsec();
 	Fellow::stats().rd_graph_commands.add(command_count);
+	fellow_barrier_probe_first_group = true; // decision 0444
 	if (fellow_replay_parallel != nullptr && Fellow::frame_parallel_replay()) {
 		// Hot workers posted now wake up while the commands are sorted (the frame's list loops ended a while ago).
 		const uint64_t linger = (uint64_t)Fellow::cpu_hot_workers_usec();

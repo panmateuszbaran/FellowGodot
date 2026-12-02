@@ -856,6 +856,16 @@ private:
 	uint32_t frame = 0;
 	bool fellow_checkpoints = false; // decision 0270: the driver records GPU checkpoints
 	LocalVector<LocalVector<uint64_t>> fellow_checkpoint_logs; // per frame slot: its markers in the order replayed
+	// FellowEngine (decision 0444): a probe of the graph's barriers (rendering/fellow/debug/graph_barrier_probe and
+	// graph_barrier_probe_types / _label), a diagnostic for decision 0436. Bits: 1 the emitted barriers' stages widened to
+	// all commands, 2 their memory access widened to any read and write, 4 an execution barrier (all commands) where the
+	// graph emits none, 8 a full memory barrier where the graph emits none, 16 only the graph's first barrier group.
+	uint32_t fellow_barrier_probe = 0;
+	uint32_t fellow_barrier_probe_types = 0; // bits of RecordedCommand::Type a group must contain; 0: any
+	CharString fellow_barrier_probe_label; // a substring of a label one of the group's commands must carry; empty: any
+	bool fellow_barrier_probe_first_group = false;
+	bool fellow_barrier_probe_announced = false;
+	bool _fellow_probe_barrier_group(const RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count, bool p_empty);
 
 #ifdef DEV_ENABLED
 	RBMap<ResourceTracker *, uint32_t> write_dependency_counters;
@@ -982,6 +992,7 @@ public:
 	bool fellow_segment_barriers = true;
 	bool fellow_segment_log = false;
 	void fellow_begin_frame() { fellow_frame_first_graph = tracking_frame; }
+	void fellow_set_barrier_probe(uint32_t p_bits, uint32_t p_types, const String &p_label);
 	void add_blas_build(RDD::AccelerationStructureID p_blas, RDD::BufferID p_scratch_buffer, ResourceTracker *p_dst_tracker, VectorView<ResourceTracker *> p_src_trackers);
 	void add_tlas_build(RDD::AccelerationStructureID p_tlas, RDD::BufferID p_scratch_buffer, RDD::BufferID p_instance_buffer, uint32_t p_instance_offset, uint32_t p_instance_count, ResourceTracker *p_dst_tracker, VectorView<ResourceTracker *> p_src_trackers);
 	void add_buffer_clear(RDD::BufferID p_dst, ResourceTracker *p_dst_tracker, uint32_t p_offset, uint32_t p_size);
