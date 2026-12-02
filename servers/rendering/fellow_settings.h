@@ -923,6 +923,13 @@ inline bool graph_visibility_barriers() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/debug/visibility_barriers");
 }
 
+// Render graph (decision 0445): a buffer used two ways in one compute or draw list (written as storage, read as indirect
+// arguments) takes the general usage, any access, for the list's barriers; stock keeps the first usage only. Off with
+// FellowEngine disabled (stock).
+inline bool graph_merge_usages() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/graph_merge_usages");
+}
+
 // The colour passes' pipelines specialized for what the frame does not have (bits): 1 no decal, 2 no reflection probe,
 // 8 no omni light, 16 no spot light in the light cluster, 4 no directional light, 32 no shadowed omni or spot light
 // (their code is not compiled; it would not run; the values it could have changed pass fellow_keep; decision 0057, all
@@ -1698,6 +1705,7 @@ struct Stats {
 	SafeNumeric<uint64_t> rd_segment_full_barriers; // debug/segment_barriers 2: full barriers at the start of command buffers
 	SafeNumeric<uint64_t> rd_graph_segment_hazards; // uses of a resource written in an earlier graph of the frame, with its usage unchanged (no barrier from the usage tracking)
 	SafeNumeric<uint64_t> rd_graph_visibility_barriers; // reads given a memory barrier for a stage the last write was not made visible to (decision 0062)
+	SafeNumeric<uint64_t> rd_graph_usage_conflicts; // a resource's second usage in one compute or draw list (decision 0445)
 	SafeNumeric<uint64_t> rd_graph_draw_nsec; // draw lists replayed (vkCmd* calls)
 	SafeNumeric<uint64_t> rd_graph_draw_lists; // draw lists replayed
 	SafeNumeric<uint64_t> rd_graph_draw_bytes; // their instruction bytes
