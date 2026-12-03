@@ -71,6 +71,7 @@ public:
 	bool fellow_shadow_max_mip = false; // FellowEngine: the directional shadow max pyramid matches this frame's atlas
 	bool fellow_positional_shadow_max_mip = false; // FellowEngine: the positional atlas's pyramid matches its content
 	bool fellow_cluster_log_depth = false; // FellowEngine: the clusters of this render use logarithmic depth slices
+	bool fellow_positional_soft_half_taps = false; // FellowEngine (decision 0450): positional PCSS filters with every other tap
 	float fellow_lod_ortho_extent = 0.0; // FellowEngine shadow cache: > 0 = orthographic LOD over this world-space width
 	float screen_mesh_lod_threshold = 0.0;
 
@@ -128,6 +129,7 @@ private:
 		SCENE_DATA_FLAGS_FELLOW_POSITIONAL_SHADOW_MAX_MIP = 1 << 16,
 		SCENE_DATA_FLAGS_FELLOW_BLENDED_ALPHA_ZERO_SKIP = 1 << 17,
 		SCENE_DATA_FLAGS_FELLOW_MICRO_SHADOWS = 1 << 18, // decision 0414
+		SCENE_DATA_FLAGS_FELLOW_POSITIONAL_SOFT_HALF_TAPS = 1 << 19, // decision 0450
 		SCENE_DATA_FLAGS_MAX
 	};
 

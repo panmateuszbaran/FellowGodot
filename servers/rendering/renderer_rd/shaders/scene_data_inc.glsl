@@ -28,6 +28,9 @@
 #define SCENE_DATA_FLAGS_FELLOW_BLENDED_ALPHA_ZERO_SKIP (1 << 17)
 // FellowEngine (rendering/fellow/shading/micro_shadows, decision 0414): the material's AO shadows grazing direct light.
 #define SCENE_DATA_FLAGS_FELLOW_MICRO_SHADOWS (1 << 18)
+// FellowEngine (rendering/fellow/shadows/positional_soft_half_taps_temporal, decision 0450): under a temporal filter the
+// omni and spot lights' soft shadows filter with every other tap.
+#define SCENE_DATA_FLAGS_FELLOW_POSITIONAL_SOFT_HALF_TAPS (1 << 19)
 
 struct SceneData {
 	mat4 projection_matrix;

@@ -277,6 +277,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/shadows/pcss_quad_search", false);
 	GLOBAL_DEF("rendering/fellow/shadows/max_mip_visible_region", false);
 	GLOBAL_DEF("rendering/fellow/shadows/positional_max_mip", true);
+	GLOBAL_DEF("rendering/fellow/shadows/positional_soft_half_taps_temporal", false); // decision 0450 (measured off, then decided)
 	GLOBAL_DEF("rendering/fellow/shadows/debug_disable_caster_culling", false);
 	// Shadow caster contribution culling (decision 0121): casters whose bounding sphere spans fewer than this many texels
 	// of a directional shadow cascade are not drawn into it (0: off).

@@ -1650,6 +1650,12 @@ void RendererSceneRenderRD::render_scene(const Ref<RenderSceneBuffers> &p_render
 		scene_data.camera_visible_layers = p_camera_data->visible_layers;
 		scene_data.taa_jitter = p_camera_data->taa_jitter;
 		scene_data.taa_frame_count = p_camera_data->taa_frame_count;
+		{
+			// FellowEngine (decision 0450): under a temporal filter the positional soft shadows filter with every other tap.
+			const RSE::ViewportScaling3DMode scaling = rb->get_scaling_3d_mode();
+			const bool temporal = rb->get_use_taa() || scaling == RSE::VIEWPORT_SCALING_3D_MODE_FSR2 || scaling == RSE::VIEWPORT_SCALING_3D_MODE_METALFX_TEMPORAL;
+			scene_data.fellow_positional_soft_half_taps = temporal && Fellow::shadow_positional_soft_half_taps();
+		}
 		scene_data.main_cam_transform = p_camera_data->main_transform;
 		scene_data.flip_y = !p_reflection_probe.is_valid();
 

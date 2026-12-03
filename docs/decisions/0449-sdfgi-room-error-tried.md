@@ -42,6 +42,7 @@ Bias / error in stops:
 | ambient cube, SDFGI's space | +0.23 / 0.38 | +0.46 / 0.56 | −0.33 / 0.39 |
 | ambient cube, the world's directions | +0.24 / 0.39 | +0.51 / 0.60 | −0.29 / 0.36 |
 | the environment's occlusion | +0.08 / 0.35 | +0.44 / 0.57 | −0.28 / 0.34 |
+| a march towards each probe (milestone 301, 12 steps) | +0.19 / 0.34 | +0.45 / 0.57 | −0.30 / 0.36 |
 
 On the RTX (job m300a, 1280 × 720; the same build as decision 0447's check): GI Lab's room 0.41 → 0.35 with the
 environment's occlusion, its sealed box (black in the reference) 0.0224 → 0.0026; GI Arcade 0.39 → 0.41 (the gallery
@@ -55,14 +56,23 @@ environment's occlusion, its sealed box (black in the reference) 0.0224 → 0.00
 * **The ambient cube** changed the floor by the window wall by under 5 %: the harmonics' ringing is not its light. In GI
   Lab it helped a little (0.41 → 0.39), in GI Arcade it hurt (0.33 → 0.36: the shutter room's ringing light had been
   making up for light it lacks).
-* **The environment's occlusion** (Godot's: each probe's visibility of the cells around it, flood-filled) is what takes
-  the floor's light away: the probes it hides are outside the room. In GI Lab the closest SDFGI gets (0.35, the sealed
-  box's leak an eighth); in GI Arcade a little worse; 0.07-0.10 ms at 1080p.
+* **The environment's occlusion** (Godot's: each probe's visibility of the cells around it, flood-filled) takes the
+  bands along the walls away and part of the floor's light: the probes it hides are outside the room. In GI Lab the
+  closest SDFGI gets (0.35, the sealed box's leak an eighth); in GI Arcade a little worse; 0.07-0.10 ms at 1080p.
 
 ## Decision
 
-REJECT both, removed. The room's remaining error is the probes' visibility, not their resolution near a point nor
-their harmonics' order; the environment's occlusion handles it where rooms are closed, at its cost, and stays the
-environment's choice (Godot's default, off): FellowEngine does not turn it on, since GI Arcade loses by it. A
-visibility of FellowEngine's own — the distance field marched from a point towards each of its probes, or a probe's
-depth as DDGI keeps it — would be the next attempt.
+REJECT both, removed. Part of the room's remaining error is the probes' visibility — the environment's occlusion
+handles that where rooms are closed, at its cost, and stays the environment's choice (Godot's default, off):
+FellowEngine does not turn it on, since GI Arcade loses by it.
+
+**Also tried (milestone 301): a visibility of FellowEngine's own** (`sdfgi/probe_visibility`, removed): the distance
+field marched from the point (lifted by the normal bias) towards each of its eight probes, sphere-traced up to 12 steps,
+to a cell short of the probe; a step within 0.2 cells of a solid hides the probe (its weight × 0.01, as the
+environment's occlusion). GI Lab's room 0.41 → 0.34 (bias +0.27 → +0.19: the bands along the walls' edges gone, as with
+the environment's occlusion), its first bounce 0.65 → 0.57; GI Arcade 0.33 → 0.36 (its gallery 0.64 → 0.74: the march
+sees its curtains as solid, as SDFGI's cells have them; decision 0437's covers are not in the gather). No better than
+the environment's occlusion, and more reads. The floor by the window wall, the largest error left, is not visibility
+either: per point the march, the occlusion and the cones disagree (the march halves some points and brightens others);
+its probes, 1.6 m up, see the window from inside the room, the floor at the wall's foot does not — parallax that only a
+trace from the point itself (the screen gather, decision 0308: GI Lab's room 0.17) removes.

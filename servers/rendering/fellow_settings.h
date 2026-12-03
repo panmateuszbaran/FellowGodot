@@ -1004,6 +1004,11 @@ inline bool shadow_max_mip_visible_region() {
 inline bool shadow_positional_max_mip() {
 	return shadows_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/positional_max_mip") && autotune_allows(TUNE_POSITIONAL_PYRAMID);
 }
+// Decision 0450: under a temporal filter (TAA, FSR 2/3, MetalFX's) the omni and spot lights' soft shadows (PCSS) filter
+// with every other tap of their kernel, the odd or the even ones by the frame. Read every frame.
+inline bool shadow_positional_soft_half_taps() {
+	return shadows_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/positional_soft_half_taps_temporal");
+}
 
 // PCSS of directional lights: penumbra radius = light angular size x (receiver - blocker distance), the parallel-light
 // formula. Stock uses the point-light formula (scaled by receiver / blocker distance from the cascade's near plane),
