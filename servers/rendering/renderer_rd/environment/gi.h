@@ -429,7 +429,7 @@ private:
 
 			float sky_irradiance_border_size[2];
 			uint32_t store_ambient_texture;
-			uint32_t pad;
+			float fellow_probe_to_uvw = 0.0f; // FellowEngine (decision 0452): > 0, the probe pass writes each probe's gather weight (was padding)
 		};
 
 		SdfgiIntegrateShaderRD integrate;
@@ -652,6 +652,7 @@ public:
 		RID occlusion_texture;
 		RID occlusion_data;
 		RID ambient_texture; //integrates with volumetric fog
+		RID fellow_probe_weight; // FellowEngine (decision 0452): each probe's weight in the gather (decision 0447), per cascade
 
 		RID lightprobe_history_scroll; //used for scrolling lightprobes
 		RID lightprobe_average_scroll; //used for scrolling lightprobes

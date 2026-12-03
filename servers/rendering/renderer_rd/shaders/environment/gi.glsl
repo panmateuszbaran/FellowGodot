@@ -44,6 +44,8 @@ layout(rgba16f, set = 0, binding = 9) uniform restrict writeonly image2D ambient
 layout(rgba16f, set = 0, binding = 10) uniform restrict writeonly image2D reflection_buffer;
 
 layout(set = 0, binding = 11) uniform texture2DArray lightprobe_texture;
+// FellowEngine (decision 0452): each probe's weight in the gather (decision 0447), written by SDFGI's probe pass.
+layout(set = 0, binding = 20) uniform texture2DArray fellow_probe_weight;
 
 layout(set = 0, binding = 12) uniform texture2D depth_buffer;
 layout(set = 0, binding = 13) uniform texture2D normal_roughness_buffer;
@@ -231,10 +233,11 @@ void sdfvoxel_gi_process(uint cascade, vec3 cascade_pos, vec3 cam_pos, vec3 cam_
 #ifdef FELLOW_SDFGI_SKIP_EMBEDDED
 		// FellowEngine (decision 0447): a probe inside a solid (a wall, a slab, the ground) sees both of its sides — its
 		// rays start past SDFGI's probe bias, out of thin solids either way — and lit a room's floor and ceiling near a
-		// sunlit wall with the outside; it weighs as an occluded probe.
-		if (textureLod(sampler3D(sdf_cascades[cascade], linear_sampler), probe_pos * sdfgi.probe_to_uvw, 0.0).r * 255.0 - 1.0 < 0.05) {
-			weight *= 0.01;
-		}
+		// sunlit wall with the outside; it weighs as an occluded probe. Decision 0452: the probe pass writes that weight
+		// once per probe (the distance field at the probe), in place of eight reads of the field at every pixel. A probe
+		// index past the cascade's edge read the field clamped to it, as the probe at the edge does.
+		ivec3 fellow_p = clamp(probe_posi, ivec3(0), ivec3(sdfgi.probe_axis_size - 1));
+		weight *= texelFetch(sampler2DArray(fellow_probe_weight, linear_sampler), ivec3(fellow_p.x + fellow_p.z * sdfgi.probe_axis_size, fellow_p.y, int(cascade)), 0).r;
 #endif
 
 		// Compute lightprobe occlusion

@@ -547,6 +547,15 @@ void GI::SDFGI::create(RID p_env, const Vector3 &p_world_position, uint32_t p_re
 		tf_ambient.texture_type = RD::TEXTURE_TYPE_2D_ARRAY;
 		//lightprobe texture is an octahedral texture
 		ambient_texture = create_clear_texture(tf_ambient, "SDFGI Ambient Texture");
+
+		// FellowEngine (decision 0452): each probe's weight in the gather (decision 0447), written by the probe pass;
+		// 1 (a probe outside every solid) until it first runs.
+		RD::TextureFormat tf_weight = tf_ambient;
+		tf_weight.format = RD::DATA_FORMAT_R32_SFLOAT;
+		tf_weight.usage_bits = RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT;
+		fellow_probe_weight = RD::get_singleton()->texture_create(tf_weight, RD::TextureView());
+		RD::get_singleton()->set_resource_name(fellow_probe_weight, "SDFGI Probe Weight (FellowEngine)");
+		RD::get_singleton()->texture_clear(fellow_probe_weight, Color(1, 1, 1, 1), 0, 1, 0, tf_weight.array_layers);
 	}
 
 	cascades_ubo = RD::get_singleton()->uniform_buffer_create(sizeof(SDFGI::Cascade::UBO) * SDFGI::MAX_CASCADES);
@@ -1141,6 +1150,15 @@ void GI::SDFGI::create(RID p_env, const Vector3 &p_world_position, uint32_t p_re
 			u.append_id(ambient_texture);
 			uniforms.push_back(u);
 		}
+		{
+			// FellowEngine (decision 0452): each probe's weight in the gather, written by MODE_PROCESS (15 and 16: the
+			// thin covers below).
+			RD::Uniform u;
+			u.uniform_type = RD::UNIFORM_TYPE_IMAGE;
+			u.binding = 17;
+			u.append_id(fellow_probe_weight);
+			uniforms.push_back(u);
+		}
 		// FellowEngine (decision 0437): the thin covers (FellowGICover3D; none: a count of 0).
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 15, RendererRD::FellowGICover::get_singleton()->get_ubo()));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 16, RendererRD::FellowGICover::get_singleton()->get_masks()));
@@ -1194,6 +1212,7 @@ GI::SDFGI::~SDFGI() {
 	RD::get_singleton()->free_rid(lightprobe_average_scroll);
 	RD::get_singleton()->free_rid(occlusion_data);
 	RD::get_singleton()->free_rid(ambient_texture);
+	RD::get_singleton()->free_rid(fellow_probe_weight); // FellowEngine (decision 0452)
 
 	RD::get_singleton()->free_rid(cascades_ubo);
 
@@ -1468,6 +1487,10 @@ void GI::SDFGI::update_probes(RID p_env, SkyRD::Sky *p_sky) {
 	}
 
 	render_pass++;
+
+	// FellowEngine (decision 0452): each probe's weight in the gather (decision 0447) written here, once per probe; the
+	// gather's own expression for the probe's coordinate (probe_to_uvw).
+	push_constant.fellow_probe_to_uvw = Fellow::sdfgi_skip_embedded_probes() ? float(1.0 / float(probe_axis_count - 1)) : 0.0f;
 
 	RD::ComputeListID compute_list = RD::get_singleton()->compute_list_begin();
 	RD::get_singleton()->compute_list_bind_compute_pipeline(compute_list, gi->sdfgi_shader.integrate_pipeline[SDFGIShader::INTEGRATE_MODE_PROCESS].get_rid());
@@ -4445,6 +4468,18 @@ void GI::process_gi(Ref<RenderSceneBuffersRD> p_render_buffers, const RID *p_nor
 				u.binding = 11;
 				if (use_sdfgi) {
 					u.append_id(sdfgi->lightprobe_texture);
+				} else {
+					u.append_id(texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_2D_ARRAY_WHITE));
+				}
+				uniforms.push_back(u);
+			}
+			{
+				// FellowEngine (decision 0452): each probe's weight in the gather (decision 0447).
+				RD::Uniform u;
+				u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+				u.binding = 20;
+				if (use_sdfgi) {
+					u.append_id(sdfgi->fellow_probe_weight);
 				} else {
 					u.append_id(texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_2D_ARRAY_WHITE));
 				}

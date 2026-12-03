@@ -46,6 +46,10 @@ layout(rgba32i, set = 0, binding = 13) uniform restrict iimage2D lightprobe_aver
 
 layout(rgba16f, set = 0, binding = 14) uniform restrict writeonly image2DArray lightprobe_ambient_texture;
 
+// FellowEngine (decision 0452): each probe's weight in the gather (gi.glsl, decision 0447), written once per probe (15
+// and 16: the thin covers above).
+layout(r32f, set = 0, binding = 17) uniform restrict writeonly image2DArray fellow_probe_weight;
+
 #ifdef USE_RADIANCE_OCTMAP_ARRAY
 layout(set = 1, binding = 0) uniform texture2DArray sky_irradiance;
 #else
@@ -83,7 +87,7 @@ layout(push_constant, std430) uniform Params {
 
 	vec2 sky_irradiance_border_size;
 	bool store_ambient_texture;
-	uint pad;
+	float fellow_probe_to_uvw; // FellowEngine (decision 0452): > 0, MODE_PROCESS writes each probe's gather weight
 }
 params;
 
@@ -248,6 +252,13 @@ void main() {
 
 	vec3 probe_pos = cascades.data[params.cascade].offset + vec3(probe_cell) * probe_cell_size;
 	vec3 pos_to_uvw = 1.0 / params.grid_size;
+
+	if (params.fellow_probe_to_uvw > 0.0) {
+		// FellowEngine (decision 0452): a probe inside a solid weighs as an occluded probe in the gather (decision 0447);
+		// the distance field read at the probe as the gather read it at each of its pixels, once here.
+		float fellow_weight = textureLod(sampler3D(sdf_cascades[params.cascade], linear_sampler), vec3(probe_cell) * params.fellow_probe_to_uvw, 0.0).r * 255.0 - 1.0 < 0.05 ? 0.01 : 1.0;
+		imageStore(fellow_probe_weight, ivec3(pos, params.cascade), vec4(fellow_weight));
+	}
 
 	for (uint i = 0; i < SH_SIZE * 3; i++) {
 		sh_accum[probe_index].c[i] = 0.0;
