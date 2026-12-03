@@ -1561,6 +1561,7 @@ private:
 	RID fellow_vsm_local_pool;
 	HashMap<ObjectID, FellowVSMPool> fellow_vsm_local_pools;
 	LocalVector<RID> fellow_vsm_local_slot_lights; // the light instances given a map by the last frame set
+	Callable fellow_vsm_local_pending; // decision 0461: the requests read back after the transparent pass
 	void _fellow_vsm_local_begin(RenderDataRD *p_render_data);
 	void _fellow_vsm_local_mark(const RenderDataRD *p_render_data);
 	void _fellow_vsm_local_append_passes(RenderDataRD *p_render_data);

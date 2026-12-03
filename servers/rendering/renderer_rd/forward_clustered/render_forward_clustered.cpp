@@ -5833,6 +5833,7 @@ void RenderForwardClustered::_fellow_vsm_local_begin(RenderDataRD *p_render_data
 		lm.range = fm.range;
 		lm.flags = fm.face >= 0 ? 3 : 1;
 		lm.texel0 = 2.0f * fm.tan_half / float(Fellow::VSM_LOCAL_PAGES * Fellow::VSM_PAGE);
+		lm.light_size = fm.light_size;
 	}
 	fellow_vsm->upload_local(h, maps, table_ptrs, f->map_count);
 
@@ -5858,8 +5859,12 @@ void RenderForwardClustered::_fellow_vsm_local_mark(const RenderDataRD *p_render
 	for (int s = 0; s < Fellow::VSM_LOCAL_MAX_MAPS; s++) {
 		map_ids.write[s] = s < f->map_count ? int32_t(f->maps[s].map_id) : 0;
 	}
+	if (fellow_vsm_local_pending.is_valid()) {
+		fellow_vsm->read_local_requests(fellow_vsm_local_pending); // (one left over: a render without its transparent pass)
+	}
 	fellow_vsm->mark_local(rb->get_depth_texture(0), rb->get_internal_size(), _fellow_jittered_projection(p_render_data));
-	fellow_vsm->read_local_requests(callable_mp_static(&RenderForwardClustered::_fellow_vsm_local_readback).bind(uint64_t(rb->get_instance_id()), f->frame, f->state_id, map_ids));
+	// (read back after the transparent pass: the colour passes ask for the pages their soft shadows' filter needs, decision 0461)
+	fellow_vsm_local_pending = callable_mp_static(&RenderForwardClustered::_fellow_vsm_local_readback).bind(uint64_t(rb->get_instance_id()), f->frame, f->state_id, map_ids);
 }
 
 void RenderForwardClustered::_fellow_vsm_local_readback(const Vector<uint8_t> &p_data, uint64_t p_buffers, uint64_t p_frame, uint32_t p_state_id, const PackedInt32Array &p_map_ids) {
@@ -8637,6 +8642,10 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		_fellow_prepare_request(); // decision 0068
 	}
 	_fellow_vsm_read_requests(); // (milestone 262)
+	if (fellow_vsm_local_pending.is_valid() && fellow_vsm) {
+		fellow_vsm->read_local_requests(fellow_vsm_local_pending); // decision 0461
+	}
+	fellow_vsm_local_pending = Callable();
 
 	RD::get_singleton()->draw_command_end_label();
 
@@ -10979,6 +10988,12 @@ RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_rend
 		u_local_pool.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
 		u_local_pool.append_id(colour_pass && fellow_vsm_local_active && fellow_vsm_local_pool.is_valid() ? fellow_vsm_local_pool : fellow_vsm->get_dummy_pool());
 		uniforms.push_back(u_local_pool);
+		// Decision 0461: the local maps' request bits, added to by the colour passes (a placeholder elsewhere).
+		RD::Uniform u_local_requests;
+		u_local_requests.binding = 63;
+		u_local_requests.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
+		u_local_requests.append_id(colour_pass && fellow_vsm_local_active ? fellow_vsm->get_local_request_buffer() : fellow_vsm->get_dummy_requests());
+		uniforms.push_back(u_local_requests);
 		if (p_fellow_vsm_pass) {
 			// (1: the static layers, pool A; 2: the pages read, pool B; 3 + k: a spot light's map's pass k, decision 0459)
 			const bool local = p_fellow_vsm_pass >= 3;

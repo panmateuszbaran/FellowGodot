@@ -3,11 +3,18 @@ extends SceneTree
 # 3 cm slats, a lattice of 2 cm bars, thin poles, a box, a ball) through the shadow atlas (stock: 1024 texels a side by
 # default), through the light's virtual map, and through the atlas at 8192 (a 16384 atlas, one shadow per quadrant: the
 # reference). Saves the frame after --frames frames and prints the virtual maps' counters.
-#   godot --path benchmarks/tools/spot_vsm -s spot_vsm.gd -- --mode=stock|vsm|ref --view=wide|fence|lattice|far|seam
+#   godot --path benchmarks/tools/spot_vsm -s spot_vsm.gd -- --mode=stock|vsm|ref|ball --view=wide|fence|lattice|far|seam
 #         [--frames=40] [--soft=1: the light sized 0.2 m] [--move=1: the ball moves] [--two=1: a second spot light]
-#         [--omni=1: an omni light 3.2 m over the floor in place of the spot light, and a row of poles whose shadows
+#         [--energy=<multiplier>] [--omni=1: an omni light 3.2 m over the floor in place of the spot light, and a row of poles whose shadows
 #         cross its cube's faces (milestone 309, decision 0460; --view=seam looks at them)]
 #         --out=<png>
+# --mode=ball (milestone 310, decision 0461): the soft shadows' reference — 64 lights without a size spread through the
+# light's ball (radius 0.2 m), each 1/64 of its energy, their shadows from the atlas (16384, 64 shadows of 2048). With
+# --omni=1 the omni lights' paraboloids lose much of the lattice's 2 cm bars at 2048 texels: compare shadow factors (an
+# arm over the same arm with --noshadow=1) with --ballspot=1 instead — 64 spot lights pointing down from the omni light's
+# ball (75 degree cones), whose atlas maps keep the bars (--batch=0|1: every other light, through the virtual maps, for a
+# second reference: the two halves added less --nolight=1's picture); --downspot=1: one sized spot light pointing down
+# from the omni light's place.
 var _frames := 0
 var _out := ""
 var _n := 40
@@ -15,6 +22,12 @@ var _mode := "stock"
 var _move := false
 var _two := false
 var _omni := false
+var _ballspot := false
+var _downspot := false
+var _noshadow := false
+var _batch := -1
+var _nolight := false
+var _energy := 1.0 # (a multiplier: --energy=0.25 keeps the floor under the omni light below white)
 var _ball: MeshInstance3D
 func _init() -> void:
 	var view := "wide"
@@ -36,10 +49,26 @@ func _init() -> void:
 			_two = true
 		elif a == "--omni=1":
 			_omni = true
+		elif a == "--ballspot=1":
+			_ballspot = true
+		elif a == "--downspot=1":
+			_downspot = true
+		elif a == "--noshadow=1":
+			_noshadow = true
+		elif a.begins_with("--batch="):
+			_batch = int(a.substr(8))
+		elif a == "--nolight=1":
+			_nolight = true
+		elif a.begins_with("--energy="):
+			_energy = float(a.substr(9))
 	ProjectSettings.set_setting("rendering/fellow/shadows/virtual/local_lights", _mode == "vsm")
 	if _mode == "ref":
 		get_root().positional_shadow_atlas_size = 16384
 		get_root().set_positional_shadow_atlas_quadrant_subdiv(0, Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_1)
+	if _mode == "ball":
+		get_root().positional_shadow_atlas_size = 16384
+		for q in 4:
+			get_root().set_positional_shadow_atlas_quadrant_subdiv(q, Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_16)
 	var root3d := Node3D.new()
 	get_root().add_child(root3d)
 	var env := WorldEnvironment.new()
@@ -87,25 +116,49 @@ func _init() -> void:
 	root3d.add_child(ball)
 	_ball = ball
 	_box(root3d, cm, Vector3(-2.5, 0.25, -1.5), Vector3(0.5, 0.5, 0.5))
-	if _omni:
-		var ol := OmniLight3D.new()
-		ol.omni_range = 14.0
-		ol.omni_attenuation = 0.5
-		ol.light_energy = 4.0
-		ol.shadow_enabled = true
-		ol.light_size = 0.2 if soft else 0.0
-		ol.position = Vector3(0.4, 3.2, -1.6)
-		root3d.add_child(ol)
-	else:
-		var sl := SpotLight3D.new()
-		sl.spot_range = 20.0
-		sl.spot_angle = 50.0
-		sl.spot_attenuation = 0.5
-		sl.light_energy = 6.0
-		sl.shadow_enabled = true
-		sl.light_size = 0.2 if soft else 0.0
-		root3d.add_child(sl)
-		sl.look_at_from_position(Vector3(0.3, 6.0, 4.0), Vector3(0, 0, -3.0))
+	var count := 64 if (_mode == "ball" or _ballspot) and not _downspot else 1
+	if _nolight:
+		count = 0
+	for k in count:
+		if _batch >= 0 and (k % 2) != _batch:
+			continue
+		# (the ball's points: radii decorrelated from the directions' index, as decision 0456's reference)
+		var off := Vector3.ZERO
+		if count > 1:
+			var r := 0.2 * pow(fposmod((k + 0.5) * 0.6180339887, 1.0), 1.0 / 3.0)
+			var zz := 1.0 - 2.0 * (k + 0.5) / count
+			var ph := k * 2.399963 * 7.0
+			var rr := sqrt(max(0.0, 1.0 - zz * zz))
+			off = Vector3(rr * cos(ph), zz, rr * sin(ph)) * r
+		if _ballspot or _downspot:
+			var bl := SpotLight3D.new()
+			bl.light_size = 0.2 if _downspot else 0.0
+			bl.spot_range = 14.0
+			bl.spot_angle = 75.0
+			bl.spot_attenuation = 0.0
+			bl.light_energy = 4.0 * _energy / count
+			bl.shadow_enabled = not _noshadow
+			root3d.add_child(bl)
+			bl.look_at_from_position(Vector3(0.4, 3.2, -1.6) + off, Vector3(0.4, 0.0, -1.6) + off, Vector3(0, 0, -1))
+		elif _omni:
+			var ol := OmniLight3D.new()
+			ol.omni_range = 14.0
+			ol.omni_attenuation = 0.5
+			ol.light_energy = 4.0 * _energy / count
+			ol.shadow_enabled = not _noshadow
+			ol.light_size = 0.2 if (soft and count == 1) else 0.0
+			ol.position = Vector3(0.4, 3.2, -1.6) + off
+			root3d.add_child(ol)
+		else:
+			var sl := SpotLight3D.new()
+			sl.spot_range = 20.0
+			sl.spot_angle = 50.0
+			sl.spot_attenuation = 0.5
+			sl.light_energy = 6.0 * _energy / count
+			sl.shadow_enabled = true
+			sl.light_size = 0.2 if (soft and count == 1) else 0.0
+			root3d.add_child(sl)
+			sl.look_at_from_position(Vector3(0.3, 6.0, 4.0) + off, Vector3(0, 0, -3.0) + off)
 	if _two:
 		var s2 := SpotLight3D.new()
 		s2.spot_range = 20.0

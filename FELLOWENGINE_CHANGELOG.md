@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 310 — sized lights' soft shadows through virtual maps (2026-12-03)
+
+- Decision 0461: under `rendering/fellow/shadows/virtual/local_lights` (off) omni and spot lights with a size cast soft
+  shadows through their virtual maps: PCSS in the map's tangent space, the blockers searched on a coarse mip against the
+  receiver's plane, the penumbra filtered on the mip that fits it; the colour pass asks for the pages its filter misses.
+  Against 64 points through the light's ball (lavapipe): a lattice under a sized spot light 4.04 → 1.51 levels off on
+  average, a fence 9.78 → 2.29; decision 0457's scene 0.26 → 0.22 (omni), 1.10 → 0.89 (spot). Every shadowed local
+  light of the showcase (the osteria's chandelier) can now use the maps.
+- The regression suite: `vsm_local` takes `soft_lights`.
+
 ## Milestone 309 — omni lights' shadows through virtual maps (2026-12-03)
 
 - Decision 0460: under `rendering/fellow/shadows/virtual/local_lights` (off) omni lights without a size get six virtual

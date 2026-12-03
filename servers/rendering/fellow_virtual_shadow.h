@@ -354,6 +354,7 @@ struct VSMLocalMap {
 	float z_near = 0.025f;
 	float range = 1.0f;
 	int face = -1; // -1 a spot light's map; 0-5 an omni light's face (+X, -X, +Y, -Y, +Z, -Z in the light's space)
+	float light_size = 0.0f; // decision 0461: the light's radius times its shadow blur (soft shadows), else 0
 	LocalVector<uint32_t> table; // VSM_LOCAL_MAP_ENTRIES: 0 none, else the physical page + 1 (| VSM_ENTRY_DRAWN)
 };
 

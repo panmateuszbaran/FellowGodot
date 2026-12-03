@@ -938,7 +938,7 @@ struct FellowVSMLocalMap {
 	float range;
 	uint flags; // 1: valid; 2: a cube face
 	float texel0; // mip 0's texel per metre of depth
-	float pad0;
+	float light_size; // decision 0461: the light's radius (m) where its shadows are soft, else 0
 	float pad1;
 	float pad2;
 };
@@ -949,6 +949,11 @@ layout(set = 1, binding = 61, std430) restrict readonly buffer FellowVSMLocalBuf
 }
 fellow_vsm_local;
 layout(set = 1, binding = 62) uniform utexture2D fellow_vsm_local_pool;
+// Decision 0461: the local maps' request bits, which the colour passes add to (the pages their soft shadows' filter needs).
+layout(set = 1, binding = 63, std430) restrict buffer FellowVSMLocalRequests {
+	uint bits[];
+}
+fellow_vsm_local_requests;
 
 #endif
 

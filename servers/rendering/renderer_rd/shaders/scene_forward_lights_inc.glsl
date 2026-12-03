@@ -1353,13 +1353,13 @@ void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 		// FellowEngine (milestone 309, decision 0460): the light's cube of virtual maps where their pages are resident — the
 		// face of the light-space axis the point is farthest along (face 5, -Z, is the light's own space).
 		float fellow_vl = -1.0;
-		if (sc_fellow_vsm_local() && omni_lights.data[idx].pad[0] > 0.5 && !(sc_use_light_soft_shadows() && FELLOW_SHO(soft_shadow_size) > 0.0)) {
+		if (sc_fellow_vsm_local() && omni_lights.data[idx].pad[0] > 0.5) {
 			uint fellow_base = uint(omni_lights.data[idx].pad[0] + 0.5) - 1u;
 			if (fellow_base + 5u < fellow_vsm_local.header.count) {
 				vec3 fellow_ll = (fellow_vsm_local.maps[fellow_base + 5u].view_to_light * vec4(vertex, 1.0)).xyz;
 				vec3 fellow_la = abs(fellow_ll);
 				uint fellow_face = (fellow_la.x >= fellow_la.y && fellow_la.x >= fellow_la.z) ? (fellow_ll.x > 0.0 ? 0u : 1u) : (fellow_la.y >= fellow_la.z ? (fellow_ll.y > 0.0 ? 2u : 3u) : (fellow_ll.z > 0.0 ? 4u : 5u));
-				fellow_vl = fellow_vsm_local_shadow(fellow_base + fellow_face, vertex, cross(vertex_ddx, vertex_ddy), vec3(normal));
+				fellow_vl = fellow_vsm_local_shadow(fellow_base + fellow_face, vertex, cross(vertex_ddx, vertex_ddy), vec3(normal), taa_frame_count);
 			}
 		}
 		if (fellow_vl >= 0.0) {
@@ -1879,8 +1879,8 @@ void light_process_spot(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 #ifdef FELLOW_VSM_LOCAL_AVAILABLE
 		// FellowEngine (milestone 308, decision 0459): the light's virtual map where its pages are resident.
 		float fellow_vl = -1.0;
-		if (sc_fellow_vsm_local() && spot_lights.data[idx].pad[0] > 0.5 && !(sc_use_light_soft_shadows() && FELLOW_SHS(soft_shadow_size) > 0.0)) {
-			fellow_vl = fellow_vsm_local_shadow(uint(spot_lights.data[idx].pad[0] + 0.5) - 1u, vertex, cross(vertex_ddx, vertex_ddy), vec3(normal));
+		if (sc_fellow_vsm_local() && spot_lights.data[idx].pad[0] > 0.5) {
+			fellow_vl = fellow_vsm_local_shadow(uint(spot_lights.data[idx].pad[0] + 0.5) - 1u, vertex, cross(vertex_ddx, vertex_ddy), vec3(normal), taa_frame_count);
 		}
 		if (fellow_vl >= 0.0) {
 			shadow = mix(half(1.0), half(fellow_vl), half(FELLOW_LS(shadow_opacity)));

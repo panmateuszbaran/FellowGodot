@@ -99,13 +99,14 @@
    "same_as": "stock_soft"
   },
   "vsm_local": {
-   "comment": "Decision 0459: spot lights' shadows through their virtual maps (sharp at every distance; the moving ball's pages drawn again, the pillar hidden and the crate moved in pos_cache taken out of the static pages).",
+   "comment": "Decisions 0459-0461: spot and omni lights' shadows through their virtual maps (sharp at every distance; the moving ball's pages drawn again, the pillar hidden and the crate moved in pos_cache taken out of the static pages; soft_lights' sized lights soft through the pages).",
    "settings": {
     "rendering/fellow/shadows/virtual/local_lights": true
    },
    "scenes": [
     "spot_shadows",
-    "pos_cache"
+    "pos_cache",
+    "soft_lights"
    ]
   },
   "post": {

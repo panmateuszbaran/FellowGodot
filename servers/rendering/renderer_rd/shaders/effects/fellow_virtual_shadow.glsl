@@ -196,7 +196,7 @@ struct FellowVSMLocalMap {
 	float range;
 	uint flags;
 	float texel0;
-	float pad0;
+	float light_size;
 	float pad1;
 	float pad2;
 };
@@ -260,6 +260,26 @@ void main() {
 			for (int x = a.x; x <= b.x; x++) {
 				uint index = base + uint(y * side + x);
 				atomicOr(requests.bits[index >> 5], 1u << (index & 31u));
+			}
+		}
+		// Decision 0461: a light with a size — its soft shadows' blocker search, on the mip fitting its radius (as the colour
+		// passes choose them), within that radius and two texels.
+		float size = local_maps.maps[i].light_size;
+		if (size > 0.0) {
+			float r_s = size * (1.0 / (0.3 * d) - 1.0 / d);
+			int ms = clamp(int(ceil(log2(max(r_s / (8.0 * local_maps.maps[i].texel0), 1e-8)))), m, 6);
+			int sides = 64 >> ms;
+			float res_s = float(8192 >> ms);
+			vec2 tcs = (t * 0.5 + 0.5) * res_s;
+			float reach = r_s * 0.5 / local_maps.maps[i].tan_half * res_s + 2.0;
+			ivec2 sa = clamp(ivec2(floor(tcs - reach)) >> 7, ivec2(0), ivec2(sides - 1));
+			ivec2 sb = clamp(ivec2(floor(tcs + reach)) >> 7, ivec2(0), ivec2(sides - 1));
+			uint bases = i * 171u * 32u + uint(mip_offset[ms]);
+			for (int y = sa.y; y <= sb.y; y++) {
+				for (int x = sa.x; x <= sb.x; x++) {
+					uint index = bases + uint(y * sides + x);
+					atomicOr(requests.bits[index >> 5], 1u << (index & 31u));
+				}
 			}
 		}
 	}

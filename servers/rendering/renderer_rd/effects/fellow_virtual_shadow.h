@@ -85,7 +85,8 @@ public:
 		float range = 1.0f;
 		uint32_t flags = 0; // 1: valid; 2: a cube face (its square, not a cone, is lit)
 		float texel0 = 0.0f; // mip 0's texel (m) per metre of depth along the light: 2 tan_half / 8192
-		float pad[3] = {};
+		float light_size = 0.0f; // decision 0461: the light's radius times its shadow blur where its shadows are soft, else 0
+		float pad[2] = {};
 	};
 	static constexpr uint32_t LOCAL_BUFFER_SIZE = sizeof(LocalHeader) + LOCAL_MAX_MAPS * sizeof(LocalMap) + LOCAL_MAX_MAPS * LOCAL_MAP_ENTRIES * 4;
 	static constexpr uint32_t LOCAL_REQUEST_WORDS = LOCAL_MAX_MAPS * LOCAL_MAP_WORDS;

@@ -1251,13 +1251,58 @@ vec3 fellow_irid_fresnel = vec3(0.0);
 #define FELLOW_MICRO_SHADOWS_POSITIONAL
 float fellow_micro_ao = 1.0;
 
-// FellowEngine (milestone 308, decision 0459): a spot light's shadow from its virtual map (map p_map), at the view-space
-// point p_vertex with the position's derivatives' cross product p_geo (the shading normal p_normal where it is
-// degenerate): the finest resident mip at or above the one the pixel's size asks for, a bilinear comparison of its four
-// nearest texels; -1 where no such mip's pages are resident (the shadow atlas then).
+// FellowEngine (milestones 308-310, decisions 0459-0461): a spot light's (or an omni light's face's) shadow from its
+// virtual map p_map, at the view-space point p_vertex with the position's derivatives' cross product p_geo (the shading
+// normal p_normal where it is degenerate); -1 where the pages it needs are not resident (the shadow atlas then).
+// Without a size: the finest resident mip at or above the one the pixel's size asks for, a bilinear comparison of its
+// four nearest texels. With one (decision 0461): PCSS in the map's tangent space — blockers searched on a coarse mip
+// within the radius the light's size gives blockers down to 0.3 of the receiver's depth, each tap compared with the
+// receiver's plane (not its own surface); the penumbra from the blockers' mean depth, filtered on the mip that fits it.
+// Pages the filter finds missing are asked for (binding 63), read back with the depth pre-pass's.
 #define FELLOW_VSM_LOCAL_AVAILABLE
-float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_normal) {
-	const int mip_offset[7] = int[](0, 4096, 5120, 5376, 5440, 5456, 5460);
+const int fellow_vsm_mip_offset[7] = int[](0, 4096, 5120, 5376, 5440, 5456, 5460);
+
+// 1 / the depth stored at a texel of mip p_m (0: no caster), -1 where its page is not resident.
+float fellow_vsm_local_texel(uint p_base, int p_m, ivec2 p_t) {
+	int res = 8192 >> p_m;
+	int side = 64 >> p_m;
+	ivec2 t = clamp(p_t, ivec2(0), ivec2(res - 1));
+	ivec2 pg = t >> 7;
+	uint e = fellow_vsm_local.table[p_base + uint(fellow_vsm_mip_offset[p_m] + pg.y * side + pg.x)];
+	if (e == 0u) {
+		return -1.0;
+	}
+	uint phys = (e & 0x00ffffffu) - 1u;
+	uint pool_pages = fellow_vsm_local.header.pool_pages;
+	ivec2 pt = ivec2(int(phys % pool_pages), int(phys / pool_pages)) * 128 + (t & 127);
+	return uintBitsToFloat(texelFetch(usampler2D(fellow_vsm_local_pool, SAMPLER_NEAREST_CLAMP), pt, 0).r);
+}
+
+// The page under uv at mip p_m asked for (the colour passes' own requests).
+void fellow_vsm_local_ask(uint p_map, int p_m, vec2 p_uv) {
+	int side = 64 >> p_m;
+	ivec2 pg = clamp(ivec2(floor(p_uv * float(side))), ivec2(0), ivec2(side - 1));
+	uint index = p_map * 171u * 32u + uint(fellow_vsm_mip_offset[p_m] + pg.y * side + pg.x);
+	atomicOr(fellow_vsm_local_requests.bits[index >> 5], 1u << (index & 31u));
+}
+
+// The share of a bilinear footprint at uv (mip p_m) lit against 1 / depth p_inv_ref; -1 where a page is missing.
+float fellow_vsm_local_bilinear(uint p_base, int p_m, vec2 p_uv, float p_inv_ref) {
+	vec2 tc = p_uv * float(8192 >> p_m) - 0.5;
+	ivec2 i0 = ivec2(floor(tc));
+	vec2 f = tc - vec2(i0);
+	float lit[4];
+	for (int k = 0; k < 4; k++) {
+		float s = fellow_vsm_local_texel(p_base, p_m, i0 + ivec2(k & 1, k >> 1));
+		if (s < 0.0) {
+			return -1.0;
+		}
+		lit[k] = s <= p_inv_ref ? 1.0 : 0.0;
+	}
+	return mix(mix(lit[0], lit[1], f.x), mix(lit[2], lit[3], f.x), f.y);
+}
+
+float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_normal, float p_taa_frame_count) {
 	if (p_map >= fellow_vsm_local.header.count || (fellow_vsm_local.maps[p_map].flags & 1u) == 0u) {
 		return -1.0;
 	}
@@ -1277,8 +1322,87 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 	vec3 ln = mat3(to_light) * n;
 	vec3 to_l = -lp / length(lp);
 	float nl = dot(ln, to_l);
-	uint pool_pages = fellow_vsm_local.header.pool_pages;
 	uint base = p_map * 5461u;
+	float size = fellow_vsm_local.maps[p_map].light_size;
+	float k_uv = 0.5 / tan_half; // tangent space (x / depth) to the map's uv, about its centre
+
+	if (size > 0.0) {
+		// The receiver, offset along its normal by 1.5 of the pixel's mip's texels, and its plane.
+		float texel_m0 = d * texel0 * exp2(float(m0));
+		vec3 q = lp + ln * (texel_m0 * 1.5 * clamp(1.0 - nl, 0.0, 1.0));
+		float dq = -q.z;
+		if (dq <= 0.0) {
+			return -1.0;
+		}
+		vec2 t_r = q.xy / dq;
+		float c = dot(ln, q);
+		float ang = fract(52.9829189 * fract(dot(gl_FragCoord.xy + vec2(p_taa_frame_count * 5.588238), vec2(0.06711056, 0.00583715)))) * 6.2831853;
+		mat2 rot = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang)));
+
+		// The blocker search (its mip's pages marked with the pixel's own).
+		float r_s = size * (1.0 / (0.3 * dq) - 1.0 / dq);
+		int m_s = clamp(int(ceil(log2(max(r_s / (8.0 * texel0), 1e-8)))), m0, 6);
+		float bias_s = 1.5 * dq * texel0 * exp2(float(m_s));
+		float sum = 0.0;
+		float found = 0.0;
+		for (int i = 0; i < 16; i++) {
+			float rr = sqrt((float(i) + 0.5) / 16.0);
+			float th = float(i) * 2.3999632;
+			vec2 tt = t_r + rot * vec2(cos(th), sin(th)) * (rr * r_s);
+			vec2 uv = tt * k_uv + 0.5;
+			float s = fellow_vsm_local_texel(base, m_s, ivec2(floor(uv * float(8192 >> m_s))));
+			if (s < 0.0) {
+				fellow_vsm_local_ask(p_map, m_s, uv);
+				return -1.0;
+			}
+			if (s > 0.0) {
+				float db = 1.0 / s;
+				float den = dot(ln, vec3(tt, -1.0));
+				float dpl = abs(den) > 1e-6 ? c / den : dq;
+				float ref = (dpl > 0.0 ? min(dq, dpl) : dq) - bias_s;
+				if (db < ref) {
+					sum += db;
+					found += 1.0;
+				}
+			}
+		}
+		if (found == 0.0) {
+			return 1.0;
+		}
+		float d_b = sum / found;
+		float r_f = size * (1.0 / d_b - 1.0 / dq);
+		if (r_f > texel0 * exp2(float(m0))) {
+			// The filter, on the finest resident mip from the one whose texels are about a quarter of its radius.
+			int m_f = clamp(int(floor(log2(max(r_f / (4.0 * texel0), 1e-8)))), m0, m_s);
+			for (int m = m_f; m <= m_s; m++) {
+				float bias_f = 1.5 * dq * texel0 * exp2(float(m));
+				float lit = 0.0;
+				bool ok = true;
+				for (int i = 0; i < 16; i++) {
+					float rr = sqrt((float(i) + 0.5) / 16.0);
+					float th = float(i) * 2.3999632;
+					vec2 tt = t_r + rot * vec2(cos(th), sin(th)) * (rr * r_f);
+					vec2 uv = tt * k_uv + 0.5;
+					float den = dot(ln, vec3(tt, -1.0));
+					float dpl = abs(den) > 1e-6 ? c / den : dq;
+					float ref = (dpl > 0.0 ? dpl : dq) - bias_f;
+					float b = fellow_vsm_local_bilinear(base, m, uv, 1.0 / max(ref, 1e-4));
+					if (b < 0.0) {
+						fellow_vsm_local_ask(p_map, m, uv);
+						ok = false;
+						break;
+					}
+					lit += b;
+				}
+				if (ok) {
+					return lit / 16.0;
+				}
+			}
+			return -1.0;
+		}
+		// (a penumbra narrower than a texel: the hard comparison below)
+	}
+
 	for (int m = m0; m <= 6; m++) {
 		float texel = d * texel0 * exp2(float(m));
 		// The normal offset (more at grazing angles) and a texel's depth bias.
@@ -1287,30 +1411,10 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 		if (dq <= 0.0) {
 			return -1.0;
 		}
-		float inv_recv = 1.0 / max(dq - texel, 1e-4);
-		int res = 8192 >> m;
-		int side = 64 >> m;
 		// (milestone 309: a box filter two texels wide, the sun's map's, was further from the atlas at 8192 in every view)
-		vec2 tc = (q.xy / (dq * tan_half) * 0.5 + 0.5) * float(res) - 0.5;
-		ivec2 i0 = ivec2(floor(tc));
-		vec2 f = tc - vec2(i0);
-		float lit[4];
-		bool ok = true;
-		for (int k = 0; k < 4; k++) {
-			ivec2 t = clamp(i0 + ivec2(k & 1, k >> 1), ivec2(0), ivec2(res - 1));
-			ivec2 pg = t >> 7;
-			uint e = fellow_vsm_local.table[base + uint(mip_offset[m] + pg.y * side + pg.x)];
-			if (e == 0u) {
-				ok = false;
-				break;
-			}
-			uint phys = (e & 0x00ffffffu) - 1u;
-			ivec2 pt = ivec2(int(phys % pool_pages), int(phys / pool_pages)) * 128 + (t & 127);
-			uint s = texelFetch(usampler2D(fellow_vsm_local_pool, SAMPLER_NEAREST_CLAMP), pt, 0).r;
-			lit[k] = (s == 0u || uintBitsToFloat(s) <= inv_recv) ? 1.0 : 0.0;
-		}
-		if (ok) {
-			return mix(mix(lit[0], lit[1], f.x), mix(lit[2], lit[3], f.x), f.y);
+		float b = fellow_vsm_local_bilinear(base, m, (q.xy / dq) * k_uv + 0.5, 1.0 / max(dq - texel, 1e-4));
+		if (b >= 0.0) {
+			return b;
 		}
 	}
 	return -1.0;

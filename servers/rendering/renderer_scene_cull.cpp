@@ -4127,9 +4127,6 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 		if (type != RSE::LIGHT_SPOT && type != RSE::LIGHT_OMNI) {
 			continue;
 		}
-		if (RSG::light_storage->light_get_param(ins->base, RSE::LIGHT_PARAM_SIZE) > 0.0f) {
-			continue; // (a light with a size: its soft shadows from the shadow atlas)
-		}
 		Spot sp;
 		sp.light = ins;
 		sp.distance = p_cam_transform.origin.distance_squared_to(ins->transform.origin);
@@ -4254,6 +4251,10 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 		const float tan_half = omni ? 1.0f : Math::tan(Math::deg_to_rad(angle));
 		const float range = MAX(0.01f, float(RSG::light_storage->light_get_param(ins->base, RSE::LIGHT_PARAM_RANGE)));
 		const RID li = static_cast<InstanceLightData *>(ins->base_data)->instance;
+		// Decision 0461: a light with a size and a shadow blur casts soft shadows (as the atlas's PCSS takes them).
+		const float lsize = float(RSG::light_storage->light_get_param(ins->base, RSE::LIGHT_PARAM_SIZE));
+		const float blur = float(RSG::light_storage->light_get_param(ins->base, RSE::LIGHT_PARAM_SHADOW_BLUR));
+		const float soft_size = (lsize > 0.0f && blur > 0.0f) ? lsize * blur : 0.0f;
 		for (int k = 0; k < spots[i].maps; k++) {
 		FellowVSMLocalMapState &m = st->maps[slot_of[i] + k];
 		const int face = omni ? k : -1;
@@ -4281,6 +4282,7 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 			}
 		}
 		m.last_frame = frame;
+		m.light_size = soft_size;
 		}
 	}
 
@@ -4526,6 +4528,7 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 		fm.tan_half = m.tan_half;
 		fm.range = m.range;
 		fm.face = m.face;
+		fm.light_size = m.light_size;
 		fm.z_near = MIN(0.025f, m.range);
 		fm.table.resize(ENTRIES);
 		f.map_count = MAX(f.map_count, s + 1);
