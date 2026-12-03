@@ -65,6 +65,10 @@ uint fellow_dbg_dir_pcf = 0u; // PCSS: the filter loop ran (after the blocker se
 uint fellow_dbg_pos_call = 0u;
 uint fellow_dbg_pos_full = 0u;
 uint fellow_dbg_pos_uniform = 0u;
+// Positional soft shadows (PCSS, decision 0451): calls, blocker searches run, filter loops run.
+uint fellow_dbg_pcss_call = 0u;
+uint fellow_dbg_pcss_search = 0u;
+uint fellow_dbg_pcss_filter = 0u;
 // With bit 262144: omni/spot light loop iterations (the warp's lights), lights in the pixel's own mask, lights within
 // range (past the zero-attenuation skip), lights shaded (light_compute() reached).
 uint fellow_dbg_light_iter = 0u;
@@ -532,6 +536,31 @@ vec2 fellow_shadow_window_minmax(texture2D p_pyramid, vec2 p_uv, vec2 p_half_uv)
 
 vec2 fellow_shadow_box_minmax(vec2 p_uv, vec2 p_half_uv) {
 	return fellow_shadow_window_minmax(directional_shadow_max_mip, p_uv, p_half_uv);
+}
+// FellowEngine (rendering/fellow/shadows/positional_pcss_max_mip, decision 0451): the box of the positional atlas that holds
+// every direction within p_angle of the unit direction p_dir as an omni light's paraboloids map it (xy / (1 + |z|): the
+// stereographic projection of p_dir's hemisphere). A cap of the sphere maps to a disk; its diameter along p_dir's xy runs
+// from tan((alpha - angle) / 2) to tan((alpha + angle) / 2), alpha p_dir's angle from the hemisphere's pole. False where
+// the cap reaches the rim, where a tap could fall in the other paraboloid. The angle with a margin for the taps' rounding.
+bool fellow_omni_cap_box(vec3 p_dir, float p_angle, vec4 p_uv_rect, vec2 p_flip_offset, out vec2 r_center, out vec2 r_half) {
+	r_center = vec2(0.0);
+	r_half = vec2(0.0);
+	float t = p_angle * 1.01 + 1e-4;
+	float alpha = acos(clamp(abs(p_dir.z), 0.0, 1.0));
+	if (!(alpha + t < 0.5 * M_PI - 1e-3)) {
+		return false;
+	}
+	float r_hi = tan(0.5 * (alpha + t));
+	float r_lo = tan(0.5 * (alpha - t));
+	float l = length(p_dir.xy);
+	vec2 u = l > 1e-6 ? p_dir.xy / l : vec2(1.0, 0.0);
+	vec4 rect = p_uv_rect;
+	if (p_dir.z >= 0.0) {
+		rect.xy += p_flip_offset;
+	}
+	r_center = rect.xy + (u * (0.25 * (r_hi + r_lo)) + 0.5) * rect.zw;
+	r_half = vec2(0.25 * (r_hi - r_lo)) * abs(rect.zw);
+	return true;
 }
 #endif
 
@@ -1282,12 +1311,77 @@ void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 			tangent *= FELLOW_SHO(soft_shadow_size) * FELLOW_SHO(soft_shadow_scale);
 			bitangent *= FELLOW_SHO(soft_shadow_size) * FELLOW_SHO(soft_shadow_scale);
 
-			if (FELLOW_BATCH_TAPS_POS(sc_penumbra_shadow_samples())) {
-				SPEC_CONSTANT_LOOP_ANNOTATION
-				for (uint i = 0; i < sc_penumbra_shadow_samples(); i += FELLOW_TAP_BATCH) {
-					float d[FELLOW_TAP_BATCH];
-					[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
-						vec2 disk = disk_rotation * scene_data_block.data.penumbra_shadow_kernel[i + j].xy;
+			// FellowEngine (rendering/fellow/shadows/positional_pcss_max_mip, decision 0451): the blocker search below takes
+			// bilinear samples of directions within atan(size x scale / distance) of shadow_dir; where that cap stays in one
+			// paraboloid, its box of the atlas and the atlas's min/max pyramid decide as for the sun (decision 0005): no
+			// texel there closer to the light than the receiver, no blocker (1.0); every texel closer, the blocker average is
+			// at most their largest, which bounds the penumbra and the filter's cap; every texel of that closer than the
+			// biased receiver, every filter tap compares 0.
+			int fellow_pcss_decided = 0; // 1: no blocker, 2: in the umbra
+#ifdef FELLOW_SHADOW_MAX_MIP
+			const bool fellow_pcss_mm = sc_fellow_positional_max_mip() && bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_POSITIONAL_SHADOW_MAX_MIP) && bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_POSITIONAL_PCSS_MAX_MIP);
+			const float fellow_pcss_r = FELLOW_SHO(soft_shadow_size) * FELLOW_SHO(soft_shadow_scale) / max(shadow_len, 1e-6);
+			const float fellow_nb = length(normal_bias);
+			if (fellow_pcss_mm) {
+				vec2 fellow_c;
+				vec2 fellow_h;
+				if (fellow_omni_cap_box(shadow_dir, atan(fellow_pcss_r), base_uv_rect, flip_offset, fellow_c, fellow_h)) {
+					vec2 mm = fellow_shadow_window_minmax(positional_shadow_max_mip, fellow_c, fellow_h);
+					if (mm.y < z_norm - FELLOW_SHADOW_MAX_MIP_EPSILON) {
+						fellow_pcss_decided = 1;
+					} else if (mm.x > z_norm + FELLOW_SHADOW_MAX_MIP_EPSILON && mm.y < 1.0 - 1e-6 && fellow_nb < 0.5) {
+						float fellow_pmax = max(abs((mm.x - z_norm) / (1.0 - mm.x)), abs((mm.y - z_norm) / (1.0 - mm.y)));
+						// (the filter's taps: directions within atan(r x penumbra) of shadow_dir, then moved by the normal bias,
+						// which turns two directions apart by at most asin(their chord / (1 - |bias|)))
+						float fellow_a = atan(fellow_pcss_r * fellow_pmax) / (1.0 - fellow_nb);
+						if (fellow_a < 1.0 && fellow_omni_cap_box(normalize(shadow_dir + normal_bias), asin(fellow_a), base_uv_rect, flip_offset, fellow_c, fellow_h)) {
+							if (fellow_shadow_window_minmax(positional_shadow_max_mip, fellow_c, fellow_h).x > z_norm + FELLOW_LO(inv_radius) * FELLOW_SHO(shadow_bias) + FELLOW_SHADOW_MAX_MIP_FILTER_EPSILON) {
+								fellow_pcss_decided = 2;
+							}
+						}
+					}
+				}
+			}
+#endif
+			FELLOW_DBG_INC(fellow_dbg_pcss_call);
+			if (fellow_pcss_decided == 0) {
+				FELLOW_DBG_INC(fellow_dbg_pcss_search);
+				if (FELLOW_BATCH_TAPS_POS(sc_penumbra_shadow_samples())) {
+					SPEC_CONSTANT_LOOP_ANNOTATION
+					for (uint i = 0; i < sc_penumbra_shadow_samples(); i += FELLOW_TAP_BATCH) {
+						float d[FELLOW_TAP_BATCH];
+						[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
+							vec2 disk = disk_rotation * scene_data_block.data.penumbra_shadow_kernel[i + j].xy;
+
+							vec3 pos = local_vert + tangent * disk.x + bitangent * disk.y;
+
+							pos = normalize(pos);
+
+							vec4 uv_rect = base_uv_rect;
+
+							if (pos.z >= 0.0) {
+								uv_rect.xy += flip_offset;
+							}
+
+							pos.z = 1.0 + abs(pos.z);
+							pos.xy /= pos.z;
+
+							pos.xy = pos.xy * 0.5 + 0.5;
+							pos.xy = uv_rect.xy + pos.xy * uv_rect.zw;
+
+							d[j] = textureLod(sampler2D(shadow_atlas, SAMPLER_LINEAR_CLAMP), pos.xy, 0.0).r;
+						}
+						[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
+							if (d[j] > z_norm) {
+								blocker_average += d[j];
+								blocker_count += 1.0;
+							}
+						}
+					}
+				} else {
+					SPEC_CONSTANT_LOOP_ANNOTATION
+					for (uint i = 0; i < sc_penumbra_shadow_samples(); i++) {
+						vec2 disk = disk_rotation * scene_data_block.data.penumbra_shadow_kernel[i].xy;
 
 						vec3 pos = local_vert + tangent * disk.x + bitangent * disk.y;
 
@@ -1305,45 +1399,18 @@ void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 						pos.xy = pos.xy * 0.5 + 0.5;
 						pos.xy = uv_rect.xy + pos.xy * uv_rect.zw;
 
-						d[j] = textureLod(sampler2D(shadow_atlas, SAMPLER_LINEAR_CLAMP), pos.xy, 0.0).r;
-					}
-					[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
-						if (d[j] > z_norm) {
-							blocker_average += d[j];
+						float d = textureLod(sampler2D(shadow_atlas, SAMPLER_LINEAR_CLAMP), pos.xy, 0.0).r;
+						if (d > z_norm) {
+							blocker_average += d;
 							blocker_count += 1.0;
 						}
 					}
 				}
-			} else {
-				SPEC_CONSTANT_LOOP_ANNOTATION
-				for (uint i = 0; i < sc_penumbra_shadow_samples(); i++) {
-					vec2 disk = disk_rotation * scene_data_block.data.penumbra_shadow_kernel[i].xy;
-
-					vec3 pos = local_vert + tangent * disk.x + bitangent * disk.y;
-
-					pos = normalize(pos);
-
-					vec4 uv_rect = base_uv_rect;
-
-					if (pos.z >= 0.0) {
-						uv_rect.xy += flip_offset;
-					}
-
-					pos.z = 1.0 + abs(pos.z);
-					pos.xy /= pos.z;
-
-					pos.xy = pos.xy * 0.5 + 0.5;
-					pos.xy = uv_rect.xy + pos.xy * uv_rect.zw;
-
-					float d = textureLod(sampler2D(shadow_atlas, SAMPLER_LINEAR_CLAMP), pos.xy, 0.0).r;
-					if (d > z_norm) {
-						blocker_average += d;
-						blocker_count += 1.0;
-					}
-				}
 			}
 
-			if (blocker_count > 0.0) {
+			if (fellow_pcss_decided == 2) {
+				shadow = mix(half(1.0), half(0.0), half(FELLOW_LO(shadow_opacity)));
+			} else if (blocker_count > 0.0) {
 				//blockers found, do soft shadow
 				blocker_average /= blocker_count;
 				float penumbra = (-z_norm + blocker_average) / (1.0 - blocker_average);
@@ -1352,20 +1419,75 @@ void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 
 				z_norm += FELLOW_LO(inv_radius) * FELLOW_SHO(shadow_bias);
 
-				shadow = half(0.0);
+				// FellowEngine (decision 0451): the filter's taps lie within the cap of the penumbra's angle, moved by the normal
+				// bias; every texel of its box farther from the light than the biased receiver, every tap is lit; every one
+				// closer, every tap compares 0 (decision 0039's test for the sun, with its margin).
+				int fellow_filter_decided = 0;
+#ifdef FELLOW_SHADOW_MAX_MIP
+				if (fellow_pcss_mm && fellow_nb < 0.5) {
+					float fellow_a = atan(fellow_pcss_r * abs(penumbra)) / (1.0 - fellow_nb);
+					vec2 fellow_c;
+					vec2 fellow_h;
+					if (fellow_a < 1.0 && fellow_omni_cap_box(normalize(shadow_dir + normal_bias), asin(fellow_a), base_uv_rect, flip_offset, fellow_c, fellow_h)) {
+						vec2 mm = fellow_shadow_window_minmax(positional_shadow_max_mip, fellow_c, fellow_h);
+						if (mm.y < z_norm - FELLOW_SHADOW_MAX_MIP_FILTER_EPSILON) {
+							fellow_filter_decided = 1;
+						} else if (mm.x > z_norm + FELLOW_SHADOW_MAX_MIP_FILTER_EPSILON) {
+							fellow_filter_decided = 2;
+						}
+					}
+				}
+#endif
+				if (fellow_filter_decided == 1) {
+					shadow = half(1.0);
+				} else if (fellow_filter_decided == 2) {
+					shadow = mix(half(1.0), half(0.0), half(FELLOW_LO(shadow_opacity)));
+				} else {
+					FELLOW_DBG_INC(fellow_dbg_pcss_filter);
+					shadow = half(0.0);
 
-				// FellowEngine (decision 0450): under a temporal filter, every other tap of the kernel (the odd or the even ones by
-				// the frame), its rotation turning every frame.
-				uint fellow_stride = bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_POSITIONAL_SOFT_HALF_TAPS) ? 2u : 1u;
-				uint fellow_first = fellow_stride == 2u ? (uint(taa_frame_count) & 1u) : 0u;
-				float fellow_taps = 0.0;
-				if (FELLOW_BATCH_TAPS_POS(sc_penumbra_shadow_samples())) {
-					SPEC_CONSTANT_LOOP_ANNOTATION
-					for (uint i = fellow_first; i < sc_penumbra_shadow_samples(); i += FELLOW_TAP_BATCH * fellow_stride) {
-						float t[FELLOW_TAP_BATCH];
-						[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
-							vec2 disk = disk_rotation * scene_data_block.data.penumbra_shadow_kernel[min(i + j * fellow_stride, sc_penumbra_shadow_samples() - 1u)].xy;
+					// FellowEngine (decision 0450): under a temporal filter, every other tap of the kernel (the odd or the even ones by
+					// the frame), its rotation turning every frame.
+					uint fellow_stride = bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_POSITIONAL_SOFT_HALF_TAPS) ? 2u : 1u;
+					uint fellow_first = fellow_stride == 2u ? (uint(taa_frame_count) & 1u) : 0u;
+					float fellow_taps = 0.0;
+					if (FELLOW_BATCH_TAPS_POS(sc_penumbra_shadow_samples())) {
+						SPEC_CONSTANT_LOOP_ANNOTATION
+						for (uint i = fellow_first; i < sc_penumbra_shadow_samples(); i += FELLOW_TAP_BATCH * fellow_stride) {
+							float t[FELLOW_TAP_BATCH];
+							[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
+								vec2 disk = disk_rotation * scene_data_block.data.penumbra_shadow_kernel[min(i + j * fellow_stride, sc_penumbra_shadow_samples() - 1u)].xy;
+								vec3 pos = local_vert + tangent * disk.x + bitangent * disk.y;
+
+								pos = normalize(pos);
+								pos = normalize(pos + normal_bias);
+
+								vec4 uv_rect = base_uv_rect;
+
+								if (pos.z >= 0.0) {
+									uv_rect.xy += flip_offset;
+								}
+
+								pos.z = 1.0 + abs(pos.z);
+								pos.xy /= pos.z;
+
+								pos.xy = pos.xy * 0.5 + 0.5;
+								pos.xy = uv_rect.xy + pos.xy * uv_rect.zw;
+								t[j] = textureProj(sampler2DShadow(shadow_atlas, shadow_sampler), vec4(pos.xy, z_norm, 1.0));
+							}
+							[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
+								if (i + j * fellow_stride < sc_penumbra_shadow_samples()) {
+									shadow += half(t[j]);
+									fellow_taps += 1.0;
+								}
+							}
+						}
+					} else {
+						SPEC_CONSTANT_LOOP_ANNOTATION
+						for (uint i = fellow_first; i < sc_penumbra_shadow_samples(); i += fellow_stride) {
+							vec2 disk = disk_rotation * scene_data_block.data.penumbra_shadow_kernel[i].xy;
 							vec3 pos = local_vert + tangent * disk.x + bitangent * disk.y;
+							fellow_taps += 1.0;
 
 							pos = normalize(pos);
 							pos = normalize(pos + normal_bias);
@@ -1381,42 +1503,13 @@ void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 
 							pos.xy = pos.xy * 0.5 + 0.5;
 							pos.xy = uv_rect.xy + pos.xy * uv_rect.zw;
-							t[j] = textureProj(sampler2DShadow(shadow_atlas, shadow_sampler), vec4(pos.xy, z_norm, 1.0));
-						}
-						[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
-							if (i + j * fellow_stride < sc_penumbra_shadow_samples()) {
-								shadow += half(t[j]);
-								fellow_taps += 1.0;
-							}
+							shadow += half(textureProj(sampler2DShadow(shadow_atlas, shadow_sampler), vec4(pos.xy, z_norm, 1.0)));
 						}
 					}
-				} else {
-					SPEC_CONSTANT_LOOP_ANNOTATION
-					for (uint i = fellow_first; i < sc_penumbra_shadow_samples(); i += fellow_stride) {
-						vec2 disk = disk_rotation * scene_data_block.data.penumbra_shadow_kernel[i].xy;
-						vec3 pos = local_vert + tangent * disk.x + bitangent * disk.y;
-						fellow_taps += 1.0;
 
-						pos = normalize(pos);
-						pos = normalize(pos + normal_bias);
-
-						vec4 uv_rect = base_uv_rect;
-
-						if (pos.z >= 0.0) {
-							uv_rect.xy += flip_offset;
-						}
-
-						pos.z = 1.0 + abs(pos.z);
-						pos.xy /= pos.z;
-
-						pos.xy = pos.xy * 0.5 + 0.5;
-						pos.xy = uv_rect.xy + pos.xy * uv_rect.zw;
-						shadow += half(textureProj(sampler2DShadow(shadow_atlas, shadow_sampler), vec4(pos.xy, z_norm, 1.0)));
-					}
+					shadow /= half(max(fellow_taps, 1.0));
+					shadow = mix(half(1.0), shadow, half(FELLOW_LO(shadow_opacity)));
 				}
-
-				shadow /= half(max(fellow_taps, 1.0));
-				shadow = mix(half(1.0), shadow, half(FELLOW_LO(shadow_opacity)));
 
 			} else {
 				//no blockers found, so no shadow
@@ -1749,75 +1842,124 @@ void light_process_spot(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 			float uv_size = FELLOW_SHS(soft_shadow_size) * z_norm * FELLOW_SHS(soft_shadow_scale);
 			vec2 clamp_max = FELLOW_SHS(atlas_rect).xy + FELLOW_SHS(atlas_rect).zw;
 
-			if (FELLOW_BATCH_TAPS_POS(sc_penumbra_shadow_samples())) {
-				SPEC_CONSTANT_LOOP_ANNOTATION
-				for (uint i = 0; i < sc_penumbra_shadow_samples(); i += FELLOW_TAP_BATCH) {
-					float d[FELLOW_TAP_BATCH];
-					[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
-						vec2 suv = shadow_uv + (disk_rotation * scene_data_block.data.penumbra_shadow_kernel[i + j].xy) * uv_size;
-						suv = clamp(suv, FELLOW_SHS(atlas_rect).xy, clamp_max);
-						d[j] = textureLod(sampler2D(shadow_atlas, SAMPLER_LINEAR_CLAMP), suv, 0.0).r;
-					}
-					[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
-						if (d[j] > splane.z) {
-							blocker_average += d[j];
-							blocker_count += 1.0;
-						}
-					}
-				}
-			} else {
-				SPEC_CONSTANT_LOOP_ANNOTATION
-				for (uint i = 0; i < sc_penumbra_shadow_samples(); i++) {
-					vec2 suv = shadow_uv + (disk_rotation * scene_data_block.data.penumbra_shadow_kernel[i].xy) * uv_size;
-					suv = clamp(suv, FELLOW_SHS(atlas_rect).xy, clamp_max);
-					float d = textureLod(sampler2D(shadow_atlas, SAMPLER_LINEAR_CLAMP), suv, 0.0).r;
-					if (d > splane.z) {
-						blocker_average += d;
-						blocker_count += 1.0;
+			// FellowEngine (rendering/fellow/shadows/positional_pcss_max_mip, decision 0451): the search's taps lie within
+			// |uv_size| of shadow_uv, clamped to the light's rect; its box and the atlas's pyramid decide as for omni lights.
+			int fellow_pcss_decided = 0; // 1: no blocker, 2: in the umbra
+#ifdef FELLOW_SHADOW_MAX_MIP
+			const bool fellow_pcss_mm = sc_fellow_positional_max_mip() && bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_POSITIONAL_SHADOW_MAX_MIP) && bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_POSITIONAL_PCSS_MAX_MIP);
+			if (fellow_pcss_mm) {
+				vec2 fellow_lo = clamp(shadow_uv - abs(uv_size), FELLOW_SHS(atlas_rect).xy, clamp_max);
+				vec2 fellow_hi = clamp(shadow_uv + abs(uv_size), FELLOW_SHS(atlas_rect).xy, clamp_max);
+				vec2 mm = fellow_shadow_window_minmax(positional_shadow_max_mip, 0.5 * (fellow_lo + fellow_hi), 0.5 * (fellow_hi - fellow_lo));
+				if (mm.y < splane.z - FELLOW_SHADOW_MAX_MIP_EPSILON) {
+					fellow_pcss_decided = 1;
+				} else if (mm.x > splane.z + FELLOW_SHADOW_MAX_MIP_EPSILON && mm.y < 1.0 - 1e-6) {
+					float fellow_pmax = max(abs((mm.x - z_norm) / (1.0 - mm.x)), abs((mm.y - z_norm) / (1.0 - mm.y)));
+					fellow_lo = clamp(shadow_uv - abs(uv_size * fellow_pmax), FELLOW_SHS(atlas_rect).xy, clamp_max);
+					fellow_hi = clamp(shadow_uv + abs(uv_size * fellow_pmax), FELLOW_SHS(atlas_rect).xy, clamp_max);
+					if (fellow_shadow_window_minmax(positional_shadow_max_mip, 0.5 * (fellow_lo + fellow_hi), 0.5 * (fellow_hi - fellow_lo)).x > splane.z + FELLOW_SHADOW_MAX_MIP_FILTER_EPSILON) {
+						fellow_pcss_decided = 2;
 					}
 				}
 			}
-
-			if (blocker_count > 0.0) {
-				//blockers found, do soft shadow
-				blocker_average /= blocker_count;
-				float penumbra = (-z_norm + blocker_average) / (1.0 - blocker_average);
-				uv_size *= penumbra;
-
-				shadow = half(0.0);
-
-				// FellowEngine (decision 0450): under a temporal filter every other tap, as for omni lights.
-				uint fellow_stride = bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_POSITIONAL_SOFT_HALF_TAPS) ? 2u : 1u;
-				uint fellow_first = fellow_stride == 2u ? (uint(taa_frame_count) & 1u) : 0u;
-				float fellow_taps = 0.0;
+#endif
+			FELLOW_DBG_INC(fellow_dbg_pcss_call);
+			if (fellow_pcss_decided == 0) {
+				FELLOW_DBG_INC(fellow_dbg_pcss_search);
 				if (FELLOW_BATCH_TAPS_POS(sc_penumbra_shadow_samples())) {
 					SPEC_CONSTANT_LOOP_ANNOTATION
-					for (uint i = fellow_first; i < sc_penumbra_shadow_samples(); i += FELLOW_TAP_BATCH * fellow_stride) {
-						float t[FELLOW_TAP_BATCH];
+					for (uint i = 0; i < sc_penumbra_shadow_samples(); i += FELLOW_TAP_BATCH) {
+						float d[FELLOW_TAP_BATCH];
 						[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
-							vec2 suv = shadow_uv + (disk_rotation * scene_data_block.data.penumbra_shadow_kernel[min(i + j * fellow_stride, sc_penumbra_shadow_samples() - 1u)].xy) * uv_size;
+							vec2 suv = shadow_uv + (disk_rotation * scene_data_block.data.penumbra_shadow_kernel[i + j].xy) * uv_size;
 							suv = clamp(suv, FELLOW_SHS(atlas_rect).xy, clamp_max);
-							t[j] = textureProj(sampler2DShadow(shadow_atlas, shadow_sampler), vec4(suv, splane.z, 1.0));
+							d[j] = textureLod(sampler2D(shadow_atlas, SAMPLER_LINEAR_CLAMP), suv, 0.0).r;
 						}
 						[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
-							if (i + j * fellow_stride < sc_penumbra_shadow_samples()) {
-								shadow += half(t[j]);
-								fellow_taps += 1.0;
+							if (d[j] > splane.z) {
+								blocker_average += d[j];
+								blocker_count += 1.0;
 							}
 						}
 					}
 				} else {
 					SPEC_CONSTANT_LOOP_ANNOTATION
-					for (uint i = fellow_first; i < sc_penumbra_shadow_samples(); i += fellow_stride) {
+					for (uint i = 0; i < sc_penumbra_shadow_samples(); i++) {
 						vec2 suv = shadow_uv + (disk_rotation * scene_data_block.data.penumbra_shadow_kernel[i].xy) * uv_size;
 						suv = clamp(suv, FELLOW_SHS(atlas_rect).xy, clamp_max);
-						shadow += half(textureProj(sampler2DShadow(shadow_atlas, shadow_sampler), vec4(suv, splane.z, 1.0)));
-						fellow_taps += 1.0;
+						float d = textureLod(sampler2D(shadow_atlas, SAMPLER_LINEAR_CLAMP), suv, 0.0).r;
+						if (d > splane.z) {
+							blocker_average += d;
+							blocker_count += 1.0;
+						}
 					}
 				}
+			}
 
-				shadow /= half(max(fellow_taps, 1.0));
-				shadow = mix(half(1.0), shadow, half(FELLOW_LS(shadow_opacity)));
+			if (fellow_pcss_decided == 2) {
+				shadow = mix(half(1.0), half(0.0), half(FELLOW_LS(shadow_opacity)));
+			} else if (blocker_count > 0.0) {
+				//blockers found, do soft shadow
+				blocker_average /= blocker_count;
+				float penumbra = (-z_norm + blocker_average) / (1.0 - blocker_average);
+				uv_size *= penumbra;
+
+				// FellowEngine (decision 0451): the filter's taps within |uv_size| of shadow_uv, clamped: decided from the pyramid
+				// where every texel of their box is farther from the light than the receiver (lit) or closer (0).
+				int fellow_filter_decided = 0;
+#ifdef FELLOW_SHADOW_MAX_MIP
+				if (fellow_pcss_mm) {
+					vec2 fellow_lo = clamp(shadow_uv - abs(uv_size), FELLOW_SHS(atlas_rect).xy, clamp_max);
+					vec2 fellow_hi = clamp(shadow_uv + abs(uv_size), FELLOW_SHS(atlas_rect).xy, clamp_max);
+					vec2 mm = fellow_shadow_window_minmax(positional_shadow_max_mip, 0.5 * (fellow_lo + fellow_hi), 0.5 * (fellow_hi - fellow_lo));
+					if (mm.y < splane.z - FELLOW_SHADOW_MAX_MIP_FILTER_EPSILON) {
+						fellow_filter_decided = 1;
+					} else if (mm.x > splane.z + FELLOW_SHADOW_MAX_MIP_FILTER_EPSILON) {
+						fellow_filter_decided = 2;
+					}
+				}
+#endif
+				if (fellow_filter_decided == 1) {
+					shadow = half(1.0);
+				} else if (fellow_filter_decided == 2) {
+					shadow = mix(half(1.0), half(0.0), half(FELLOW_LS(shadow_opacity)));
+				} else {
+					FELLOW_DBG_INC(fellow_dbg_pcss_filter);
+					shadow = half(0.0);
+
+					// FellowEngine (decision 0450): under a temporal filter every other tap, as for omni lights.
+					uint fellow_stride = bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_POSITIONAL_SOFT_HALF_TAPS) ? 2u : 1u;
+					uint fellow_first = fellow_stride == 2u ? (uint(taa_frame_count) & 1u) : 0u;
+					float fellow_taps = 0.0;
+					if (FELLOW_BATCH_TAPS_POS(sc_penumbra_shadow_samples())) {
+						SPEC_CONSTANT_LOOP_ANNOTATION
+						for (uint i = fellow_first; i < sc_penumbra_shadow_samples(); i += FELLOW_TAP_BATCH * fellow_stride) {
+							float t[FELLOW_TAP_BATCH];
+							[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
+								vec2 suv = shadow_uv + (disk_rotation * scene_data_block.data.penumbra_shadow_kernel[min(i + j * fellow_stride, sc_penumbra_shadow_samples() - 1u)].xy) * uv_size;
+								suv = clamp(suv, FELLOW_SHS(atlas_rect).xy, clamp_max);
+								t[j] = textureProj(sampler2DShadow(shadow_atlas, shadow_sampler), vec4(suv, splane.z, 1.0));
+							}
+							[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
+								if (i + j * fellow_stride < sc_penumbra_shadow_samples()) {
+									shadow += half(t[j]);
+									fellow_taps += 1.0;
+								}
+							}
+						}
+					} else {
+						SPEC_CONSTANT_LOOP_ANNOTATION
+						for (uint i = fellow_first; i < sc_penumbra_shadow_samples(); i += fellow_stride) {
+							vec2 suv = shadow_uv + (disk_rotation * scene_data_block.data.penumbra_shadow_kernel[i].xy) * uv_size;
+							suv = clamp(suv, FELLOW_SHS(atlas_rect).xy, clamp_max);
+							shadow += half(textureProj(sampler2DShadow(shadow_atlas, shadow_sampler), vec4(suv, splane.z, 1.0)));
+							fellow_taps += 1.0;
+						}
+					}
+
+					shadow /= half(max(fellow_taps, 1.0));
+					shadow = mix(half(1.0), shadow, half(FELLOW_LS(shadow_opacity)));
+				}
 
 			} else {
 				//no blockers found, so no shadow
