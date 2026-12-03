@@ -1168,6 +1168,12 @@ inline bool lights_sun_disk_specular() {
 	return lights_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/sun_disk_specular");
 }
 
+// Decision 0456: an omni or spot light with a size lights a surface's diffuse as a sphere does (N.L above its horizon,
+// a spline across it) in place of stock's N.L + the size term at every angle. Changes the image. Read every frame.
+inline bool lights_sphere_light_diffuse() {
+	return lights_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/sphere_light_diffuse");
+}
+
 // Light clusters with depth slices (docs/decisions/0008-light-cluster-depth.md): the 32 depth slices of the Forward+
 // light/decal/probe clusters are spaced logarithmically between the camera's near and far planes (stock: linear over
 // [0, far], 125 m each with the default far of 4000 m), and every element covers the slices of its own conservative

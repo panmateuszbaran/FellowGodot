@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 305 — sized lights' diffuse as a sphere's (2026-12-03)
+
+- Decision 0456: `rendering/fellow/lights/sphere_light_diffuse` (on; changes the image) — an omni or spot light with a
+  size lights diffuse as a sphere does (N·L above the horizon, Unreal's spline across it) in place of stock's size term
+  added to N·L at every angle. Against 512 point lights through the light's ball (lavapipe): as bright as the reference
+  (stock 0.8-3.5 % brighter everywhere), the error a third of stock's.
+
 ## Milestone 304 — the sphere lobe for clearcoat; the sun's disk measured (2026-12-03)
 
 - Decision 0455: decision 0453's sphere-light lobe for the clearcoat of sized omni and spot lights too (on: energy within

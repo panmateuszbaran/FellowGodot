@@ -372,6 +372,21 @@ void light_compute(hvec3 N, hvec3 L, hvec3 V, half A, hvec3 light_color, bool is
 	specular_light = hvec3(specular_light_highp);
 #else // !LIGHT_CODE_USED
 	half NdotL = min(A + dot(N, L), half(1.0));
+	if (!is_directional && A > half(0.0) && bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_SPHERE_LIGHT_DIFFUSE)) {
+		// FellowEngine (rendering/fellow/lights/sphere_light_diffuse, decision 0456): a sized omni or spot light's N.L as a
+		// sphere's. A sphere entirely above a surface's horizon lights it as a point at its centre does (N.L); stock adds
+		// the size term A to N.L at every angle, brightening everything the light reaches by A. Here, as Unreal's
+		// SphereHorizonCosWrap: N.L where the sphere is above the horizon (N.L >= sin(theta)), below it a Hermite
+		// spline from 0 at -sin(theta) to sin(theta) with slope 1 — the part of the sphere above the horizon.
+		float cos_t = 1.0 - float(A);
+		float sin_t = sqrt(max(0.0, 1.0 - cos_t * cos_t));
+		float nl = float(dot(N, L));
+		if (nl < sin_t) {
+			nl = max(nl, -sin_t);
+			nl = (sin_t + nl) * (sin_t + nl) / (4.0 * sin_t);
+		}
+		NdotL = half(nl);
+	}
 	half cNdotV = max(dot(N, V), half(1e-4));
 
 #ifdef LIGHT_TRANSMITTANCE_USED
