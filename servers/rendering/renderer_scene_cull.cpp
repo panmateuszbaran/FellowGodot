@@ -4317,11 +4317,13 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 				const uint32_t *words = reinterpret_cast<const uint32_t *>(r.bits.ptr() + size_t(s) * Fellow::VSM_LOCAL_MAP_WORDS * 4);
 				m.missing = 0;
 				for (int w = 0; w < Fellow::VSM_LOCAL_MAP_WORDS; w++) {
-					uint32_t word = words[w];
-					while (word) {
-						const int e = w * 32 + int(__builtin_ctz(word));
-						word &= word - 1;
-						if (e < ENTRIES) {
+					const uint32_t word = words[w];
+					if (word == 0) {
+						continue; // (most words: no page asked for)
+					}
+					for (int b = 0; b < 32; b++) {
+						const int e = w * 32 + b;
+						if ((word & (1u << b)) && e < ENTRIES) {
 							m.asked[e] = r.frame;
 							count++;
 							m.missing += m.phys[e] ? 0 : 1;
