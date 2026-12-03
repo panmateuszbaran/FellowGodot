@@ -1010,13 +1010,6 @@ inline bool shadow_positional_soft_half_taps() {
 	return shadows_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/positional_soft_half_taps_temporal");
 }
 
-// Decision 0451: omni and spot lights' soft shadows (PCSS) decided from the positional atlas's min/max pyramid (needs
-// positional_max_mip): before the blocker search where no texel of its region is a blocker or every one is (and the
-// filter's too), after it where the filter's region decides every tap. Exact. Read every frame.
-inline bool shadow_positional_pcss_max_mip() {
-	return shadow_positional_max_mip() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/positional_pcss_max_mip");
-}
-
 // PCSS of directional lights: penumbra radius = light angular size x (receiver - blocker distance), the parallel-light
 // formula. Stock uses the point-light formula (scaled by receiver / blocker distance from the cascade's near plane),
 // which overestimates every penumbra and grows without bound for blockers pancaked onto the near plane (casters more

@@ -31,8 +31,6 @@
 // FellowEngine (rendering/fellow/shadows/positional_soft_half_taps_temporal, decision 0450): under a temporal filter the
 // omni and spot lights' soft shadows filter with every other tap.
 #define SCENE_DATA_FLAGS_FELLOW_POSITIONAL_SOFT_HALF_TAPS (1 << 19)
-// FellowEngine (rendering/fellow/shadows/positional_pcss_max_mip, decision 0451): positional PCSS decided from the pyramid.
-#define SCENE_DATA_FLAGS_FELLOW_POSITIONAL_PCSS_MAX_MIP (1 << 20)
 
 struct SceneData {
 	mat4 projection_matrix;

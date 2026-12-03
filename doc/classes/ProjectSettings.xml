@@ -4102,9 +4102,6 @@
 		<member name="rendering/fellow/shadows/positional_max_mip" type="bool" setter="" getter="" default="true">
 			The same pyramid for omni and spot shadows. Exact: the same image or results as stock Godot. Decision 0005.
 		</member>
-		<member name="rendering/fellow/shadows/positional_pcss_max_mip" type="bool" setter="" getter="" default="true">
-			The soft shadows of omni and spot lights with a size (PCSS) decided from the positional shadow atlas's min/max pyramid (needs [code]shadows/positional_max_mip[/code]): before the blocker search, where no texel its taps can read is closer to the light than the receiver (no blocker: lit) or every one is and every texel the filter's taps can then read is too (in the umbra); after it, where every texel the filter's taps can read is farther than the receiver (lit) or closer (0). An omni light's regions are the boxes of the paraboloid that hold the taps' cones of directions. The same image as without it: the taps it skips would have given the same result. Read every frame. Decision 0451.
-		</member>
 		<member name="rendering/fellow/shadows/positional_soft_half_taps_temporal" type="bool" setter="" getter="" default="false">
 			Where the view has a temporal filter (TAA, FSR 2 or 3, MetalFX's temporal upscaler) the soft shadows of omni and spot lights with a size (PCSS) filter with every other tap of their penumbra kernel, the odd or the even ones by the frame: the kernel's rotation turns every frame and the frames between fill in the rest, as decision 0410 does for the virtual shadow maps. The blocker search keeps every tap. Off: every tap. Read every frame. Decision 0450.
 		</member>

@@ -9,6 +9,24 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 301 — what a sized omni light costs, and two ways to cut it measured (2026-12-03)
+
+- The osteria's chandelier given a size (soft shadows) costs 0.8-0.9 ms of the frame at 1080p on the RTX 5070 Ti laptop
+  (8.77 → 9.58 ms inside); 41 runs of the inside view with it sized, none lost (decision 0436 is fixed).
+- Decision 0450, an option, off: `rendering/fellow/shadows/positional_soft_half_taps_temporal` — under a temporal filter
+  the PCSS filter of omni and spot lights takes every other tap, the odd or the even ones by the frame (decision 0410's
+  for the sun): −0.06 ms in the osteria, the penumbrae a little grainier magnified.
+- Decision 0451, rejected: the PCSS of sized omni and spot lights decided from the positional atlas's min/max pyramid,
+  before and after the blocker search (an omni light's regions the paraboloid's boxes of its taps' cones). Exact, but
+  stock's search finds a slanted receiver's own surface as blockers, so the filter still runs in three calls of four:
+  +0.27 ms in the osteria. Removed.
+- Decision 0449 amended: a visibility of FellowEngine's own for SDFGI's probes (the distance field marched from the
+  point towards each probe) as good as the environment's occlusion in GI Lab (0.41 → 0.34 stops), worse in GI Arcade
+  (0.33 → 0.36); removed. The floor's remaining excess by the window wall is parallax, which only the screen gather
+  removes.
+- The regression suite: `soft_lights` (two sized omni lights, paraboloids and a cube, and a sized spot light) in `base`
+  and `stock` — FellowEngine's defaults leave stock's soft shadows of positional lights exact.
+
 ## Milestone 300 — milestone 299 on the RTX; SDFGI's room error traced to its probes' visibility (2026-12-03)
 
 - Decision 0447 on the RTX 5070 Ti laptop (job m300a): GI Lab's room 0.54-0.57 → 0.41 stops off a pixel at 1280 × 720,

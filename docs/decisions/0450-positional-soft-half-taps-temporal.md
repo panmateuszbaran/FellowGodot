@@ -49,5 +49,5 @@ against 0.525 and 0.524 for the two runs with every tap.
 
 KEEP as an option, **off**: 0.06 ms for a little more grain in every soft penumbra is not worth changing the image by
 default (decision 0410's −0.2 to −0.35 ms for the sun was). The filter is not where a sized light's cost is: its
-blocker search runs at every pixel the light reaches, where a point light's filter is skipped by the positional
-pyramid's early-outs (decision 0005) — decision 0451 gives the PCSS those.
+blocker search and filter run at nearly every pixel the light reaches, where a point light's filter is skipped by the
+positional pyramid's early-outs (decision 0005); decision 0451 tried those for the PCSS — exact, but slower.

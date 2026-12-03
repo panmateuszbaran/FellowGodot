@@ -68,16 +68,6 @@
    ],
    "same_as": "base"
   },
-  "pcss_mm_off": {
-   "comment": "Decision 0451: omni and spot lights' soft shadows decided from the positional atlas's pyramid (on by default) are exact: off renders as base.",
-   "settings": {
-    "rendering/fellow/shadows/positional_pcss_max_mip": false
-   },
-   "scenes": [
-    "soft_lights"
-   ],
-   "same_as": "base"
-  },
   "post": {
    "settings": {
     "rendering/fellow/post/atmosphere/enabled": true,

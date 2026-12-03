@@ -45,7 +45,6 @@ game's project is before it runs on a template. On the cloud's two CPUs a run ta
 | `rt` | ray-traced AO, sun shadows, reflections, GI (lavapipe has `VK_KHR_ray_query`) | `raytracing` |
 | `sdfgi_gather` | SDFGI's light gathered per screen probe (`sdfgi/screen_gather`, decision 0308) | `weather_gi`, `gi_cover` (the gather's rays past the covers' cloth) |
 | `pos_cache_off`, `pos_cache_on`, `pos_cache_rebuild` | casters static after 4 frames (a capture is 40); the positional shadow cache off, on, made again at every draw | `pos_cache` — `_on` and `_rebuild` must match `_off` exactly (decision 0373) |
-| `pcss_mm_off` | `shadows/positional_pcss_max_mip` off | `soft_lights` — must match `base` exactly: the soft shadows decided from the positional pyramid are the filters' (decision 0451) |
 | `pos_budget_all`, `pos_budget` | the positional shadows' update budget at 3 (the scene's lights: all drawn) and at 1 (one a render, the others lagging) | `pos_cache` — `_all` must match `base` exactly; `pos_budget` has its own golden (decision 0380) |
 
 Pictures are 512 × 288, not a quarter of 1080p: at widths like 480, 960 and 1920 stock leaves the last column of
