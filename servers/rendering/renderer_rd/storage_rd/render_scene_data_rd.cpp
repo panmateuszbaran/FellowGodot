@@ -174,6 +174,7 @@ void RenderSceneDataRD::update_ubo(RID p_uniform_buffer, RSE::ViewportDebugDraw 
 	ubo.flags |= Fellow::lights_sphere_light_specular() ? SCENE_DATA_FLAGS_FELLOW_SPHERE_LIGHT_SPECULAR : 0; // decision 0453
 	ubo.flags |= Fellow::lights_sun_disk_specular() ? SCENE_DATA_FLAGS_FELLOW_SUN_DISK_SPECULAR : 0; // decision 0455
 	ubo.flags |= Fellow::lights_sphere_light_diffuse() ? SCENE_DATA_FLAGS_FELLOW_SPHERE_LIGHT_DIFFUSE : 0; // decision 0456
+	ubo.flags |= Fellow::shadow_positional_receiver_plane() ? SCENE_DATA_FLAGS_FELLOW_POSITIONAL_RECEIVER_PLANE : 0; // decision 0457
 
 	if (p_debug_mode == RSE::VIEWPORT_DEBUG_DRAW_UNSHADED) {
 		ubo.flags |= SCENE_DATA_FLAGS_USE_AMBIENT_LIGHT;

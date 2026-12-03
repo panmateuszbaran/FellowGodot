@@ -1803,6 +1803,12 @@ vec3 fellow_dbg_color() {
 	float calls = float(max(fellow_dbg_dir_call, 1u));
 	return vec3(float(fellow_dbg_dir_call - fellow_dbg_dir_full), float(fellow_dbg_dir_full - fellow_dbg_dir_pcf), float(fellow_dbg_dir_pcf)) / calls;
 #else
+	if (fellow_dbg_pcss_call > 0u) {
+		// Positional soft shadows (PCSS, decision 0457): green, the blocker search found nothing (no filter); blue, the
+		// filter ran.
+		float pcss_calls = float(fellow_dbg_pcss_call);
+		return vec3(0.0, float(fellow_dbg_pcss_call - fellow_dbg_pcss_filter), float(fellow_dbg_pcss_filter)) / pcss_calls;
+	}
 	float calls = float(max(fellow_dbg_pos_call, 1u));
 	return vec3(float(fellow_dbg_pos_call - fellow_dbg_pos_full), float(fellow_dbg_pos_uniform), float(fellow_dbg_pos_full - fellow_dbg_pos_uniform)) / calls;
 #endif

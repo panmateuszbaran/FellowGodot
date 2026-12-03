@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 306 — positional soft shadows without the receiver's own blockers (2026-12-03)
+
+- Decision 0457: `rendering/fellow/shadows/positional_receiver_plane` (on) — the PCSS of sized omni and spot lights
+  compares each blocker-search tap with the receiver's own plane too; where every blocker found is the receiver's own
+  surface, lit without the filter. Lavapipe: an omni light's filter in 20 % of the PCSS calls instead of 76 %, the
+  self-shadowing speckle of lit faces gone. The GPU time to measure on the RTX.
+
 ## Milestone 305 — sized lights' diffuse as a sphere's (2026-12-03)
 
 - Decision 0456: `rendering/fellow/lights/sphere_light_diffuse` (on; changes the image) — an omni or spot light with a

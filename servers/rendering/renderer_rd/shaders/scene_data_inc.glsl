@@ -37,6 +37,8 @@
 #define SCENE_DATA_FLAGS_FELLOW_SUN_DISK_SPECULAR (1 << 21)
 // FellowEngine (rendering/fellow/lights/sphere_light_diffuse, decision 0456): sized positional lights' N.L as a sphere's.
 #define SCENE_DATA_FLAGS_FELLOW_SPHERE_LIGHT_DIFFUSE (1 << 22)
+// FellowEngine (rendering/fellow/shadows/positional_receiver_plane, decision 0457): positional PCSS against the receiver's plane.
+#define SCENE_DATA_FLAGS_FELLOW_POSITIONAL_RECEIVER_PLANE (1 << 23)
 
 struct SceneData {
 	mat4 projection_matrix;

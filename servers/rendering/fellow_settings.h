@@ -1010,6 +1010,13 @@ inline bool shadow_positional_soft_half_taps() {
 	return shadows_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/positional_soft_half_taps_temporal");
 }
 
+// Decision 0457: omni and spot lights' soft shadows (PCSS): where every blocker the search finds is the receiver's own
+// surface (not closer to the light than the receiver's plane along its tap), lit without the filter. Changes the image
+// (the self-shadowing of lit surfaces goes). Read every frame.
+inline bool shadow_positional_receiver_plane() {
+	return shadows_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/positional_receiver_plane");
+}
+
 // PCSS of directional lights: penumbra radius = light angular size x (receiver - blocker distance), the parallel-light
 // formula. Stock uses the point-light formula (scaled by receiver / blocker distance from the cascade's near plane),
 // which overestimates every penumbra and grows without bound for blockers pancaked onto the near plane (casters more

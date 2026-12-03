@@ -65,6 +65,9 @@ uint fellow_dbg_dir_pcf = 0u; // PCSS: the filter loop ran (after the blocker se
 uint fellow_dbg_pos_call = 0u;
 uint fellow_dbg_pos_full = 0u;
 uint fellow_dbg_pos_uniform = 0u;
+// Positional soft shadows (PCSS): calls, filter loops run (decision 0457's diagnostics).
+uint fellow_dbg_pcss_call = 0u;
+uint fellow_dbg_pcss_filter = 0u;
 // With bit 262144: omni/spot light loop iterations (the warp's lights), lights in the pixel's own mask, lights within
 // range (past the zero-attenuation skip), lights shaded (light_compute() reached).
 uint fellow_dbg_light_iter = 0u;
@@ -1218,6 +1221,19 @@ float fellow_lpf_cone_angle;
 float fellow_lpf_cone_attenuation;
 #endif
 
+// FellowEngine (rendering/fellow/shadows/positional_receiver_plane, decision 0457): an omni light's PCSS tap's depth to
+// compare with, along the tap's unit direction p_u in light space: the receiver's depth (p_z), or where the receiver's
+// plane (normal p_n, p_nv its dot product with the receiver's position) is closer to the light along p_u, the plane's
+// depth there plus the bias p_eps — what lies between the plane and the receiver's depth is the receiver's own surface.
+float fellow_rp_reference(vec3 p_u, vec3 p_n, float p_nv, float p_z, float p_eps, float p_inv_radius) {
+	float nu = dot(p_n, p_u);
+	if (p_nv == 0.0 || abs(nu) < 1e-5) {
+		return p_z;
+	}
+	float t = p_nv / nu;
+	return t > 0.0 ? max(p_z, 1.0 - t * p_inv_radius + p_eps) : p_z;
+}
+
 void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3 vertex_ddx, vec3 vertex_ddy, hvec3 f0, half roughness, half metallic, float taa_frame_count, hvec3 albedo, inout half alpha, vec2 screen_uv, hvec3 energy_compensation,
 #ifdef LIGHT_BACKLIGHT_USED
 		hvec3 backlight,
@@ -1362,16 +1378,37 @@ void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 			tangent *= FELLOW_SHO(soft_shadow_size) * FELLOW_SHO(soft_shadow_scale);
 			bitangent *= FELLOW_SHO(soft_shadow_size) * FELLOW_SHO(soft_shadow_scale);
 
+			// FellowEngine (rendering/fellow/shadows/positional_receiver_plane, decision 0457): stock's blocker search
+			// compares each tap with the receiver's depth alone, so a receiver the light sees at a slant (its depth here is
+			// the distance from the light) finds its own surface as blockers, and the filter runs at nearly every lit
+			// pixel. Each tap is also compared with the receiver's own plane along the tap's direction (its geometric
+			// normal from the pixel's position derivatives): where no tap is closer to the light than both, every blocker
+			// found was the receiver itself — lit, without the filter. Otherwise stock's estimate and filter.
+			float fellow_rp_nv = 0.0;
+			vec3 fellow_rp_n = vec3(0.0);
+			const float fellow_rp_eps = FELLOW_LO(inv_radius) * FELLOW_SHO(shadow_bias);
+			if (bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_POSITIONAL_RECEIVER_PLANE)) {
+				vec3 fellow_gn = cross(vertex_ddx, vertex_ddy);
+				if (dot(fellow_gn, fellow_gn) > 1e-24) {
+					fellow_rp_n = normalize(mat3(FELLOW_SHO(shadow_matrix)) * fellow_gn);
+					fellow_rp_nv = dot(fellow_rp_n, local_vert);
+				}
+			}
+			float fellow_rp_blockers = 0.0;
+			FELLOW_DBG_INC(fellow_dbg_pcss_call);
+
 			if (FELLOW_BATCH_TAPS_POS(sc_penumbra_shadow_samples())) {
 				SPEC_CONSTANT_LOOP_ANNOTATION
 				for (uint i = 0; i < sc_penumbra_shadow_samples(); i += FELLOW_TAP_BATCH) {
 					float d[FELLOW_TAP_BATCH];
+					float ref[FELLOW_TAP_BATCH];
 					[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
 						vec2 disk = disk_rotation * scene_data_block.data.penumbra_shadow_kernel[i + j].xy;
 
 						vec3 pos = local_vert + tangent * disk.x + bitangent * disk.y;
 
 						pos = normalize(pos);
+						ref[j] = fellow_rp_reference(pos, fellow_rp_n, fellow_rp_nv, z_norm, fellow_rp_eps, FELLOW_LO(inv_radius));
 
 						vec4 uv_rect = base_uv_rect;
 
@@ -1392,6 +1429,7 @@ void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 							blocker_average += d[j];
 							blocker_count += 1.0;
 						}
+						fellow_rp_blockers += d[j] > ref[j] ? 1.0 : 0.0;
 					}
 				}
 			} else {
@@ -1402,6 +1440,7 @@ void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 					vec3 pos = local_vert + tangent * disk.x + bitangent * disk.y;
 
 					pos = normalize(pos);
+					float ref = fellow_rp_reference(pos, fellow_rp_n, fellow_rp_nv, z_norm, fellow_rp_eps, FELLOW_LO(inv_radius));
 
 					vec4 uv_rect = base_uv_rect;
 
@@ -1416,6 +1455,7 @@ void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 					pos.xy = uv_rect.xy + pos.xy * uv_rect.zw;
 
 					float d = textureLod(sampler2D(shadow_atlas, SAMPLER_LINEAR_CLAMP), pos.xy, 0.0).r;
+					fellow_rp_blockers += d > ref ? 1.0 : 0.0;
 					if (d > z_norm) {
 						blocker_average += d;
 						blocker_count += 1.0;
@@ -1423,7 +1463,11 @@ void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 				}
 			}
 
-			if (blocker_count > 0.0) {
+			if (blocker_count > 0.0 && fellow_rp_nv != 0.0 && fellow_rp_blockers == 0.0) {
+				// FellowEngine (decision 0457): every blocker the search found was the receiver's own surface: lit, as when
+				// it finds none (stock's filter would have compared the receiver with itself).
+				shadow = half(1.0);
+			} else if (blocker_count > 0.0) {
 				//blockers found, do soft shadow
 				blocker_average /= blocker_count;
 				float penumbra = (-z_norm + blocker_average) / (1.0 - blocker_average);
@@ -1431,6 +1475,7 @@ void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 				bitangent *= penumbra;
 
 				z_norm += FELLOW_LO(inv_radius) * FELLOW_SHO(shadow_bias);
+				FELLOW_DBG_INC(fellow_dbg_pcss_filter);
 
 				shadow = half(0.0);
 
@@ -1829,13 +1874,39 @@ void light_process_spot(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 			float uv_size = FELLOW_SHS(soft_shadow_size) * z_norm * FELLOW_SHS(soft_shadow_scale);
 			vec2 clamp_max = FELLOW_SHS(atlas_rect).xy + FELLOW_SHS(atlas_rect).zw;
 
+			// FellowEngine (rendering/fellow/shadows/positional_receiver_plane, decision 0457): as for omni lights, each tap
+			// compared with the receiver's plane too, to find whether any blocker is not the receiver itself: a projective
+			// map keeps planes planes, so the receiver's depth in the atlas is an affine function of the atlas coordinate,
+			// its gradient from the pixel's position derivatives.
+			vec2 fellow_rp_grad = vec2(0.0);
+			bool fellow_rp_on = false;
+			if (bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_POSITIONAL_RECEIVER_PLANE)) {
+				vec4 fellow_sx = FELLOW_SHS(shadow_matrix) * vec4(v.xyz + vertex_ddx, 1.0);
+				vec4 fellow_sy = FELLOW_SHS(shadow_matrix) * vec4(v.xyz + vertex_ddy, 1.0);
+				fellow_sx.z += FELLOW_SHS(shadow_bias);
+				fellow_sy.z += FELLOW_SHS(shadow_bias);
+				vec3 fellow_dx = fellow_sx.xyz / fellow_sx.w - splane.xyz;
+				vec3 fellow_dy = fellow_sy.xyz / fellow_sy.w - splane.xyz;
+				vec2 fellow_ux = fellow_dx.xy * FELLOW_SHS(atlas_rect).zw;
+				vec2 fellow_uy = fellow_dy.xy * FELLOW_SHS(atlas_rect).zw;
+				float fellow_det = fellow_ux.x * fellow_uy.y - fellow_ux.y * fellow_uy.x;
+				if (abs(fellow_det) > 1e-14) {
+					fellow_rp_grad = vec2(fellow_dx.z * fellow_uy.y - fellow_dy.z * fellow_ux.y, fellow_dy.z * fellow_ux.x - fellow_dx.z * fellow_uy.x) / fellow_det;
+					fellow_rp_on = all(lessThan(abs(fellow_rp_grad), vec2(1e6)));
+				}
+			}
+			float fellow_rp_blockers = 0.0;
+			FELLOW_DBG_INC(fellow_dbg_pcss_call);
+
 			if (FELLOW_BATCH_TAPS_POS(sc_penumbra_shadow_samples())) {
 				SPEC_CONSTANT_LOOP_ANNOTATION
 				for (uint i = 0; i < sc_penumbra_shadow_samples(); i += FELLOW_TAP_BATCH) {
 					float d[FELLOW_TAP_BATCH];
+					float ref[FELLOW_TAP_BATCH];
 					[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
 						vec2 suv = shadow_uv + (disk_rotation * scene_data_block.data.penumbra_shadow_kernel[i + j].xy) * uv_size;
 						suv = clamp(suv, FELLOW_SHS(atlas_rect).xy, clamp_max);
+						ref[j] = fellow_rp_on ? max(splane.z, splane.z + dot(fellow_rp_grad, suv - shadow_uv)) : splane.z;
 						d[j] = textureLod(sampler2D(shadow_atlas, SAMPLER_LINEAR_CLAMP), suv, 0.0).r;
 					}
 					[[unroll]] for (uint j = 0u; j < FELLOW_TAP_BATCH; j++) {
@@ -1843,6 +1914,7 @@ void light_process_spot(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 							blocker_average += d[j];
 							blocker_count += 1.0;
 						}
+						fellow_rp_blockers += d[j] > ref[j] ? 1.0 : 0.0;
 					}
 				}
 			} else {
@@ -1851,6 +1923,7 @@ void light_process_spot(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 					vec2 suv = shadow_uv + (disk_rotation * scene_data_block.data.penumbra_shadow_kernel[i].xy) * uv_size;
 					suv = clamp(suv, FELLOW_SHS(atlas_rect).xy, clamp_max);
 					float d = textureLod(sampler2D(shadow_atlas, SAMPLER_LINEAR_CLAMP), suv, 0.0).r;
+					fellow_rp_blockers += d > (fellow_rp_on ? max(splane.z, splane.z + dot(fellow_rp_grad, suv - shadow_uv)) : splane.z) ? 1.0 : 0.0;
 					if (d > splane.z) {
 						blocker_average += d;
 						blocker_count += 1.0;
@@ -1858,11 +1931,15 @@ void light_process_spot(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 				}
 			}
 
-			if (blocker_count > 0.0) {
+			if (blocker_count > 0.0 && fellow_rp_on && fellow_rp_blockers == 0.0) {
+				// FellowEngine (decision 0457): only the receiver's own surface found: lit.
+				shadow = half(1.0);
+			} else if (blocker_count > 0.0) {
 				//blockers found, do soft shadow
 				blocker_average /= blocker_count;
 				float penumbra = (-z_norm + blocker_average) / (1.0 - blocker_average);
 				uv_size *= penumbra;
+				FELLOW_DBG_INC(fellow_dbg_pcss_filter);
 
 				shadow = half(0.0);
 

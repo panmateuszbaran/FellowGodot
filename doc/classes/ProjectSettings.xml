@@ -4111,6 +4111,9 @@
 		<member name="rendering/fellow/shadows/positional_max_mip" type="bool" setter="" getter="" default="true">
 			The same pyramid for omni and spot shadows. Exact: the same image or results as stock Godot. Decision 0005.
 		</member>
+		<member name="rendering/fellow/shadows/positional_receiver_plane" type="bool" setter="" getter="" default="true">
+			The soft shadows of omni and spot lights with a size (PCSS): each tap of the blocker search is also compared with the receiver's own plane along the tap's direction (its geometric normal from the pixel's position derivatives); where no tap is closer to the light than both the receiver and its plane, every blocker found was the receiver's own surface — lit, without the filter. Stock compares with the receiver's depth alone, so a receiver an omni light sees at a slant finds its own surface as blockers: the filter runs at nearly every lit pixel and lit surfaces shadow themselves a little. Elsewhere stock's estimate and filter. Changes the image (that self-shadowing goes). Read every frame. Decision 0457.
+		</member>
 		<member name="rendering/fellow/shadows/positional_soft_half_taps_temporal" type="bool" setter="" getter="" default="false">
 			Where the view has a temporal filter (TAA, FSR 2 or 3, MetalFX's temporal upscaler) the soft shadows of omni and spot lights with a size (PCSS) filter with every other tap of their penumbra kernel, the odd or the even ones by the frame: the kernel's rotation turns every frame and the frames between fill in the rest, as decision 0410 does for the virtual shadow maps. The blocker search keeps every tap. Off: every tap. Read every frame. Decision 0450.
 		</member>

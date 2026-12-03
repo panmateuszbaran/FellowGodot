@@ -86,10 +86,11 @@
    ]
   },
   "sphere_off": {
-   "comment": "Decisions 0453 and 0456 (sized lights' highlights and diffuse as a sphere's) off: FellowEngine's other default options leave stock's sized lights exact.",
+   "comment": "Decisions 0453, 0456 and 0457 (sized lights' highlights and diffuse as a sphere's, their soft shadows' receiver plane) off: FellowEngine's other default options leave stock's sized lights exact.",
    "settings": {
     "rendering/fellow/lights/sphere_light_specular": false,
-    "rendering/fellow/lights/sphere_light_diffuse": false
+    "rendering/fellow/lights/sphere_light_diffuse": false,
+    "rendering/fellow/shadows/positional_receiver_plane": false
    },
    "scenes": [
     "soft_lights"
