@@ -48,8 +48,9 @@ Four consecutive frames dumped on lavapipe (`debug/graph_dump` 4, `_after_idle`,
 Fire Lab about nine uses a frame given the barrier (738 in 82 frames), Slice Lab about twelve (1 228 in 102). The
 barriers emitted are as many with it as without (Fire Lab's frames 14 007, Slice Lab's 305): its accesses join barriers
 the levels have anyway. The pictures on lavapipe are the same (the regression suite: every scene of the editor build and
-the release template as its golden, but those decision 0447 changes). GPU time not measured (no GPU in this milestone);
-wider access masks on barriers that exist.
+the release template as its golden, but those decision 0447 changes). On the RTX (milestone 300, job m300a, 1080p, three
+runs each, interleaved): GI Arcade 1.922 ms a frame without it, 1.947 with it (runs 1.904-1.995); GI Lab 1.680 and 1.680
+— within the runs' spread.
 
 The glow mip in both: not a gap — the late-fence report (printed from another thread) cut that level's barrier line in
 the log, so the checker read the level as having none; the levels before and after it have the image barrier it needs.

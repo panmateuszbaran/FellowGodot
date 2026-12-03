@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 300 — milestone 299 on the RTX; SDFGI's room error traced to its probes' visibility (2026-12-03)
+
+- Decision 0447 on the RTX 5070 Ti laptop (job m300a): GI Lab's room 0.54-0.57 → 0.41 stops off a pixel at 1280 × 720,
+  GI Arcade 0.46 → 0.39, every room and arcade view better, as on lavapipe; 0.07-0.09 ms of the GI pass at 1080p.
+- Decision 0448 on the RTX: no measurable GPU time (GI Arcade 1.922 / 1.947 ms a frame, GI Lab 1.680 / 1.680).
+- Decision 0449, rejected: contact occlusion through SDFGI's distance field (darkens everything near anything: GI Lab's
+  room 0.41 → 0.48, GI Arcade 0.33 → 0.52) and an ambient cube in place of the probes' spherical harmonics (the floor's
+  excess light was not their ringing; GI Arcade 0.33 → 0.36), both removed. The environment's occlusion is what takes
+  the excess away (GI Lab 0.41 → 0.35, its sealed box's leak an eighth) but costs GI Arcade a little (0.39 → 0.41) and
+  0.07-0.10 ms: left to the environment.
+
 ## Milestone 299 — SDFGI's probes inside walls left out; a frame's writes made visible to the next (2026-12-02)
 
 - Decision 0447: `rendering/fellow/sdfgi/skip_embedded_probes` (on, read at start-up): SDFGI's gather weighs a probe

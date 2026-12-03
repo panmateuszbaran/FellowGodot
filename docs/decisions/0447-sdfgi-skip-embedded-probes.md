@@ -3,7 +3,8 @@
 Status: **KEEP** (`rendering/fellow/sdfgi/skip_embedded_probes`, on, read at start-up; off with FellowEngine disabled:
 stock's) · Branch `fellow/geometry` · Code: `servers/rendering/renderer_rd/shaders/environment/gi.glsl`
 (`sdfvoxel_gi_process()`), `servers/rendering/renderer_rd/environment/gi.cpp`, `servers/rendering/fellow_settings.*` ·
-Check: GI Lab's room (`gi_room`, `gi_room_dark`) and GI Arcade's four views against the path tracer on lavapipe
+Check: GI Lab's room (`gi_room`, `gi_room_dark`) and GI Arcade's four views against the path tracer on lavapipe and on
+the RTX 5070 Ti laptop (milestone 300, job m300a, with the GPU time at 1080p)
 (`benchmarks/tools/gi_reference_compare.py`; decision 0440 made lavapipe's SDFGI the RTX's within 0.1-0.16 stops),
 320 × 180, SSAO and SSIL off; the regression suite
 
@@ -55,13 +56,23 @@ walls darker where they meet the ground, gi_cover's gallery's back wall brighter
 scenes exact.
 
 The cost: eight more reads of a 3D texture per pixel of the GI pass, the same eight texels for every pixel between
-eight probes (the occlusion reads as many). Not timed: no GPU in this milestone.
+eight probes (the occlusion reads as many).
+
+**On the RTX** (milestone 300, job m300a, the RTX 5070 Ti laptop): GI Lab's five views at 1280 × 720 against job m296a's
+path-traced reference — the room 0.57 / 0.54 → 0.41 / 0.41 stops off a pixel (bias +0.27 / +0.25 → +0.25 / +0.21), the
+views outdoors 0.02-0.03 as they were; the sealed box (10 cm walls, black in the reference) a little more lit, 0.0213 →
+0.0224 (its walls' probes left out, its inside takes those around it). GI Arcade's four views: 0.46 → 0.39 (bias −0.42 →
+−0.33), every view better (the gallery 0.84 → 0.75, the shutter room 0.83 → 0.67). The GPU time at 1080p, three runs
+each, interleaved: GI Lab 1.613 → 1.680 ms a frame (the GI pass 0.258 → 0.330 ms), GI Arcade 1.827 → 1.947 ms (0.330 →
+0.416 ms): **0.07-0.09 ms of the GI pass**.
 
 ## Decision
 
-KEEP, on: a correctness fix of the probes' interpolation, better in all six views of two scenes. Rejected: tracing an
-embedded probe's rays from where they leave the solid (`probe_exit_solid`, a setting while measured, removed: stock's
-bias already takes most rays out of thin walls; it fixed only the ground slab's probes) and starting a probe's rays no
-further out than its nearest surface (`probe_bias_free`, the same: no better — the leak is the embedded probes, not
-those beside a wall); a smaller probe bias (the environment's own setting) darkens what embedded probes reach instead of
-leaving them out. The environment's occlusion remains the better option for interiors (0.34 stops), at its cost.
+KEEP, on: a correctness fix of the probes' interpolation, better in all six views of two scenes on lavapipe and in all
+six of the RTX's room and arcade views, for 0.07-0.09 ms of the GI pass at 1080p. Rejected: tracing an embedded probe's
+rays from where they leave the solid (`probe_exit_solid`, a setting while measured, removed: stock's bias already takes
+most rays out of thin walls; it fixed only the ground slab's probes) and starting a probe's rays no further out than its
+nearest surface (`probe_bias_free`, the same: no better — the leak is the embedded probes, not those beside a wall); a
+smaller probe bias (the environment's own setting) darkens what embedded probes reach instead of leaving them out. The
+environment's occlusion remains the better option for closed interiors (0.34 stops), at its cost (decision 0449: GI
+Arcade a little worse with it; 0.07-0.10 ms at 1080p).
