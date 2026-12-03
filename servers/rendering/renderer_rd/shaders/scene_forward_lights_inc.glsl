@@ -1857,6 +1857,17 @@ void light_process_spot(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 	const bool fellow_dbg_no_shadow = false;
 #endif
 	if (FELLOW_POSITIONAL_SHADOWS_ON && spot_attenuation > HALF_FLT_MIN && FELLOW_LS(shadow_opacity) > 0.001 && !fellow_dbg_no_shadow) {
+#ifdef FELLOW_VSM_LOCAL_AVAILABLE
+		// FellowEngine (milestone 308, decision 0459): the light's virtual map where its pages are resident.
+		float fellow_vl = -1.0;
+		if (sc_fellow_vsm_local() && spot_lights.data[idx].pad[0] > 0.5 && !(sc_use_light_soft_shadows() && FELLOW_SHS(soft_shadow_size) > 0.0)) {
+			fellow_vl = fellow_vsm_local_shadow(uint(spot_lights.data[idx].pad[0] + 0.5) - 1u, vertex, cross(vertex_ddx, vertex_ddy), vec3(normal));
+		}
+		if (fellow_vl >= 0.0) {
+			shadow = mix(half(1.0), half(fellow_vl), half(FELLOW_LS(shadow_opacity)));
+		} else
+#endif
+		{
 		vec3 normal_bias = vec3(normal) * light_length * FELLOW_SHS(shadow_normal_bias) * (1.0 - abs(dot(normal, light_rel_vec_norm)));
 
 		//there is a shadowmap
@@ -1998,6 +2009,7 @@ void light_process_spot(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 			//hard shadow
 			vec3 shadow_uv = vec3(splane.xy * FELLOW_SHS(atlas_rect).zw + FELLOW_SHS(atlas_rect).xy, splane.z);
 			shadow = mix(half(1.0), sample_pcf_shadow(shadow_atlas, FELLOW_SHS(soft_shadow_scale) * scene_data_block.data.shadow_atlas_pixel_size, shadow_uv, taa_frame_count), half(FELLOW_LS(shadow_opacity)));
+		}
 		}
 	}
 #if defined(FELLOW_HAS_NO_POSITIONAL_SHADOWS) && (defined(USE_SHADOW_TO_OPACITY) || defined(LIGHT_CODE_USED))

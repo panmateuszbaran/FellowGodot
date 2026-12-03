@@ -328,6 +328,11 @@ bool sc_fellow_vsm_mark_alpha() {
 	return ((sc_packed_2() >> 13) & 1U) != 0;
 }
 
+// Milestone 308 (decision 0459): spot lights with a virtual map take their shadow from its pages where they are resident.
+bool sc_fellow_vsm_local() {
+	return ((sc_packed_2() >> 14) & 1U) != 0;
+}
+
 // FellowEngine DDGI (decision 0083): the colour passes take the ambient light from the probe volume.
 bool sc_fellow_ddgi() {
 	return ((sc_packed_2() >> 2) & 1U) != 0;
@@ -902,6 +907,8 @@ fellow_vsm;
 layout(r32ui, set = 1, binding = 58) uniform restrict uimage2D fellow_vsm_pool_image;
 layout(set = 1, binding = 59, std140) uniform FellowVSMPass {
 	uvec4 drawn_bit;
+	ivec4 local; // milestone 308: x 1 in a spot light's map's pass (y the map, z its mip), else 0 (the sun's)
+	vec4 params; // x the map's tan_half
 }
 fellow_vsm_pass;
 #endif
@@ -911,6 +918,37 @@ layout(set = 1, binding = 60, std430) restrict buffer FellowVSMRequests {
 	uint bits[];
 }
 fellow_vsm_requests;
+// Milestone 308 (decision 0459): spot lights' virtual maps (Fellow::VSMLocalFrame): their header, maps and tables
+// (each map's: mip 0's 64 x 64 pages, then each coarser mip's, 5461 entries: 0 none, else the physical page + 1, | 1 << 29
+// drawn this frame) and their pool (each texel 1 / the nearest caster's depth along the light, float bits; 0: none).
+struct FellowVSMLocalHeader {
+	uint count;
+	uint pool_pages;
+	float lod_bias;
+	float footprint; // a pixel's size (m) per metre of depth
+	uint flags;
+	uint pad0;
+	uint pad1;
+	uint pad2;
+};
+struct FellowVSMLocalMap {
+	mat4 view_to_light; // the view's view space to the light's camera space (looking along -z)
+	float tan_half; // the map's half side at a depth of 1 m
+	float z_near;
+	float range;
+	uint flags; // 1: valid
+	float texel0; // mip 0's texel per metre of depth
+	float pad0;
+	float pad1;
+	float pad2;
+};
+layout(set = 1, binding = 61, std430) restrict readonly buffer FellowVSMLocalBuffer {
+	FellowVSMLocalHeader header;
+	FellowVSMLocalMap maps[16];
+	uint table[];
+}
+fellow_vsm_local;
+layout(set = 1, binding = 62) uniform utexture2D fellow_vsm_local_pool;
 
 #endif
 

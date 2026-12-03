@@ -171,3 +171,98 @@ void main() {
 }
 
 #endif
+
+#ifdef MODE_MARK_LOCAL
+
+// Milestone 308 (decision 0459): the pages of spot lights' maps the view's pixels look up, each pixel's mip as the colour
+// passes choose it (fellow_vsm_local_shadow()), its page and the pages its filter and normal offset reach; bits per map
+// (VSM_LOCAL_MAP_WORDS words each: mip 0's 64 x 64 pages, then each coarser mip's).
+
+struct FellowVSMLocalHeader {
+	uint count;
+	uint pool_pages;
+	float lod_bias;
+	float footprint;
+	uint flags;
+	uint pad0;
+	uint pad1;
+	uint pad2;
+};
+
+struct FellowVSMLocalMap {
+	mat4 view_to_light;
+	float tan_half;
+	float z_near;
+	float range;
+	uint flags;
+	float texel0;
+	float pad0;
+	float pad1;
+	float pad2;
+};
+
+layout(set = 0, binding = 0) uniform sampler2D depth_buffer;
+
+layout(set = 0, binding = 1, std430) buffer restrict readonly Maps {
+	FellowVSMLocalHeader header;
+	FellowVSMLocalMap maps[16];
+}
+local_maps;
+
+layout(set = 0, binding = 2, std430) buffer restrict Requests {
+	uint bits[];
+}
+requests;
+
+layout(push_constant, std430) uniform Params {
+	mat4 inv_projection; // NDC (x, y, depth * 2 - 1) to view
+	ivec2 size;
+	ivec2 pad;
+}
+params;
+
+const int mip_offset[7] = int[](0, 4096, 5120, 5376, 5440, 5456, 5460);
+
+void main() {
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(p, params.size))) {
+		return;
+	}
+	float depth = texelFetch(depth_buffer, p, 0).r;
+	if (depth <= 0.0) {
+		return; // sky (reverse Z)
+	}
+	vec2 uv = (vec2(p) + 0.5) / vec2(params.size);
+	vec4 v = params.inv_projection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+	vec3 vertex = v.xyz / v.w;
+	float pixel = -vertex.z * local_maps.header.footprint;
+	uint count = min(local_maps.header.count, 16u);
+	for (uint i = 0u; i < count; i++) {
+		if ((local_maps.maps[i].flags & 1u) == 0u) {
+			continue;
+		}
+		vec3 lp = (local_maps.maps[i].view_to_light * vec4(vertex, 1.0)).xyz;
+		float d = -lp.z;
+		if (d < local_maps.maps[i].z_near || dot(lp, lp) > local_maps.maps[i].range * local_maps.maps[i].range) {
+			continue;
+		}
+		vec2 t = lp.xy / (d * local_maps.maps[i].tan_half);
+		if (dot(t, t) > 1.0) {
+			continue; // (outside the cone)
+		}
+		int m = clamp(int(ceil(log2(max(pixel / (d * local_maps.maps[i].texel0), 1e-8)) + local_maps.header.lod_bias)), 0, 6);
+		int side = 64 >> m;
+		vec2 tc = (t * 0.5 + 0.5) * float(8192 >> m);
+		ivec2 a = clamp(ivec2(floor(tc - 4.5)) >> 7, ivec2(0), ivec2(side - 1));
+		ivec2 b = clamp(ivec2(floor(tc + 4.5)) >> 7, ivec2(0), ivec2(side - 1));
+		uint base = i * 171u * 32u + uint(mip_offset[m]);
+		for (int y = a.y; y <= b.y; y++) {
+			for (int x = a.x; x <= b.x; x++) {
+				uint index = base + uint(y * side + x);
+				atomicOr(requests.bits[index >> 5], 1u << (index & 31u));
+			}
+		}
+	}
+}
+
+#endif

@@ -30,6 +30,7 @@
 
 #pragma once
 
+#include "core/math/transform_3d.h"
 #include "core/math/vector3.h"
 #include "core/object/object_id.h"
 #include "core/os/mutex.h"
@@ -312,6 +313,140 @@ struct VSMStats {
 
 inline VSMStats &vsm_stats() {
 	static VSMStats stats;
+	return stats;
+}
+
+// Milestone 308 (docs/decisions/0459-local-virtual-shadow-maps.md): spot lights' shadows through virtual maps of their
+// own. A light's map is its shadow camera's square perspective view (its cone's angle), 8192 texels a side at mip 0 in
+// 64 x 64 pages of 128 texels, and six coarser mips (mip m: 64 >> m pages a side); the view's pixels mark the pages
+// they look up (as the sun's), the scene cull allocates them in a pool of their own and draws them when they are new or
+// a caster over them changed. The colour passes take the light's shadow from the finest resident mip at or above the
+// one a pixel's size asks for, else from the shadow atlas (still drawn). Each texel holds 1 / the nearest caster's depth
+// along the light's axis (float bits; 0: none).
+static constexpr int VSM_LOCAL_MAX_MAPS = 16;
+static constexpr int VSM_LOCAL_MIPS = 7;
+static constexpr int VSM_LOCAL_PAGES = 64; // mip 0's pages a side
+static constexpr int VSM_LOCAL_MAP_ENTRIES = 4096 + 1024 + 256 + 64 + 16 + 4 + 1; // a map's table: every mip's pages
+static constexpr int VSM_LOCAL_MAP_WORDS = (VSM_LOCAL_MAP_ENTRIES + 31) / 32; // a map's request bits, in words
+
+inline int vsm_local_mip_offset(int p_mip) {
+	static const int offsets[VSM_LOCAL_MIPS] = { 0, 4096, 5120, 5376, 5440, 5456, 5460 };
+	return offsets[p_mip];
+}
+
+inline bool vsm_local_enabled() {
+	return GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/virtual/local_lights");
+}
+
+// The local maps' pool's side in texels (a multiple of the page's).
+inline int vsm_local_pool_size() {
+	const int s = CLAMP((int)GLOBAL_GET_CACHED(int, "rendering/fellow/shadows/virtual/local_pool_size"), 1024, 16384);
+	return (s / VSM_PAGE) * VSM_PAGE;
+}
+
+// One spot light's map this frame (the scene cull's).
+struct VSMLocalMap {
+	RID light_instance;
+	uint32_t map_id = 0; // a new id: the map's camera or its pages changed (requests marked before are dropped)
+	Transform3D transform; // the light's camera (looking along -Z, orthonormal)
+	float tan_half = 1.0f; // tan of the cone's angle: the map's half side at a depth of 1 m
+	float z_near = 0.025f;
+	float range = 1.0f;
+	LocalVector<uint32_t> table; // VSM_LOCAL_MAP_ENTRIES: 0 none, else the physical page + 1 (| VSM_ENTRY_DRAWN)
+};
+
+struct VSMLocalFrame {
+	bool active = false;
+	uint64_t frame = 0;
+	uint32_t state_id = 0;
+	int pool_pages = 0; // per side
+	float lod_bias = 0.0f;
+	VSMLocalMap maps[VSM_LOCAL_MAX_MAPS];
+	int map_count = 0;
+	LocalVector<uint32_t> clear_pages; // physical pages drawn this frame (emptied before)
+	struct Pass {
+		int map = 0;
+		int mip = 0;
+		int32_t page_min[2] = {};
+		int32_t page_max[2] = {}; // inclusive
+		PagedArray<RenderGeometryInstance *> *instances = nullptr;
+	};
+	LocalVector<Pass> passes;
+	uint32_t resident = 0;
+	uint32_t drawn = 0;
+};
+
+// The pages a view's pixels asked for in the local maps, read back from the GPU.
+struct VSMLocalRequests {
+	uint64_t frame = 0;
+	uint32_t state_id = 0;
+	uint32_t map_ids[VSM_LOCAL_MAX_MAPS] = {};
+	Vector<uint8_t> bits; // VSM_LOCAL_MAX_MAPS * VSM_LOCAL_MAP_WORDS words
+};
+
+struct VSMLocalStore {
+	Mutex mutex;
+	HashMap<ObjectID, VSMLocalRequests> requests;
+	HashMap<ObjectID, uint8_t> lost;
+};
+
+inline VSMLocalStore &vsm_local_store() {
+	static VSMLocalStore store;
+	return store;
+}
+
+inline void vsm_local_requests_set(ObjectID p_buffers, const VSMLocalRequests &p_requests) {
+	VSMLocalStore &s = vsm_local_store();
+	MutexLock lock(s.mutex);
+	if (s.requests.size() > 64 && !s.requests.has(p_buffers)) {
+		s.requests.clear();
+	}
+	const VSMLocalRequests *old = s.requests.getptr(p_buffers);
+	if (old != nullptr && old->frame > p_requests.frame) {
+		return;
+	}
+	s.requests[p_buffers] = p_requests;
+}
+
+inline bool vsm_local_requests_take(ObjectID p_buffers, VSMLocalRequests &r_requests) {
+	VSMLocalStore &s = vsm_local_store();
+	MutexLock lock(s.mutex);
+	VSMLocalRequests *r = s.requests.getptr(p_buffers);
+	if (r == nullptr || r->bits.is_empty()) {
+		return false;
+	}
+	r_requests = *r;
+	r->bits.clear();
+	return true;
+}
+
+inline void vsm_local_pool_lost(ObjectID p_buffers) {
+	VSMLocalStore &s = vsm_local_store();
+	MutexLock lock(s.mutex);
+	if (s.lost.size() > 64) {
+		s.lost.clear();
+	}
+	s.lost[p_buffers] = 1;
+}
+
+inline bool vsm_local_pool_lost_take(ObjectID p_buffers) {
+	VSMLocalStore &s = vsm_local_store();
+	MutexLock lock(s.mutex);
+	return s.lost.erase(p_buffers);
+}
+
+struct VSMLocalStats {
+	SafeNumeric<uint64_t> maps; // the last frame
+	SafeNumeric<uint64_t> resident;
+	SafeNumeric<uint64_t> drawn;
+	SafeNumeric<uint64_t> passes;
+	SafeNumeric<uint64_t> requested;
+	SafeNumeric<uint64_t> draws; // casters drawn by the passes (one per pass a caster is in)
+	SafeNumeric<uint64_t> update_usec;
+};
+
+inline VSMLocalStats &vsm_local_stats() {
+	static VSMLocalStats stats;
 	return stats;
 }
 

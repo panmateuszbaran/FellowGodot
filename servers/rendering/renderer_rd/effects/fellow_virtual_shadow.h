@@ -65,6 +65,36 @@ public:
 		float axis_z[4] = {};
 		float origin[MAX_LEVELS][4] = {};
 	};
+	// Milestone 308 (decision 0459): spot lights' maps (Fellow::VSMLocalFrame). Binding 61: this header, the maps and
+	// their tables; binding 62: their pool.
+	static constexpr int LOCAL_MAX_MAPS = 16;
+	static constexpr int LOCAL_MAP_ENTRIES = 5461;
+	static constexpr int LOCAL_MAP_WORDS = (LOCAL_MAP_ENTRIES + 31) / 32;
+	struct LocalHeader { // std430: FellowVSMLocalHeader
+		uint32_t count = 0;
+		uint32_t pool_pages = 0;
+		float lod_bias = 0.0f;
+		float footprint = 0.0f; // a pixel's size (m) per metre of depth
+		uint32_t flags = 0;
+		uint32_t pad[3] = {};
+	};
+	struct LocalMap { // std430: FellowVSMLocalMap
+		float view_to_light[16] = {}; // the view's view space to the light's camera space (column major)
+		float tan_half = 1.0f;
+		float z_near = 0.025f;
+		float range = 1.0f;
+		uint32_t flags = 0; // 1: valid
+		float texel0 = 0.0f; // mip 0's texel (m) per metre of depth along the light: 2 tan_half / 8192
+		float pad[3] = {};
+	};
+	static constexpr uint32_t LOCAL_BUFFER_SIZE = sizeof(LocalHeader) + LOCAL_MAX_MAPS * sizeof(LocalMap) + LOCAL_MAX_MAPS * LOCAL_MAP_ENTRIES * 4;
+	static constexpr uint32_t LOCAL_REQUEST_WORDS = LOCAL_MAX_MAPS * LOCAL_MAP_WORDS;
+	struct LocalPass { // std140: FellowVSMPass (binding 59) of a local map's pass
+		uint32_t drawn_bit[4] = {};
+		int32_t local[4] = {}; // x 1, y the map, z the mip
+		float params[4] = {}; // x the map's tan_half
+	};
+
 	static constexpr uint32_t TABLE_ENTRIES = MAX_LEVELS * WINDOW * WINDOW;
 	static constexpr uint32_t BUFFER_SIZE = sizeof(Header) + TABLE_ENTRIES * 4;
 	static constexpr uint32_t REQUEST_WORDS = TABLE_ENTRIES / 32;
@@ -83,7 +113,7 @@ private:
 
 	FellowVirtualShadowShaderRD shader;
 	RID shader_version;
-	RID pipelines[3]; // clear, mark, copy
+	RID pipelines[4]; // clear, mark, copy, mark the local maps' pages
 	bool compiled = false;
 	RID buffer; // header + table
 	RID request_buffer;
@@ -96,6 +126,9 @@ private:
 	RID dummy_requests; // milestone 262: binding 60 of the passes that do not mark pages
 	RID empty_framebuffer; // the passes' (no attachments)
 	uint32_t copy_count = 0;
+	RID local_buffer; // milestone 308
+	RID local_request_buffer;
+	LocalVector<RID> local_pass_buffers;
 
 	void _compile();
 
@@ -121,6 +154,16 @@ public:
 	RID get_dummy_requests();
 	// The request bits go to p_callback (a Callable taking a PackedByteArray first) once the GPU has done the marks.
 	void read_requests(const Callable &p_callback);
+
+	// Milestone 308 (decision 0459): the local maps.
+	RID get_local_buffer();
+	void upload_local(const LocalHeader &p_header, const LocalMap *p_maps, const uint32_t *const *p_tables, int p_count);
+	// A local pass's buffer for binding 59 (one per pass of the frame, p_index), its content set.
+	RID get_local_pass_buffer(uint32_t p_index, const LocalPass &p_pass);
+	RID get_local_pass_buffer_rid(uint32_t p_index) const { return p_index < local_pass_buffers.size() ? local_pass_buffers[p_index] : RID(); }
+	RID get_local_request_buffer();
+	void mark_local(RID p_depth, const Size2i &p_size, const Projection &p_projection);
+	void read_local_requests(const Callable &p_callback);
 
 	FellowVirtualShadow();
 	~FellowVirtualShadow();

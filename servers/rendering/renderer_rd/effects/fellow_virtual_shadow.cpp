@@ -36,6 +36,9 @@
 using namespace RendererRD;
 
 static_assert(sizeof(FellowVirtualShadow::Header) == 352, "FellowVSMHeader's std430 layout");
+static_assert(sizeof(FellowVirtualShadow::LocalHeader) == 32, "FellowVSMLocalHeader's std430 layout");
+static_assert(sizeof(FellowVirtualShadow::LocalMap) == 96, "FellowVSMLocalMap's std430 layout");
+static_assert(sizeof(FellowVirtualShadow::LocalPass) == 48, "FellowVSMPass's std140 layout");
 
 FellowVirtualShadow::FellowVirtualShadow() {
 }
@@ -45,10 +48,13 @@ FellowVirtualShadow::~FellowVirtualShadow() {
 	if (empty_framebuffer.is_valid() && rd->framebuffer_is_valid(empty_framebuffer)) {
 		rd->free_rid(empty_framebuffer);
 	}
-	for (RID *rid : { &buffer, &request_buffer, &clear_buffer, &copy_buffer, &dummy_pool, &dummy_requests, &pass_buffers[0], &pass_buffers[1] }) {
+	for (RID *rid : { &buffer, &request_buffer, &clear_buffer, &copy_buffer, &dummy_pool, &dummy_requests, &pass_buffers[0], &pass_buffers[1], &local_buffer, &local_request_buffer }) {
 		if (rid->is_valid()) {
 			rd->free_rid(*rid);
 		}
+	}
+	for (const RID &rid : local_pass_buffers) {
+		rd->free_rid(rid);
 	}
 	if (compiled) {
 		shader.version_free(shader_version);
@@ -63,9 +69,10 @@ void FellowVirtualShadow::_compile() {
 	modes.push_back("\n#define MODE_CLEAR\n");
 	modes.push_back("\n#define MODE_MARK\n");
 	modes.push_back("\n#define MODE_COPY\n");
+	modes.push_back("\n#define MODE_MARK_LOCAL\n");
 	shader.initialize(modes);
 	shader_version = shader.version_create();
-	for (int i = 0; i < 3; i++) {
+	for (int i = 0; i < 4; i++) {
 		pipelines[i] = RD::get_singleton()->compute_pipeline_create(shader.version_get_shader(shader_version, i));
 	}
 	compiled = true;
@@ -196,8 +203,9 @@ void FellowVirtualShadow::copy_pages(RID p_pool_static, RID p_pool_read, uint32_
 RID FellowVirtualShadow::get_pass_buffer(bool p_dynamic) {
 	RID &b = pass_buffers[p_dynamic ? 1 : 0];
 	if (b.is_null()) {
-		const uint32_t data[4] = { p_dynamic ? (1u << 29) : (1u << 30), 0u, 0u, 0u }; // Fellow::VSM_ENTRY_DRAWN, _STATIC_DRAWN
-		b = RD::get_singleton()->uniform_buffer_create(16, Span<uint8_t>((const uint8_t *)data, 16));
+		LocalPass data; // (the sun's: local.x 0)
+		data.drawn_bit[0] = p_dynamic ? (1u << 29) : (1u << 30); // Fellow::VSM_ENTRY_DRAWN, _STATIC_DRAWN
+		b = RD::get_singleton()->uniform_buffer_create(sizeof(LocalPass), Span<uint8_t>((const uint8_t *)&data, sizeof(LocalPass)));
 	}
 	return b;
 }
@@ -254,6 +262,91 @@ void FellowVirtualShadow::mark(RID p_depth, const Size2i &p_size, const Projecti
 	RD::Uniform u_header(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, get_buffer());
 	RD::Uniform u_requests(RD::UNIFORM_TYPE_STORAGE_BUFFER, 2, request_buffer);
 	rd->compute_list_bind_uniform_set(list, uniform_set_cache->get_cache(shader_rd, 0, u_depth, u_header, u_requests), 0);
+	rd->compute_list_set_push_constant(list, &push, sizeof(push));
+	rd->compute_list_dispatch_threads(list, p_size.x, p_size.y, 1);
+	rd->compute_list_end();
+	rd->draw_command_end_label();
+}
+
+// Milestone 308 (decision 0459): spot lights' virtual maps.
+
+RID FellowVirtualShadow::get_local_buffer() {
+	if (local_buffer.is_null()) {
+		Vector<uint8_t> init;
+		init.resize(LOCAL_BUFFER_SIZE);
+		init.fill(0);
+		local_buffer = RD::get_singleton()->storage_buffer_create(LOCAL_BUFFER_SIZE, init);
+		RD::get_singleton()->set_resource_name(local_buffer, "FellowEngine VSM Local Maps");
+	}
+	return local_buffer;
+}
+
+void FellowVirtualShadow::upload_local(const LocalHeader &p_header, const LocalMap *p_maps, const uint32_t *const *p_tables, int p_count) {
+	RID b = get_local_buffer();
+	RD *rd = RD::get_singleton();
+	rd->buffer_update(b, 0, sizeof(LocalHeader), &p_header);
+	if (p_count > 0) {
+		rd->buffer_update(b, sizeof(LocalHeader), p_count * sizeof(LocalMap), p_maps);
+		const uint32_t tables = sizeof(LocalHeader) + LOCAL_MAX_MAPS * sizeof(LocalMap);
+		for (int i = 0; i < p_count; i++) {
+			rd->buffer_update(b, tables + i * LOCAL_MAP_ENTRIES * 4, LOCAL_MAP_ENTRIES * 4, p_tables[i]);
+		}
+	}
+}
+
+RID FellowVirtualShadow::get_local_pass_buffer(uint32_t p_index, const LocalPass &p_pass) {
+	RD *rd = RD::get_singleton();
+	while (local_pass_buffers.size() <= p_index) {
+		local_pass_buffers.push_back(rd->uniform_buffer_create(sizeof(LocalPass)));
+	}
+	rd->buffer_update(local_pass_buffers[p_index], 0, sizeof(LocalPass), &p_pass);
+	return local_pass_buffers[p_index];
+}
+
+RID FellowVirtualShadow::get_local_request_buffer() {
+	if (local_request_buffer.is_null()) {
+		local_request_buffer = RD::get_singleton()->storage_buffer_create(LOCAL_REQUEST_WORDS * 4);
+	}
+	return local_request_buffer;
+}
+
+void FellowVirtualShadow::read_local_requests(const Callable &p_callback) {
+	RD::get_singleton()->buffer_get_data_async(get_local_request_buffer(), p_callback, 0, LOCAL_REQUEST_WORDS * 4);
+}
+
+void FellowVirtualShadow::mark_local(RID p_depth, const Size2i &p_size, const Projection &p_projection) {
+	_compile();
+	RD *rd = RD::get_singleton();
+	get_local_request_buffer();
+	rd->buffer_clear(local_request_buffer, 0, LOCAL_REQUEST_WORDS * 4);
+
+	UniformSetCacheRD *uniform_set_cache = UniformSetCacheRD::get_singleton();
+	ERR_FAIL_NULL(uniform_set_cache);
+	MaterialStorage *material_storage = MaterialStorage::get_singleton();
+	ERR_FAIL_NULL(material_storage);
+	RID nearest = material_storage->sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_NEAREST, RSE::CANVAS_ITEM_TEXTURE_REPEAT_DISABLED);
+
+	Projection correction;
+	correction.set_depth_correction(true, true, false);
+	const Projection inv = (correction * p_projection).inverse();
+	MarkPush push;
+	memset(&push, 0, sizeof(push));
+	for (int c = 0; c < 4; c++) {
+		for (int r = 0; r < 4; r++) {
+			push.inv_projection[c * 4 + r] = inv.columns[c][r];
+		}
+	}
+	push.size[0] = p_size.x;
+	push.size[1] = p_size.y;
+
+	rd->draw_command_begin_label("FellowEngine VSM Mark Local Pages");
+	RID shader_rd = shader.version_get_shader(shader_version, 3);
+	RD::ComputeListID list = rd->compute_list_begin();
+	rd->compute_list_bind_compute_pipeline(list, pipelines[3]);
+	RD::Uniform u_depth(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 0, Vector<RID>({ nearest, p_depth }));
+	RD::Uniform u_maps(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, get_local_buffer());
+	RD::Uniform u_requests(RD::UNIFORM_TYPE_STORAGE_BUFFER, 2, local_request_buffer);
+	rd->compute_list_bind_uniform_set(list, uniform_set_cache->get_cache(shader_rd, 0, u_depth, u_maps, u_requests), 0);
 	rd->compute_list_set_push_constant(list, &push, sizeof(push));
 	rd->compute_list_dispatch_threads(list, p_size.x, p_size.y, 1);
 	rd->compute_list_end();

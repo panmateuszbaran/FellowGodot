@@ -4066,6 +4066,526 @@ void RendererSceneCull::_fellow_vsm_update(const CullData &p_cull_data, Instance
 	Fellow::vsm_stats().static_draws_coarse.set(static_draws_coarse);
 }
 
+// FellowEngine: spot lights' virtual shadow maps (docs/decisions/0459-local-virtual-shadow-maps.md).
+
+void RendererSceneCull::_fellow_vsm_local_free(RID p_viewport) {
+	FellowVSMLocalState **st = fellow_vsm_local_states.getptr(p_viewport);
+	if (st == nullptr) {
+		return;
+	}
+	for (PagedArray<RenderGeometryInstance *> *list : (*st)->pass_lists) {
+		list->reset();
+		memdelete(list);
+	}
+	memdelete(*st);
+	fellow_vsm_local_states.erase(p_viewport);
+}
+
+void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, const PagedArray<Instance *> &p_lights, RID p_viewport, const Ref<RenderSceneBuffers> &p_render_buffers, const Transform3D &p_cam_transform) {
+	Fellow::VSMLocalFrame &f = fellow_vsm_local_frame;
+	f.active = false;
+	f.passes.clear();
+	f.clear_pages.clear();
+	f.map_count = 0;
+	const uint64_t frame = RSG::rasterizer->get_frame_number();
+	{
+		LocalVector<RID> gone;
+		for (const KeyValue<RID, FellowVSMLocalState *> &E : fellow_vsm_local_states) {
+			if (E.value->last_frame + 120 < frame) {
+				gone.push_back(E.key);
+			}
+		}
+		for (const RID &vp : gone) {
+			_fellow_vsm_local_free(vp);
+		}
+	}
+	if (p_render_buffers.is_null() || !scene_render->fellow_vsm_supported() || !scene_render->fellow_vsm_marks(p_render_buffers)) {
+		if (p_viewport.is_valid()) {
+			_fellow_vsm_local_free(p_viewport);
+		}
+		return;
+	}
+	constexpr int MAPS = Fellow::VSM_LOCAL_MAX_MAPS;
+	constexpr int ENTRIES = Fellow::VSM_LOCAL_MAP_ENTRIES;
+	constexpr int MIPS = Fellow::VSM_LOCAL_MIPS;
+	Scenario *scenario = p_cull_data.scenario;
+
+	// The frame's spot lights with shadows, the nearest to the camera first.
+	struct Spot {
+		Instance *light = nullptr;
+		real_t distance = 0;
+	};
+	LocalVector<Spot> spots;
+	for (uint32_t i = 0; i < p_lights.size(); i++) {
+		Instance *ins = p_lights[i];
+		if (ins == nullptr || RSG::light_storage->light_get_type(ins->base) != RSE::LIGHT_SPOT || !RSG::light_storage->light_has_shadow(ins->base)) {
+			continue;
+		}
+		if (RSG::light_storage->light_get_param(ins->base, RSE::LIGHT_PARAM_SIZE) > 0.0f) {
+			continue; // (a light with a size: its soft shadows from the shadow atlas)
+		}
+		Spot sp;
+		sp.light = ins;
+		sp.distance = p_cam_transform.origin.distance_squared_to(ins->transform.origin);
+		spots.push_back(sp);
+	}
+	struct SpotSort {
+		bool operator()(const Spot &a, const Spot &b) const { return a.distance < b.distance; }
+	};
+	spots.sort_custom<SpotSort>();
+	if (spots.size() > uint32_t(MAPS)) {
+		spots.resize(MAPS);
+	}
+	if (spots.is_empty()) {
+		if (p_viewport.is_valid()) {
+			_fellow_vsm_local_free(p_viewport);
+		}
+		return;
+	}
+
+	const int pool_pages = Fellow::vsm_local_pool_size() / Fellow::VSM_PAGE;
+	FellowVSMLocalState **stp = fellow_vsm_local_states.getptr(p_viewport);
+	FellowVSMLocalState *st = stp ? *stp : nullptr;
+	if (st == nullptr) {
+		st = memnew(FellowVSMLocalState);
+		fellow_vsm_local_states.insert(p_viewport, st);
+	}
+	const bool pool_lost = Fellow::vsm_local_pool_lost_take(p_render_buffers->get_instance_id());
+	if (pool_lost || st->state_id == 0 || st->scenario != scenario || st->pool_pages != pool_pages || st->last_event_seq < scenario->fellow_shadow_events_dropped_seq) {
+		st->state_id = fellow_vsm_local_next_id++;
+		st->scenario = scenario;
+		st->pool_pages = pool_pages;
+		st->last_event_seq = scenario->fellow_shadow_event_seq;
+		st->requests_frame = 0;
+		const uint32_t total = uint32_t(pool_pages) * uint32_t(pool_pages);
+		st->free_phys.resize(total);
+		for (uint32_t i = 0; i < total; i++) {
+			st->free_phys[i] = total - 1 - i;
+		}
+		for (int s = 0; s < MAPS; s++) {
+			FellowVSMLocalMapState &m = st->maps[s];
+			m.light_instance = RID();
+			m.map_id = 0;
+			m.phys.clear();
+			m.asked.clear();
+			m.drawn.clear();
+			m.dirty.clear();
+			m.dynamic_prev.clear();
+		}
+	}
+	st->last_frame = frame;
+
+	auto free_map = [&](FellowVSMLocalMapState &m) {
+		for (uint32_t i = 0; i < m.phys.size(); i++) {
+			if (m.phys[i]) {
+				st->free_phys.push_back(m.phys[i] - 1);
+			}
+		}
+		m.phys.clear();
+		m.asked.clear();
+		m.drawn.clear();
+		m.dirty.clear();
+		m.dynamic_prev.clear();
+		m.light_instance = RID();
+		m.map_id = 0;
+	};
+
+	// Slots: a light keeps its slot while it is among the frame's; the others take free ones.
+	int slot_of[MAPS];
+	bool slot_used[MAPS] = {};
+	for (uint32_t i = 0; i < spots.size(); i++) {
+		slot_of[i] = -1;
+		const RID li = static_cast<InstanceLightData *>(spots[i].light->base_data)->instance;
+		for (int s = 0; s < MAPS; s++) {
+			if (st->maps[s].map_id != 0 && st->maps[s].light_instance == li) {
+				slot_of[i] = s;
+				slot_used[s] = true;
+				break;
+			}
+		}
+	}
+	for (int s = 0; s < MAPS; s++) {
+		if (!slot_used[s] && st->maps[s].map_id != 0) {
+			free_map(st->maps[s]); // (its light is not among the frame's)
+		}
+	}
+	for (uint32_t i = 0; i < spots.size(); i++) {
+		if (slot_of[i] >= 0) {
+			continue;
+		}
+		for (int s = 0; s < MAPS; s++) {
+			if (!slot_used[s]) {
+				slot_of[i] = s;
+				slot_used[s] = true;
+				break;
+			}
+		}
+	}
+
+	// Each light's camera; a map whose camera changed starts over.
+	for (uint32_t i = 0; i < spots.size(); i++) {
+		Instance *ins = spots[i].light;
+		FellowVSMLocalMapState &m = st->maps[slot_of[i]];
+		Transform3D xf = ins->transform;
+		xf.orthonormalize();
+		const float angle = CLAMP(float(RSG::light_storage->light_get_param(ins->base, RSE::LIGHT_PARAM_SPOT_ANGLE)), 1.0f, 85.0f);
+		const float tan_half = Math::tan(Math::deg_to_rad(angle));
+		const float range = MAX(0.01f, float(RSG::light_storage->light_get_param(ins->base, RSE::LIGHT_PARAM_RANGE)));
+		const RID li = static_cast<InstanceLightData *>(ins->base_data)->instance;
+		if (m.map_id == 0 || m.light_instance != li || !m.transform.is_equal_approx(xf) || m.tan_half != tan_half || m.range != range) {
+			free_map(m);
+			m.light_instance = li;
+			m.map_id = fellow_vsm_local_next_id++;
+			m.transform = xf;
+			m.tan_half = tan_half;
+			m.range = range;
+			m.phys.resize(ENTRIES);
+			m.asked.resize(ENTRIES);
+			m.drawn.resize(ENTRIES);
+			m.dirty.resize(ENTRIES);
+			for (int e = 0; e < ENTRIES; e++) {
+				m.phys[e] = 0;
+				m.asked[e] = 0;
+				m.drawn[e] = 0;
+				m.dirty[e] = 0;
+			}
+		}
+		m.last_frame = frame;
+	}
+
+	// The latest requests read back (a few frames old).
+	{
+		Fellow::VSMLocalRequests r;
+		if (Fellow::vsm_local_requests_take(p_render_buffers->get_instance_id(), r) && r.state_id == st->state_id) {
+			st->requests_frame = r.frame;
+			uint64_t count = 0;
+			for (int s = 0; s < MAPS; s++) {
+				FellowVSMLocalMapState &m = st->maps[s];
+				if (m.map_id == 0 || r.map_ids[s] != m.map_id) {
+					continue;
+				}
+				const uint8_t *bits = r.bits.ptr() + size_t(s) * Fellow::VSM_LOCAL_MAP_WORDS * 4;
+				for (int e = 0; e < ENTRIES; e++) {
+					if (bits[e >> 3] & (1 << (e & 7))) {
+						m.asked[e] = r.frame;
+						count++;
+					}
+				}
+			}
+			Fellow::vsm_local_stats().requested.set(count);
+		}
+	}
+
+	// Pages asked for and not resident: allocated, the coarse mips first; the pool full, the pages asked for longest
+	// ago (and not by the latest requests) evicted.
+	{
+		struct Victim {
+			uint64_t asked;
+			uint16_t map;
+			uint16_t entry;
+			bool operator<(const Victim &p_other) const { return asked < p_other.asked; }
+		};
+		LocalVector<Victim> victims;
+		bool victims_made = false;
+		uint32_t next_victim = 0;
+		int budget = Fellow::vsm_max_new_pages();
+		for (int mip = MIPS - 1; mip >= 0 && budget > 0; mip--) {
+			const int from = Fellow::vsm_local_mip_offset(mip);
+			const int count = (64 >> mip) * (64 >> mip);
+			for (int s = 0; s < MAPS && budget > 0; s++) {
+				FellowVSMLocalMapState &m = st->maps[s];
+				if (m.map_id == 0 || m.last_frame != frame || st->requests_frame == 0) {
+					continue;
+				}
+				for (int e = from; e < from + count && budget > 0; e++) {
+					if (m.phys[e] || m.asked[e] != st->requests_frame) {
+						continue;
+					}
+					if (st->free_phys.is_empty()) {
+						if (!victims_made) {
+							victims_made = true;
+							for (int vs = 0; vs < MAPS; vs++) {
+								const FellowVSMLocalMapState &vm = st->maps[vs];
+								for (uint32_t ve = 0; ve < vm.phys.size(); ve++) {
+									if (vm.phys[ve] && vm.asked[ve] < st->requests_frame) {
+										Victim v;
+										v.asked = vm.asked[ve];
+										v.map = uint16_t(vs);
+										v.entry = uint16_t(ve);
+										victims.push_back(v);
+									}
+								}
+							}
+							victims.sort();
+						}
+						if (next_victim >= victims.size()) {
+							budget = 0;
+							break;
+						}
+						const Victim &v = victims[next_victim++];
+						FellowVSMLocalMapState &vm = st->maps[v.map];
+						st->free_phys.push_back(vm.phys[v.entry] - 1);
+						vm.phys[v.entry] = 0;
+						vm.drawn[v.entry] = 0;
+						vm.dirty[v.entry] = 0;
+					}
+					m.phys[e] = st->free_phys[st->free_phys.size() - 1] + 1;
+					st->free_phys.resize(st->free_phys.size() - 1);
+					m.drawn[e] = 0;
+					m.dirty[e] = 1;
+					budget--;
+				}
+			}
+		}
+	}
+
+	// A map's texture-space rectangle of a world box (false: it casts nothing into the map).
+	auto project = [&](const FellowVSMLocalMapState &p_m, const Transform3D &p_inv, const Vector3 &p_center, const Vector3 &p_extents, Rect2 &r_rect) -> bool {
+		const Vector3 c = p_inv.xform(p_center);
+		const Basis &b = p_inv.basis;
+		const Vector3 e(Math::abs(b.rows[0][0]) * p_extents.x + Math::abs(b.rows[0][1]) * p_extents.y + Math::abs(b.rows[0][2]) * p_extents.z,
+				Math::abs(b.rows[1][0]) * p_extents.x + Math::abs(b.rows[1][1]) * p_extents.y + Math::abs(b.rows[1][2]) * p_extents.z,
+				Math::abs(b.rows[2][0]) * p_extents.x + Math::abs(b.rows[2][1]) * p_extents.y + Math::abs(b.rows[2][2]) * p_extents.z);
+		const real_t d_near = -(c.z + e.z);
+		const real_t d_far = -(c.z - e.z);
+		const real_t z_near = MIN(real_t(0.025), real_t(p_m.range));
+		if (d_far < z_near) {
+			return false; // (behind the light)
+		}
+		const real_t qx = MAX(real_t(0), Math::abs(c.x) - e.x), qy = MAX(real_t(0), Math::abs(c.y) - e.y), qz = MAX(real_t(0), Math::abs(c.z) - e.z);
+		if (qx * qx + qy * qy + qz * qz > real_t(p_m.range) * real_t(p_m.range)) {
+			return false; // (beyond the light's range)
+		}
+		if (d_near < z_near) {
+			r_rect = Rect2(0, 0, 1, 1);
+			return true;
+		}
+		const real_t k = real_t(0.5) / real_t(p_m.tan_half);
+		const real_t x0 = MIN((c.x - e.x) / d_near, (c.x - e.x) / d_far), x1 = MAX((c.x + e.x) / d_near, (c.x + e.x) / d_far);
+		const real_t y0 = MIN((c.y - e.y) / d_near, (c.y - e.y) / d_far), y1 = MAX((c.y + e.y) / d_near, (c.y + e.y) / d_far);
+		const real_t u0 = real_t(0.5) + x0 * k, u1 = real_t(0.5) + x1 * k, v0 = real_t(0.5) + y0 * k, v1 = real_t(0.5) + y1 * k;
+		if (u1 < 0 || v1 < 0 || u0 > 1 || v0 > 1) {
+			return false;
+		}
+		r_rect = Rect2(MAX(u0, real_t(0)), MAX(v0, real_t(0)), MIN(u1, real_t(1)) - MAX(u0, real_t(0)), MIN(v1, real_t(1)) - MAX(v0, real_t(0)));
+		return true;
+	};
+	// The resident pages under a rectangle marked to draw again, on every mip.
+	auto mark_rect = [&](FellowVSMLocalMapState &p_m, const Rect2 &p_rect) {
+		for (int mip = 0; mip < MIPS; mip++) {
+			const int side = 64 >> mip;
+			const int x0 = CLAMP(int(Math::floor(p_rect.position.x * side)), 0, side - 1);
+			const int y0 = CLAMP(int(Math::floor(p_rect.position.y * side)), 0, side - 1);
+			const int x1 = CLAMP(int(Math::floor((p_rect.position.x + p_rect.size.x) * side)), 0, side - 1);
+			const int y1 = CLAMP(int(Math::floor((p_rect.position.y + p_rect.size.y) * side)), 0, side - 1);
+			const int off = Fellow::vsm_local_mip_offset(mip);
+			for (int y = y0; y <= y1; y++) {
+				for (int x = x0; x <= x1; x++) {
+					const int e = off + y * side + x;
+					if (p_m.phys[e]) {
+						p_m.dirty[e] = 1;
+					}
+				}
+			}
+		}
+	};
+
+	Transform3D inv[MAPS];
+	int active[MAPS];
+	int active_count = 0;
+	for (int s = 0; s < MAPS; s++) {
+		if (st->maps[s].map_id != 0 && st->maps[s].last_frame == frame) {
+			inv[s] = st->maps[s].transform.affine_inverse();
+			active[active_count++] = s;
+		}
+	}
+
+	// Static casters changed or gone since last frame: their boxes' pages drawn again.
+	for (const Scenario::FellowShadowInvalidation &ev : scenario->fellow_shadow_invalidations) {
+		if (ev.seq <= st->last_event_seq) {
+			continue;
+		}
+		for (int a = 0; a < active_count; a++) {
+			FellowVSMLocalMapState &m = st->maps[active[a]];
+			Rect2 r;
+			if (project(m, inv[active[a]], ev.aabb.get_center(), ev.aabb.size * 0.5, r)) {
+				mark_rect(m, r);
+			}
+		}
+	}
+	st->last_event_seq = scenario->fellow_shadow_event_seq;
+
+	// The casters in each map, dynamic or not; the dynamic ones' pages drawn again, now and where they were.
+	thread_local LocalVector<FellowVSMLocalCandidate> candidates[MAPS];
+	HashMap<RenderGeometryInstance *, Rect2> dynamic_now[MAPS];
+	for (int a = 0; a < active_count; a++) {
+		candidates[active[a]].clear();
+	}
+	const uint32_t frame32 = uint32_t(frame);
+	const uint32_t static_frames32 = uint32_t(MAX(0, Fellow::directional_shadow_cache_static_frames()));
+	for (uint32_t i = 0; i < scenario->instance_data.size(); i++) {
+		const InstanceData &idata = scenario->instance_data[i];
+		const uint32_t base_type = idata.flags & InstanceData::FLAG_BASE_TYPE_MASK;
+		if (!((1 << base_type) & RSE::INSTANCE_GEOMETRY_MASK) || !(idata.flags & InstanceData::FLAG_CAST_SHADOWS) || idata.instance_geometry == nullptr || (idata.flags & InstanceData::FLAG_FELLOW_HLOD_PROXY) || !(p_cull_data.visible_layers & idata.layer_mask)) {
+			continue;
+		}
+		const uint32_t visibility_flags = idata.flags & (InstanceData::FLAG_VISIBILITY_DEPENDENCY_HIDDEN_CLOSE_RANGE | InstanceData::FLAG_VISIBILITY_DEPENDENCY_HIDDEN | InstanceData::FLAG_VISIBILITY_DEPENDENCY_FADE_CHILDREN);
+		if (visibility_flags == InstanceData::FLAG_VISIBILITY_DEPENDENCY_HIDDEN_CLOSE_RANGE || visibility_flags == InstanceData::FLAG_VISIBILITY_DEPENDENCY_HIDDEN) {
+			continue;
+		}
+		if (visibility_flags == InstanceData::FLAG_VISIBILITY_DEPENDENCY_NEEDS_CHECK) {
+			const bool range_ok = (idata.visibility_index == -1) || _visibility_range_check<false>(scenario->instance_visibility[idata.visibility_index], p_cull_data.cam_transform.origin, p_cull_data.visibility_viewport_mask) == 0;
+			if (!range_ok || !_visibility_parent_check(p_cull_data, idata)) {
+				continue;
+			}
+		}
+		const real_t *bb = scenario->instance_aabbs[i].bounds;
+		const Vector3 center((bb[0] + bb[3]) * 0.5, (bb[1] + bb[4]) * 0.5, (bb[2] + bb[5]) * 0.5);
+		const Vector3 extents((bb[3] - bb[0]) * 0.5, (bb[4] - bb[1]) * 0.5, (bb[5] - bb[2]) * 0.5);
+		const bool dynamic = (frame32 - idata.fellow_change_frame < static_frames32) || (idata.flags & InstanceData::FLAG_FELLOW_SHADOW_NOCACHE);
+		for (int a = 0; a < active_count; a++) {
+			const int s = active[a];
+			FellowVSMLocalMapState &m = st->maps[s];
+			Rect2 r;
+			if (!project(m, inv[s], center, extents, r)) {
+				continue;
+			}
+			FellowVSMLocalCandidate cd;
+			cd.geometry = idata.instance_geometry;
+			cd.u0 = r.position.x;
+			cd.v0 = r.position.y;
+			cd.u1 = r.position.x + r.size.x;
+			cd.v1 = r.position.y + r.size.y;
+			candidates[s].push_back(cd);
+			if (dynamic) {
+				dynamic_now[s].insert(idata.instance_geometry, r);
+				mark_rect(m, r);
+			}
+		}
+	}
+	for (int a = 0; a < active_count; a++) {
+		FellowVSMLocalMapState &m = st->maps[active[a]];
+		for (const KeyValue<RenderGeometryInstance *, Rect2> &E : m.dynamic_prev) {
+			mark_rect(m, E.value);
+		}
+		m.dynamic_prev = dynamic_now[active[a]];
+	}
+
+	// The frame: each map's table and the passes over its pages drawn (at most PASS_CAP passes; the rest wait).
+	constexpr uint32_t PASS_CAP = 240;
+	constexpr int R = Fellow::VSM_REGION;
+	uint32_t pass_count = 0;
+	uint32_t resident = 0;
+	uint64_t draws = 0;
+	f.map_count = 0;
+	for (int s = 0; s < MAPS; s++) {
+		Fellow::VSMLocalMap &fm = f.maps[s];
+		fm.light_instance = RID();
+		fm.map_id = 0;
+		fm.table.clear();
+	}
+	for (int a = 0; a < active_count; a++) {
+		const int s = active[a];
+		FellowVSMLocalMapState &m = st->maps[s];
+		Fellow::VSMLocalMap &fm = f.maps[s];
+		fm.light_instance = m.light_instance;
+		fm.map_id = m.map_id;
+		fm.transform = m.transform;
+		fm.tan_half = m.tan_half;
+		fm.range = m.range;
+		fm.z_near = MIN(0.025f, m.range);
+		fm.table.resize(ENTRIES);
+		f.map_count = MAX(f.map_count, s + 1);
+		for (int mip = 0; mip < MIPS; mip++) {
+			const int side = 64 >> mip;
+			const int off = Fellow::vsm_local_mip_offset(mip);
+			const int regions = MAX(1, side / R);
+			const int rs = MIN(side, R);
+			for (int ry = 0; ry < regions; ry++) {
+				for (int rx = 0; rx < regions; rx++) {
+					int32_t mn[2] = { INT32_MAX, INT32_MAX };
+					int32_t mx[2] = { INT32_MIN, INT32_MIN };
+					for (int y = ry * rs; y < (ry + 1) * rs; y++) {
+						for (int x = rx * rs; x < (rx + 1) * rs; x++) {
+							const int e = off + y * side + x;
+							if (m.phys[e] && m.dirty[e]) {
+								mn[0] = MIN(mn[0], x);
+								mn[1] = MIN(mn[1], y);
+								mx[0] = MAX(mx[0], x);
+								mx[1] = MAX(mx[1], y);
+							}
+						}
+					}
+					if (mn[0] == INT32_MAX || pass_count >= PASS_CAP) {
+						continue; // (nothing to draw, or no pass left this frame: drawn later)
+					}
+					// The pages drawn this frame: the region's dirty ones.
+					for (int y = mn[1]; y <= mx[1]; y++) {
+						for (int x = mn[0]; x <= mx[0]; x++) {
+							const int e = off + y * side + x;
+							if (m.phys[e] && m.dirty[e]) {
+								m.dirty[e] = 2; // (drawn this frame)
+								f.clear_pages.push_back(m.phys[e] - 1);
+							}
+						}
+					}
+					if (st->pass_lists.size() <= pass_count) {
+						PagedArray<RenderGeometryInstance *> *list = memnew(PagedArray<RenderGeometryInstance *>);
+						list->set_page_pool(&geometry_instance_cull_page_pool);
+						st->pass_lists.push_back(list);
+					}
+					PagedArray<RenderGeometryInstance *> *list = st->pass_lists[pass_count];
+					list->clear();
+					const real_t pu0 = real_t(mn[0]) / side, pv0 = real_t(mn[1]) / side;
+					const real_t pu1 = real_t(mx[0] + 1) / side, pv1 = real_t(mx[1] + 1) / side;
+					for (const FellowVSMLocalCandidate &cd : candidates[s]) {
+						if (cd.u1 >= pu0 && cd.u0 <= pu1 && cd.v1 >= pv0 && cd.v0 <= pv1) {
+							list->push_back(cd.geometry);
+						}
+					}
+					Fellow::VSMLocalFrame::Pass pass;
+					pass.map = s;
+					pass.mip = mip;
+					pass.page_min[0] = mn[0];
+					pass.page_min[1] = mn[1];
+					pass.page_max[0] = mx[0];
+					pass.page_max[1] = mx[1];
+					pass.instances = list;
+					draws += list->size();
+					f.passes.push_back(pass);
+					pass_count++;
+				}
+			}
+		}
+		for (int e = 0; e < ENTRIES; e++) {
+			uint32_t entry = 0;
+			if (m.phys[e]) {
+				resident++;
+				if (m.dirty[e] == 2) {
+					entry = m.phys[e] | Fellow::VSM_ENTRY_DRAWN;
+					m.dirty[e] = 0;
+					m.drawn[e] = 1;
+				} else if (m.drawn[e]) {
+					entry = m.phys[e]; // (a page never drawn yet is not looked up)
+				}
+			}
+			fm.table[e] = entry;
+		}
+	}
+	f.active = active_count > 0;
+	f.frame = frame;
+	f.state_id = st->state_id;
+	f.pool_pages = pool_pages;
+	f.lod_bias = Fellow::vsm_lod_bias();
+	f.resident = resident;
+	f.drawn = f.clear_pages.size();
+	Fellow::vsm_local_stats().maps.set(active_count);
+	Fellow::vsm_local_stats().resident.set(resident);
+	Fellow::vsm_local_stats().drawn.set(f.drawn);
+	Fellow::vsm_local_stats().passes.set(f.passes.size());
+	Fellow::vsm_local_stats().draws.set(draws);
+}
+
 /* FellowEngine: SDFGI follows the scene (docs/decisions/0397-sdfgi-follows-changes.md) */
 
 bool RendererSceneCull::_fellow_gi_relevant(const Instance *p_instance) {
@@ -5939,6 +6459,21 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
 				_fellow_vsm_free(vp);
 			}
 		}
+		// Spot lights' virtual maps (decision 0459).
+		fellow_vsm_local_frame.active = false;
+		if (Fellow::vsm_local_enabled() && p_reflection_probe.is_null() && p_viewport.is_valid() && p_using_shadows) {
+			const uint64_t fellow_vsm_t0 = OS::get_singleton()->get_ticks_usec();
+			_fellow_vsm_local_update(cull_data, scene_cull_result.lights, p_viewport, p_render_buffers, p_camera_data->main_transform);
+			Fellow::vsm_local_stats().update_usec.set(OS::get_singleton()->get_ticks_usec() - fellow_vsm_t0);
+		} else if (!Fellow::vsm_local_enabled() && !fellow_vsm_local_states.is_empty()) {
+			LocalVector<RID> all;
+			for (const KeyValue<RID, FellowVSMLocalState *> &E : fellow_vsm_local_states) {
+				all.push_back(E.key);
+			}
+			for (const RID &vp : all) {
+				_fellow_vsm_local_free(vp);
+			}
+		}
 	}
 
 	//render shadows
@@ -6329,6 +6864,7 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
 
 	RENDER_TIMESTAMP("Render 3D Scene");
 	scene_render->fellow_vsm_set_frame(fellow_vsm_frame.active ? &fellow_vsm_frame : nullptr);
+	scene_render->fellow_vsm_local_set_frame(fellow_vsm_local_frame.active ? &fellow_vsm_local_frame : nullptr); // decision 0459
 	scene_render->render_scene(p_render_buffers, p_camera_data, prev_camera_data, scene_cull_result.geometry_instances, scene_cull_result.light_instances, scene_cull_result.reflections, scene_cull_result.voxel_gi_instances, scene_cull_result.decals, scene_cull_result.lightmaps, scene_cull_result.fog_volumes, p_environment, camera_attributes, p_compositor, p_shadow_atlas, occluders_tex, p_reflection_probe.is_valid() ? RID() : scenario->reflection_atlas, p_reflection_probe, p_reflection_probe_pass, p_screen_mesh_lod_threshold, render_shadow_data, max_shadows_used, render_sdfgi_data, cull.sdfgi.region_count, p_window_output_max_value, &sdfgi_update_data, r_render_info);
 
 	if (p_viewport.is_valid()) {
@@ -7210,6 +7746,9 @@ RendererSceneCull::RendererSceneCull() {
 RendererSceneCull::~RendererSceneCull() {
 	while (!fellow_vsm_states.is_empty()) {
 		_fellow_vsm_free(fellow_vsm_states.begin()->key);
+	}
+	while (!fellow_vsm_local_states.is_empty()) {
+		_fellow_vsm_local_free(fellow_vsm_local_states.begin()->key); // decision 0459
 	}
 	FellowParallelFor::shared_release();
 	fellow_cull_parallel = nullptr;

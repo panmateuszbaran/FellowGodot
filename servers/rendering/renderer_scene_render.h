@@ -41,6 +41,7 @@
 
 namespace Fellow {
 struct VSMFrame;
+struct VSMLocalFrame; // decision 0459
 } // namespace Fellow
 
 class RendererSceneRender {
@@ -334,6 +335,7 @@ public:
 	// Milestone 258: the renderer marks this view's pages (the map's whole: one view, not too small, no MSAA).
 	virtual bool fellow_vsm_marks(const Ref<RenderSceneBuffers> &p_render_buffers) const { return false; }
 	virtual void fellow_vsm_set_frame(const Fellow::VSMFrame *p_frame) {}
+	virtual void fellow_vsm_local_set_frame(const Fellow::VSMLocalFrame *p_frame) {} // decision 0459
 	virtual void fellow_directional_shadow_cache_free(int64_t p_cache_id) {}
 	// True (once) if the renderer lost a cache's content (e.g. atlas format change); all its cascades must rebuild.
 	virtual bool fellow_directional_shadow_cache_take_lost(int64_t p_cache_id) { return false; }

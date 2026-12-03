@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/spot_shadows.gd" id="1"]
+
+[node name="SpotShadows" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(0.97014, -0.19612, 0.1427, 0, 0.58835, 0.80861, -0.24254, -0.78446, 0.57078, 0.6, 3.4, -0.2)

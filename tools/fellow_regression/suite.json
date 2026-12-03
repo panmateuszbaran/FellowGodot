@@ -50,7 +50,8 @@
     "weather_gi",
     "gi_cover",
     "pos_cache",
-    "soft_lights"
+    "soft_lights",
+    "spot_shadows"
    ]
   },
   "stock": {
@@ -96,6 +97,16 @@
     "soft_lights"
    ],
    "same_as": "stock_soft"
+  },
+  "vsm_local": {
+   "comment": "Decision 0459: spot lights' shadows through their virtual maps (sharp at every distance; the moving ball's pages drawn again, the pillar hidden and the crate moved in pos_cache taken out of the static pages).",
+   "settings": {
+    "rendering/fellow/shadows/virtual/local_lights": true
+   },
+   "scenes": [
+    "spot_shadows",
+    "pos_cache"
+   ]
   },
   "post": {
    "settings": {

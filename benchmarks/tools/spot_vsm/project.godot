@@ -1,0 +1,8 @@
+config_version=5
+
+[application]
+config/name="spot_vsm"
+
+[rendering]
+renderer/rendering_method="forward_plus"
+anti_aliasing/quality/use_taa=false

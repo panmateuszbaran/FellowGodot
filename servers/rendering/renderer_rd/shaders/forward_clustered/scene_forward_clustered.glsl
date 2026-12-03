@@ -1251,6 +1251,70 @@ vec3 fellow_irid_fresnel = vec3(0.0);
 #define FELLOW_MICRO_SHADOWS_POSITIONAL
 float fellow_micro_ao = 1.0;
 
+// FellowEngine (milestone 308, decision 0459): a spot light's shadow from its virtual map (map p_map), at the view-space
+// point p_vertex with the position's derivatives' cross product p_geo (the shading normal p_normal where it is
+// degenerate): the finest resident mip at or above the one the pixel's size asks for, a bilinear comparison of its four
+// nearest texels; -1 where no such mip's pages are resident (the shadow atlas then).
+#define FELLOW_VSM_LOCAL_AVAILABLE
+float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_normal) {
+	const int mip_offset[7] = int[](0, 4096, 5120, 5376, 5440, 5456, 5460);
+	if (p_map >= fellow_vsm_local.header.count || (fellow_vsm_local.maps[p_map].flags & 1u) == 0u) {
+		return -1.0;
+	}
+	mat4 to_light = fellow_vsm_local.maps[p_map].view_to_light;
+	float tan_half = fellow_vsm_local.maps[p_map].tan_half;
+	float texel0 = fellow_vsm_local.maps[p_map].texel0;
+	vec3 lp = (to_light * vec4(p_vertex, 1.0)).xyz;
+	float d = -lp.z;
+	if (d < fellow_vsm_local.maps[p_map].z_near) {
+		return -1.0;
+	}
+	float pixel = -p_vertex.z * fellow_vsm_local.header.footprint;
+	int m0 = clamp(int(ceil(log2(max(pixel / (d * texel0), 1e-8)) + fellow_vsm_local.header.lod_bias)), 0, 6);
+	float g2 = dot(p_geo, p_geo);
+	vec3 n = g2 > 1e-24 ? p_geo * inversesqrt(g2) : p_normal;
+	n = dot(n, p_vertex) > 0.0 ? -n : n; // (the side the view sees)
+	vec3 ln = mat3(to_light) * n;
+	vec3 to_l = -lp / length(lp);
+	float nl = dot(ln, to_l);
+	uint pool_pages = fellow_vsm_local.header.pool_pages;
+	uint base = p_map * 5461u;
+	for (int m = m0; m <= 6; m++) {
+		float texel = d * texel0 * exp2(float(m));
+		// The normal offset (more at grazing angles) and a texel's depth bias.
+		vec3 q = lp + ln * (texel * 1.5 * clamp(1.0 - nl, 0.0, 1.0));
+		float dq = -q.z;
+		if (dq <= 0.0) {
+			return -1.0;
+		}
+		float inv_recv = 1.0 / max(dq - texel, 1e-4);
+		int res = 8192 >> m;
+		int side = 64 >> m;
+		vec2 tc = (q.xy / (dq * tan_half) * 0.5 + 0.5) * float(res) - 0.5;
+		ivec2 i0 = ivec2(floor(tc));
+		vec2 f = tc - vec2(i0);
+		float lit[4];
+		bool ok = true;
+		for (int k = 0; k < 4; k++) {
+			ivec2 t = clamp(i0 + ivec2(k & 1, k >> 1), ivec2(0), ivec2(res - 1));
+			ivec2 pg = t >> 7;
+			uint e = fellow_vsm_local.table[base + uint(mip_offset[m] + pg.y * side + pg.x)];
+			if (e == 0u) {
+				ok = false;
+				break;
+			}
+			uint phys = (e & 0x00ffffffu) - 1u;
+			ivec2 pt = ivec2(int(phys % pool_pages), int(phys / pool_pages)) * 128 + (t & 127);
+			uint s = texelFetch(usampler2D(fellow_vsm_local_pool, SAMPLER_NEAREST_CLAMP), pt, 0).r;
+			lit[k] = (s == 0u || uintBitsToFloat(s) <= inv_recv) ? 1.0 : 0.0;
+		}
+		if (ok) {
+			return mix(mix(lit[0], lit[1], f.x), mix(lit[2], lit[3], f.x), f.y);
+		}
+	}
+	return -1.0;
+}
+
 #include "../scene_forward_lights_inc.glsl"
 
 // FellowEngine light tile culling (rendering/fellow/lights/tile_cull, decision 0049): in the opaque colour pass, the
@@ -4917,10 +4981,29 @@ void fragment_shader(in SceneData scene_data) {
 #ifdef MODE_RENDER_DEPTH
 
 #ifdef MODE_FELLOW_VSM
+	if (fellow_vsm_pass.local.x != 0) {
+		// Milestone 308 (decision 0459): a spot light's map. The pass's camera is the light's (its projection a rectangle of
+		// one mip's pages): this fragment's texel from its direction, 1 / its depth along the light into the texel's page
+		// where the page is drawn this frame.
+		float fellow_d = -vertex_interp.z;
+		int fellow_mip = fellow_vsm_pass.local.z;
+		int fellow_side = 64 >> fellow_mip;
+		ivec2 fellow_texel = ivec2(floor((vertex_interp.xy / (fellow_d * fellow_vsm_pass.params.x) * 0.5 + 0.5) * float(8192 >> fellow_mip)));
+		ivec2 fellow_page = fellow_texel >> 7;
+		if (fellow_d > 0.0 && all(greaterThanEqual(fellow_page, ivec2(0))) && all(lessThan(fellow_page, ivec2(fellow_side)))) {
+			const int fellow_mip_offset[7] = int[](0, 4096, 5120, 5376, 5440, 5456, 5460);
+			uint fellow_entry = fellow_vsm_local.table[uint(fellow_vsm_pass.local.y) * 5461u + uint(fellow_mip_offset[fellow_mip] + fellow_page.y * fellow_side + fellow_page.x)];
+			if ((fellow_entry & (1u << 29)) != 0u) {
+				uint fellow_phys = (fellow_entry & 0x00ffffffu) - 1u;
+				uint fellow_pool_pages = fellow_vsm_local.header.pool_pages;
+				ivec2 fellow_pt = ivec2(int(fellow_phys % fellow_pool_pages), int(fellow_phys / fellow_pool_pages)) * 128 + (fellow_texel & 127);
+				imageAtomicMax(fellow_vsm_pool_image, fellow_pt, floatBitsToUint(1.0 / fellow_d));
+			}
+		}
+	} else {
 	// FellowEngine virtual shadow maps (decision 0396): this fragment's height towards the light into its texel's page,
 	// where the pass draws the page this frame (its static layer, or the page read). The pass's camera sits at its level's window corner (view x, y: the window's
 	// texels times the level's texel), at the passes' top (h_top_fixed).
-	{
 		float fellow_t = 2.0 / (projection_matrix[0][0] * scene_data.viewport_size.x); // (projection_matrix: scene_data's)
 		int fellow_l = clamp(int(round(log2(fellow_t / fellow_vsm.header.texel0))), 0, int(fellow_vsm.header.levels) - 1);
 		ivec2 fellow_texel = ivec2(floor(vertex_interp.xy / fellow_t));

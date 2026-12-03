@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 308 — spot lights' shadows through virtual maps (2026-12-03)
+
+- Decision 0459: `rendering/fellow/shadows/virtual/local_lights` (off; with `local_pool_size`) — each shadowed spot
+  light without a size gets a virtual shadow map of its own (8192 texels a side at mip 0 in pages of 128, six coarser
+  mips): the pages the view's pixels look up are drawn when new or when a caster over them changes, and kept; the shadow
+  atlas where a page is missing. Lavapipe, a fence of 3 cm slats and a lattice of 2 cm bars under a 50° spot light:
+  the mean colour difference from the atlas at 8192 texels 15.9 → 1.8 and 12.4 → 2.3 (stock's 1024 texels smear them).
+  The GPU time to measure on the RTX.
+- The regression suite: `spot_shadows` (a hard spot light over thin casters) in `base`, and a group `vsm_local` with the
+  option on (`spot_shadows`, `pos_cache`). `benchmarks/tools/spot_vsm/`: the lab.
+
 ## Milestone 307 — a sized light's terminator no longer cut (2026-12-03)
 
 - Decision 0458: the backfacing skip of omni and spot lights takes the reach of decision 0456's sphere diffuse

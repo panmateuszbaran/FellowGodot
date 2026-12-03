@@ -135,10 +135,27 @@ private:
 
 		ForwardID forward_id = -1;
 
+		// FellowEngine (decision 0459): the spot light's virtual map this frame (fellow_vsm_slot valid in the frame
+		// fellow_vsm_slot_frame): its LightData's pad[0] is the slot + 1.
+		int fellow_vsm_slot = -1;
+		uint64_t fellow_vsm_slot_frame = 0;
+
 		LightInstance() {}
 	};
 
 	mutable RID_Owner<LightInstance> light_instance_owner;
+
+public:
+	// FellowEngine (decision 0459): the spot light's virtual map this frame (-1: none).
+	void fellow_light_instance_set_vsm_slot(RID p_light_instance, int p_slot, uint64_t p_frame) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		if (li) {
+			li->fellow_vsm_slot = p_slot;
+			li->fellow_vsm_slot_frame = p_frame;
+		}
+	}
+
+private:
 
 	/* OMNI/SPOT LIGHT DATA */
 
@@ -160,7 +177,7 @@ private:
 		float specular_amount;
 		float shadow_opacity;
 
-		float pad[2];
+		float pad[2]; // FellowEngine (decision 0459): pad[0] a spot light's virtual map + 1 (0: none)
 		float atlas_rect[4]; // in omni, used for atlas uv, in spot, used for projector uv
 		float shadow_matrix[16];
 		float shadow_bias;

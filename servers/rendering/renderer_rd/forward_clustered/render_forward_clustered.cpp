@@ -590,6 +590,7 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 			pipeline_specialization.fellow_vsm_sun = 0; // decision 0396: colour pass code
 			pipeline_specialization.fellow_vsm_quad = 0;
 			pipeline_specialization.fellow_vsm_mark_alpha = 0;
+			pipeline_specialization.fellow_vsm_local = 0;
 		}
 
 		pipeline_key.color_pass_flags = 0;
@@ -5719,6 +5720,204 @@ void RenderForwardClustered::_fellow_vsm_append_passes(RenderDataRD *p_render_da
 	}
 }
 
+// FellowEngine: spot lights' virtual shadow maps (docs/decisions/0459-local-virtual-shadow-maps.md).
+
+// The scene cull's frame, and each map's light's slot for LightStorage::update_light_buffers() (its LightData's pad[0]).
+void RenderForwardClustered::fellow_vsm_local_set_frame(const Fellow::VSMLocalFrame *p_frame) {
+	fellow_vsm_local_frame = p_frame;
+	// (the lights another view's frame gave a map lose it: this render's buffer holds this frame's maps alone)
+	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
+	for (const RID &li : fellow_vsm_local_slot_lights) {
+		light_storage->fellow_light_instance_set_vsm_slot(li, -1, 0);
+	}
+	fellow_vsm_local_slot_lights.clear();
+	if (p_frame == nullptr) {
+		return;
+	}
+	for (int s = 0; s < p_frame->map_count; s++) {
+		if (p_frame->maps[s].light_instance.is_valid()) {
+			light_storage->fellow_light_instance_set_vsm_slot(p_frame->maps[s].light_instance, s, p_frame->frame);
+			fellow_vsm_local_slot_lights.push_back(p_frame->maps[s].light_instance);
+		}
+	}
+}
+
+void RenderForwardClustered::_fellow_vsm_local_begin(RenderDataRD *p_render_data) {
+	fellow_vsm_local_active = false;
+	fellow_vsm_local_pool = RID();
+	const Fellow::VSMLocalFrame *f = fellow_vsm_local_frame;
+	Ref<RenderSceneBuffersRD> rb = p_render_data->render_buffers;
+	const StringName scope = SNAME("fellow_vsm_local");
+	const StringName name = SNAME("pool");
+	const bool view_ok = rb.is_valid() && rb->get_view_count() == 1 && p_render_data->reflection_probe.is_null() && rb->has_custom_data(RB_SCOPE_FORWARD_CLUSTERED) && fellow_vsm_marks(rb);
+	if (!fellow_vsm) {
+		fellow_vsm = memnew(RendererRD::FellowVirtualShadow);
+	}
+	if (f == nullptr || !f->active || !view_ok || f->frame != RSG::rasterizer->get_frame_number()) {
+		if (rb.is_valid() && p_render_data->reflection_probe.is_null() && rb->has_texture(scope, name)) {
+			rb->clear_context(scope);
+		}
+		RendererRD::FellowVirtualShadow::LocalHeader h;
+		fellow_vsm->upload_local(h, nullptr, nullptr, 0); // (no map)
+		return;
+	}
+	const int side = f->pool_pages * Fellow::VSM_PAGE;
+	if (rb->has_texture(scope, name) && rb->get_texture_format(scope, name).width != uint32_t(side)) {
+		rb->clear_context(scope);
+	}
+	if (!rb->has_texture(scope, name)) {
+		rb->create_texture(scope, name, RD::DATA_FORMAT_R32_UINT, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT, RD::TEXTURE_SAMPLES_1, Size2i(side, side));
+	}
+	const RID pool = rb->get_texture(scope, name);
+
+	// A pool made again (resized buffers) holds nothing: the pages not drawn this frame are not looked up, and the scene
+	// cull starts over.
+	thread_local LocalVector<uint32_t> tables[Fellow::VSM_LOCAL_MAX_MAPS];
+	const ObjectID buffers = rb->get_instance_id();
+	if (fellow_vsm_local_pools.size() > 32 && !fellow_vsm_local_pools.has(buffers)) {
+		fellow_vsm_local_pools.clear();
+	}
+	FellowVSMPool &pool_info = fellow_vsm_local_pools[buffers];
+	const bool fresh = pool_info.texture != pool || pool_info.state_id != f->state_id;
+	bool masked = false;
+	for (int s = 0; s < f->map_count; s++) {
+		tables[s] = f->maps[s].table;
+		if (tables[s].size() != uint32_t(Fellow::VSM_LOCAL_MAP_ENTRIES)) {
+			tables[s].resize(Fellow::VSM_LOCAL_MAP_ENTRIES);
+			for (uint32_t &e : tables[s]) {
+				e = 0;
+			}
+		}
+		if (fresh) {
+			for (uint32_t &e : tables[s]) {
+				if (e != 0 && !(e & Fellow::VSM_ENTRY_DRAWN)) {
+					e = 0;
+					masked = true;
+				}
+			}
+		}
+	}
+	if (masked) {
+		Fellow::vsm_local_pool_lost(buffers);
+	} else if (fresh) {
+		pool_info.texture = pool;
+		pool_info.state_id = f->state_id;
+	}
+
+	RendererRD::FellowVirtualShadow::LocalHeader h;
+	h.count = uint32_t(f->map_count);
+	h.pool_pages = uint32_t(f->pool_pages);
+	h.lod_bias = f->lod_bias;
+	const Projection &proj = p_render_data->scene_data->cam_projection;
+	const Size2i size = rb->get_internal_size();
+	h.footprint = 2.0f / (MAX(float(CMP_EPSILON), Math::abs(float(proj.columns[1][1]))) * float(MAX(1, size.y)));
+	RendererRD::FellowVirtualShadow::LocalMap maps[Fellow::VSM_LOCAL_MAX_MAPS];
+	const uint32_t *table_ptrs[Fellow::VSM_LOCAL_MAX_MAPS];
+	const Transform3D &cam = p_render_data->scene_data->cam_transform;
+	for (int s = 0; s < f->map_count; s++) {
+		const Fellow::VSMLocalMap &fm = f->maps[s];
+		RendererRD::FellowVirtualShadow::LocalMap &lm = maps[s];
+		table_ptrs[s] = tables[s].ptr();
+		if (fm.light_instance.is_null()) {
+			continue; // (flags 0)
+		}
+		const Transform3D to_light = fm.transform.affine_inverse() * cam;
+		const Projection m(to_light);
+		for (int c = 0; c < 4; c++) {
+			for (int r = 0; r < 4; r++) {
+				lm.view_to_light[c * 4 + r] = m.columns[c][r];
+			}
+		}
+		lm.tan_half = fm.tan_half;
+		lm.z_near = fm.z_near;
+		lm.range = fm.range;
+		lm.flags = 1;
+		lm.texel0 = 2.0f * fm.tan_half / float(Fellow::VSM_LOCAL_PAGES * Fellow::VSM_PAGE);
+	}
+	fellow_vsm->upload_local(h, maps, table_ptrs, f->map_count);
+
+	scene_shader.fellow_enable_vsm_shader_group();
+	if (scene_shader.default_shader_fellow_vsm_rd.is_null()) {
+		scene_shader.default_shader_fellow_vsm_rd = scene_shader.default_material_shader_ptr->get_shader_variant(SceneShaderForwardClustered::PIPELINE_VERSION_FELLOW_VSM, 0, false);
+		ERR_FAIL_COND(scene_shader.default_shader_fellow_vsm_rd.is_null());
+	}
+	fellow_vsm_local_pool = pool;
+	fellow_vsm_local_active = true;
+}
+
+// The pages the depth pre-pass's pixels look up in the spot lights' maps, read back for the scene cull.
+void RenderForwardClustered::_fellow_vsm_local_mark(const RenderDataRD *p_render_data) {
+	const Fellow::VSMLocalFrame *f = fellow_vsm_local_frame;
+	Ref<RenderSceneBuffersRD> rb = p_render_data->render_buffers;
+	if (!fellow_vsm_local_active || f == nullptr || rb.is_null()) {
+		return;
+	}
+	RENDER_TIMESTAMP("FellowEngine VSM Mark Local Pages");
+	PackedInt32Array map_ids;
+	map_ids.resize(Fellow::VSM_LOCAL_MAX_MAPS);
+	for (int s = 0; s < Fellow::VSM_LOCAL_MAX_MAPS; s++) {
+		map_ids.write[s] = s < f->map_count ? int32_t(f->maps[s].map_id) : 0;
+	}
+	fellow_vsm->mark_local(rb->get_depth_texture(0), rb->get_internal_size(), _fellow_jittered_projection(p_render_data));
+	fellow_vsm->read_local_requests(callable_mp_static(&RenderForwardClustered::_fellow_vsm_local_readback).bind(uint64_t(rb->get_instance_id()), f->frame, f->state_id, map_ids));
+}
+
+void RenderForwardClustered::_fellow_vsm_local_readback(const Vector<uint8_t> &p_data, uint64_t p_buffers, uint64_t p_frame, uint32_t p_state_id, const PackedInt32Array &p_map_ids) {
+	const int bytes = Fellow::VSM_LOCAL_MAX_MAPS * Fellow::VSM_LOCAL_MAP_WORDS * 4;
+	if (p_data.size() < bytes || p_map_ids.size() < Fellow::VSM_LOCAL_MAX_MAPS) {
+		return;
+	}
+	Fellow::VSMLocalRequests r;
+	r.frame = p_frame;
+	r.state_id = p_state_id;
+	for (int s = 0; s < Fellow::VSM_LOCAL_MAX_MAPS; s++) {
+		r.map_ids[s] = uint32_t(p_map_ids[s]);
+	}
+	r.bits = p_data.slice(0, bytes);
+	Fellow::vsm_local_requests_set(ObjectID(p_buffers), r);
+}
+
+// The frame's passes over the spot lights' pages: each draws its casters into an empty framebuffer through the light's
+// camera, its projection the rectangle of one mip's pages.
+void RenderForwardClustered::_fellow_vsm_local_append_passes(RenderDataRD *p_render_data) {
+	const Fellow::VSMLocalFrame *f = fellow_vsm_local_frame;
+	if (!fellow_vsm_local_active || f == nullptr || f->passes.is_empty()) {
+		return;
+	}
+	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
+	const RID fb = fellow_vsm->get_empty_framebuffer();
+	Size2i viewport_size = Size2i(1, 1);
+	if (p_render_data->render_buffers.is_valid()) {
+		viewport_size = p_render_data->render_buffers->get_internal_size();
+	}
+	const float lod_distance_multiplier = p_render_data->scene_data->cam_projection.get_lod_multiplier();
+	const uint32_t count = MIN(f->passes.size(), 250u);
+	for (uint32_t pi = 0; pi < count; pi++) {
+		const Fellow::VSMLocalFrame::Pass &pass = f->passes[pi];
+		const Fellow::VSMLocalMap &fm = f->maps[pass.map];
+		const RID base = light_storage->light_instance_get_base_light(fm.light_instance);
+		const bool reverse_cull_face = base.is_valid() && light_storage->light_get_reverse_cull_face_mode(base);
+		const int side = Fellow::VSM_LOCAL_PAGES >> pass.mip;
+		const double n = double(fm.z_near);
+		const double k = double(fm.tan_half);
+		auto at = [&](int p_page) -> double {
+			return n * (2.0 * double(p_page) / double(side) - 1.0) * k;
+		};
+		Projection proj;
+		proj.set_frustum(real_t(at(pass.page_min[0])), real_t(at(pass.page_max[0] + 1)), real_t(at(pass.page_min[1])), real_t(at(pass.page_max[1] + 1)), real_t(n), real_t(fm.range));
+		const Rect2i rect(0, 0, (pass.page_max[0] - pass.page_min[0] + 1) * Fellow::VSM_PAGE, (pass.page_max[1] - pass.page_min[1] + 1) * Fellow::VSM_PAGE);
+		RendererRD::FellowVirtualShadow::LocalPass lp;
+		lp.local[0] = 1;
+		lp.local[1] = pass.map;
+		lp.local[2] = pass.mip;
+		lp.params[0] = fm.tan_half;
+		fellow_vsm->get_local_pass_buffer(pi, lp);
+		fellow_vsm_append = uint8_t(3 + pi);
+		_render_shadow_append(fb, *pass.instances, proj, fm.transform, fm.range, 0, 0, reverse_cull_face, false, false, false, lod_distance_multiplier, p_render_data->scene_data->screen_mesh_lod_threshold, rect, true, false, false, false, p_render_data->render_info, viewport_size, p_render_data->scene_data->cam_transform);
+		fellow_vsm_append = 0;
+	}
+}
+
 // FellowEngine depth-fitted sun shadows (decision 0388): the depth pre-pass's nearest and farthest opaque surface,
 // read back for the scene cull's next set-ups of the directional cascades (keyed by the render buffers).
 void RenderForwardClustered::_fellow_depth_fit_reduce(const RenderDataRD *p_render_data) {
@@ -6956,8 +7155,14 @@ void RenderForwardClustered::_pre_opaque_render(RenderDataRD *p_render_data, boo
 		}
 		fellow_vsm->set_copy_list(fellow_vsm_frame->copy_pages);
 	}
+	// Decision 0459: spot lights' maps' pages drawn this frame emptied, then drawn with the shadows.
+	const bool fellow_vsm_local_passes = fellow_vsm_local_active && fellow_vsm_local_frame != nullptr && !fellow_vsm_local_frame->passes.is_empty();
+	if (fellow_vsm_local_active && fellow_vsm_local_frame != nullptr && !fellow_vsm_local_frame->clear_pages.is_empty()) {
+		RENDER_TIMESTAMP("FellowEngine VSM Clear Local Pages");
+		fellow_vsm->clear_pages(fellow_vsm_local_pool, uint32_t(fellow_vsm_local_frame->pool_pages), fellow_vsm_local_frame->clear_pages);
+	}
 
-	bool render_shadows = p_render_data->directional_shadows.size() || p_render_data->shadows.size() || fellow_vsm_passes;
+	bool render_shadows = p_render_data->directional_shadows.size() || p_render_data->shadows.size() || fellow_vsm_passes || fellow_vsm_local_passes;
 	bool render_gi = rb.is_valid() && p_use_gi;
 
 	if (render_shadows && render_gi) {
@@ -6982,6 +7187,9 @@ void RenderForwardClustered::_pre_opaque_render(RenderDataRD *p_render_data, boo
 		}
 		if (fellow_vsm_passes) {
 			_fellow_vsm_append_passes(p_render_data); // decision 0396
+		}
+		if (fellow_vsm_local_passes) {
+			_fellow_vsm_local_append_passes(p_render_data); // decision 0459
 		}
 
 		_render_shadow_process();
@@ -7817,6 +8025,8 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	_fellow_vsm_begin(p_render_data);
 	base_specialization.fellow_vsm_sun = fellow_vsm_active;
 	base_specialization.fellow_vsm_quad = fellow_vsm_active && fellow_subgroup_quad_fragment; // decision 0400
+	_fellow_vsm_local_begin(p_render_data); // decision 0459: spot lights' maps
+	base_specialization.fellow_vsm_local = fellow_vsm_local_active;
 
 	bool using_ssao = depth_pre_pass && !is_reflection_probe && p_render_data->environment.is_valid() && environment_get_ssao_enabled(p_render_data->environment);
 
@@ -7880,6 +8090,9 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	}
 	if (depth_pre_pass && !use_msaa && fellow_vsm_active) {
 		_fellow_vsm_mark(p_render_data); // decision 0396
+	}
+	if (depth_pre_pass && !use_msaa && fellow_vsm_local_active) {
+		_fellow_vsm_local_mark(p_render_data); // decision 0459
 	}
 
 	{
@@ -10755,9 +10968,21 @@ RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_rend
 		u_requests.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
 		u_requests.append_id(p_render_list == RENDER_LIST_ALPHA && colour_pass && fellow_vsm_active ? fellow_vsm->get_request_buffer() : fellow_vsm->get_dummy_requests());
 		uniforms.push_back(u_requests);
+		// Decision 0459: spot lights' maps (their header, maps and tables; their pool for the colour passes reading it).
+		RD::Uniform u_local;
+		u_local.binding = 61;
+		u_local.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
+		u_local.append_id(fellow_vsm->get_local_buffer());
+		uniforms.push_back(u_local);
+		RD::Uniform u_local_pool;
+		u_local_pool.binding = 62;
+		u_local_pool.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+		u_local_pool.append_id(colour_pass && fellow_vsm_local_active && fellow_vsm_local_pool.is_valid() ? fellow_vsm_local_pool : fellow_vsm->get_dummy_pool());
+		uniforms.push_back(u_local_pool);
 		if (p_fellow_vsm_pass) {
-			// (1: the static layers, pool A; 2: the pages read, pool B)
-			const RID target = p_fellow_vsm_pass == 2 ? fellow_vsm_pool_read : fellow_vsm_pool;
+			// (1: the static layers, pool A; 2: the pages read, pool B; 3 + k: a spot light's map's pass k, decision 0459)
+			const bool local = p_fellow_vsm_pass >= 3;
+			const RID target = local ? fellow_vsm_local_pool : (p_fellow_vsm_pass == 2 ? fellow_vsm_pool_read : fellow_vsm_pool);
 			RD::Uniform u_image;
 			u_image.binding = 58;
 			u_image.uniform_type = RD::UNIFORM_TYPE_IMAGE;
@@ -10766,7 +10991,7 @@ RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_rend
 			RD::Uniform u_pass;
 			u_pass.binding = 59;
 			u_pass.uniform_type = RD::UNIFORM_TYPE_UNIFORM_BUFFER;
-			u_pass.append_id(fellow_vsm->get_pass_buffer(p_fellow_vsm_pass == 2));
+			u_pass.append_id(local ? fellow_vsm->get_local_pass_buffer_rid(p_fellow_vsm_pass - 3) : fellow_vsm->get_pass_buffer(p_fellow_vsm_pass == 2));
 			uniforms.push_back(u_pass);
 			ERR_FAIL_COND_V(scene_shader.default_shader_fellow_vsm_rd.is_null() || target.is_null(), RID());
 			return UniformSetCacheRD::get_singleton()->get_cache_vec(scene_shader.default_shader_fellow_vsm_rd, RENDER_PASS_UNIFORM_SET, uniforms);

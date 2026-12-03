@@ -327,6 +327,8 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/shadows/virtual/complete_static_pages", true); // milestone 270
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/min_caster_texels", PROPERTY_HINT_RANGE, "0,8,0.05"), 1.0); // milestone 264
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/soft_search_distance", PROPERTY_HINT_RANGE, "0,200,0.1,suffix:m"), 20.0); // milestone 259
+	GLOBAL_DEF("rendering/fellow/shadows/virtual/local_lights", false); // decision 0459 (changes the image)
+	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/shadows/virtual/local_pool_size", PROPERTY_HINT_ENUM, "2048:2048,4096:4096,8192:8192"), 4096); // decision 0459
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/geometry/cluster_min_surface_triangles", PROPERTY_HINT_RANGE, "256,1048576,1"), 32768);
 	GLOBAL_DEF("rendering/fellow/lights/enabled", true);
 	GLOBAL_DEF("rendering/fellow/lights/cluster_depth_slices", true);
@@ -816,6 +818,13 @@ Dictionary Fellow::get_stats_dictionary() {
 		d["shadows_virtual_candidates"] = Fellow::vsm_stats().candidates.get();
 		d["shadows_virtual_predicted_casters"] = Fellow::vsm_stats().predicted_casters.get(); // milestone 270
 		d["shadows_virtual_predicted_pages"] = Fellow::vsm_stats().predicted_pages.get();
+		d["shadows_virtual_local_maps"] = Fellow::vsm_local_stats().maps.get(); // decision 0459
+		d["shadows_virtual_local_resident_pages"] = Fellow::vsm_local_stats().resident.get();
+		d["shadows_virtual_local_drawn_pages"] = Fellow::vsm_local_stats().drawn.get();
+		d["shadows_virtual_local_passes"] = Fellow::vsm_local_stats().passes.get();
+		d["shadows_virtual_local_requested_pages"] = Fellow::vsm_local_stats().requested.get();
+		d["shadows_virtual_local_draws"] = Fellow::vsm_local_stats().draws.get();
+		d["shadows_virtual_local_update_usec"] = Fellow::vsm_local_stats().update_usec.get();
 		d["geometry_cluster_dag_prepare_usec"] = cs.prepare_usec.get(); // decision 0384
 		d["geometry_cluster_dag_parallel_walks"] = cs.parallel_walks.get();
 		d["geometry_cluster_dag_cache_hits"] = cs.cache_hits.get();

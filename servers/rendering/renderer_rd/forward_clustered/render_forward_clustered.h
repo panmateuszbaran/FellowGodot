@@ -569,7 +569,7 @@ private:
 			float fellow_scale = 1.0;
 			float fellow_bias = 0.0;
 			float fellow_clamp_max = 0.9999f; // 1: a positional face copied as it is (decision 0373)
-			uint8_t fellow_vsm = 0; // decision 0396: a pass into the virtual shadow map's static layers (1) or pages read (2)
+			uint8_t fellow_vsm = 0; // decision 0396: a pass into the virtual shadow map's static layers (1) or pages read (2); decision 0459: a spot light's map's pass 3 + k (its buffer k)
 			bool fellow_vsm_copy = false; // (with fellow_copy) the static layers copied into the pages read
 
 			// FellowEngine mesh clusters: world-space planes of the shadow camera's volume (no near plane when casters
@@ -1555,6 +1555,16 @@ private:
 	void _fellow_vsm_read_requests();
 	void _fellow_vsm_append_passes(RenderDataRD *p_render_data);
 	static void _fellow_vsm_readback(const Vector<uint8_t> &p_data, uint64_t p_buffers, uint64_t p_frame, uint32_t p_state_id, int p_levels, float p_footprint, const PackedInt32Array &p_windows);
+	// Decision 0459: spot lights' virtual maps.
+	const Fellow::VSMLocalFrame *fellow_vsm_local_frame = nullptr;
+	bool fellow_vsm_local_active = false;
+	RID fellow_vsm_local_pool;
+	HashMap<ObjectID, FellowVSMPool> fellow_vsm_local_pools;
+	LocalVector<RID> fellow_vsm_local_slot_lights; // the light instances given a map by the last frame set
+	void _fellow_vsm_local_begin(RenderDataRD *p_render_data);
+	void _fellow_vsm_local_mark(const RenderDataRD *p_render_data);
+	void _fellow_vsm_local_append_passes(RenderDataRD *p_render_data);
+	static void _fellow_vsm_local_readback(const Vector<uint8_t> &p_data, uint64_t p_buffers, uint64_t p_frame, uint32_t p_state_id, const PackedInt32Array &p_map_ids);
 	void _fellow_depth_fit_reduce(const RenderDataRD *p_render_data);
 	static void _fellow_depth_fit_readback(const Vector<uint8_t> &p_data, uint64_t p_buffers, uint64_t p_frame, const Vector3 &p_cam_origin, const Vector3 &p_cam_forward);
 	// FellowEngine sky atmosphere (decision 0108): the tables, their wrappers for the global shader parameters, this
@@ -1794,6 +1804,7 @@ public:
 	virtual bool fellow_vsm_supported() const override { return true; } // decision 0396
 	virtual bool fellow_vsm_marks(const Ref<RenderSceneBuffers> &p_render_buffers) const override; // milestone 258
 	virtual void fellow_vsm_set_frame(const Fellow::VSMFrame *p_frame) override { fellow_vsm_frame = p_frame; }
+	virtual void fellow_vsm_local_set_frame(const Fellow::VSMLocalFrame *p_frame) override; // decision 0459
 	virtual void fellow_directional_shadow_cache_free(int64_t p_cache_id) override;
 	virtual bool fellow_directional_shadow_cache_take_lost(int64_t p_cache_id) override;
 	virtual bool fellow_directional_shadow_cache_get_static_cost(int64_t p_cache_id, int p_cascade, uint64_t p_build_frame, uint64_t &r_primitives, uint32_t &r_draws) const override;

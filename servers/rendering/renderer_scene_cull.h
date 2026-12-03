@@ -1285,6 +1285,41 @@ public:
 	void _fellow_vsm_free(RID p_viewport);
 	static void _fellow_vsm_sync_instance_data(Instance *p_instance);
 
+	/* FellowEngine: spot lights' virtual shadow maps (docs/decisions/0459-local-virtual-shadow-maps.md) */
+	struct FellowVSMLocalCandidate {
+		RenderGeometryInstance *geometry = nullptr;
+		real_t u0, v0, u1, v1; // its box in the map's texture space (0-1)
+	};
+	struct FellowVSMLocalMapState {
+		RID light_instance;
+		uint32_t map_id = 0;
+		Transform3D transform;
+		float tan_half = 0.0f;
+		float range = 0.0f;
+		uint64_t last_frame = 0; // last assigned to a light
+		LocalVector<uint32_t> phys; // per page (Fellow::VSM_LOCAL_MAP_ENTRIES): the physical page + 1, 0 none
+		LocalVector<uint64_t> asked; // per page: the frame of the latest requests that asked for it
+		LocalVector<uint8_t> drawn; // per page: drawn at least once (looked up)
+		LocalVector<uint8_t> dirty; // per page: to draw (a new page, a caster over it changed)
+		HashMap<RenderGeometryInstance *, Rect2> dynamic_prev; // dynamic casters' boxes (texture space) last frame
+	};
+	struct FellowVSMLocalState {
+		uint32_t state_id = 0;
+		Scenario *scenario = nullptr;
+		int pool_pages = 0;
+		uint64_t last_frame = 0;
+		uint64_t last_event_seq = 0;
+		uint64_t requests_frame = 0; // the frame of the latest requests taken
+		LocalVector<uint32_t> free_phys;
+		FellowVSMLocalMapState maps[Fellow::VSM_LOCAL_MAX_MAPS];
+		LocalVector<PagedArray<RenderGeometryInstance *> *> pass_lists;
+	};
+	HashMap<RID, FellowVSMLocalState *> fellow_vsm_local_states; // by viewport
+	Fellow::VSMLocalFrame fellow_vsm_local_frame;
+	uint32_t fellow_vsm_local_next_id = 1;
+	void _fellow_vsm_local_update(const CullData &p_cull_data, const PagedArray<Instance *> &p_lights, RID p_viewport, const Ref<RenderSceneBuffers> &p_render_buffers, const Transform3D &p_cam_transform);
+	void _fellow_vsm_local_free(RID p_viewport);
+
 	/* FellowEngine: SDFGI follows the scene (docs/decisions/0397-sdfgi-follows-changes.md) */
 	struct FellowGISeen {
 		Scenario *scenario = nullptr;
