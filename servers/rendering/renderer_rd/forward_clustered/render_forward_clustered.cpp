@@ -5735,7 +5735,7 @@ void RenderForwardClustered::fellow_vsm_local_set_frame(const Fellow::VSMLocalFr
 		return;
 	}
 	for (int s = 0; s < p_frame->map_count; s++) {
-		if (p_frame->maps[s].light_instance.is_valid()) {
+		if (p_frame->maps[s].light_instance.is_valid() && p_frame->maps[s].face <= 0) { // (a spot light's map, an omni light's first face)
 			light_storage->fellow_light_instance_set_vsm_slot(p_frame->maps[s].light_instance, s, p_frame->frame);
 			fellow_vsm_local_slot_lights.push_back(p_frame->maps[s].light_instance);
 		}
@@ -5831,7 +5831,7 @@ void RenderForwardClustered::_fellow_vsm_local_begin(RenderDataRD *p_render_data
 		lm.tan_half = fm.tan_half;
 		lm.z_near = fm.z_near;
 		lm.range = fm.range;
-		lm.flags = 1;
+		lm.flags = fm.face >= 0 ? 3 : 1;
 		lm.texel0 = 2.0f * fm.tan_half / float(Fellow::VSM_LOCAL_PAGES * Fellow::VSM_PAGE);
 	}
 	fellow_vsm->upload_local(h, maps, table_ptrs, f->map_count);

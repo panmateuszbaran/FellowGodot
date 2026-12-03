@@ -1349,6 +1349,24 @@ void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 	const bool fellow_dbg_no_shadow = false;
 #endif
 	if (FELLOW_POSITIONAL_SHADOWS_ON && omni_attenuation > HALF_FLT_MIN && FELLOW_LO(shadow_opacity) > 0.001 && !fellow_dbg_no_shadow) {
+#ifdef FELLOW_VSM_LOCAL_AVAILABLE
+		// FellowEngine (milestone 309, decision 0460): the light's cube of virtual maps where their pages are resident — the
+		// face of the light-space axis the point is farthest along (face 5, -Z, is the light's own space).
+		float fellow_vl = -1.0;
+		if (sc_fellow_vsm_local() && omni_lights.data[idx].pad[0] > 0.5 && !(sc_use_light_soft_shadows() && FELLOW_SHO(soft_shadow_size) > 0.0)) {
+			uint fellow_base = uint(omni_lights.data[idx].pad[0] + 0.5) - 1u;
+			if (fellow_base + 5u < fellow_vsm_local.header.count) {
+				vec3 fellow_ll = (fellow_vsm_local.maps[fellow_base + 5u].view_to_light * vec4(vertex, 1.0)).xyz;
+				vec3 fellow_la = abs(fellow_ll);
+				uint fellow_face = (fellow_la.x >= fellow_la.y && fellow_la.x >= fellow_la.z) ? (fellow_ll.x > 0.0 ? 0u : 1u) : (fellow_la.y >= fellow_la.z ? (fellow_ll.y > 0.0 ? 2u : 3u) : (fellow_ll.z > 0.0 ? 4u : 5u));
+				fellow_vl = fellow_vsm_local_shadow(fellow_base + fellow_face, vertex, cross(vertex_ddx, vertex_ddy), vec3(normal));
+			}
+		}
+		if (fellow_vl >= 0.0) {
+			shadow = mix(half(1.0), half(fellow_vl), half(FELLOW_LO(shadow_opacity)));
+		} else
+#endif
+		{
 		// there is a shadowmap
 		vec2 texel_size = scene_data_block.data.shadow_atlas_pixel_size;
 		vec4 base_uv_rect = FELLOW_SHO(atlas_rect);
@@ -1575,6 +1593,7 @@ void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 			depth *= FELLOW_LO(inv_radius);
 			depth = 1.0 - depth;
 			shadow = mix(half(1.0), sample_omni_pcf_shadow(shadow_atlas, FELLOW_SHO(soft_shadow_scale) / shadow_sample.z, pos, uv_rect, flip_offset, depth, taa_frame_count), half(FELLOW_LO(shadow_opacity)));
+		}
 		}
 	}
 #if defined(FELLOW_HAS_NO_POSITIONAL_SHADOWS) && (defined(USE_SHADOW_TO_OPACITY) || defined(LIGHT_CODE_USED))

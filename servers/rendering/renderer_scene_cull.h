@@ -1296,6 +1296,7 @@ public:
 		Transform3D transform;
 		float tan_half = 0.0f;
 		float range = 0.0f;
+		int face = -1; // -1 a spot light's map, 0-5 an omni light's face (decision 0460)
 		uint64_t last_frame = 0; // last assigned to a light
 		LocalVector<uint32_t> phys; // per page (Fellow::VSM_LOCAL_MAP_ENTRIES): the physical page + 1, 0 none
 		LocalVector<uint64_t> asked; // per page: the frame of the latest requests that asked for it

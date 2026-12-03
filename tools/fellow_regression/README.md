@@ -44,7 +44,7 @@ game's project is before it runs on a template. On the cloud's two CPUs a run ta
 | `stock_soft` | `rendering/fellow/enabled=false` | `soft_lights` — stock's sized lights, whose highlights and diffuse decisions 0453 and 0456 change by default |
 | `sphere_off` | `lights/sphere_light_specular`, `lights/sphere_light_diffuse`, `shadows/positional_receiver_plane` off | `soft_lights` — must match `stock_soft` exactly: FellowEngine's other default options leave stock's sized lights (their soft shadows, their highlights) alone |
 | `sun_disk` | `lights/sun_disk_specular` on | `soft_lights` — the sun's highlight as its disk's (decision 0455, off by default) |
-| `vsm_local` | `shadows/virtual/local_lights` on | `spot_shadows`, `pos_cache` — spot lights' shadows through their virtual maps (decision 0459, off by default): sharp; the moving ball's pages drawn again, `pos_cache`'s hidden pillar and moved crate taken out of the pages |
+| `vsm_local` | `shadows/virtual/local_lights` on | `spot_shadows`, `pos_cache` — spot and omni lights' shadows through their virtual maps (decisions 0459-0460, off by default): sharp; the moving ball's pages drawn again, `pos_cache`'s hidden pillar and moved crate taken out of the pages, its omni lights through their cubes' six maps |
 | `post` | atmosphere, clouds, bloom, light shafts, vignette, local exposure | `sky` |
 | `rt` | ray-traced AO, sun shadows, reflections, GI (lavapipe has `VK_KHR_ray_query`) | `raytracing` |
 | `sdfgi_gather` | SDFGI's light gathered per screen probe (`sdfgi/screen_gather`, decision 0308) | `weather_gi`, `gi_cover` (the gather's rays past the covers' cloth) |

@@ -936,7 +936,7 @@ struct FellowVSMLocalMap {
 	float tan_half; // the map's half side at a depth of 1 m
 	float z_near;
 	float range;
-	uint flags; // 1: valid
+	uint flags; // 1: valid; 2: a cube face
 	float texel0; // mip 0's texel per metre of depth
 	float pad0;
 	float pad1;
@@ -944,7 +944,7 @@ struct FellowVSMLocalMap {
 };
 layout(set = 1, binding = 61, std430) restrict readonly buffer FellowVSMLocalBuffer {
 	FellowVSMLocalHeader header;
-	FellowVSMLocalMap maps[16];
+	FellowVSMLocalMap maps[32];
 	uint table[];
 }
 fellow_vsm_local;

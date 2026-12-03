@@ -177,7 +177,7 @@ private:
 		float specular_amount;
 		float shadow_opacity;
 
-		float pad[2]; // FellowEngine (decision 0459): pad[0] a spot light's virtual map + 1 (0: none)
+		float pad[2]; // FellowEngine (decisions 0459, 0460): pad[0] a spot light's virtual map + 1, an omni light's first face's (0: none)
 		float atlas_rect[4]; // in omni, used for atlas uv, in spot, used for projector uv
 		float shadow_matrix[16];
 		float shadow_bias;

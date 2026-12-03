@@ -317,13 +317,14 @@ inline VSMStats &vsm_stats() {
 }
 
 // Milestone 308 (docs/decisions/0459-local-virtual-shadow-maps.md): spot lights' shadows through virtual maps of their
-// own. A light's map is its shadow camera's square perspective view (its cone's angle), 8192 texels a side at mip 0 in
+// own (milestone 309, decision 0460: omni lights' too, a map for each face of their cube). A light's map is its shadow
+// camera's square perspective view (its cone's angle; a cube face's 90 degrees), 8192 texels a side at mip 0 in
 // 64 x 64 pages of 128 texels, and six coarser mips (mip m: 64 >> m pages a side); the view's pixels mark the pages
 // they look up (as the sun's), the scene cull allocates them in a pool of their own and draws them when they are new or
 // a caster over them changed. The colour passes take the light's shadow from the finest resident mip at or above the
 // one a pixel's size asks for, else from the shadow atlas (still drawn). Each texel holds 1 / the nearest caster's depth
 // along the light's axis (float bits; 0: none).
-static constexpr int VSM_LOCAL_MAX_MAPS = 16;
+static constexpr int VSM_LOCAL_MAX_MAPS = 32;
 static constexpr int VSM_LOCAL_MIPS = 7;
 static constexpr int VSM_LOCAL_PAGES = 64; // mip 0's pages a side
 static constexpr int VSM_LOCAL_MAP_ENTRIES = 4096 + 1024 + 256 + 64 + 16 + 4 + 1; // a map's table: every mip's pages
@@ -352,6 +353,7 @@ struct VSMLocalMap {
 	float tan_half = 1.0f; // tan of the cone's angle: the map's half side at a depth of 1 m
 	float z_near = 0.025f;
 	float range = 1.0f;
+	int face = -1; // -1 a spot light's map; 0-5 an omni light's face (+X, -X, +Y, -Y, +Z, -Z in the light's space)
 	LocalVector<uint32_t> table; // VSM_LOCAL_MAP_ENTRIES: 0 none, else the physical page + 1 (| VSM_ENTRY_DRAWN)
 };
 

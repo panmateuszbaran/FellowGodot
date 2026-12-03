@@ -4110,15 +4110,21 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 	constexpr int MIPS = Fellow::VSM_LOCAL_MIPS;
 	Scenario *scenario = p_cull_data.scenario;
 
-	// The frame's spot lights with shadows, the nearest to the camera first.
+	// The frame's spot and omni lights with shadows (decision 0460: omni lights a map for each face of their cube), the
+	// nearest to the camera first.
 	struct Spot {
 		Instance *light = nullptr;
 		real_t distance = 0;
+		int maps = 1;
 	};
 	LocalVector<Spot> spots;
 	for (uint32_t i = 0; i < p_lights.size(); i++) {
 		Instance *ins = p_lights[i];
-		if (ins == nullptr || RSG::light_storage->light_get_type(ins->base) != RSE::LIGHT_SPOT || !RSG::light_storage->light_has_shadow(ins->base)) {
+		if (ins == nullptr || !RSG::light_storage->light_has_shadow(ins->base)) {
+			continue;
+		}
+		const RSE::LightType type = RSG::light_storage->light_get_type(ins->base);
+		if (type != RSE::LIGHT_SPOT && type != RSE::LIGHT_OMNI) {
 			continue;
 		}
 		if (RSG::light_storage->light_get_param(ins->base, RSE::LIGHT_PARAM_SIZE) > 0.0f) {
@@ -4127,15 +4133,13 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 		Spot sp;
 		sp.light = ins;
 		sp.distance = p_cam_transform.origin.distance_squared_to(ins->transform.origin);
+		sp.maps = type == RSE::LIGHT_OMNI ? 6 : 1;
 		spots.push_back(sp);
 	}
 	struct SpotSort {
 		bool operator()(const Spot &a, const Spot &b) const { return a.distance < b.distance; }
 	};
 	spots.sort_custom<SpotSort>();
-	if (spots.size() > uint32_t(MAPS)) {
-		spots.resize(MAPS);
-	}
 	if (spots.is_empty()) {
 		if (p_viewport.is_valid()) {
 			_fellow_vsm_local_free(p_viewport);
@@ -4188,18 +4192,24 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 		m.dynamic_prev.clear();
 		m.light_instance = RID();
 		m.map_id = 0;
+		m.face = -1;
 	};
 
-	// Slots: a light keeps its slot while it is among the frame's; the others take free ones.
-	int slot_of[MAPS];
+	// Slots: a light keeps its slots (an omni light six in a row) while it is among the frame's; the others take free
+	// ones, nearest first, while there are.
+	LocalVector<int> slot_of;
+	slot_of.resize(spots.size());
 	bool slot_used[MAPS] = {};
 	for (uint32_t i = 0; i < spots.size(); i++) {
 		slot_of[i] = -1;
 		const RID li = static_cast<InstanceLightData *>(spots[i].light->base_data)->instance;
-		for (int s = 0; s < MAPS; s++) {
-			if (st->maps[s].map_id != 0 && st->maps[s].light_instance == li) {
+		const int want_face = spots[i].maps == 6 ? 0 : -1;
+		for (int s = 0; s + spots[i].maps <= MAPS; s++) {
+			if (st->maps[s].map_id != 0 && st->maps[s].light_instance == li && st->maps[s].face == want_face) {
 				slot_of[i] = s;
-				slot_used[s] = true;
+				for (int k = 0; k < spots[i].maps; k++) {
+					slot_used[s + k] = true;
+				}
 				break;
 			}
 		}
@@ -4213,29 +4223,49 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 		if (slot_of[i] >= 0) {
 			continue;
 		}
-		for (int s = 0; s < MAPS; s++) {
-			if (!slot_used[s]) {
+		for (int s = 0; s + spots[i].maps <= MAPS; s++) {
+			bool free_run = true;
+			for (int k = 0; k < spots[i].maps && free_run; k++) {
+				free_run = !slot_used[s + k];
+			}
+			if (free_run) {
 				slot_of[i] = s;
-				slot_used[s] = true;
+				for (int k = 0; k < spots[i].maps; k++) {
+					slot_used[s + k] = true;
+				}
 				break;
 			}
 		}
 	}
 
-	// Each light's camera; a map whose camera changed starts over.
+	// Each light's cameras (an omni light's six, decision 0460: its cube's faces, face 5 its own space); a map whose
+	// camera changed starts over.
+	static const Vector3 face_dir[6] = { Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(0, 0, -1) };
+	static const Vector3 face_up[6] = { Vector3(0, 1, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(0, 1, 0) };
 	for (uint32_t i = 0; i < spots.size(); i++) {
+		if (slot_of[i] < 0) {
+			continue; // (no slots left)
+		}
 		Instance *ins = spots[i].light;
-		FellowVSMLocalMapState &m = st->maps[slot_of[i]];
-		Transform3D xf = ins->transform;
-		xf.orthonormalize();
-		const float angle = CLAMP(float(RSG::light_storage->light_get_param(ins->base, RSE::LIGHT_PARAM_SPOT_ANGLE)), 1.0f, 85.0f);
-		const float tan_half = Math::tan(Math::deg_to_rad(angle));
+		Transform3D lxf = ins->transform;
+		lxf.orthonormalize();
+		const bool omni = spots[i].maps == 6;
+		const float angle = omni ? 45.0f : CLAMP(float(RSG::light_storage->light_get_param(ins->base, RSE::LIGHT_PARAM_SPOT_ANGLE)), 1.0f, 85.0f);
+		const float tan_half = omni ? 1.0f : Math::tan(Math::deg_to_rad(angle));
 		const float range = MAX(0.01f, float(RSG::light_storage->light_get_param(ins->base, RSE::LIGHT_PARAM_RANGE)));
 		const RID li = static_cast<InstanceLightData *>(ins->base_data)->instance;
-		if (m.map_id == 0 || m.light_instance != li || !m.transform.is_equal_approx(xf) || m.tan_half != tan_half || m.range != range) {
+		for (int k = 0; k < spots[i].maps; k++) {
+		FellowVSMLocalMapState &m = st->maps[slot_of[i] + k];
+		const int face = omni ? k : -1;
+		Transform3D xf = lxf;
+		if (omni && face != 5) {
+			xf.basis = lxf.basis * Basis::looking_at(face_dir[face], face_up[face]);
+		}
+		if (m.map_id == 0 || m.light_instance != li || m.face != face || !m.transform.is_equal_approx(xf) || m.tan_half != tan_half || m.range != range) {
 			free_map(m);
 			m.light_instance = li;
 			m.map_id = fellow_vsm_local_next_id++;
+			m.face = face;
 			m.transform = xf;
 			m.tan_half = tan_half;
 			m.range = range;
@@ -4251,6 +4281,7 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 			}
 		}
 		m.last_frame = frame;
+		}
 	}
 
 	// The latest requests read back (a few frames old).
@@ -4482,6 +4513,7 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 		Fellow::VSMLocalMap &fm = f.maps[s];
 		fm.light_instance = RID();
 		fm.map_id = 0;
+		fm.face = -1;
 		fm.table.clear();
 	}
 	for (int a = 0; a < active_count; a++) {
@@ -4493,6 +4525,7 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 		fm.transform = m.transform;
 		fm.tan_half = m.tan_half;
 		fm.range = m.range;
+		fm.face = m.face;
 		fm.z_near = MIN(0.025f, m.range);
 		fm.table.resize(ENTRIES);
 		f.map_count = MAX(f.map_count, s + 1);

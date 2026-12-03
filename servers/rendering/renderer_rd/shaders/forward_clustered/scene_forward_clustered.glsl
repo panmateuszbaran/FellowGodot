@@ -1290,6 +1290,7 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 		float inv_recv = 1.0 / max(dq - texel, 1e-4);
 		int res = 8192 >> m;
 		int side = 64 >> m;
+		// (milestone 309: a box filter two texels wide, the sun's map's, was further from the atlas at 8192 in every view)
 		vec2 tc = (q.xy / (dq * tan_half) * 0.5 + 0.5) * float(res) - 0.5;
 		ivec2 i0 = ivec2(floor(tc));
 		vec2 f = tc - vec2(i0);

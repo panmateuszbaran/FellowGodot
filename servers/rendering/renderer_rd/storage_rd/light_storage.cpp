@@ -1100,8 +1100,8 @@ void LightStorage::update_light_buffers(RenderDataRD *p_render_data, const Paged
 
 		LightData &light_data = *light_data_ptr;
 		Transform3D light_transform = light_instance->transform;
-		// FellowEngine (decision 0459): a spot light's virtual map this frame.
-		light_data.pad[0] = (type == RSE::LIGHT_SPOT && light_instance->fellow_vsm_slot >= 0 && light_instance->fellow_vsm_slot_frame == RSG::rasterizer->get_frame_number()) ? float(light_instance->fellow_vsm_slot + 1) : 0.0f;
+		// FellowEngine (decisions 0459, 0460): a spot light's virtual map this frame, an omni light's first face's.
+		light_data.pad[0] = ((type == RSE::LIGHT_SPOT || type == RSE::LIGHT_OMNI) && light_instance->fellow_vsm_slot >= 0 && light_instance->fellow_vsm_slot_frame == RSG::rasterizer->get_frame_number()) ? float(light_instance->fellow_vsm_slot + 1) : 0.0f;
 		light_data.pad[1] = 0.0f;
 
 		float sign = light->negative ? -1 : 1;

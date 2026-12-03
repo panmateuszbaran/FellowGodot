@@ -3,8 +3,10 @@ extends SceneTree
 # 3 cm slats, a lattice of 2 cm bars, thin poles, a box, a ball) through the shadow atlas (stock: 1024 texels a side by
 # default), through the light's virtual map, and through the atlas at 8192 (a 16384 atlas, one shadow per quadrant: the
 # reference). Saves the frame after --frames frames and prints the virtual maps' counters.
-#   godot --path benchmarks/tools/spot_vsm -s spot_vsm.gd -- --mode=stock|vsm|ref --view=wide|fence|lattice|far
+#   godot --path benchmarks/tools/spot_vsm -s spot_vsm.gd -- --mode=stock|vsm|ref --view=wide|fence|lattice|far|seam
 #         [--frames=40] [--soft=1: the light sized 0.2 m] [--move=1: the ball moves] [--two=1: a second spot light]
+#         [--omni=1: an omni light 3.2 m over the floor in place of the spot light, and a row of poles whose shadows
+#         cross its cube's faces (milestone 309, decision 0460; --view=seam looks at them)]
 #         --out=<png>
 var _frames := 0
 var _out := ""
@@ -12,6 +14,7 @@ var _n := 40
 var _mode := "stock"
 var _move := false
 var _two := false
+var _omni := false
 var _ball: MeshInstance3D
 func _init() -> void:
 	var view := "wide"
@@ -31,6 +34,8 @@ func _init() -> void:
 			_move = true
 		elif a == "--two=1":
 			_two = true
+		elif a == "--omni=1":
+			_omni = true
 	ProjectSettings.set_setting("rendering/fellow/shadows/virtual/local_lights", _mode == "vsm")
 	if _mode == "ref":
 		get_root().positional_shadow_atlas_size = 16384
@@ -69,6 +74,9 @@ func _init() -> void:
 	# Thin poles far off (z = -8), and a ball and a box on the floor.
 	for i in 6:
 		_box(root3d, cm, Vector3(-2.5 + i * 1.0, 0.75, -8.0), Vector3(0.04, 1.5, 0.04))
+	if _omni:
+		for i in 7:
+			_box(root3d, cm, Vector3(-1.2 + i * 0.6, 0.9, -4.4), Vector3(0.05, 1.8, 0.05))
 	var ball := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 0.3
@@ -79,15 +87,25 @@ func _init() -> void:
 	root3d.add_child(ball)
 	_ball = ball
 	_box(root3d, cm, Vector3(-2.5, 0.25, -1.5), Vector3(0.5, 0.5, 0.5))
-	var sl := SpotLight3D.new()
-	sl.spot_range = 20.0
-	sl.spot_angle = 50.0
-	sl.spot_attenuation = 0.5
-	sl.light_energy = 6.0
-	sl.shadow_enabled = true
-	sl.light_size = 0.2 if soft else 0.0
-	root3d.add_child(sl)
-	sl.look_at_from_position(Vector3(0.3, 6.0, 4.0), Vector3(0, 0, -3.0))
+	if _omni:
+		var ol := OmniLight3D.new()
+		ol.omni_range = 14.0
+		ol.omni_attenuation = 0.5
+		ol.light_energy = 4.0
+		ol.shadow_enabled = true
+		ol.light_size = 0.2 if soft else 0.0
+		ol.position = Vector3(0.4, 3.2, -1.6)
+		root3d.add_child(ol)
+	else:
+		var sl := SpotLight3D.new()
+		sl.spot_range = 20.0
+		sl.spot_angle = 50.0
+		sl.spot_attenuation = 0.5
+		sl.light_energy = 6.0
+		sl.shadow_enabled = true
+		sl.light_size = 0.2 if soft else 0.0
+		root3d.add_child(sl)
+		sl.look_at_from_position(Vector3(0.3, 6.0, 4.0), Vector3(0, 0, -3.0))
 	if _two:
 		var s2 := SpotLight3D.new()
 		s2.spot_range = 20.0
@@ -107,6 +125,8 @@ func _init() -> void:
 			cam.look_at_from_position(Vector3(0.2, 1.4, -0.6), Vector3(0.0, 0.0, -1.6))
 		"lattice":
 			cam.look_at_from_position(Vector3(0.5, 1.0, -2.0), Vector3(0.0, 0.0, -4.6))
+		"seam":
+			cam.look_at_from_position(Vector3(-1.5, 3.5, -2.0), Vector3(0.4, 0.0, -5.6))
 		"far":
 			cam.look_at_from_position(Vector3(0, 1.6, -4.5), Vector3(0, 0, -10.5))
 func _box(p_parent: Node3D, p_mat: Material, p_pos: Vector3, p_size: Vector3) -> void:

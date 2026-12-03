@@ -205,7 +205,7 @@ layout(set = 0, binding = 0) uniform sampler2D depth_buffer;
 
 layout(set = 0, binding = 1, std430) buffer restrict readonly Maps {
 	FellowVSMLocalHeader header;
-	FellowVSMLocalMap maps[16];
+	FellowVSMLocalMap maps[32];
 }
 local_maps;
 
@@ -236,7 +236,7 @@ void main() {
 	vec4 v = params.inv_projection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
 	vec3 vertex = v.xyz / v.w;
 	float pixel = -vertex.z * local_maps.header.footprint;
-	uint count = min(local_maps.header.count, 16u);
+	uint count = min(local_maps.header.count, 32u);
 	for (uint i = 0u; i < count; i++) {
 		if ((local_maps.maps[i].flags & 1u) == 0u) {
 			continue;
@@ -247,8 +247,8 @@ void main() {
 			continue;
 		}
 		vec2 t = lp.xy / (d * local_maps.maps[i].tan_half);
-		if (dot(t, t) > 1.0) {
-			continue; // (outside the cone)
+		if ((local_maps.maps[i].flags & 2u) != 0u ? max(abs(t.x), abs(t.y)) > 1.0 : dot(t, t) > 1.0) {
+			continue; // (outside the cone, or the cube face)
 		}
 		int m = clamp(int(ceil(log2(max(pixel / (d * local_maps.maps[i].texel0), 1e-8)) + local_maps.header.lod_bias)), 0, 6);
 		int side = 64 >> m;

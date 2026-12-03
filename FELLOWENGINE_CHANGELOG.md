@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 309 — omni lights' shadows through virtual maps (2026-12-03)
+
+- Decision 0460: under `rendering/fellow/shadows/virtual/local_lights` (off) omni lights without a size get six virtual
+  maps, one for each face of their cube (32 maps a view). Lavapipe, an omni light 3.2 m over thin casters, against the
+  atlas at 8192 texels: the mean colour difference 13.9 → 3.9 (a lattice of 2 cm bars), 5.5 → 1.9 (a fence of 3 cm
+  slats), no seam where shadows cross the faces. A two-texel box filter tried and rejected.
+- The regression suite: `vsm_local/pos_cache`'s omni lights through their maps (blessed).
+
 ## Milestone 308 — spot lights' shadows through virtual maps (2026-12-03)
 
 - Decision 0459: `rendering/fellow/shadows/virtual/local_lights` (off; with `local_pool_size`) — each shadowed spot

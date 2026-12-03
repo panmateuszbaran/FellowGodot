@@ -67,7 +67,7 @@ public:
 	};
 	// Milestone 308 (decision 0459): spot lights' maps (Fellow::VSMLocalFrame). Binding 61: this header, the maps and
 	// their tables; binding 62: their pool.
-	static constexpr int LOCAL_MAX_MAPS = 16;
+	static constexpr int LOCAL_MAX_MAPS = 32;
 	static constexpr int LOCAL_MAP_ENTRIES = 5461;
 	static constexpr int LOCAL_MAP_WORDS = (LOCAL_MAP_ENTRIES + 31) / 32;
 	struct LocalHeader { // std430: FellowVSMLocalHeader
@@ -83,7 +83,7 @@ public:
 		float tan_half = 1.0f;
 		float z_near = 0.025f;
 		float range = 1.0f;
-		uint32_t flags = 0; // 1: valid
+		uint32_t flags = 0; // 1: valid; 2: a cube face (its square, not a cone, is lit)
 		float texel0 = 0.0f; // mip 0's texel (m) per metre of depth along the light: 2 tan_half / 8192
 		float pad[3] = {};
 	};
