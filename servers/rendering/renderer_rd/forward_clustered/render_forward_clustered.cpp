@@ -5814,10 +5814,19 @@ void RenderForwardClustered::_fellow_vsm_local_begin(RenderDataRD *p_render_data
 	RendererRD::FellowVirtualShadow::LocalMap maps[Fellow::VSM_LOCAL_MAX_MAPS];
 	const uint32_t *table_ptrs[Fellow::VSM_LOCAL_MAX_MAPS];
 	const Transform3D &cam = p_render_data->scene_data->cam_transform;
+	// (milestone 311, decision 0462: a table uploaded only when it differs from the one the buffer holds for this view)
+	const bool same_view = fellow_vsm_local_uploaded_for == buffers;
+	fellow_vsm_local_uploaded_for = buffers;
 	for (int s = 0; s < f->map_count; s++) {
 		const Fellow::VSMLocalMap &fm = f->maps[s];
 		RendererRD::FellowVirtualShadow::LocalMap &lm = maps[s];
-		table_ptrs[s] = tables[s].ptr();
+		LocalVector<uint32_t> &held = fellow_vsm_local_uploaded[s];
+		if (same_view && held.size() == tables[s].size() && memcmp(held.ptr(), tables[s].ptr(), tables[s].size() * sizeof(uint32_t)) == 0) {
+			table_ptrs[s] = nullptr;
+		} else {
+			held = tables[s];
+			table_ptrs[s] = tables[s].ptr();
+		}
 		if (fm.light_instance.is_null()) {
 			continue; // (flags 0)
 		}

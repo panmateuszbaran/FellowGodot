@@ -289,7 +289,9 @@ void FellowVirtualShadow::upload_local(const LocalHeader &p_header, const LocalM
 		rd->buffer_update(b, sizeof(LocalHeader), p_count * sizeof(LocalMap), p_maps);
 		const uint32_t tables = sizeof(LocalHeader) + LOCAL_MAX_MAPS * sizeof(LocalMap);
 		for (int i = 0; i < p_count; i++) {
-			rd->buffer_update(b, tables + i * LOCAL_MAP_ENTRIES * 4, LOCAL_MAP_ENTRIES * 4, p_tables[i]);
+			if (p_tables[i] != nullptr) {
+				rd->buffer_update(b, tables + i * LOCAL_MAP_ENTRIES * 4, LOCAL_MAP_ENTRIES * 4, p_tables[i]);
+			}
 		}
 	}
 }

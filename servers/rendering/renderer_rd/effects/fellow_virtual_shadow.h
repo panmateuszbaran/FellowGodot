@@ -158,6 +158,7 @@ public:
 
 	// Milestone 308 (decision 0459): the local maps.
 	RID get_local_buffer();
+	// (milestone 311: a map's table uploaded only where p_tables[i] is not null)
 	void upload_local(const LocalHeader &p_header, const LocalMap *p_maps, const uint32_t *const *p_tables, int p_count);
 	// A local pass's buffer for binding 59 (one per pass of the frame, p_index), its content set.
 	RID get_local_pass_buffer(uint32_t p_index, const LocalPass &p_pass);

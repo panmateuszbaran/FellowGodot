@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 311 — the local virtual maps' update follows what changes (2026-12-03)
+
+- Decision 0462: the scene cull's update of the local virtual maps keeps counts as pages change, so a map at rest is not
+  walked; casters are projected into the maps every frame only when dynamic; a table is uploaded only when it changed.
+  Lavapipe's CPU: an omni light's six maps at rest 0.20-0.25 → 0.05 ms, a spot light's 0.05-0.08 → 0.02 ms, with a ball
+  moving through the light 0.23-0.38 → 0.09-0.10 ms. The same pictures.
+
 ## Milestone 310 — sized lights' soft shadows through virtual maps (2026-12-03)
 
 - Decision 0461: under `rendering/fellow/shadows/virtual/local_lights` (off) omni and spot lights with a size cast soft

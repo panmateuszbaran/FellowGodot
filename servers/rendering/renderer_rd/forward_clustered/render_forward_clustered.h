@@ -1562,6 +1562,8 @@ private:
 	HashMap<ObjectID, FellowVSMPool> fellow_vsm_local_pools;
 	LocalVector<RID> fellow_vsm_local_slot_lights; // the light instances given a map by the last frame set
 	Callable fellow_vsm_local_pending; // decision 0461: the requests read back after the transparent pass
+	ObjectID fellow_vsm_local_uploaded_for; // decision 0462: the view whose tables the buffer holds
+	LocalVector<uint32_t> fellow_vsm_local_uploaded[Fellow::VSM_LOCAL_MAX_MAPS];
 	void _fellow_vsm_local_begin(RenderDataRD *p_render_data);
 	void _fellow_vsm_local_mark(const RenderDataRD *p_render_data);
 	void _fellow_vsm_local_append_passes(RenderDataRD *p_render_data);

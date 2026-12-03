@@ -1303,7 +1303,14 @@ public:
 		LocalVector<uint64_t> asked; // per page: the frame of the latest requests that asked for it
 		LocalVector<uint8_t> drawn; // per page: drawn at least once (looked up)
 		LocalVector<uint8_t> dirty; // per page: to draw (a new page, a caster over it changed)
-		HashMap<RenderGeometryInstance *, Rect2> dynamic_prev; // dynamic casters' boxes (texture space) last frame
+		LocalVector<Rect2> dynamic_prev; // dynamic casters' boxes (texture space) last frame
+		// Milestone 311 (decision 0462): counts kept as pages change, so a map at rest costs no pass over its pages.
+		uint32_t missing = 0; // pages the latest requests asked for that are not resident
+		uint32_t dirty_count = 0; // resident pages to draw
+		uint32_t resident = 0;
+		bool table_changed = true; // its table differs from last frame's (a page drawn now or last frame, one evicted)
+		bool drew_last = false;
+		LocalVector<uint32_t> table; // the frame's table (Fellow::VSMLocalMap::table)
 	};
 	struct FellowVSMLocalState {
 		uint32_t state_id = 0;
