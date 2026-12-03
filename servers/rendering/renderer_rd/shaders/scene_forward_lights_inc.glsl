@@ -1225,6 +1225,18 @@ float fellow_lpf_cone_attenuation;
 // compare with, along the tap's unit direction p_u in light space: the receiver's depth (p_z), or where the receiver's
 // plane (normal p_n, p_nv its dot product with the receiver's position) is closer to the light along p_u, the plane's
 // depth there plus the bias p_eps — what lies between the plane and the receiver's depth is the receiver's own surface.
+// FellowEngine (decision 0458): how far below a surface's horizon a light with the size term p_size (1 - the cosine of
+// its angular radius) still reaches it, for the backfacing skips: stock's N.L + A > 0; with
+// rendering/fellow/lights/sphere_light_diffuse (decision 0456) the sphere's horizon, N.L > -sin(theta), computed as
+// light_compute() does.
+half fellow_backfacing_reach(half p_size) {
+	if (p_size > half(0.0) && bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_SPHERE_LIGHT_DIFFUSE)) {
+		float cos_t = 1.0 - float(p_size);
+		return half(sqrt(max(0.0, 1.0 - cos_t * cos_t)));
+	}
+	return p_size;
+}
+
 float fellow_rp_reference(vec3 p_u, vec3 p_n, float p_nv, float p_z, float p_eps, float p_inv_radius) {
 	float nu = dot(p_n, p_u);
 	if (p_nv == 0.0 || abs(nu) < 1e-5) {
@@ -1320,8 +1332,9 @@ void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 	}
 
 #ifdef FELLOW_BACKFACING_LIGHT_SKIP_OK
-	// FellowEngine (rendering/fellow/shadows/skip_backfacing_positional): N.L <= 0 -> this light adds exactly nothing.
-	if (sc_fellow_skip_backfacing_positional() && bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_SKIP_BACKFACING_POSITIONAL) && min(size + dot(normal, hvec3(light_rel_vec / light_length)), half(1.0)) <= half(0.0)) {
+	// FellowEngine (rendering/fellow/shadows/skip_backfacing_positional): N.L <= 0 -> this light adds exactly nothing
+	// (N.L as light_compute() takes it: decision 0458).
+	if (sc_fellow_skip_backfacing_positional() && bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_SKIP_BACKFACING_POSITIONAL) && min(fellow_backfacing_reach(size) + dot(normal, hvec3(light_rel_vec / light_length)), half(1.0)) <= half(0.0)) {
 		return;
 	}
 #endif
@@ -1827,8 +1840,9 @@ void light_process_spot(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 	}
 
 #ifdef FELLOW_BACKFACING_LIGHT_SKIP_OK
-	// FellowEngine (rendering/fellow/shadows/skip_backfacing_positional): N.L <= 0 -> this light adds exactly nothing.
-	if (sc_fellow_skip_backfacing_positional() && bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_SKIP_BACKFACING_POSITIONAL) && min(size + dot(normal, light_rel_vec_norm), half(1.0)) <= half(0.0)) {
+	// FellowEngine (rendering/fellow/shadows/skip_backfacing_positional): N.L <= 0 -> this light adds exactly nothing
+	// (N.L as light_compute() takes it: decision 0458).
+	if (sc_fellow_skip_backfacing_positional() && bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_SKIP_BACKFACING_POSITIONAL) && min(fellow_backfacing_reach(size) + dot(normal, light_rel_vec_norm), half(1.0)) <= half(0.0)) {
 		return;
 	}
 #endif

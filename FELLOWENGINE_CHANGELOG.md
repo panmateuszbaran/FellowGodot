@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 307 — a sized light's terminator no longer cut (2026-12-03)
+
+- Decision 0458: the backfacing skip of omni and spot lights takes the reach of decision 0456's sphere diffuse
+  (N·L > −sin θ), not stock's (N·L + A > 0), which had cut the spline off: a hard terminator on round surfaces under
+  every sized light. The picture now as without the skip; against 512 points through the light's ball (lavapipe) the
+  largest error 50 → 21 levels with the light near.
+
 ## Milestone 306 — positional soft shadows without the receiver's own blockers (2026-12-03)
 
 - Decision 0457: `rendering/fellow/shadows/positional_receiver_plane` (on) — the PCSS of sized omni and spot lights
