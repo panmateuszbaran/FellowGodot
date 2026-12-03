@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 303 — sized lights' highlights as sphere lights; the osteria's chandelier sized (2026-12-03)
+
+- Decision 0453: `rendering/fellow/lights/sphere_light_specular` (on; changes the image) — the highlight of an omni or
+  spot light with a size as Unreal's sphere lights (the representative point; the distribution normalized for the light's
+  disk), in place of stock's size term added to N·H, which spread a glossy surface's peak over the light's whole
+  reflection. Against 256 point lights on the light's disk (lavapipe): glossy highlights' energy within 1-5 % (stock
+  1.7-2.2 times), their error 8-13 times smaller.
+- Decision 0454 (the showcase): the osteria's chandelier sized by default, 0.42 m (the ring's radius; a light's size is
+  its radius) — soft shadows for 0.8-0.9 ms inside at 1080p on the RTX, the owner's choice.
+- The regression suite: `soft_lights`' stock picture in a group of its own (`stock_soft`); `sphere_off` must match it.
+
 ## Milestone 302 — SDFGI's embedded probes' check a third of its cost (2026-12-03)
 
 - Decision 0452: decision 0447's weights of SDFGI's probes inside solids written once per probe by the probe pass, in

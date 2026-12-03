@@ -3493,6 +3493,9 @@
 		<member name="rendering/fellow/lights/prefetch_next" type="int" setter="" getter="" default="0">
 			Measured and rejected (more registers, slower): the next light's fields read while the current one is processed. Decision 0046.
 		</member>
+		<member name="rendering/fellow/lights/sphere_light_specular" type="bool" setter="" getter="" default="true">
+			The specular lobe of an omni or spot light with a size ([member Light3D.light_size]) as a sphere light's, as Unreal Engine's: the half vector of the direction within the light's angular radius closest to the reflection vector (the representative point), and the distribution normalized for the light's disk. Stock adds the light's size term to the normal's dot product with the half vector, which spreads a glossy surface's peak over the light's whole reflection: glass and polished surfaces show the light as saturated bands. Changes the image: highlights of sized lights on glossy surfaces become the light's reflected disk; rough surfaces change little. Not for directional lights or anisotropic materials. Read every frame. Decision 0453.
+		</member>
 		<member name="rendering/fellow/lights/tile_cull" type="bool" setter="" getter="" default="true">
 			Per 8 x 8 tile, after the depth pre-pass, the omni and spot lights that can reach its geometry; the opaque pass visits only those. Under autotune: off until measured faster. Exact: the same image or results as stock Godot. Decision 0049.
 		</member>

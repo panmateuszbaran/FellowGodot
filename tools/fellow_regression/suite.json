@@ -63,10 +63,28 @@
     "shadows",
     "materials",
     "instances",
-    "pos_cache",
-    "soft_lights"
+    "pos_cache"
    ],
    "same_as": "base"
+  },
+  "stock_soft": {
+   "comment": "FellowEngine off with sized omni and spot lights (soft shadows and highlights): stock's look, which decision 0453 changes by default.",
+   "settings": {
+    "rendering/fellow/enabled": false
+   },
+   "scenes": [
+    "soft_lights"
+   ]
+  },
+  "sphere_off": {
+   "comment": "Decision 0453's sphere-light highlights off: FellowEngine's other default options leave stock's sized lights exact.",
+   "settings": {
+    "rendering/fellow/lights/sphere_light_specular": false
+   },
+   "scenes": [
+    "soft_lights"
+   ],
+   "same_as": "stock_soft"
   },
   "post": {
    "settings": {

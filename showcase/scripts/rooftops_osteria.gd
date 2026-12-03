@@ -38,7 +38,9 @@ var _t := 0.0
 var _fire: Node3D
 var _rn: Node3D # the room: everything built, FLOOR up
 ## Milestone 290: the chandelier's light's size (m; its soft shadows); tools: --chandelier_size=<m> (0: a point).
-var chandelier_size := 0.0
+## Milestone 303 (decision 0454): the ring's radius by default (the size is the light's radius: its shadows' penumbra and
+## its highlights' disk) — soft shadows for 0.8-0.9 ms of the RTX's frame inside.
+var chandelier_size := 0.42
 
 
 func _ready() -> void:
@@ -806,8 +808,8 @@ func _hanging() -> void:
 	big.omni_range = 7.5
 	big.omni_attenuation = 1.3
 	big.shadow_enabled = true
-	# (milestone 290: --chandelier_size=<m> gives the light a size — soft shadows, the hams' and the hood's too — at 1-2 ms
-	# of the RTX's frame inside, decision 0432)
+	# (milestone 290: --chandelier_size=<m> gives the light a size — soft shadows, the hams' and the hood's too; milestone
+	# 303, decision 0454: the ring's radius, 0.42 m, by default, 0.8-0.9 ms of the RTX's frame inside; 0 a point)
 	big.light_size = chandelier_size
 	big.position = c + Vector3(0, 0.25, 0)
 	_rn.add_child(big)

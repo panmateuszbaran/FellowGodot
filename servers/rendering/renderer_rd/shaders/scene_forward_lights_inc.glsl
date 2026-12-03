@@ -148,6 +148,38 @@ half SchlickFresnel(half u) {
 	return m2 * m2 * m; // pow(m,5)
 }
 
+// FellowEngine (rendering/fellow/lights/sphere_light_specular, decision 0453): the specular lobe of an omni or spot light
+// with a size, as a sphere light's. Stock adds the light's size term A (1 - the cosine of its angular radius) to N.H, so
+// that N.H reaches 1 wherever the half vector lies near the normal: a glossy surface's peak D (1 / (pi alpha^2)) spread
+// over a band — the light's reflection in a glass bottle a saturated white bar many times the light's energy. Here, as
+// Unreal's sphere lights (Karis 2013, its later energy term): the half vector of the direction within the light's angular
+// radius closest to the reflection vector (the representative point), and D normalized by alpha^2 / alpha'^2 with
+// alpha'^2 = alpha^2 + sin(theta) (3 alpha + sin(theta)) / (4 (V.H + 0.001)): the lobe widened by the light's disk, its
+// peak the light's reflected radiance. Returns the new D; r_LdotH5 the Fresnel term of that half vector.
+half fellow_sphere_light_D(hvec3 p_n, hvec3 p_v, hvec3 p_l, half p_a, half p_alpha, out half r_LdotH5) {
+	float cos_t = 1.0 - float(p_a);
+	float sin_t = sqrt(max(0.0, 1.0 - cos_t * cos_t));
+	float tan_t = sin_t / max(cos_t, 1e-4);
+	vec3 n = vec3(p_n);
+	vec3 v = vec3(p_v);
+	vec3 l = vec3(p_l);
+	vec3 r = reflect(-v, n);
+	// (the light's centre at unit distance, its radius tan(theta): the point of the sphere nearest the reflection ray)
+	vec3 center_to_ray = dot(l, r) * r - l;
+	vec3 ls = normalize(l + center_to_ray * clamp(tan_t / max(length(center_to_ray), 1e-6), 0.0, 1.0));
+	vec3 hs = normalize(v + ls);
+	float NdotH = clamp(dot(n, hs), 0.0, 1.0);
+	float VdotH = clamp(dot(v, hs), 0.0, 1.0);
+	float alpha = float(p_alpha);
+	float a2 = alpha * alpha;
+	float a2s = a2 + 0.25 * sin_t * (3.0 * alpha + sin_t) / (VdotH + 0.001);
+	r_LdotH5 = SchlickFresnel(half(clamp(dot(ls, hs), 0.0, 1.0)));
+	// (GGX in float: 1 - N.H^2 from the cross product — a glossy lobe is narrower than half's steps of N.H near 1)
+	vec3 nxh = cross(n, hs);
+	float k = alpha / (dot(nxh, nxh) + NdotH * NdotH * a2);
+	return half(min(k * k * (1.0 / M_PI) * (a2 / a2s), 65504.0));
+}
+
 hvec3 F0(half metallic, half specular, hvec3 albedo) {
 	half dielectric = half(0.16) * specular * specular;
 	// use albedo * metallic as colored specular reflectance at 0 angle for metallic materials;
@@ -437,6 +469,12 @@ void light_compute(hvec3 N, hvec3 L, hvec3 V, half A, hvec3 light_color, bool is
 	   // F
 #if !defined(LIGHT_CLEARCOAT_USED)
 			half cLdotH5 = SchlickFresnel(cLdotH);
+#endif
+#if !defined(LIGHT_ANISOTROPY_USED)
+			if (!is_directional && A > half(0.0) && bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_SPHERE_LIGHT_SPECULAR)) {
+				// FellowEngine (decision 0453): a sized omni or spot light's lobe as a sphere light's.
+				D = fellow_sphere_light_D(N, V, L, A, alpha_ggx, cLdotH5);
+			}
 #endif
 			// Calculate Fresnel using specular occlusion term from Filament:
 			// https://google.github.io/filament/Filament.html#lighting/occlusion/specularocclusion

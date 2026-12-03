@@ -1155,6 +1155,13 @@ inline bool lights_enabled() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/enabled");
 }
 
+// Decision 0453: the specular lobe of an omni or spot light with a size as a sphere light's (the representative point
+// and Unreal's energy term) in place of stock's size term added to N.H, which spreads a glossy surface's peak over the
+// light's reflection. Changes the image. Read every frame.
+inline bool lights_sphere_light_specular() {
+	return lights_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/sphere_light_specular");
+}
+
 // Light clusters with depth slices (docs/decisions/0008-light-cluster-depth.md): the 32 depth slices of the Forward+
 // light/decal/probe clusters are spaced logarithmically between the camera's near and far planes (stock: linear over
 // [0, far], 125 m each with the default far of 4000 m), and every element covers the slices of its own conservative

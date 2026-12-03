@@ -31,6 +31,8 @@
 // FellowEngine (rendering/fellow/shadows/positional_soft_half_taps_temporal, decision 0450): under a temporal filter the
 // omni and spot lights' soft shadows filter with every other tap.
 #define SCENE_DATA_FLAGS_FELLOW_POSITIONAL_SOFT_HALF_TAPS (1 << 19)
+// FellowEngine (rendering/fellow/lights/sphere_light_specular, decision 0453): sized positional lights' lobes as sphere lights'.
+#define SCENE_DATA_FLAGS_FELLOW_SPHERE_LIGHT_SPECULAR (1 << 20)
 
 struct SceneData {
 	mat4 projection_matrix;

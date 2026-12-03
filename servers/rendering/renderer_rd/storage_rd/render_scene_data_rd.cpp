@@ -171,6 +171,7 @@ void RenderSceneDataRD::update_ubo(RID p_uniform_buffer, RSE::ViewportDebugDraw 
 	ubo.flags |= Fellow::blended_alpha_zero_skip() ? SCENE_DATA_FLAGS_FELLOW_BLENDED_ALPHA_ZERO_SKIP : 0;
 	ubo.flags |= Fellow::micro_shadows() ? SCENE_DATA_FLAGS_FELLOW_MICRO_SHADOWS : 0;
 	ubo.flags |= fellow_positional_soft_half_taps ? SCENE_DATA_FLAGS_FELLOW_POSITIONAL_SOFT_HALF_TAPS : 0; // decision 0450
+	ubo.flags |= Fellow::lights_sphere_light_specular() ? SCENE_DATA_FLAGS_FELLOW_SPHERE_LIGHT_SPECULAR : 0; // decision 0453
 
 	if (p_debug_mode == RSE::VIEWPORT_DEBUG_DRAW_UNSHADED) {
 		ubo.flags |= SCENE_DATA_FLAGS_USE_AMBIENT_LIGHT;
