@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 302 — SDFGI's embedded probes' check a third of its cost (2026-12-03)
+
+- Decision 0452: decision 0447's weights of SDFGI's probes inside solids written once per probe by the probe pass, in
+  place of eight reads of the distance field at every pixel of the GI pass — on the RTX at 1080p the check costs
+  0.02-0.03 ms of the GI pass instead of 0.07-0.09 (GI Lab 0.278 against 0.256 ms without it, GI Arcade 0.385 against
+  0.353). The same pictures but a 5 × 3 block of `weather_gi` one level brighter: the old read indexed the cascades'
+  textures by each pixel's cascade without `nonuniformEXT`.
+
 ## Milestone 301 — what a sized omni light costs, and two ways to cut it measured (2026-12-03)
 
 - The osteria's chandelier given a size (soft shadows) costs 0.8-0.9 ms of the frame at 1080p on the RTX 5070 Ti laptop

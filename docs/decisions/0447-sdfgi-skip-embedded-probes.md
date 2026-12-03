@@ -64,7 +64,8 @@ views outdoors 0.02-0.03 as they were; the sealed box (10 cm walls, black in the
 0.0224 (its walls' probes left out, its inside takes those around it). GI Arcade's four views: 0.46 → 0.39 (bias −0.42 →
 −0.33), every view better (the gallery 0.84 → 0.75, the shutter room 0.83 → 0.67). The GPU time at 1080p, three runs
 each, interleaved: GI Lab 1.613 → 1.680 ms a frame (the GI pass 0.258 → 0.330 ms), GI Arcade 1.827 → 1.947 ms (0.330 →
-0.416 ms): **0.07-0.09 ms of the GI pass**.
+0.416 ms): **0.07-0.09 ms of the GI pass**. Decision 0452 (milestone 302) writes each probe's weight once in SDFGI's
+probe pass: 0.02-0.03 ms.
 
 ## Decision
 
