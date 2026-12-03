@@ -62,5 +62,5 @@ default options leave stock's sized lights alone. Every other scene exact (none 
 ## Decision
 
 KEEP, on: a sized light's highlight is the light's reflection at the light's brightness, where stock spread a point
-light's peak over it. Not done: the sun's angular size (the same term; changing it would change every scene with an
-angular distance), clearcoat and anisotropic lobes.
+light's peak over it. Not done: anisotropic lobes. Decision 0455 (milestone 304) gives the clearcoat lobe the same (on,
+under this setting) and the sun's disk as an option (off).

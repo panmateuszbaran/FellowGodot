@@ -76,6 +76,15 @@
     "soft_lights"
    ]
   },
+  "sun_disk": {
+   "comment": "Decision 0455: the sun's lobe as its disk's (off by default), on a soft-shadowed sun with an angular distance.",
+   "settings": {
+    "rendering/fellow/lights/sun_disk_specular": true
+   },
+   "scenes": [
+    "soft_lights"
+   ]
+  },
   "sphere_off": {
    "comment": "Decision 0453's sphere-light highlights off: FellowEngine's other default options leave stock's sized lights exact.",
    "settings": {

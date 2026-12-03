@@ -334,6 +334,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/lights/cluster_pack_elements", true);
 	GLOBAL_DEF("rendering/fellow/lights/cluster_instanced_draws", true);
 	GLOBAL_DEF("rendering/fellow/lights/sphere_light_specular", true); // decision 0453 (changes the image)
+	GLOBAL_DEF("rendering/fellow/lights/sun_disk_specular", false); // decision 0455 (changes the image; measured off, then decided)
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/cluster_verify", PROPERTY_HINT_ENUM, "Off,Verify,Verify With Negative Control"), 0);
 	GLOBAL_DEF("rendering/fellow/debug/cluster_keep_depth_words", false);
 	GLOBAL_DEF("rendering/fellow/lights/fields_early", true);

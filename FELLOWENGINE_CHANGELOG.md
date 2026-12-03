@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 304 — the sphere lobe for clearcoat; the sun's disk measured (2026-12-03)
+
+- Decision 0455: decision 0453's sphere-light lobe for the clearcoat of sized omni and spot lights too (on: energy within
+  1-3 % of 256 point lights on the light's disk, stock 1.3-1.7 times); `rendering/fellow/lights/sun_disk_specular` (off),
+  the sun's highlight as its disk's — at 2.5 degrees stock's error is small and a point light closer still.
+- The regression suite: `soft_lights` with a glossy ball, a clearcoat ball and a soft-shadowed sun; a group `sun_disk`.
+
 ## Milestone 303 — sized lights' highlights as sphere lights; the osteria's chandelier sized (2026-12-03)
 
 - Decision 0453: `rendering/fellow/lights/sphere_light_specular` (on; changes the image) — the highlight of an omni or

@@ -14,6 +14,20 @@ size = Vector3(1.6, 0.1, 0.8)
 
 [sub_resource type="SphereMesh" id="Ball"]
 
+[sub_resource type="SphereMesh" id="SmallBall"]
+radius = 0.25
+height = 0.5
+
+[sub_resource type="StandardMaterial3D" id="Glossy"]
+albedo_color = Color(0.05, 0.06, 0.08, 1)
+roughness = 0.08
+
+[sub_resource type="StandardMaterial3D" id="Coated"]
+albedo_color = Color(0.5, 0.08, 0.06, 1)
+roughness = 0.7
+clearcoat_enabled = true
+clearcoat_roughness = 0.1
+
 [sub_resource type="Environment" id="Env"]
 background_mode = 1
 background_color = Color(0.04, 0.04, 0.06, 1)
@@ -54,6 +68,23 @@ mesh = SubResource("Slab")
 [node name="Ball" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.4, 1.4, 1.2)
 mesh = SubResource("Ball")
+
+[node name="GlossyBall" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 0.25, 1.4)
+mesh = SubResource("SmallBall")
+surface_material_override/0 = SubResource("Glossy")
+
+[node name="CoatedBall" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.6, 0.25, 2.2)
+mesh = SubResource("SmallBall")
+surface_material_override/0 = SubResource("Coated")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 6, 0)
+light_color = Color(1, 0.92, 0.8, 1)
+light_energy = 0.4
+light_angular_distance = 2.5
+shadow_enabled = true
 
 [node name="Omni" type="OmniLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 2.6, 0.9)

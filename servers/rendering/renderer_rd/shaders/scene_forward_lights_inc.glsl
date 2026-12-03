@@ -155,9 +155,10 @@ half SchlickFresnel(half u) {
 // Unreal's sphere lights (Karis 2013, its later energy term): the half vector of the direction within the light's angular
 // radius closest to the reflection vector (the representative point), and D normalized by alpha^2 / alpha'^2 with
 // alpha'^2 = alpha^2 + sin(theta) (3 alpha + sin(theta)) / (4 (V.H + 0.001)): the lobe widened by the light's disk, its
-// peak the light's reflected radiance. Returns the new D; r_LdotH5 the Fresnel term of that half vector.
-half fellow_sphere_light_D(hvec3 p_n, hvec3 p_v, hvec3 p_l, half p_a, half p_alpha, out half r_LdotH5) {
-	float cos_t = 1.0 - float(p_a);
+// peak the light's reflected radiance. p_cos_t: the cosine of the light's angular radius. Returns the new D; r_LdotH5 the
+// Fresnel term of that half vector.
+half fellow_sphere_light_D(hvec3 p_n, hvec3 p_v, hvec3 p_l, float p_cos_t, half p_alpha, out half r_LdotH5) {
+	float cos_t = p_cos_t;
 	float sin_t = sqrt(max(0.0, 1.0 - cos_t * cos_t));
 	float tan_t = sin_t / max(cos_t, 1e-4);
 	vec3 n = vec3(p_n);
@@ -178,6 +179,20 @@ half fellow_sphere_light_D(hvec3 p_n, hvec3 p_v, hvec3 p_l, half p_a, half p_alp
 	vec3 nxh = cross(n, hs);
 	float k = alpha / (dot(nxh, nxh) + NdotH * NdotH * a2);
 	return half(min(k * k * (1.0 / M_PI) * (a2 / a2s), 65504.0));
+}
+
+// FellowEngine (decisions 0453, 0455): the cosine of the angular radius of a light whose lobe is a sphere light's, or -1
+// (stock's lobe). A is 1 - the cosine of Godot's angle: for an omni or spot light atan(size / distance), its size a
+// radius; for the sun its angular distance, which Godot's documentation gives as the sun's angular size (0.5 degrees
+// for the Sun seen from the Earth): the radius is half of it (cos(x / 2) = sqrt((1 + cos x) / 2)).
+float fellow_light_disk_cos(bool p_directional, half p_a) {
+	if (p_a <= half(0.0)) {
+		return -1.0;
+	}
+	if (p_directional) {
+		return bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_SUN_DISK_SPECULAR) ? sqrt(max(0.0, 1.0 - 0.5 * float(p_a))) : -1.0;
+	}
+	return bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_SPHERE_LIGHT_SPECULAR) ? 1.0 - float(p_a) : -1.0;
 }
 
 hvec3 F0(half metallic, half specular, hvec3 albedo) {
@@ -396,6 +411,14 @@ void light_compute(hvec3 N, hvec3 L, hvec3 V, half A, hvec3 light_color, bool is
 		half cLdotH5 = SchlickFresnel(cLdotH);
 
 		half Dr = D_GGX(ccNdotH, half(mix(half(0.001), half(0.1), clearcoat_roughness)), vertex_normal, H);
+		{
+			// FellowEngine (decisions 0453, 0455): the clearcoat's lobe as a sphere light's too.
+			float fellow_cos_t = fellow_light_disk_cos(is_directional, A);
+			if (fellow_cos_t > 0.0) {
+				half fellow_unused;
+				Dr = fellow_sphere_light_D(vertex_normal, V, L, fellow_cos_t, half(mix(half(0.001), half(0.1), clearcoat_roughness)), fellow_unused);
+			}
+		}
 		half Gr = V_Kelemen(cLdotH);
 		half Fr = mix(half(0.04), half(1.0), cLdotH5) * clearcoat;
 		cc_attenuation = half(1.0) - Fr;
@@ -471,9 +494,13 @@ void light_compute(hvec3 N, hvec3 L, hvec3 V, half A, hvec3 light_color, bool is
 			half cLdotH5 = SchlickFresnel(cLdotH);
 #endif
 #if !defined(LIGHT_ANISOTROPY_USED)
-			if (!is_directional && A > half(0.0) && bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_FELLOW_SPHERE_LIGHT_SPECULAR)) {
-				// FellowEngine (decision 0453): a sized omni or spot light's lobe as a sphere light's.
-				D = fellow_sphere_light_D(N, V, L, A, alpha_ggx, cLdotH5);
+			{
+				// FellowEngine (decision 0453: a sized omni or spot light; decision 0455: the sun's disk): the lobe as a
+				// sphere light's.
+				float fellow_cos_t = fellow_light_disk_cos(is_directional, A);
+				if (fellow_cos_t > 0.0) {
+					D = fellow_sphere_light_D(N, V, L, fellow_cos_t, alpha_ggx, cLdotH5);
+				}
 			}
 #endif
 			// Calculate Fresnel using specular occlusion term from Filament:

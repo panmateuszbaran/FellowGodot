@@ -33,6 +33,8 @@
 #define SCENE_DATA_FLAGS_FELLOW_POSITIONAL_SOFT_HALF_TAPS (1 << 19)
 // FellowEngine (rendering/fellow/lights/sphere_light_specular, decision 0453): sized positional lights' lobes as sphere lights'.
 #define SCENE_DATA_FLAGS_FELLOW_SPHERE_LIGHT_SPECULAR (1 << 20)
+// FellowEngine (rendering/fellow/lights/sun_disk_specular, decision 0455): the sun's lobe as its disk's.
+#define SCENE_DATA_FLAGS_FELLOW_SUN_DISK_SPECULAR (1 << 21)
 
 struct SceneData {
 	mat4 projection_matrix;

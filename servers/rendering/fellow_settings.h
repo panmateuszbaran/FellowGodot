@@ -1162,6 +1162,12 @@ inline bool lights_sphere_light_specular() {
 	return lights_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/sphere_light_specular");
 }
 
+// Decision 0455: the sun's specular lobe (a directional light with an angular distance) as its disk's, decision 0453's
+// lobe with the angular distance as the disk's diameter. Changes the image. Read every frame.
+inline bool lights_sun_disk_specular() {
+	return lights_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/sun_disk_specular");
+}
+
 // Light clusters with depth slices (docs/decisions/0008-light-cluster-depth.md): the 32 depth slices of the Forward+
 // light/decal/probe clusters are spaced logarithmically between the camera's near and far planes (stock: linear over
 // [0, far], 125 m each with the default far of 4000 m), and every element covers the slices of its own conservative
