@@ -253,8 +253,10 @@ void main() {
 		int m = clamp(int(ceil(log2(max(pixel / (d * local_maps.maps[i].texel0), 1e-8)) + local_maps.header.lod_bias)), 0, 6);
 		int side = 64 >> m;
 		vec2 tc = (t * 0.5 + 0.5) * float(8192 >> m);
-		ivec2 a = clamp(ivec2(floor(tc - 4.5)) >> 7, ivec2(0), ivec2(side - 1));
-		ivec2 b = clamp(ivec2(floor(tc + 4.5)) >> 7, ivec2(0), ivec2(side - 1));
+		// (milestone 312: a sized light's filter may take this mip too, within 8 texels and 2)
+		float reach_m = local_maps.maps[i].light_size > 0.0 ? 10.5 : 4.5;
+		ivec2 a = clamp(ivec2(floor(tc - reach_m)) >> 7, ivec2(0), ivec2(side - 1));
+		ivec2 b = clamp(ivec2(floor(tc + reach_m)) >> 7, ivec2(0), ivec2(side - 1));
 		uint base = i * 171u * 32u + uint(mip_offset[m]);
 		for (int y = a.y; y <= b.y; y++) {
 			for (int x = a.x; x <= b.x; x++) {
@@ -279,6 +281,23 @@ void main() {
 				for (int x = sa.x; x <= sb.x; x++) {
 					uint index = bases + uint(y * sides + x);
 					atomicOr(requests.bits[index >> 5], 1u << (index & 31u));
+				}
+			}
+			// Milestone 312 (decision 0463): the filter's pages on the mips between the pixel's and the search's — it takes
+			// the mip whose texels are about a quarter of its radius (so at most 8 of them: the radius is bounded by the
+			// search's), within 8 texels and 2 of the receiver. The colour passes ask for none (an atomic in the opaque pass
+			// costs its early depth test).
+			for (int mf = m + 1; mf < ms; mf++) {
+				int sidef = 64 >> mf;
+				vec2 tcf = (t * 0.5 + 0.5) * float(8192 >> mf);
+				ivec2 fa = clamp(ivec2(floor(tcf - 10.5)) >> 7, ivec2(0), ivec2(sidef - 1));
+				ivec2 fb = clamp(ivec2(floor(tcf + 10.5)) >> 7, ivec2(0), ivec2(sidef - 1));
+				uint basef = i * 171u * 32u + uint(mip_offset[mf]);
+				for (int y = fa.y; y <= fb.y; y++) {
+					for (int x = fa.x; x <= fb.x; x++) {
+						uint index = basef + uint(y * sidef + x);
+						atomicOr(requests.bits[index >> 5], 1u << (index & 31u));
+					}
 				}
 			}
 		}

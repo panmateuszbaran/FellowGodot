@@ -1258,7 +1258,8 @@ float fellow_micro_ao = 1.0;
 // four nearest texels. With one (decision 0461): PCSS in the map's tangent space — blockers searched on a coarse mip
 // within the radius the light's size gives blockers down to 0.3 of the receiver's depth, each tap compared with the
 // receiver's plane (not its own surface); the penumbra from the blockers' mean depth, filtered on the mip that fits it.
-// Pages the filter finds missing are asked for (binding 63), read back with the depth pre-pass's.
+// Milestone 312 (decision 0463): the marking pass asks for the filter's pages; the colour passes ask for none (an atomic
+// in the opaque pass takes its early depth test away: every hidden fragment shaded).
 #define FELLOW_VSM_LOCAL_AVAILABLE
 const int fellow_vsm_mip_offset[7] = int[](0, 4096, 5120, 5376, 5440, 5456, 5460);
 
@@ -1276,19 +1277,6 @@ float fellow_vsm_local_texel(uint p_base, int p_m, ivec2 p_t) {
 	uint pool_pages = fellow_vsm_local.header.pool_pages;
 	ivec2 pt = ivec2(int(phys % pool_pages), int(phys / pool_pages)) * 128 + (t & 127);
 	return uintBitsToFloat(texelFetch(usampler2D(fellow_vsm_local_pool, SAMPLER_NEAREST_CLAMP), pt, 0).r);
-}
-
-// The page under uv at mip p_m asked for (the colour passes' own requests).
-void fellow_vsm_local_ask(uint p_map, int p_m, vec2 p_uv) {
-#ifdef FELLOW_EXP_BIT25
-	// (milestone 312's diagnostics, debug/scene_shader_experiments bit 25, 33554432: no requests from the colour passes —
-	// their atomics take early depth testing from the opaque pass)
-	return;
-#endif
-	int side = 64 >> p_m;
-	ivec2 pg = clamp(ivec2(floor(p_uv * float(side))), ivec2(0), ivec2(side - 1));
-	uint index = p_map * 171u * 32u + uint(fellow_vsm_mip_offset[p_m] + pg.y * side + pg.x);
-	atomicOr(fellow_vsm_local_requests.bits[index >> 5], 1u << (index & 31u));
 }
 
 // The share of a bilinear footprint at uv (mip p_m) lit against 1 / depth p_inv_ref; -1 where a page is missing.
@@ -1326,8 +1314,7 @@ float fellow_vsm_local_bilinear(uint p_base, int p_m, vec2 p_uv, float p_inv_ref
 }
 
 // Milestone 312's diagnostics (debug/scene_shader_experiments): bit 23 (8388608) no lookup at all (the atlas, the maps
-// still drawn and marked: what the lookup's code costs the colour passes); bit 24 (16777216) its loops not unrolled; bit 25
-// (33554432) no requests from the colour passes (fellow_vsm_local_ask()).
+// still drawn and marked: what the lookup's code costs the colour passes); bit 24 (16777216) its loops not unrolled.
 #ifdef FELLOW_EXP_BIT24
 #extension GL_EXT_control_flow_attributes : require
 #define FELLOW_VSM_LOCAL_LOOP [[dont_unroll]]
@@ -1389,7 +1376,6 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 			vec2 uv = tt * k_uv + 0.5;
 			float s = fellow_vsm_local_texel(base, m_s, ivec2(floor(uv * float(8192 >> m_s))));
 			if (s < 0.0) {
-				fellow_vsm_local_ask(p_map, m_s, uv);
 				return -1.0;
 			}
 			if (s > 0.0) {
@@ -1425,7 +1411,6 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 					float ref = (dpl > 0.0 ? dpl : dq) - bias_f;
 					float b = fellow_vsm_local_bilinear(base, m, uv, 1.0 / max(ref, 1e-4));
 					if (b < 0.0) {
-						fellow_vsm_local_ask(p_map, m, uv);
 						ok = false;
 						break;
 					}
