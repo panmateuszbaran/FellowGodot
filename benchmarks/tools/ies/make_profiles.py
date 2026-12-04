@@ -45,9 +45,12 @@ def scallop(g, c):
 
 
 def wallwash(g, c):
-    # An asymmetric wall-washer: thrown towards C0 (its +X), little behind it.
+    # An asymmetric wall-washer: thrown towards C0 (its +X), little behind it; the asymmetry growing from none at the
+    # nadir (one direction, one intensity: the planes meet there).
     toward = 0.5 + 0.5 * math.cos(math.radians(c))
-    return 1500.0 * taper(g, 50.0, 80.0) * (0.15 + 0.85 * toward ** 3) * (0.4 + 0.6 * math.sin(math.radians(min(g, 90.0))) ** 0.7)
+    s = math.sin(math.radians(min(g, 90.0)))
+    asym = 1.0 + (0.15 + 0.85 * toward ** 3 - 1.0) * s
+    return 1500.0 * taper(g, 50.0, 80.0) * asym * (0.4 + 0.6 * s ** 0.7)
 
 
 def write(path, fn, vertical, horizontal, header="IESNA:LM-63-2002", tilt=None, commas=False, multiplier=1.0, lines_of=10):

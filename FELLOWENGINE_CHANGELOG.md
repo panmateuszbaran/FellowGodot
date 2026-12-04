@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 317 — lights' projectors in the global illumination (2026-12-04)
+
+- Decision 0469: `rendering/fellow/lights/projectors_in_gi` (on) — SDFGI's and VoxelGI's light passes read omni and
+  spot lights' projectors (IES profiles; any texture) as surfaces do, so a profiled light's bounce light is its light's.
+  Lavapipe, a room under a light whose profile is half its peak below its plane: the picture 0.501-0.502 of the one
+  without the profile (stock's GI: 0.57-0.70).
+- The IES lab's `ies_gi.gd` and `ies_gi_compare.py`; the regression suite's scene `ies_gi`; the suite's wall-washer
+  profile consistent at its nadir (`ies_lights`, `ies_fog` blessed again).
+
 ## Milestone 316 — lights' projectors in the volumetric fog (2026-12-04)
 
 - Decision 0468: `rendering/fellow/lights/projectors_in_fog` (on) — the volumetric fog's light pass reads omni and

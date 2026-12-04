@@ -342,6 +342,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/lights/sun_disk_specular", false); // decision 0455 (changes the image; measured off, then decided)
 	GLOBAL_DEF("rendering/fellow/lights/sphere_light_diffuse", true); // decision 0456 (changes the image)
 	GLOBAL_DEF("rendering/fellow/lights/projectors_in_fog", true); // decision 0468 (changes the image)
+	GLOBAL_DEF("rendering/fellow/lights/projectors_in_gi", true); // decision 0469 (changes the image)
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/cluster_verify", PROPERTY_HINT_ENUM, "Off,Verify,Verify With Negative Control"), 0);
 	GLOBAL_DEF("rendering/fellow/debug/cluster_keep_depth_words", false);
 	GLOBAL_DEF("rendering/fellow/lights/fields_early", true);

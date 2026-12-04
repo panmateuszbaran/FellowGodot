@@ -53,7 +53,8 @@
     "soft_lights",
     "spot_shadows",
     "ies_lights",
-    "ies_fog"
+    "ies_fog",
+    "ies_gi"
    ]
   },
   "stock": {

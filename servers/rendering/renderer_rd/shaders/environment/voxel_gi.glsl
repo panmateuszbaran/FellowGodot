@@ -72,6 +72,10 @@ layout(set = 0, binding = 3, std140) uniform Lights {
 lights;
 
 layout(set = 1, binding = 0) uniform texture2D area_light_atlas;
+// FellowEngine (milestone 317, decision 0469): the decal atlas, where omni and spot lights' projectors are.
+layout(set = 1, binding = 1) uniform texture2D fellow_projector_atlas;
+
+#include "../fellow_projector_inc.glsl"
 
 #endif // MODE COMPUTE LIGHT
 
@@ -338,6 +342,10 @@ bool compute_light_at_pos(uint index, vec3 pos, vec3 normal, inout vec3 light, i
 	}
 
 	light = lights.data[index].color * attenuation * lights.data[index].energy;
+	if ((lights.data[index].type == LIGHT_TYPE_OMNI || lights.data[index].type == LIGHT_TYPE_SPOT) && lights.data[index].area_height.w > 0.5) {
+		// Milestone 317: the light's projector (the probe's cells cubic: its axes in the probe's space).
+		light *= fellow_gi_projector(pos - lights.data[index].position, lights.data[index].area_width, lights.data[index].area_height, lights.data[index].area_projector_rect, fellow_projector_atlas, texture_sampler);
+	}
 	return true;
 }
 

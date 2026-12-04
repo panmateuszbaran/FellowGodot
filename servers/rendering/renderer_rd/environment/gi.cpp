@@ -405,6 +405,61 @@ void GI::sdfgi_reset() {
 ////////////////////////////////////////////////////////////////////////////////
 // SDFGI
 
+// FellowEngine (milestone 317, decision 0469): an omni or spot light's projector (an IES profile's, FellowIESTexture; any
+// texture) for the GI's light passes, in the area-light fields omni and spot lights leave unused: the light's +X and
+// +Y axes in the pass's space (orthonormalized; a spot light's tan(angle) in X's fourth), 1 in Y's fourth (0: no
+// projector), its rectangle in the decal atlas as the opaque pass gets it. With lights/projectors_in_gi.
+static void _fellow_gi_projector(RID p_light, RSE::LightType p_type, const Basis &p_basis, float *r_axis_x, float *r_axis_y, float *r_rect) {
+	r_axis_y[3] = 0.0f;
+	if ((p_type != RSE::LIGHT_OMNI && p_type != RSE::LIGHT_SPOT) || !Fellow::lights_projectors_in_gi()) {
+		return;
+	}
+	LightStorage *light_storage = LightStorage::get_singleton();
+	const RID projector = light_storage->light_get_projector(p_light);
+	if (!projector.is_valid() || !light_storage->light_has_projector(p_light)) {
+		return;
+	}
+	const Rect2 rect = TextureStorage::get_singleton()->decal_atlas_get_texture_rect(projector);
+	if (rect.size.x <= 0.0f || rect.size.y <= 0.0f) {
+		return; // (not in the atlas yet)
+	}
+	const Basis b = p_basis.orthonormalized();
+	const Vector3 x = b.get_column(0);
+	const Vector3 y = b.get_column(1);
+	r_axis_x[0] = x.x;
+	r_axis_x[1] = x.y;
+	r_axis_x[2] = x.z;
+	r_axis_x[3] = p_type == RSE::LIGHT_SPOT ? Math::tan(Math::deg_to_rad(light_storage->light_get_param(p_light, RSE::LIGHT_PARAM_SPOT_ANGLE))) : 0.0f;
+	r_axis_y[0] = y.x;
+	r_axis_y[1] = y.y;
+	r_axis_y[2] = y.z;
+	r_axis_y[3] = 1.0f;
+	if (p_type == RSE::LIGHT_SPOT) {
+		r_rect[0] = rect.position.x;
+		r_rect[1] = rect.position.y + rect.size.height; // (flipped, as the light storage's)
+		r_rect[2] = rect.size.width;
+		r_rect[3] = -rect.size.height;
+	} else {
+		r_rect[0] = rect.position.x;
+		r_rect[1] = rect.position.y;
+		r_rect[2] = rect.size.width;
+		r_rect[3] = rect.size.height * 0.5f; // (the two paraboloids)
+	}
+}
+
+// Milestone 317: the decal atlas (the lights' projectors) at the GI light passes' set 1, binding 1.
+static RD::Uniform _fellow_gi_projector_atlas_uniform() {
+	RD::Uniform u;
+	u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+	u.binding = 1;
+	RID atlas = TextureStorage::get_singleton()->decal_atlas_get_texture_srgb();
+	if (atlas.is_null()) {
+		atlas = TextureStorage::get_singleton()->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_WHITE);
+	}
+	u.append_id(atlas);
+	return u;
+}
+
 static RID create_clear_texture(const RD::TextureFormat &p_format, const String &p_name) {
 	RID texture = RD::get_singleton()->texture_create(p_format, RD::TextureView());
 	ERR_FAIL_COND_V_MSG(texture.is_null(), RID(), String("Cannot create texture: ") + p_name);
@@ -1374,7 +1429,7 @@ void GI::SDFGI::update_light() {
 		u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
 		u.append_id(RendererRD::TextureStorage::get_singleton()->area_light_atlas_get_texture());
 
-		area_light_atlas_dynamic_uniform_set = UniformSetCacheRD::get_singleton()->get_cache(gi->sdfgi_shader.direct_light.version_get_shader(gi->sdfgi_shader.direct_light_shader, SDFGIShader::DIRECT_LIGHT_MODE_DYNAMIC), 1, u);
+		area_light_atlas_dynamic_uniform_set = UniformSetCacheRD::get_singleton()->get_cache(gi->sdfgi_shader.direct_light.version_get_shader(gi->sdfgi_shader.direct_light_shader, SDFGIShader::DIRECT_LIGHT_MODE_DYNAMIC), 1, u, _fellow_gi_projector_atlas_uniform()); // (milestone 317: + the decal atlas)
 	}
 
 	for (uint32_t i = 0; i < cascades.size(); i++) {
@@ -2275,6 +2330,7 @@ void GI::SDFGI::pre_process_gi(const Transform3D &p_transform, RenderDataRD *p_r
 			lights[idx].cos_spot_angle = Math::cos(Math::deg_to_rad(RSG::light_storage->light_get_param(light, RSE::LIGHT_PARAM_SPOT_ANGLE)));
 			lights[idx].inv_spot_attenuation = 1.0f / RSG::light_storage->light_get_param(light, RSE::LIGHT_PARAM_SPOT_ATTENUATION);
 
+			_fellow_gi_projector(light, RSE::LightType(lights[idx].type), light_transform.basis, lights[idx].area_width, lights[idx].area_height, lights[idx].area_projector_rect); // milestone 317
 			if (lights[idx].type == RSE::LIGHT_AREA) {
 				Vector3 area_vec_a = light_transform.basis.get_column(0).normalized() * area_size.x;
 				Vector3 area_vec_b = light_transform.basis.get_column(1).normalized() * area_size.y;
@@ -2766,6 +2822,7 @@ void GI::SDFGI::render_static_lights(RenderDataRD *p_render_data, Ref<RenderScen
 				lights[idx].cos_spot_angle = Math::cos(Math::deg_to_rad(RSG::light_storage->light_get_param(light, RSE::LIGHT_PARAM_SPOT_ANGLE)));
 				lights[idx].inv_spot_attenuation = 1.0f / RSG::light_storage->light_get_param(light, RSE::LIGHT_PARAM_SPOT_ATTENUATION);
 
+				_fellow_gi_projector(light, RSE::LightType(lights[idx].type), light_transform.basis, lights[idx].area_width, lights[idx].area_height, lights[idx].area_projector_rect); // milestone 317
 				if (lights[idx].type == RSE::LIGHT_AREA) {
 					Vector3 area_vec_a = light_transform.basis.get_column(0).normalized() * area_size.x;
 					Vector3 area_vec_b = light_transform.basis.get_column(1).normalized() * area_size.y;
@@ -2839,7 +2896,7 @@ void GI::SDFGI::render_static_lights(RenderDataRD *p_render_data, Ref<RenderScen
 		u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
 		u.append_id(texture_storage->area_light_atlas_get_texture());
 
-		area_light_atlas_static_uniform_set = UniformSetCacheRD::get_singleton()->get_cache(gi->sdfgi_shader.direct_light.version_get_shader(gi->sdfgi_shader.direct_light_shader, SDFGIShader::DIRECT_LIGHT_MODE_STATIC), 1, u);
+		area_light_atlas_static_uniform_set = UniformSetCacheRD::get_singleton()->get_cache(gi->sdfgi_shader.direct_light.version_get_shader(gi->sdfgi_shader.direct_light_shader, SDFGIShader::DIRECT_LIGHT_MODE_STATIC), 1, u, _fellow_gi_projector_atlas_uniform()); // (milestone 317: + the decal atlas)
 	}
 
 	for (uint32_t i = 0; i < p_cascade_count; i++) {
@@ -3294,6 +3351,7 @@ void GI::VoxelGIInstance::update(bool p_update_light_instances, const Vector<RID
 
 				l.has_shadow = RSG::light_storage->light_has_shadow(light);
 
+				_fellow_gi_projector(light, RSE::LightType(l.type), to_probe_xform.basis * xform.basis, l.area_width, l.area_height, l.area_projector_rect); // milestone 317 (the probe's cells cubic)
 				if (l.type == RSE::LIGHT_AREA) {
 					Vector3 area_vec_a = to_probe_xform.basis.xform(xform.basis.get_column(0).normalized() * area_size.x);
 					Vector3 area_vec_b = to_probe_xform.basis.xform(xform.basis.get_column(1).normalized() * area_size.y);
@@ -3370,7 +3428,7 @@ void GI::VoxelGIInstance::update(bool p_update_light_instances, const Vector<RID
 				u.binding = 0;
 				u.append_id(RendererRD::TextureStorage::get_singleton()->area_light_atlas_get_texture());
 
-				compute_light_area_light_atlas_uniform_set = UniformSetCacheRD::get_singleton()->get_cache(gi->voxel_gi_lighting_shader_version_shaders[VOXEL_GI_SHADER_VERSION_COMPUTE_LIGHT], 1, u);
+				compute_light_area_light_atlas_uniform_set = UniformSetCacheRD::get_singleton()->get_cache(gi->voxel_gi_lighting_shader_version_shaders[VOXEL_GI_SHADER_VERSION_COMPUTE_LIGHT], 1, u, _fellow_gi_projector_atlas_uniform()); // (milestone 317: + the decal atlas)
 			}
 
 			for (int pass = 0; pass < passes; pass++) {
@@ -3455,7 +3513,7 @@ void GI::VoxelGIInstance::update(bool p_update_light_instances, const Vector<RID
 			u.binding = 0;
 			u.append_id(RendererRD::TextureStorage::get_singleton()->area_light_atlas_get_texture());
 
-			dynamic_object_lighting_area_light_atlas_uniform_set = UniformSetCacheRD::get_singleton()->get_cache(gi->voxel_gi_lighting_shader_version_shaders[VOXEL_GI_SHADER_VERSION_DYNAMIC_OBJECT_LIGHTING], 1, u);
+			dynamic_object_lighting_area_light_atlas_uniform_set = UniformSetCacheRD::get_singleton()->get_cache(gi->voxel_gi_lighting_shader_version_shaders[VOXEL_GI_SHADER_VERSION_DYNAMIC_OBJECT_LIGHTING], 1, u, _fellow_gi_projector_atlas_uniform()); // (milestone 317: + the decal atlas)
 		}
 
 		//this could probably be better parallelized in compute..

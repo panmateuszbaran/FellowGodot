@@ -1181,6 +1181,13 @@ inline bool lights_projectors_in_fog() {
 	return lights_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/projectors_in_fog");
 }
 
+// Decision 0469: omni and spot lights' projectors (IES profiles; any texture) in the GI's light (SDFGI's direct light,
+// VoxelGI's), as on surfaces. Changes the image of a scene with projectors and SDFGI or VoxelGI. Read when the GI's light
+// is next made (SDFGI's dynamic lights every frame, its static lights and VoxelGI's when they are lit again).
+inline bool lights_projectors_in_gi() {
+	return lights_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/projectors_in_gi");
+}
+
 // Decision 0456: an omni or spot light with a size lights a surface's diffuse as a sphere does (N.L above its horizon,
 // a spline across it) in place of stock's N.L + the size term at every angle. Changes the image. Read every frame.
 inline bool lights_sphere_light_diffuse() {

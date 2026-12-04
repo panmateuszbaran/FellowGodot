@@ -94,6 +94,10 @@ layout(set = 0, binding = 11) uniform texture2DArray lightprobe_texture;
 layout(set = 0, binding = 12) uniform texture3D occlusion_texture;
 
 layout(set = 1, binding = 0) uniform texture2D area_light_atlas;
+// FellowEngine (milestone 317, decision 0469): the decal atlas, where omni and spot lights' projectors are.
+layout(set = 1, binding = 1) uniform texture2D fellow_projector_atlas;
+
+#include "../fellow_projector_inc.glsl"
 
 layout(push_constant, std430) uniform Params {
 	vec3 grid_size;
@@ -375,6 +379,10 @@ void main() {
 				light_distance = length(rel_vec);
 				rel_vec.y /= params.y_mult;
 				attenuation = get_omni_attenuation(light_distance, 1.0 / lights.data[i].radius, lights.data[i].attenuation);
+				if (lights.data[i].area_height.w > 0.5) {
+					// Milestone 317: the light's projector (rel_vec unscaled: the world's).
+					texture_color = fellow_gi_projector(-rel_vec, lights.data[i].area_width, lights.data[i].area_height, lights.data[i].area_projector_rect, fellow_projector_atlas, linear_sampler);
+				}
 
 			} break;
 			case LIGHT_TYPE_SPOT: {
@@ -394,6 +402,10 @@ void main() {
 				float scos = max(cos_angle, cos_spot_angle);
 				float spot_rim = max(0.0001, (1.0 - scos) / (1.0 - cos_spot_angle));
 				attenuation *= 1.0 - pow(spot_rim, lights.data[i].inv_spot_attenuation);
+				if (lights.data[i].area_height.w > 0.5) {
+					// Milestone 317: the light's projector.
+					texture_color = fellow_gi_projector(-rel_vec, lights.data[i].area_width, lights.data[i].area_height, lights.data[i].area_projector_rect, fellow_projector_atlas, linear_sampler);
+				}
 			} break;
 			case LIGHT_TYPE_AREA: {
 				float EPSILON = 1e-7f;
