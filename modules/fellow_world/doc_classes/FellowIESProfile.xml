@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="FellowIESProfile" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		A luminaire's light distribution, read from an IES file.
+	</brief_description>
+	<description>
+		A luminaire's photometric data in the IESNA LM-63 format (the [code].ies[/code] files lighting manufacturers publish for their luminaires, in the 1986, 1991, 1995, 2002 and 2019 revisions): its luminous intensity, in candela, by vertical angle (0 degrees straight down from the luminaire, the nadir; 90 horizontal; 180 straight up) and by horizontal plane (C0 to C360). A [code].ies[/code] file loads as a FellowIESProfile ([method @GDScript.load], or dragged from the FileSystem dock onto [member FellowIESTexture.profile]); [method parse] reads one from text. [FellowIESTexture] bakes it into the texture an [OmniLight3D] or a [SpotLight3D] projects ([member Light3D.light_projector]), which gives the light the luminaire's shape: a downlight's scallops on a wall, a wall-washer's throw, a spotlight's beam and its halo (FellowEngine).
+		Only type C photometry is read (photometric type 1, the type of almost all architectural luminaires); types A and B (floodlights, vehicle lamps) are refused. A profile's horizontal planes declare its symmetry, which [method get_candela_at] follows: one plane (the same in every plane), 0-90 degrees (the same in each quadrant), 0-180 (symmetric about the 0-180 plane), 90-270 (symmetric about the 90-270 plane), or the whole turn. A [code]TILT=INCLUDE[/code] block is read past and its factors are not applied (the luminaire as measured); a tilt in a file of its own is not read.
+		Seen along the nadir from behind the luminaire, the horizontal angle runs counterclockwise: for an omni light the nadir is the light's -Y, C0 its +X and C90 its -Z; for a spot light the nadir is its -Z (the spot's axis), C0 its +X and C90 its +Y. A spot light pointing down (turned -90 degrees about X) has C0 and C90 where an omni light has them.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_candela_at" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="vertical_degrees" type="float" />
+			<param index="1" name="horizontal_degrees" type="float" />
+			<description>
+				Returns the luminous intensity in candela in the direction at [param vertical_degrees] from the nadir and in the horizontal plane [param horizontal_degrees], interpolated linearly between the profile's angles, by its symmetry. A direction outside its vertical angles (above 90 degrees for a downlight's profile) returns [code]0.0[/code].
+			</description>
+		</method>
+		<method name="get_max_candela" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the profile's peak intensity in candela: the value a [FellowIESTexture] stores as [code]1.0[/code]. With physical light units, a light whose [member Light3D.light_intensity_lumens] is [code]4 * PI * get_max_candela()[/code] gives the luminaire's own intensities through the texture.
+			</description>
+		</method>
+		<method name="get_total_lumens" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the luminaire's luminous flux in lumens: [method get_candela_at] integrated over the sphere (half-degree rings, one-degree planes). For a profile of relative photometry it is about the rated lamps' lumens times the luminaire's efficiency.
+			</description>
+		</method>
+		<method name="is_valid" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if the profile has at least one vertical and one horizontal angle and a candela value for each pair of them.
+			</description>
+		</method>
+		<method name="parse">
+			<return type="int" enum="Error" />
+			<param index="0" name="text" type="String" />
+			<description>
+				Reads an IESNA LM-63 file's [param text] into the profile: its keywords, its angles and its candela values (times the file's candela multiplier, ballast factor and ballast-lamp factor). Returns [constant OK], or [constant ERR_PARSE_ERROR] (with an error printed) for text that is not such a file, a photometric type other than C, or data cut short; the profile is left as it was then.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="candela" type="PackedFloat32Array" setter="set_candela" getter="get_candela" default="PackedFloat32Array()">
+			The luminous intensities in candela: for each horizontal angle in turn, one for each vertical angle (as in an IES file, the file's multipliers applied).
+		</member>
+		<member name="horizontal_angles" type="PackedFloat32Array" setter="set_horizontal_angles" getter="get_horizontal_angles" default="PackedFloat32Array()">
+			The horizontal planes (degrees, increasing) the profile was measured in. Their first and last declare its symmetry (see the description).
+		</member>
+		<member name="keywords" type="Dictionary" setter="set_keywords" getter="get_keywords" default="{}">
+			The file's keywords by name, upper case and without brackets: [code]"MANUFAC"[/code], [code]"LUMCAT"[/code], [code]"LUMINAIRE"[/code], [code]"LAMP"[/code], [code]"TEST"[/code] and others ([code][MORE][/code] lines joined to the keyword before them).
+		</member>
+		<member name="rated_lumens" type="float" setter="set_rated_lumens" getter="get_rated_lumens" default="-1.0">
+			The luminaire's lamps' rated lumens (the number of lamps times the lumens of each), or [code]-1.0[/code] for absolute photometry (most LED luminaires: the candela values are the luminaire's own).
+		</member>
+		<member name="vertical_angles" type="PackedFloat32Array" setter="set_vertical_angles" getter="get_vertical_angles" default="PackedFloat32Array()">
+			The vertical angles (degrees from the nadir, increasing) the profile was measured at: 0 to 90 for a downlight, 90 to 180 for an uplight, 0 to 180 for both.
+		</member>
+	</members>
+</class>

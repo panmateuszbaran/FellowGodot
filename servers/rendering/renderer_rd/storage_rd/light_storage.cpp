@@ -1339,6 +1339,24 @@ void LightStorage::update_light_buffers(RenderDataRD *p_render_data, const Paged
 			}
 		} else {
 			light_data.shadow_opacity = 0.0;
+			if (projector.is_valid() && (type == RSE::LIGHT_OMNI || type == RSE::LIGHT_SPOT) && Fellow::enabled()) {
+				// FellowEngine (decision 0467): a projector (an IES profile's, FellowIESTexture) without the light's shadow,
+				// or past its shadow's fade distance. The projector is read through the shadow's matrix, which stock
+				// fills only with the shadow: here it was whatever the light's slot held (none, or another frame's).
+				const Transform3D modelview = (inverse_transform * light_transform).inverse();
+				if (type == RSE::LIGHT_OMNI) {
+					RendererRD::MaterialStorage::store_transform(modelview, light_data.shadow_matrix);
+				} else {
+					// The spot light's shadow camera (RendererSceneCull's), its bias and its depth correction.
+					Projection cm;
+					cm.set_perspective(spot_angle * 2.0, 1.0, MIN(0.025f, radius), radius);
+					Projection bias;
+					bias.set_light_bias();
+					Projection correction;
+					correction.set_depth_correction(false, true, false);
+					RendererRD::MaterialStorage::store_camera(bias * correction * cm * Projection(modelview), light_data.shadow_matrix);
+				}
+			}
 		}
 		if ((type == RSE::LIGHT_OMNI || type == RSE::LIGHT_SPOT) && light_data.shadow_opacity != 0.0f) {
 			fellow_positional_shadowed++; // decision 0057 (any nonzero opacity: the shader tests > 0.001)

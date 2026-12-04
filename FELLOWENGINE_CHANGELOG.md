@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 315 — IES light profiles (2026-12-04)
+
+- Decision 0467: `FellowIESProfile` reads a luminaire's IESNA LM-63 photometry (`.ies` files load as one; type C, the
+  1986-2019 revisions, every symmetry LM-63 allows) and `FellowIESTexture` bakes it into an omni or spot light's
+  projector — a downlight's scallops, a wall-washer's throw. Lavapipe against the profiles' own intensities: within
+  0.07-0.36 % of the peak on average, the lobes of asymmetric profiles where their planes put them. With FellowEngine
+  on, a light's projector works without the light's shadow (stock reads it through a shadow matrix it fills only with
+  the shadow).
+- The IES lab (`benchmarks/tools/ies/`: synthetic profiles from formulas, the floor's check); the regression suite's
+  scene `ies_lights`. The class reference's one error (decision 0455's setting named a member of the wrong class) fixed.
+
 ## Milestone 314 — the local virtual maps: the soft filter under TAA, the render thread (2026-12-04)
 
 - Decision 0465: under a temporal filter the local maps' soft filter takes every other tap (decision 0410's setting, as

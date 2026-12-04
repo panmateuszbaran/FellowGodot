@@ -14,6 +14,8 @@ def get_doc_classes():
         "FellowDestructible3D",
         "FellowGICover3D",
         "FellowHLOD3D",
+        "FellowIESProfile",
+        "FellowIESTexture",
         "FellowInteriorMaterial3D",
         "FellowPipelineWarmer3D",
         "FellowStreamingCell3D",

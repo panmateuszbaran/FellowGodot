@@ -36,6 +36,7 @@
 #include "fellow_destructible_3d.h"
 #include "fellow_gi_cover_3d.h"
 #include "fellow_hlod_3d.h"
+#include "fellow_ies_profile.h"
 #include "fellow_interior_material_3d.h"
 #include "fellow_pipeline_warmer_3d.h"
 #include "fellow_terrain_3d.h"
@@ -67,6 +68,8 @@ static const char *FELLOW_WORLD_MONITORS[] = {
 	"FellowEngine/Video memory used (driver)", // the process's usage of them as the operating system counts it
 	"FellowEngine/Texture streaming budget", // the budget in force (texture_budget_mb, texture_budget_auto)
 };
+
+static Ref<ResourceFormatLoaderFellowIES> fellow_ies_loader; // milestone 315
 
 static Variant _fellow_world_monitor(int p_which) {
 	if (p_which <= 2 || p_which == 11) {
@@ -130,6 +133,10 @@ void initialize_fellow_world_module(ModuleInitializationLevel p_level) {
 		GDREGISTER_CLASS(FellowAudioDirector);
 		GDREGISTER_CLASS(FellowInteriorMaterial3D); // milestone 188
 		GDREGISTER_CLASS(FellowGICover3D); // milestone 294
+		GDREGISTER_CLASS(FellowIESProfile); // milestone 315
+		GDREGISTER_CLASS(FellowIESTexture);
+		fellow_ies_loader.instantiate();
+		ResourceLoader::add_resource_format_loader(fellow_ies_loader);
 		FellowBakeShaders::register_provider(&FellowTerrain3D::fellow_bake_shader_codes); // milestone 61
 		FellowBakeShaders::register_provider(&FellowInteriorMaterial3D::fellow_bake_shader_codes);
 
@@ -149,6 +156,10 @@ void uninitialize_fellow_world_module(ModuleInitializationLevel p_level) {
 	if (p_level == MODULE_INITIALIZATION_LEVEL_SCENE) {
 		FellowDestructible3D::clear_cache(); // the shared pieces' meshes and shapes, before the servers go
 		FellowInteriorMaterial3D::cleanup_shader();
+		if (fellow_ies_loader.is_valid()) {
+			ResourceLoader::remove_resource_format_loader(fellow_ies_loader);
+			fellow_ies_loader.unref();
+		}
 		Performance *performance = Performance::get_singleton();
 		if (performance) {
 			for (const char *id : FELLOW_WORLD_MONITORS) {

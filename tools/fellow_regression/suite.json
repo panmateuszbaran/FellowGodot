@@ -51,7 +51,8 @@
     "gi_cover",
     "pos_cache",
     "soft_lights",
-    "spot_shadows"
+    "spot_shadows",
+    "ies_lights"
    ]
   },
   "stock": {

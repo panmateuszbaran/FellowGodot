@@ -1841,6 +1841,23 @@ toolbar's FellowEngine menu: Add GI Cover. On lavapipe against the path tracer, 
 stops too dark with its curtains voxelized, 0.6-0.8 under covers (the four cameras 0.89 → 0.38 stops off a pixel with
 the screen gather); the RTX's check is to come.
 
+## IES light profiles (milestone 315)
+
+`FellowIESProfile` (a `Resource`, `modules/fellow_world`; decision 0467): a luminaire's photometric data from an IESNA
+LM-63 file (`.ies`, the 1986-2019 revisions; type C photometry). A `.ies` file loads as one (`load()`, or dragged from
+the FileSystem dock); `parse(text)` reads one from text. Its `vertical_angles`, `horizontal_angles` and `candela` (the
+file's multipliers applied) can be set from code too; `get_candela_at(vertical, horizontal)` interpolates them by the
+profile's symmetry (one plane, a quadrant, a half, 90-270, the whole turn), `get_max_candela()` is the peak,
+`get_total_lumens()` the flux, `keywords` the file's `[MANUFAC]`, `[LUMCAT]` and others.
+
+`FellowIESTexture` (a `Texture2D`): a profile baked into an omni or spot light's `light_projector`, each texel the
+intensity in its direction as a share of the peak (the light's energy sets the brightness; with physical light units,
+lumens of 4π × `get_max_candela()` give the luminaire's own candela). `mode` Omni (a panorama `resolution` wide, 256,
+and twice as tall, which the decal atlas folds into the light's paraboloids; the nadir the light's -Y, C0 its +X, C90
+its -Z) or Spot (the spot's frustum for a light of `spot_angle`, 45; the nadir its -Z, C0 its +X, C90 its +Y). With
+FellowEngine on, a light's projector works without the light's shadow too (stock: only with it). Volumetric fog, SDFGI
+and VoxelGI do not see projectors.
+
 ## Options that change the image (off by default)
 
 | setting | what it does | image cost | record |
