@@ -1640,6 +1640,10 @@ void RendererSceneRenderRD::render_scene(const Ref<RenderSceneBuffers> &p_render
 	Ref<RenderSceneBuffersRD> rb = p_render_buffers;
 	ERR_FAIL_COND(rb.is_null());
 
+	if (p_reflection_probe.is_null()) {
+		texture_storage->fellow_update_dynamic_decal_atlas(); // FellowEngine (decision 0471): ViewportTexture projectors
+	}
+
 	// setup scene data
 	RenderSceneDataRD scene_data;
 	{

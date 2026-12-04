@@ -243,14 +243,16 @@ void Light3D::set_projector(const Ref<Texture2D> &p_texture) {
 	RID tex_id = projector.is_valid() ? projector->get_rid() : RID();
 
 #ifdef DEBUG_ENABLED
+	// FellowEngine (decision 0471): ViewportTextures and AnimatedTextures are copied into the atlas every frame.
+	const bool fellow_dynamic = Fellow::decal_atlas_dynamic_textures();
 	if (p_texture.is_valid() &&
-			(p_texture->is_class("AnimatedTexture") ||
+			((p_texture->is_class("AnimatedTexture") && !fellow_dynamic) ||
 					p_texture->is_class("AtlasTexture") ||
 					p_texture->is_class("CameraTexture") ||
 					p_texture->is_class("CanvasTexture") ||
 					p_texture->is_class("MeshTexture") ||
 					p_texture->is_class("Texture2DRD") ||
-					p_texture->is_class("ViewportTexture"))) {
+					(p_texture->is_class("ViewportTexture") && !fellow_dynamic))) {
 		WARN_PRINT(vformat("%s cannot be used as a Light3D projector texture (%s). As a workaround, assign the value returned by %s's `get_image()` instead.", p_texture->get_class(), get_path(), p_texture->get_class()));
 	}
 #endif
@@ -432,7 +434,8 @@ void Light3D::_bind_methods() {
 	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, "light_indirect_energy", PROPERTY_HINT_RANGE, "0,16,0.001,or_greater"), "set_param", "get_param", PARAM_INDIRECT_ENERGY);
 	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, "light_volumetric_fog_energy", PROPERTY_HINT_RANGE, "0,16,0.001,or_greater"), "set_param", "get_param", PARAM_VOLUMETRIC_FOG_ENERGY);
 	// Only allow texture types that display correctly.
-	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "light_projector", PROPERTY_HINT_RESOURCE_TYPE, "Texture2D,-AnimatedTexture,-AtlasTexture,-CameraTexture,-CanvasTexture,-MeshTexture,-Texture2DRD,-ViewportTexture"), "set_projector", "get_projector");
+	// FellowEngine (decision 0471): AnimatedTexture and ViewportTexture allowed (rendering/fellow/decal_atlas/dynamic_textures).
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "light_projector", PROPERTY_HINT_RESOURCE_TYPE, "Texture2D,-AtlasTexture,-CameraTexture,-CanvasTexture,-MeshTexture,-Texture2DRD"), "set_projector", "get_projector");
 	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, "light_size", PROPERTY_HINT_RANGE, "0,1,0.001,or_greater,suffix:m"), "set_param", "get_param", PARAM_SIZE);
 	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, "light_angular_distance", PROPERTY_HINT_RANGE, "0,90,0.01,degrees"), "set_param", "get_param", PARAM_SIZE);
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "light_negative"), "set_negative", "is_negative");

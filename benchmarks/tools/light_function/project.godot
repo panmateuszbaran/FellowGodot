@@ -1,0 +1,8 @@
+config_version=5
+
+[application]
+config/name="light_function"
+
+[rendering]
+renderer/rendering_method="forward_plus"
+anti_aliasing/quality/use_taa=false

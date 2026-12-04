@@ -1181,6 +1181,13 @@ inline bool lights_projectors_in_fog() {
 	return lights_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/projectors_in_fog");
 }
 
+// Decision 0471: the decal atlas's proxy textures (a light's projector or a decal's texture that is a ViewportTexture or
+// an AnimatedTexture) copied into it every frame, with their places' mipmaps (stock: once, when the atlas is made). Read
+// every frame.
+inline bool decal_atlas_dynamic_textures() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/decal_atlas/dynamic_textures");
+}
+
 // Decision 0469: omni and spot lights' projectors (IES profiles; any texture) in the GI's light (SDFGI's direct light,
 // VoxelGI's), as on surfaces. Changes the image of a scene with projectors and SDFGI or VoxelGI. Read when the GI's light
 // is next made (SDFGI's dynamic lights every frame, its static lights and VoxelGI's when they are lit again).

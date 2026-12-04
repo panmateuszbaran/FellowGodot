@@ -1862,6 +1862,14 @@ In the editor (milestone 318, decision 0470): the 3D toolbar's FellowEngine menu
 Light with built-in profiles, and a light warns when its `FellowIESTexture` is made for the other kind of light or for
 another spot angle.
 
+## Light functions (milestone 319)
+
+`decal_atlas/dynamic_textures` (on; decision 0471): a light's projector or a decal's texture may be a ViewportTexture —
+a SubViewport drawing a pattern, a canvas shader's caustics, flicker or turning gobo: Unreal's light functions — or an
+AnimatedTexture. Each is copied into the decal atlas, with its mipmaps, before each view's 3D render (this frame's
+picture: Godot draws a viewport's SubViewports before it); stock copies such textures once, when the atlas is made. The
+volumetric fog and the GI take them too (decisions 0468, 0469). Off: as stock. Directional lights have no projector.
+
 ## Options that change the image (off by default)
 
 | setting | what it does | image cost | record |

@@ -297,6 +297,8 @@ private:
 			int panorama_to_dp_users;
 			int users;
 			Rect2 uv_rect;
+			bool fellow_dynamic = false; // FellowEngine (decision 0471): a proxy (ViewportTexture, AnimatedTexture), copied every frame
+			Size2i fellow_size; // its size when the atlas was made
 		};
 
 		struct SortItem {
@@ -317,6 +319,7 @@ private:
 
 		HashMap<RID, Texture> textures;
 		bool dirty = true;
+		bool fellow_has_dynamic = false; // FellowEngine (decision 0471)
 		int mipmaps = 5;
 
 		RID texture;
@@ -715,6 +718,7 @@ public:
 	bool owns_decal(RID p_rid) const { return decal_owner.owns(p_rid); }
 	uint32_t fellow_get_decals_allocated() const { return decal_owner.get_rid_count(); } // decision 0161
 
+	void fellow_update_dynamic_decal_atlas(); // FellowEngine (decision 0471): before a view's 3D render
 	RID decal_atlas_get_texture() const;
 	RID decal_atlas_get_texture_srgb() const;
 	_FORCE_INLINE_ Rect2 decal_atlas_get_texture_rect(RID p_texture) {

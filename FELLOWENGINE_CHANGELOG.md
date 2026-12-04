@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 319 — light functions (2026-12-04)
+
+- Decision 0471: `rendering/fellow/decal_atlas/dynamic_textures` (on) — a ViewportTexture or an AnimatedTexture as a
+  light's projector or a decal's texture is copied into the decal atlas, with its mipmaps, before each view's 3D render:
+  a SubViewport drawing a canvas shader is a light function (caustics, flicker, a turning gobo), as Unreal's. Stock copies
+  them once (the light dark). Lavapipe: the same pixels as the same pictures given as ImageTextures, every frame, omni
+  and spot lights; OmniLight3D, SpotLight3D and Decal take such textures in the inspector without a warning.
+- The light function lab (`benchmarks/tools/light_function/`); the regression suite's scene `light_function`.
+
 ## Milestone 318 — IES profiles in the editor (2026-12-04)
 
 - Decision 0470: the 3D toolbar's FellowEngine menu adds an IES downlight (an omni light) and an IES spot light, each

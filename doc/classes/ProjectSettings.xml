@@ -3274,6 +3274,9 @@
 		<member name="rendering/fellow/debug/wait_pipelines" type="bool" setter="" getter="" default="false">
 			Testing: every 3D draw whose specialized pipeline is not compiled yet waits for it instead of drawing with the ubershader (as Movie Maker mode with [code]frame/movie_wait_pipelines[/code]), also with FellowEngine off: pictures that do not depend on how fast the GPU compiles. The image regression suite's [code]--wait-pipelines[/code] (another GPU than lavapipe). Read every frame. Milestone 136.
 		</member>
+		<member name="rendering/fellow/decal_atlas/dynamic_textures" type="bool" setter="" getter="" default="true">
+			A [ViewportTexture] or an [AnimatedTexture] used as a light's projector ([member Light3D.light_projector]) or a decal's texture is copied into the decal atlas, with its mipmaps, before each view's 3D render: a SubViewport drawing a pattern (with a canvas shader, say: water's caustics, a flame's flicker, a rotating gobo) is a light function, as Unreal's, and an animated texture plays. Stock copies a texture into the atlas only when the atlas is made, so such a texture is frozen at its first content (Godot warns against it). The copy costs a draw for each such texture and mipmap. Read every frame. Decision 0471.
+		</member>
 		<member name="rendering/fellow/enabled" type="bool" setter="" getter="" default="true">
 			FellowEngine's master switch: off, every FellowEngine setting below is off and the engine behaves as stock Godot 4.7.2 (the nodes FellowEngine adds do nothing where they need its renderer).
 		</member>

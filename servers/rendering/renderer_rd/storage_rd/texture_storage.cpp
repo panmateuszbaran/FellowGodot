@@ -3856,6 +3856,7 @@ void TextureStorage::update_decal_atlas() {
 	}
 
 	decal_atlas.dirty = false;
+	decal_atlas.fellow_has_dynamic = false;
 
 	if (decal_atlas.texture.is_valid()) {
 		RD::get_singleton()->free_rid(decal_atlas.texture);
@@ -3961,6 +3962,13 @@ void TextureStorage::update_decal_atlas() {
 			DecalAtlas::Texture *t = decal_atlas.textures.getptr(items[i].texture);
 			t->uv_rect.position = items[i].pos * border + Vector2i(border / 2, border / 2);
 			t->uv_rect.size = items[i].pixel_size;
+			{
+				// FellowEngine (decision 0471): a proxy texture's content changes without the atlas being told.
+				const Texture *src_tex = get_texture(items[i].texture);
+				t->fellow_dynamic = src_tex && (src_tex->is_proxy || src_tex->is_render_target);
+				t->fellow_size = items[i].pixel_size;
+				decal_atlas.fellow_has_dynamic = decal_atlas.fellow_has_dynamic || t->fellow_dynamic;
+			}
 
 			t->uv_rect.position /= Size2(decal_atlas.size);
 			t->uv_rect.size /= Size2(decal_atlas.size);
@@ -4040,6 +4048,54 @@ void TextureStorage::update_decal_atlas() {
 		} else {
 			RD::get_singleton()->texture_clear(mm.texture, clear_color, 0, 1, 0, 1);
 		}
+	}
+}
+
+// FellowEngine (decision 0471, decal_atlas/dynamic_textures): the decal atlas's proxy textures — a ViewportTexture (a
+// light function drawn by a SubViewport), an AnimatedTexture — copied into their places again before each view's 3D
+// render (the SubViewports a view shows are drawn before it: this frame's picture), and their places' mipmaps made
+// again from them; stock copies a texture only when the atlas is made. A proxy whose size changed has the atlas made
+// again.
+void TextureStorage::fellow_update_dynamic_decal_atlas() {
+	if (!decal_atlas.fellow_has_dynamic || decal_atlas.dirty || !Fellow::decal_atlas_dynamic_textures() || decal_atlas.texture_mipmaps.is_empty()) {
+		return;
+	}
+	CopyEffects *copy_effects = CopyEffects::get_singleton();
+	ERR_FAIL_NULL(copy_effects);
+	struct Item {
+		RID source;
+		const DecalAtlas::Texture *place = nullptr;
+	};
+	LocalVector<Item> items;
+	for (const KeyValue<RID, DecalAtlas::Texture> &E : decal_atlas.textures) {
+		if (!E.value.fellow_dynamic) {
+			continue;
+		}
+		const Texture *src_tex = get_texture(E.key);
+		if (!src_tex || src_tex->rd_texture.is_null() || !RD::get_singleton()->texture_is_valid(src_tex->rd_texture)) {
+			continue;
+		}
+		if (Size2i(src_tex->width, src_tex->height) != E.value.fellow_size) {
+			decal_atlas.dirty = true; // (resized: the atlas made again, now)
+			update_decal_atlas();
+			return;
+		}
+		items.push_back({ src_tex->rd_texture, &E.value });
+	}
+	if (items.is_empty()) {
+		return;
+	}
+	for (int i = 0; i < decal_atlas.texture_mipmaps.size(); i++) {
+		const DecalAtlas::MipMap &mm = decal_atlas.texture_mipmaps[i];
+		RD::DrawListID draw_list = RD::get_singleton()->draw_list_begin(mm.fb); // (the rest of the atlas kept)
+		for (const Item &item : items) {
+			if (i == 0) {
+				copy_effects->copy_to_atlas_fb(item.source, mm.fb, item.place->uv_rect, draw_list, false, item.place->panorama_to_dp_users > 0);
+			} else {
+				copy_effects->fellow_copy_atlas_region(decal_atlas.texture_mipmaps[i - 1].texture, mm.fb, item.place->uv_rect, draw_list);
+			}
+		}
+		RD::get_singleton()->draw_list_end();
 	}
 }
 

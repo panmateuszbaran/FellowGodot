@@ -54,7 +54,8 @@
     "spot_shadows",
     "ies_lights",
     "ies_fog",
-    "ies_gi"
+    "ies_gi",
+    "light_function"
    ]
   },
   "stock": {
