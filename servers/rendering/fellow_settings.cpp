@@ -329,6 +329,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shadows/virtual/soft_search_distance", PROPERTY_HINT_RANGE, "0,200,0.1,suffix:m"), 20.0); // milestone 259
 	GLOBAL_DEF("rendering/fellow/shadows/virtual/local_lights", false); // decision 0459 (changes the image)
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/shadows/virtual/local_pool_size", PROPERTY_HINT_ENUM, "2048:2048,4096:4096,8192:8192"), 4096); // decision 0459
+	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/shadows/virtual/local_dynamic_region", PROPERTY_HINT_ENUM, "1:1,2:2,4:4,8:8,16:16"), 16); // decision 0463
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/geometry/cluster_min_surface_triangles", PROPERTY_HINT_RANGE, "256,1048576,1"), 32768);
 	GLOBAL_DEF("rendering/fellow/lights/enabled", true);
 	GLOBAL_DEF("rendering/fellow/lights/cluster_depth_slices", true);

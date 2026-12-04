@@ -345,6 +345,12 @@ inline int vsm_local_pool_size() {
 	return (s / VSM_PAGE) * VSM_PAGE;
 }
 
+// Milestone 312 (decision 0463): the side in pages of the regions the dynamic passes cover (a power of two, 1-16).
+inline int vsm_local_dynamic_region() {
+	const int r = CLAMP((int)GLOBAL_GET_CACHED(int, "rendering/fellow/shadows/virtual/local_dynamic_region"), 1, 16);
+	return r >= 16 ? 16 : (r >= 8 ? 8 : (r >= 4 ? 4 : (r >= 2 ? 2 : 1)));
+}
+
 // One spot light's map this frame (the scene cull's).
 struct VSMLocalMap {
 	RID light_instance;

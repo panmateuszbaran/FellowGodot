@@ -4653,7 +4653,7 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 	constexpr uint32_t STATIC_PASS_CAP = 160;
 	constexpr uint32_t PASS_CAP = 240;
 	constexpr int R = Fellow::VSM_REGION;
-	constexpr int REGIONS = (Fellow::VSM_LOCAL_PAGES / R) * (Fellow::VSM_LOCAL_PAGES / R); // a mip's at most
+	const int dynamic_region = Fellow::vsm_local_dynamic_region(); // milestone 312
 	thread_local LocalVector<Fellow::VSMLocalFrame::Pass> dynamic_passes;
 	dynamic_passes.clear();
 	uint32_t lists_used = 0;
@@ -4781,18 +4781,23 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 			}
 		}
 
-		// The dynamic passes: the pages to make again whose static layer is drawn (or drawn now), a pass per region.
+		// The dynamic passes: the pages to make again whose static layer is drawn (or drawn now), a pass per region of
+		// local_dynamic_region pages a side (the bounding rectangle of its pages: the casters' fragments outside it clipped).
 		if (!m.remake.is_empty()) {
-			int32_t bounds[MIPS][REGIONS][4];
-			for (int mip = 0; mip < MIPS; mip++) {
-				for (int r = 0; r < REGIONS; r++) {
-					bounds[mip][r][0] = INT32_MAX;
-				}
+			const int RD = dynamic_region;
+			const int max_regions = (64 / RD) * (64 / RD);
+			thread_local LocalVector<int32_t> bounds_store;
+			bounds_store.resize(size_t(MIPS) * max_regions * 4);
+			for (int i = 0; i < MIPS * max_regions; i++) {
+				bounds_store[i * 4] = INT32_MAX;
 			}
+			auto bounds_at = [&](int p_mip, int p_region) -> int32_t * {
+				return bounds_store.ptr() + (size_t(p_mip) * max_regions + p_region) * 4;
+			};
 			auto region_of = [&](int p_mip, int p_x, int p_y) -> int {
 				const int side = 64 >> p_mip;
-				const int regions = MAX(1, side / R);
-				const int rs = MIN(side, R);
+				const int regions = MAX(1, side / RD);
+				const int rs = MIN(side, RD);
 				return (p_y / rs) * regions + (p_x / rs);
 			};
 			for (const uint16_t e : m.remake) {
@@ -4801,7 +4806,7 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 				}
 				int mip, x, y;
 				entry_page(e, mip, x, y);
-				int32_t *b = bounds[mip][region_of(mip, x, y)];
+				int32_t *b = bounds_at(mip, region_of(mip, x, y));
 				if (b[0] == INT32_MAX) {
 					b[0] = x;
 					b[1] = y;
@@ -4816,8 +4821,9 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 			}
 			for (int mip = 0; mip < MIPS; mip++) {
 				const int side = 64 >> mip;
-				for (int r = 0; r < REGIONS; r++) {
-					int32_t *b = bounds[mip][r];
+				const int mip_regions = MAX(1, side / RD) * MAX(1, side / RD);
+				for (int r = 0; r < mip_regions; r++) {
+					int32_t *b = bounds_at(mip, r);
 					if (b[0] == INT32_MAX) {
 						continue;
 					}
@@ -4852,7 +4858,7 @@ void RendererSceneCull::_fellow_vsm_local_update(const CullData &p_cull_data, co
 				}
 				int mip, x, y;
 				entry_page(e, mip, x, y);
-				if (bounds[mip][region_of(mip, x, y)][0] == INT32_MAX) {
+				if (bounds_at(mip, region_of(mip, x, y))[0] == INT32_MAX) {
 					continue;
 				}
 				if (m.table[e] & Fellow::VSM_ENTRY_STATIC_DRAWN) {
