@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 318 — IES profiles in the editor (2026-12-04)
+
+- Decision 0470: the 3D toolbar's FellowEngine menu adds an IES downlight (an omni light) and an IES spot light, each
+  with a built-in profile its texture can swap for a manufacturer's `.ies`; OmniLight3D and SpotLight3D warn when their
+  projector's `FellowIESTexture` is made for the other kind of light or for another spot angle (the warnings follow
+  the texture as it is edited), and no longer say a projector needs shadows with FellowEngine on. The editor check: the
+  setups without a warning, the five new warning cases, an idle editor drawing 1 frame in 10 s with IES lights open.
+
 ## Milestone 317 — lights' projectors in the global illumination (2026-12-04)
 
 - Decision 0469: `rendering/fellow/lights/projectors_in_gi` (on) — SDFGI's and VoxelGI's light passes read omni and

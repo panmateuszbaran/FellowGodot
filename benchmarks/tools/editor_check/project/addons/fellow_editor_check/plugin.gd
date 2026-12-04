@@ -285,6 +285,34 @@ func _check_warnings() -> void:
 	box.add_child(skeleton)
 	_expect_warning("matcher without a database", mk.call("FellowMotionMatcher3D", skeleton), "needs a FellowMotionDatabase")
 	_expect_warning("character without a model", mk.call("FellowMotionCharacter3D", box), "Model Path is empty")
+	# IES profiles (milestone 318): a FellowIESTexture made for the other kind of light, or for another spot angle; a
+	# projector without the light's shadow (FellowEngine: it works, decision 0467).
+	var ies_omni: Resource = ClassDB.instantiate("FellowIESTexture")
+	var ies_spot: Resource = ClassDB.instantiate("FellowIESTexture")
+	ies_spot.set("mode", 1)
+	ies_spot.set("spot_angle", 40.0)
+	var omni_ok := OmniLight3D.new()
+	omni_ok.light_projector = ies_omni
+	box.add_child(omni_ok)
+	_expect_warning("omni light, its profile without its shadow", omni_ok, "")
+	var omni_spot_tex := OmniLight3D.new()
+	omni_spot_tex.light_projector = ies_spot
+	box.add_child(omni_spot_tex)
+	_expect_warning("omni light, a spot light's profile", omni_spot_tex, "made for a spot light")
+	var spot_ok := SpotLight3D.new()
+	spot_ok.spot_angle = 40.0
+	spot_ok.light_projector = ies_spot
+	box.add_child(spot_ok)
+	_expect_warning("spot light, its profile", spot_ok, "")
+	var spot_wide := SpotLight3D.new()
+	spot_wide.spot_angle = 60.0
+	spot_wide.light_projector = ies_spot
+	box.add_child(spot_wide)
+	_expect_warning("spot light, a profile for another angle", spot_wide, "the profile is stretched")
+	var spot_omni_tex := SpotLight3D.new()
+	spot_omni_tex.light_projector = ies_omni
+	box.add_child(spot_omni_tex)
+	_expect_warning("spot light, an omni light's profile", spot_omni_tex, "made for an omni light")
 	# A stock node's warning comes through as well.
 	var shape := CollisionShape3D.new()
 	box.add_child(shape)

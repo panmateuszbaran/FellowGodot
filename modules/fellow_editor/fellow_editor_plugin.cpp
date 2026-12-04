@@ -916,6 +916,39 @@ static bool _fellow_scene_has(const Node *p_root, const String &p_class) {
 	return p_root && (p_root->is_class(p_class) || !p_root->find_children("*", p_class, true, false).is_empty());
 }
 
+// Milestone 318 (decision 0470): a built-in IES profile for the lights' setups (FellowIESProfile by its properties): a
+// downlight's (its beam to 40 degrees from the nadir, a faint halo to 80, a little light up) or a spot's (a beam of
+// about 15 degrees, a field to 35). The setup's FellowIESTexture takes a manufacturer's .ies file for its Profile.
+static Ref<Resource> _fellow_ies_texture(bool p_spot, float p_spot_angle) {
+	Ref<Resource> profile = Object::cast_to<Resource>(ClassDB::instantiate("FellowIESProfile"));
+	Ref<Resource> texture = Object::cast_to<Resource>(ClassDB::instantiate("FellowIESTexture"));
+	ERR_FAIL_COND_V_MSG(profile.is_null() || texture.is_null(), Ref<Resource>(), "FellowEngine: no FellowIESProfile in this build.");
+	auto taper = [](float g, float a, float b) {
+		return g <= a ? 1.0f : (g >= b ? 0.0f : 0.5f + 0.5f * Math::cos(float(Math::PI) * (g - a) / (b - a)));
+	};
+	PackedFloat32Array vertical;
+	PackedFloat32Array candela;
+	const int steps = p_spot ? 45 : 72; // (2.5 degrees to 180; 2 degrees to 90)
+	for (int i = 0; i <= steps; i++) {
+		const float g = p_spot ? i * 2.0f : i * 2.5f;
+		vertical.push_back(g);
+		if (p_spot) {
+			candela.push_back(1000.0f * Math::exp(-(g / 12.0f) * (g / 12.0f)) + 60.0f * taper(g, 20.0f, 35.0f));
+		} else {
+			candela.push_back(1000.0f * taper(g, 30.0f, 45.0f) + 40.0f * taper(g, 45.0f, 80.0f) + 25.0f * taper(180.0f - g, 30.0f, 70.0f));
+		}
+	}
+	profile->set("vertical_angles", vertical);
+	profile->set("horizontal_angles", PackedFloat32Array({ 0.0f }));
+	profile->set("candela", candela);
+	texture->set("profile", profile);
+	if (p_spot) {
+		texture->set("mode", 1);
+		texture->set("spot_angle", p_spot_angle);
+	}
+	return texture;
+}
+
 Node3D *FellowEditorPlugin::make_preset(int p_preset, const Node *p_root) {
 	Node3D *top = nullptr;
 	switch (p_preset) {
@@ -1300,6 +1333,14 @@ Node3D *FellowEditorPlugin::make_preset(int p_preset, const Node *p_root) {
 			// all over; with the cloth under it and Mask From Meshes on, where the cloth is.
 			top = Object::cast_to<Node3D>(_fellow_make("FellowGICover3D", "GICover", nullptr, Dictionary{ { "position", Vector3(0, 1.5, 0) }, { "mask_from_meshes", false }, { "strength", 0.5 } }));
 		} break;
+		case PRESET_IES_DOWNLIGHT: {
+			// Milestone 318: an omni light 2.5 m up with a downlight's profile (its scallops on a wall beside it).
+			top = Object::cast_to<Node3D>(_fellow_make("OmniLight3D", "IESDownlight", nullptr, Dictionary{ { "position", Vector3(0, 2.5, 0) }, { "light_energy", 2.0 }, { "omni_range", 8.0 }, { "shadow_enabled", true }, { "light_projector", _fellow_ies_texture(false, 0.0f) } }));
+		} break;
+		case PRESET_IES_SPOT: {
+			// Milestone 318: a spot light 3 m up pointing down, its cone 40 degrees, with a spot's profile made for it.
+			top = Object::cast_to<Node3D>(_fellow_make("SpotLight3D", "IESSpotLight", nullptr, Dictionary{ { "position", Vector3(0, 3.0, 0) }, { "rotation", Vector3(-Math::PI / 2.0, 0, 0) }, { "light_energy", 3.0 }, { "spot_range", 10.0 }, { "spot_angle", 40.0 }, { "spot_attenuation", 0.0 }, { "shadow_enabled", true }, { "light_projector", _fellow_ies_texture(true, 40.0f) } }));
+		} break;
 		case PRESET_ACOUSTIC_PORTAL: {
 			// Milestone 99: a doorway 1 x 2.1 m (its centre 1.05 m up, facing along Z): set it in a wall's opening.
 			top = Object::cast_to<Node3D>(_fellow_make("FellowAcousticPortal3D", "Doorway", nullptr, Dictionary{ { "position", Vector3(0, 1.05, 0) } }));
@@ -1554,6 +1595,8 @@ FellowEditorPlugin::FellowEditorPlugin() {
 	popup->add_item(TTR("Add Flag (cloth on a pole)"), PRESET_FLAG);
 	popup->add_item(TTR("Add Curtain (cloth)"), PRESET_CURTAIN);
 	popup->add_item(TTR("Add GI Cover (thin cloth as SDFGI sees it: put the cloth under it)"), PRESET_GI_COVER);
+	popup->add_item(TTR("Add IES Downlight (an omni light shaped by a profile: give it an .ies)"), PRESET_IES_DOWNLIGHT);
+	popup->add_item(TTR("Add IES Spot Light (a spot light shaped by a profile: give it an .ies)"), PRESET_IES_SPOT);
 	popup->add_item(TTR("Add Hair (strands; put it under the head's BoneAttachment3D)"), PRESET_HAIR);
 	popup->add_separator();
 	popup->add_item(TTR("Add Destructible Crate (breaks when hit)"), PRESET_DESTRUCTIBLE_CRATE);

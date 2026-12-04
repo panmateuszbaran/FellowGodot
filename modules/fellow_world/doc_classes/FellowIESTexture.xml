@@ -8,6 +8,7 @@
 		[b]Omni lights[/b] ([constant MODE_OMNI]): a panorama, [member resolution] wide and twice as tall, which the renderer folds into the light's two paraboloids; the profile's nadir is the light's -Y (straight down for a light not turned), its plane C0 the light's +X and C90 its -Z. Turn the light to turn the profile.
 		[b]Spot lights[/b] ([constant MODE_SPOT]): the spot's frustum, [member resolution] square, for a light whose [member SpotLight3D.spot_angle] is [member spot_angle]; the nadir is the spot's axis (its -Z), C0 its +X and C90 its +Y. The spot's cone and its attenuation still apply: a profile wider than the cone is cut by it.
 		In FellowEngine a light's projector works without the light's shadow too (stock Godot needs [member Light3D.shadow_enabled] for it). The profile is multiplied into the light's diffuse and specular light on surfaces, into its light in the volumetric fog ([member ProjectSettings.rendering/fellow/lights/projectors_in_fog], on) and into its light in SDFGI and VoxelGI ([member ProjectSettings.rendering/fellow/lights/projectors_in_gi], on); stock Godot's fog and GI ignore a light's projector. A LightmapGI's bake does not see it.
+		In the editor, an [OmniLight3D] or a [SpotLight3D] warns when its projector's FellowIESTexture is made for the other kind of light or for another spot angle; the 3D toolbar's FellowEngine menu adds an IES downlight and an IES spot light ready to take a profile.
 	</description>
 	<tutorials>
 	</tutorials>

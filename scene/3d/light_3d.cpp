@@ -32,10 +32,31 @@
 
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
+#include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
 #include "core/os/os.h"
 #include "scene/main/scene_tree.h"
+#include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/rendering_server.h"
+
+// FellowEngine (milestone 318, decision 0470): an IES profile's projector (FellowIESTexture, modules/fellow_world, read by
+// its properties) made for another kind of light, or for another spot angle, shapes the light wrongly.
+static void _fellow_ies_projector_warnings(const Ref<Texture2D> &p_projector, bool p_spot, real_t p_spot_angle, PackedStringArray &r_warnings) {
+	if (p_projector.is_null() || !p_projector->is_class("FellowIESTexture")) {
+		return;
+	}
+	const bool spot_mode = int(p_projector->get("mode")) == 1;
+	if (p_spot && !spot_mode) {
+		r_warnings.push_back(RTR("The projector's FellowIESTexture is made for an omni light: set its Mode to Spot and its Spot Angle to this light's."));
+	} else if (!p_spot && spot_mode) {
+		r_warnings.push_back(RTR("The projector's FellowIESTexture is made for a spot light: set its Mode to Omni."));
+	} else if (p_spot) {
+		const real_t angle = real_t(p_projector->get("spot_angle"));
+		if (Math::abs(angle - MIN(p_spot_angle, real_t(89.9))) > 0.05) {
+			r_warnings.push_back(vformat(RTR("The projector's FellowIESTexture is made for a spot angle of %.1f degrees, this light's is %.1f: the profile is stretched. Set the texture's Spot Angle to the light's."), angle, p_spot_angle));
+		}
+	}
+}
 
 void Light3D::set_param(Param p_param, real_t p_value) {
 	ERR_FAIL_INDEX(p_param, PARAM_MAX);
@@ -210,7 +231,15 @@ Light3D::BakeMode Light3D::get_bake_mode() const {
 }
 
 void Light3D::set_projector(const Ref<Texture2D> &p_texture) {
+	// FellowEngine (decision 0470): in the editor the warnings follow the texture (an IES profile's mode, spot angle).
+	const Callable fellow_warnings = callable_mp((Node *)this, &Node::update_configuration_warnings);
+	if (projector.is_valid() && projector->is_connected(CoreStringName(changed), fellow_warnings)) {
+		projector->disconnect_changed(fellow_warnings);
+	}
 	projector = p_texture;
+	if (projector.is_valid() && Engine::get_singleton()->is_editor_hint() && !projector->is_connected(CoreStringName(changed), fellow_warnings)) {
+		projector->connect_changed(fellow_warnings);
+	}
 	RID tex_id = projector.is_valid() ? projector->get_rid() : RID();
 
 #ifdef DEBUG_ENABLED
@@ -634,13 +663,14 @@ OmniLight3D::ShadowMode OmniLight3D::get_shadow_mode() const {
 PackedStringArray OmniLight3D::get_configuration_warnings() const {
 	PackedStringArray warnings = Light3D::get_configuration_warnings();
 
-	if (!has_shadow() && get_projector().is_valid()) {
+	if (!has_shadow() && get_projector().is_valid() && !Fellow::enabled()) { // FellowEngine (decision 0467): works without one
 		warnings.push_back(RTR("Projector texture only works with shadows active."));
 	}
 
 	if (get_projector().is_valid() && (OS::get_singleton()->get_current_rendering_method() == "gl_compatibility" || OS::get_singleton()->get_current_rendering_method() == "dummy")) {
 		warnings.push_back(RTR("Projector textures are not supported when using the Compatibility renderer yet. Support will be added in a future release."));
 	}
+	_fellow_ies_projector_warnings(get_projector(), false, 0.0, warnings); // FellowEngine (decision 0470)
 
 	return warnings;
 }
@@ -670,13 +700,14 @@ PackedStringArray SpotLight3D::get_configuration_warnings() const {
 		warnings.push_back(RTR("A SpotLight3D with an angle wider than 90 degrees cannot cast shadows."));
 	}
 
-	if (!has_shadow() && get_projector().is_valid()) {
+	if (!has_shadow() && get_projector().is_valid() && !Fellow::enabled()) { // FellowEngine (decision 0467): works without one
 		warnings.push_back(RTR("Projector texture only works with shadows active."));
 	}
 
 	if (get_projector().is_valid() && (OS::get_singleton()->get_current_rendering_method() == "gl_compatibility" || OS::get_singleton()->get_current_rendering_method() == "dummy")) {
 		warnings.push_back(RTR("Projector textures are not supported when using the Compatibility renderer yet. Support will be added in a future release."));
 	}
+	_fellow_ies_projector_warnings(get_projector(), true, get_param(PARAM_SPOT_ANGLE), warnings); // FellowEngine (decision 0470)
 
 	return warnings;
 }

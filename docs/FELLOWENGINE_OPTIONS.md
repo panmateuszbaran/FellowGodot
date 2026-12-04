@@ -1858,6 +1858,9 @@ its -Z) or Spot (the spot's frustum for a light of `spot_angle`, 45; the nadir i
 FellowEngine on, a light's projector works without the light's shadow too (stock: only with it), and the volumetric
 fog's light takes it (`lights/projectors_in_fog`, on; milestone 316, decision 0468: a profile's beam in the fog), and
 SDFGI's and VoxelGI's light (`lights/projectors_in_gi`, on; milestone 317, decision 0469: its bounce light).
+In the editor (milestone 318, decision 0470): the 3D toolbar's FellowEngine menu adds an IES Downlight and an IES Spot
+Light with built-in profiles, and a light warns when its `FellowIESTexture` is made for the other kind of light or for
+another spot angle.
 
 ## Options that change the image (off by default)
 
