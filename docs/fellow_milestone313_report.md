@@ -23,16 +23,14 @@ The gap analysis after milestone 307 put contact shadows for local lights third,
 * The image regression suite with the release template: 60 of 60 as their goldens; the new group `contact_local`
   blessed after a look at its three pictures against `base`'s.
 
-## Not done
-
-* The job's frames of the osteria with and without the contact shadows were saved but not looked at: the laptop's link
-  dropped before they could be fetched (`benchmarks/results/raw/m313a_osteria/look` in the laptop's worktree).
+* **The frames** (job m313a, inside by day and night, from the door at night; fetched after the laptop came back): no
+  artifact; at the people's feet under the chandelier the change is barely visible at 1080p (its soft shadow is dark
+  there already).
 
 ## Next
 
-1. The frames from job m313a.
-2. The local maps' sized lights' filter: every other tap under a temporal filter (as decision 0410 for the sun; ready
-   in the cloud, lavapipe with TAA: the lattice 1.28 → 1.25 levels from the 64-light reference, the fence 1.67 → 1.79),
+1. The local maps' sized lights' filter: every other tap under a temporal filter (decision 0465, as 0410 for the sun;
+   committed; lavapipe with TAA: the lattice 1.28 → 1.25 levels from the 64-light reference, the fence 1.67 → 1.79),
    to be timed on the RTX. Sharing the blocker search by pixel quads (decision 0400's way) was tried and dropped: the
    fence's penumbrae speckled (2.29 → 3.58 levels from the reference).
-3. The atlas left undrawn for lights the maps serve.
+2. The atlas left undrawn for lights the maps serve.

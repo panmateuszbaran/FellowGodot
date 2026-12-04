@@ -39,10 +39,12 @@ RTX 5070 Ti Laptop (job m313a), the osteria inside at 1080p (its chandelier, fou
 shadows), the GPU's mean over 600 frames, four runs interleaved (the first of each arm compiling its pipelines left
 out): through the atlas 8.44-9.50 ms → with the contact shadows 9.32-10.04 (+0.6 ms on average); through the virtual
 maps (decision 0463) 11.33-12.32 → 11.63-12.87 (+0.6). The job's frames (inside by day and night, from the door at
-night, without and with) were not looked at yet: the laptop's link dropped before they could be fetched.
+night, without and with; fetched after the laptop came back): no artifact — no lit face darkened, no halo; what differs
+most is not the option's (the table candles' flicker, its phases random each run, and the fire); at the people's feet
+under the chandelier the change is barely visible at 1080p — its own soft shadow is already dark there.
 
 ## Decision
 
 KEEP as an option (off): it changes the image. The cost is the march's 8 depth fetches for every pixel a shadowed
-local light reaches and leaves lit — about 0.6 ms in the osteria. Open: the frames on the RTX; a light's own contact
-length (Unreal's per light) instead of the sun's setting for all.
+local light reaches and leaves lit — about 0.6 ms in the osteria. Open: a light's own contact length (Unreal's per light)
+instead of the sun's setting for all.
