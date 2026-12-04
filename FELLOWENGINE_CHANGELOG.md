@@ -9,6 +9,18 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 312 — the local virtual maps' cost on the GPU (2026-12-04)
+
+- Decision 0463: the local virtual maps keep each page's static casters in a static layer of their own (a second pool,
+  as the sun's map since milestone 256); a page under a dynamic caster is made again from it, with the dynamic casters
+  alone drawn over. The colour passes no longer ask for their soft filter's pages with atomics — a fragment shader with
+  side effects loses its early depth test, and the osteria's opaque pass shaded every hidden fragment (3.2 → 32 ms) —
+  the marking pass marks them. The filter's texels are gathered; tables are uploaded by the range that changed; a light
+  that moves every frame (the fire's) keeps the shadow atlas. RTX, the osteria inside at 1080p through the maps: 47.4 →
+  11.1-12.4 ms (8.7-9.5 through the atlas); with the chandelier a point 8.8-9.5 (7.8-8.8). The same pictures on
+  lavapipe but for a texel's rounding. New: `shadows/virtual/local_dynamic_region`; scene shader experiments 23-24.
+- The spot/omni lab: `--orbit`, `--movelight`, `--region`, `--perf`.
+
 ## Milestone 311 — the local virtual maps' update follows what changes (2026-12-03)
 
 - Decision 0462: the scene cull's update of the local virtual maps keeps counts as pages change, so a map at rest is not
