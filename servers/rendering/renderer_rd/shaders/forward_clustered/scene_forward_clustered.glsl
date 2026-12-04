@@ -1320,7 +1320,20 @@ float fellow_vsm_local_bilinear(uint p_base, int p_m, vec2 p_uv, float p_inv_ref
 	return mix(mix(lit[0], lit[1], f.x), mix(lit[2], lit[3], f.x), f.y);
 }
 
+// Milestone 312's diagnostics (debug/scene_shader_experiments): bit 23 (8388608) no lookup at all (the atlas, the maps
+// still drawn and marked: what the lookup's code costs the colour passes); bit 24 (16777216) its loops not unrolled.
+#ifdef FELLOW_EXP_BIT24
+#extension GL_EXT_control_flow_attributes : require
+#define FELLOW_VSM_LOCAL_LOOP [[dont_unroll]]
+#else
+#define FELLOW_VSM_LOCAL_LOOP
+#endif
 float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_normal, float p_taa_frame_count) {
+#ifdef FELLOW_EXP_BIT23
+	if (p_taa_frame_count >= 0.0) {
+		return -1.0;
+	}
+#endif
 	if (p_map >= fellow_vsm_local.header.count || (fellow_vsm_local.maps[p_map].flags & 1u) == 0u) {
 		return -1.0;
 	}
@@ -1363,7 +1376,7 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 		float bias_s = 1.5 * dq * texel0 * exp2(float(m_s));
 		float sum = 0.0;
 		float found = 0.0;
-		for (int i = 0; i < 16; i++) {
+		FELLOW_VSM_LOCAL_LOOP for (int i = 0; i < 16; i++) {
 			float rr = sqrt((float(i) + 0.5) / 16.0);
 			float th = float(i) * 2.3999632;
 			vec2 tt = t_r + rot * vec2(cos(th), sin(th)) * (rr * r_s);
@@ -1392,11 +1405,11 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 		if (r_f > texel0 * exp2(float(m0))) {
 			// The filter, on the finest resident mip from the one whose texels are about a quarter of its radius.
 			int m_f = clamp(int(floor(log2(max(r_f / (4.0 * texel0), 1e-8)))), m0, m_s);
-			for (int m = m_f; m <= m_s; m++) {
+			FELLOW_VSM_LOCAL_LOOP for (int m = m_f; m <= m_s; m++) {
 				float bias_f = 1.5 * dq * texel0 * exp2(float(m));
 				float lit = 0.0;
 				bool ok = true;
-				for (int i = 0; i < 16; i++) {
+				FELLOW_VSM_LOCAL_LOOP for (int i = 0; i < 16; i++) {
 					float rr = sqrt((float(i) + 0.5) / 16.0);
 					float th = float(i) * 2.3999632;
 					vec2 tt = t_r + rot * vec2(cos(th), sin(th)) * (rr * r_f);
@@ -1421,7 +1434,7 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 		// (a penumbra narrower than a texel: the hard comparison below)
 	}
 
-	for (int m = m0; m <= 6; m++) {
+	FELLOW_VSM_LOCAL_LOOP for (int m = m0; m <= 6; m++) {
 		float texel = d * texel0 * exp2(float(m));
 		// The normal offset (more at grazing angles) and a texel's depth bias.
 		vec3 q = lp + ln * (texel * 1.5 * clamp(1.0 - nl, 0.0, 1.0));
