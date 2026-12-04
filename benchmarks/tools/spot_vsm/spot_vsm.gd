@@ -13,6 +13,9 @@ extends SceneTree
 #         [--region=<pages>: shadows/virtual/local_dynamic_region (milestone 312)]
 #         [--contact=1: post/contact_shadows/local_lights, the lights' contact shadows (milestone 313)]
 #         [--taa=1: the viewport's TAA on (milestone 314)] [--halftaps=0: shadows/virtual/soft_half_taps_temporal off]
+#         [--crowd=<n>: n people-sized boxes swaying round the light's foot, dynamic casters in its maps (milestone 314)]
+#         [--far=<n>: n small boxes bobbing 30-60 m away, dynamic casters out of every light's range]
+#         (with --perf: the maps' update and the render thread's time averaged too, "CPU update_usec_mean=")
 # --mode=ball (milestone 310, decision 0461): the soft shadows' reference — 64 lights without a size spread through the
 # light's ball (radius 0.2 m), each 1/64 of its energy, their shadows from the atlas (16384, 64 shadows of 2048). With
 # --omni=1 the omni lights' paraboloids lose much of the lattice's 2 cm bars at 2048 texels: compare shadow factors (an
@@ -33,6 +36,8 @@ var _noshadow := false
 var _batch := -1
 var _nolight := false
 var _perf := 0 # (milestone 312: frames whose GPU time is averaged after --frames)
+var _crowd_n := 0
+var _far_n := 0
 var _orbit := false
 var _movelight := false
 var _lamp: Node3D
@@ -41,6 +46,9 @@ var _gpu_sum := 0.0
 var _gpu_n := 0
 var _energy := 1.0 # (a multiplier: --energy=0.25 keeps the floor under the omni light below white)
 var _ball: MeshInstance3D
+var _crowd: Array = [] # [Node3D, base position, phase]
+var _upd_sum := 0.0
+var _cpu_sum := 0.0
 func _init() -> void:
 	var view := "wide"
 	var soft := false
@@ -63,6 +71,10 @@ func _init() -> void:
 			ProjectSettings.set_setting("rendering/fellow/shadows/virtual/soft_half_taps_temporal", false)
 		elif a == "--contact=1":
 			ProjectSettings.set_setting("rendering/fellow/post/contact_shadows/local_lights", true)
+		elif a.begins_with("--crowd="):
+			_crowd_n = int(a.substr(8))
+		elif a.begins_with("--far="):
+			_far_n = int(a.substr(6))
 		elif a.begins_with("--region="):
 			ProjectSettings.set_setting("rendering/fellow/shadows/virtual/local_dynamic_region", int(a.substr(9)))
 		elif a.begins_with("--frames="):
@@ -142,6 +154,17 @@ func _init() -> void:
 	root3d.add_child(ball)
 	_ball = ball
 	_box(root3d, cm, Vector3(-2.5, 0.25, -1.5), Vector3(0.5, 0.5, 0.5))
+	# (milestone 314: people-sized boxes round the light's foot, small ones far off; moved every frame)
+	for i in _crowd_n:
+		var a := i * 2.399963
+		var r := 1.0 + 2.5 * fposmod(i * 0.618034, 1.0)
+		var b := _box(root3d, cm, Vector3(0.4 + r * cos(a), 0.85, -1.6 + r * sin(a)), Vector3(0.45, 1.7, 0.3))
+		_crowd.append([b, b.position, i * 0.37])
+	for i in _far_n:
+		var a := i * 2.399963
+		var r := 30.0 + 30.0 * fposmod(i * 0.618034, 1.0)
+		var b := _box(root3d, cm, Vector3(r * cos(a), 0.5, r * sin(a)), Vector3(0.4, 0.4, 0.4))
+		_crowd.append([b, b.position, i * 0.37])
 	var count := 64 if (_mode == "ball" or _ballspot) and not _downspot else 1
 	if _nolight:
 		count = 0
@@ -210,7 +233,7 @@ func _init() -> void:
 			cam.look_at_from_position(Vector3(-1.5, 3.5, -2.0), Vector3(0.4, 0.0, -5.6))
 		"far":
 			cam.look_at_from_position(Vector3(0, 1.6, -4.5), Vector3(0, 0, -10.5))
-func _box(p_parent: Node3D, p_mat: Material, p_pos: Vector3, p_size: Vector3) -> void:
+func _box(p_parent: Node3D, p_mat: Material, p_pos: Vector3, p_size: Vector3) -> MeshInstance3D:
 	var b := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = p_size
@@ -218,12 +241,17 @@ func _box(p_parent: Node3D, p_mat: Material, p_pos: Vector3, p_size: Vector3) ->
 	b.material_override = p_mat
 	b.position = p_pos
 	p_parent.add_child(b)
+	return b
 func _process(_d: float) -> bool:
 	_frames += 1
 	if _move:
 		_ball.position = Vector3(2.5 - 0.05 * _frames, 1.0, -1.5)
 	elif _orbit:
 		_ball.position = Vector3(1.5 * cos(0.05 * _frames), 1.0, -1.5 + 1.5 * sin(0.05 * _frames))
+	for c in _crowd:
+		var t: float = _frames * 0.05 + c[2]
+		(c[0] as Node3D).position = (c[1] as Vector3) + Vector3(0.05 * sin(t), 0.0, 0.05 * cos(t * 1.3))
+		(c[0] as Node3D).rotation.y = 0.3 * sin(t * 0.7)
 	if _movelight and _lamp:
 		if _frames == 1:
 			_lamp_base = _lamp.position
@@ -233,10 +261,13 @@ func _process(_d: float) -> bool:
 	if _perf > 0 and _frames > _n:
 		# (--perf=N: the viewport's GPU time over N frames after --frames, then the picture)
 		_gpu_sum += RenderingServer.viewport_get_measured_render_time_gpu(get_root().get_viewport_rid())
+		_cpu_sum += RenderingServer.viewport_get_measured_render_time_cpu(get_root().get_viewport_rid())
+		_upd_sum += float(RenderingServer.fellow_get_stats().get("shadows_virtual_local_update_usec", 0))
 		_gpu_n += 1
 		if _gpu_n < _perf:
 			return false
 		print("PERF frames=%d gpu_ms_mean=%.4f" % [_gpu_n, _gpu_sum / _gpu_n])
+		print("CPU update_usec_mean=%.1f render_cpu_ms_mean=%.4f" % [_upd_sum / _gpu_n, _cpu_sum / _gpu_n])
 	if _frames == _n + _perf:
 		var st: Dictionary = RenderingServer.fellow_get_stats()
 		print("STATS maps=", st.get("shadows_virtual_local_maps"), " resident=", st.get("shadows_virtual_local_resident_pages"), " drawn=", st.get("shadows_virtual_local_drawn_pages"), " passes=", st.get("shadows_virtual_local_passes"), " requested=", st.get("shadows_virtual_local_requested_pages"), " draws=", st.get("shadows_virtual_local_draws"), " update_usec=", st.get("shadows_virtual_local_update_usec"), " static_drawn=", st.get("shadows_virtual_local_drawn_static", 0), " remade=", st.get("shadows_virtual_local_remade", 0), " static_draws=", st.get("shadows_virtual_local_static_draws", 0), " dynamic_draws=", st.get("shadows_virtual_local_dynamic_draws", 0), " movers=", st.get("shadows_virtual_local_movers", 0))

@@ -362,8 +362,14 @@ struct VSMLocalMap {
 	int face = -1; // -1 a spot light's map; 0-5 an omni light's face (+X, -X, +Y, -Y, +Z, -Z in the light's space)
 	float light_size = 0.0f; // decision 0461: the light's radius times its shadow blur (soft shadows), else 0
 	// VSM_LOCAL_MAP_ENTRIES: 0 none, else the physical page + 1 (| VSM_ENTRY_STATIC_DRAWN: its static layer drawn this
-	// frame; | VSM_ENTRY_DRAWN: its dynamic casters drawn over the page read this frame, milestone 312)
-	LocalVector<uint32_t> table;
+	// frame; | VSM_ENTRY_DRAWN: its dynamic casters drawn over the page read this frame, milestone 312). Milestone 314
+	// (decision 0466): the scene cull's own table, read in place while this frame renders (null: not active); its
+	// version counts the map's frames, and the entries [table_from, table_to) are all that differ from the version
+	// before — what the renderer uploads when its buffer holds that one.
+	const uint32_t *table = nullptr;
+	uint64_t table_version = 0;
+	uint32_t table_from = 0;
+	uint32_t table_to = 0;
 };
 
 struct VSMLocalFrame {

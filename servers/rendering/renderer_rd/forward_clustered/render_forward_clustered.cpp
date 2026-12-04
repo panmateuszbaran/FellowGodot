@@ -5803,7 +5803,9 @@ void RenderForwardClustered::_fellow_vsm_local_begin(RenderDataRD *p_render_data
 
 	// A pool made again (resized buffers) holds nothing: the pages not drawn this frame are not looked up, and the scene
 	// cull starts over.
-	thread_local LocalVector<uint32_t> tables[Fellow::VSM_LOCAL_MAX_MAPS];
+	// (milestone 314, decision 0466: the scene cull's tables read in place; copied only to be masked)
+	thread_local LocalVector<uint32_t> masked_tables[Fellow::VSM_LOCAL_MAX_MAPS];
+	const uint32_t *tables[Fellow::VSM_LOCAL_MAX_MAPS] = {};
 	const ObjectID buffers = rb->get_instance_id();
 	if (fellow_vsm_local_pools.size() > 32 && !fellow_vsm_local_pools.has(buffers)) {
 		fellow_vsm_local_pools.clear();
@@ -5813,16 +5815,16 @@ void RenderForwardClustered::_fellow_vsm_local_begin(RenderDataRD *p_render_data
 	bool masked = false;
 	for (int s = 0; s < f->map_count; s++) {
 		tables[s] = f->maps[s].table;
-		if (tables[s].size() != uint32_t(Fellow::VSM_LOCAL_MAP_ENTRIES)) {
-			tables[s].resize(Fellow::VSM_LOCAL_MAP_ENTRIES);
-			for (uint32_t &e : tables[s]) {
-				e = 0;
-			}
-		}
-		if (fresh) {
-			for (uint32_t &e : tables[s]) {
-				if (e != 0 && !(e & Fellow::VSM_ENTRY_STATIC_DRAWN)) {
-					e = 0; // (a page made again from its old static layer would read garbage too)
+		if (fresh && tables[s] != nullptr) {
+			for (int e = 0; e < Fellow::VSM_LOCAL_MAP_ENTRIES; e++) {
+				if (tables[s][e] != 0 && !(tables[s][e] & Fellow::VSM_ENTRY_STATIC_DRAWN)) {
+					// (a page made again from its old static layer would read garbage too)
+					if (masked_tables[s].size() != uint32_t(Fellow::VSM_LOCAL_MAP_ENTRIES) || masked_tables[s].ptr() != tables[s]) {
+						masked_tables[s].resize(Fellow::VSM_LOCAL_MAP_ENTRIES);
+						memcpy(masked_tables[s].ptr(), tables[s], Fellow::VSM_LOCAL_MAP_ENTRIES * sizeof(uint32_t));
+						tables[s] = masked_tables[s].ptr();
+					}
+					masked_tables[s][e] = 0;
 					masked = true;
 				}
 			}
@@ -5853,38 +5855,30 @@ void RenderForwardClustered::_fellow_vsm_local_begin(RenderDataRD *p_render_data
 	const uint32_t *table_ptrs[Fellow::VSM_LOCAL_MAX_MAPS];
 	uint32_t table_ranges[Fellow::VSM_LOCAL_MAX_MAPS][2];
 	const Transform3D &cam = p_render_data->scene_data->cam_transform;
-	// (milestone 311, decision 0462: a table uploaded only when it differs from the one the buffer holds for this view)
+	// (milestone 311, decision 0462: a table uploaded only where it differs from the one the buffer holds for this view;
+	// milestone 314, decision 0466: the scene cull says where — the entries that changed since the version before, if the
+	// buffer holds that one, else the whole table)
 	const bool same_view = fellow_vsm_local_uploaded_for == buffers;
 	fellow_vsm_local_uploaded_for = buffers;
 	for (int s = 0; s < f->map_count; s++) {
 		const Fellow::VSMLocalMap &fm = f->maps[s];
 		RendererRD::FellowVirtualShadow::LocalMap &lm = maps[s];
-		LocalVector<uint32_t> &held = fellow_vsm_local_uploaded[s];
 		table_ptrs[s] = nullptr;
 		table_ranges[s][0] = 0;
-		table_ranges[s][1] = tables[s].size();
-		if (same_view && held.size() == tables[s].size()) {
-			// (milestone 312: only the entries from the first that differs to the last)
-			const uint32_t n = tables[s].size();
-			const uint32_t *a = held.ptr();
-			const uint32_t *b = tables[s].ptr();
-			uint32_t from = 0;
-			while (from < n && a[from] == b[from]) {
-				from++;
-			}
-			if (from < n) {
-				uint32_t to = n;
-				while (to > from && a[to - 1] == b[to - 1]) {
-					to--;
-				}
-				memcpy(held.ptr() + from, b + from, (to - from) * sizeof(uint32_t));
-				table_ptrs[s] = b;
-				table_ranges[s][0] = from;
-				table_ranges[s][1] = to;
-			}
+		table_ranges[s][1] = uint32_t(Fellow::VSM_LOCAL_MAP_ENTRIES);
+		if (tables[s] == nullptr) {
+			fellow_vsm_local_uploaded_version[s] = 0;
 		} else {
-			held = tables[s];
-			table_ptrs[s] = tables[s].ptr();
+			const bool chained = same_view && !fresh && fellow_vsm_local_uploaded_map[s] == fm.map_id && fellow_vsm_local_uploaded_version[s] + 1 == fm.table_version;
+			if (!chained) {
+				table_ptrs[s] = tables[s];
+			} else if (fm.table_to > fm.table_from) {
+				table_ptrs[s] = tables[s];
+				table_ranges[s][0] = fm.table_from;
+				table_ranges[s][1] = fm.table_to;
+			}
+			fellow_vsm_local_uploaded_map[s] = fm.map_id;
+			fellow_vsm_local_uploaded_version[s] = masked ? 0 : fm.table_version; // (masked: the next frame's whole)
 		}
 		if (fm.light_instance.is_null()) {
 			continue; // (flags 0)

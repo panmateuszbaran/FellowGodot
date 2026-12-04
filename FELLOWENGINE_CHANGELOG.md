@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 314 — the local virtual maps: the soft filter under TAA, the render thread (2026-12-04)
+
+- Decision 0465: under a temporal filter the local maps' soft filter takes every other tap (decision 0410's setting, as
+  the sun's map). Lavapipe with TAA against the 64-light reference: the lattice 1.28 → 1.25 levels, the fence
+  1.67 → 1.79. Sharing the blocker search by pixel quads was tried and rejected (the fence speckled).
+- Decision 0466: the scene cull's update of the local maps a third of what it was (lavapipe's CPU, an omni light among
+  14 swaying people and 400 far boxes: 207-237 → 59-82 µs): resident pages as bits per row, a caster tested against
+  each light's sphere before its faces, the tables read in place with a version and the range that changed — the
+  renderer no longer copies and compares them. The same pictures.
+- The spot/omni lab: `--taa`, `--halftaps`, `--crowd`, `--far`; with `--perf` the update and the render thread's time.
+
 ## Milestone 313 — contact shadows for omni and spot lights (2026-12-04)
 
 - Decision 0464: `rendering/fellow/post/contact_shadows/local_lights` (off) gives every omni and spot light with

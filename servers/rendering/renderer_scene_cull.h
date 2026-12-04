@@ -1305,15 +1305,17 @@ public:
 		LocalVector<uint8_t> dirty; // per page: its static layer to draw (1: a new page, a static caster over it changed; 2: drawn this frame)
 		// Milestone 312 (decision 0463): static layers and pages read, as the sun's map.
 		LocalVector<uint8_t> static_ok; // per page: its static layer drawn (the static pool holds it)
+		LocalVector<uint64_t> rows; // milestone 314: per row of a mip's pages (127), the resident pages' bits
 		LocalVector<uint32_t> remake_stamp; // per page: the frame (low bits) it was last marked to make again
 		LocalVector<uint16_t> remake; // the frame's pages to make again: dynamic casters over them now or last frame
 		LocalVector<uint16_t> touched; // the entries whose table carries a frame's bits (made again, or their static layer drawn)
-		HashMap<RenderGeometryInstance *, Rect2> dynamic_prev; // dynamic casters' boxes (texture space) last frame
+		LocalVector<FellowVSMLocalCandidate> dynamic_prev; // dynamic casters' boxes (texture space) last frame
 		// Milestone 311 (decision 0462): counts kept as pages change, so a map at rest costs no pass over its pages.
 		uint32_t missing = 0; // pages the latest requests asked for that are not resident
 		uint32_t dirty_count = 0; // resident pages whose static layer is to draw
 		uint32_t resident = 0;
 		bool table_changed = true; // its table to make again whole (a new map, a page evicted)
+		uint64_t table_version = 0; // milestone 314: its frames (Fellow::VSMLocalMap::table_version)
 		LocalVector<uint32_t> table; // the frame's table (Fellow::VSMLocalMap::table)
 	};
 	struct FellowVSMLocalMotion { // milestone 312 (decision 0463): a light's moves
