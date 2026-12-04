@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 320 — a screen's light (2026-12-04)
+
+- Decision 0472: `rendering/fellow/area_light_atlas/dynamic_textures` (on) — a ViewportTexture or an AnimatedTexture as
+  an AreaLight3D's texture is copied into the area light atlas, with its blurred mipmaps, before each view's 3D render:
+  a screen lights the room with its picture, frame by frame, as Unreal's rect light with a source texture. Stock copies
+  it once (the room dark). Lavapipe: the same pixels as the same pictures given as ImageTextures, every frame.
+- The light function lab's `--light=area`; the regression suite's scene `screen_light`.
+
 ## Milestone 319 — light functions (2026-12-04)
 
 - Decision 0471: `rendering/fellow/decal_atlas/dynamic_textures` (on) — a ViewportTexture or an AnimatedTexture as a

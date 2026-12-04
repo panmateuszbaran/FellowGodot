@@ -734,14 +734,16 @@ void AreaLight3D::set_area_texture(const Ref<Texture2D> &p_texture) {
 	RID tex_id = area_texture.is_valid() ? area_texture->get_rid() : RID();
 
 #ifdef DEBUG_ENABLED
+	// FellowEngine (decision 0472): ViewportTextures and AnimatedTextures are copied into the atlas every frame.
+	const bool fellow_dynamic = Fellow::area_light_atlas_dynamic_textures();
 	if (p_texture.is_valid() &&
-			(p_texture->is_class("AnimatedTexture") ||
+			((p_texture->is_class("AnimatedTexture") && !fellow_dynamic) ||
 					p_texture->is_class("AtlasTexture") ||
 					p_texture->is_class("CameraTexture") ||
 					p_texture->is_class("CanvasTexture") ||
 					p_texture->is_class("MeshTexture") ||
 					p_texture->is_class("Texture2DRD") ||
-					p_texture->is_class("ViewportTexture"))) {
+					(p_texture->is_class("ViewportTexture") && !fellow_dynamic))) {
 		WARN_PRINT(vformat("%s cannot be used as a Light3D projector texture (%s). As a workaround, assign the value returned by %s's `get_image()` instead.", p_texture->get_class(), get_path(), p_texture->get_class()));
 	}
 #endif
@@ -799,7 +801,8 @@ void AreaLight3D::_bind_methods() {
 	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, "area_attenuation", PROPERTY_HINT_RANGE, "-10,10,0.001,or_greater,or_less"), "set_param", "get_param", PARAM_ATTENUATION);
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "area_normalize_energy"), "set_area_normalize_energy", "is_area_normalizing_energy");
 	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2, "area_size", PROPERTY_HINT_LINK, "suffix:m"), "set_area_size", "get_area_size");
-	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "area_texture", PROPERTY_HINT_RESOURCE_TYPE, "Texture2D,-AnimatedTexture,-AtlasTexture,-CameraTexture,-CanvasTexture,-MeshTexture,-Texture2DRD,-ViewportTexture"), "set_area_texture", "get_area_texture");
+	// FellowEngine (decision 0472): AnimatedTexture and ViewportTexture allowed (rendering/fellow/area_light_atlas/dynamic_textures).
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "area_texture", PROPERTY_HINT_RESOURCE_TYPE, "Texture2D,-AtlasTexture,-CameraTexture,-CanvasTexture,-MeshTexture,-Texture2DRD"), "set_area_texture", "get_area_texture");
 }
 
 PackedStringArray AreaLight3D::get_configuration_warnings() const {

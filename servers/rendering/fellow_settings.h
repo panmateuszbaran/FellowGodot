@@ -1188,6 +1188,13 @@ inline bool decal_atlas_dynamic_textures() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/decal_atlas/dynamic_textures");
 }
 
+// Decision 0472: the area light atlas's proxy textures (an AreaLight3D's texture that is a ViewportTexture or an
+// AnimatedTexture) copied into it every frame, with their blurred mipmaps (stock: once, when the atlas is made). Read
+// every frame.
+inline bool area_light_atlas_dynamic_textures() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/area_light_atlas/dynamic_textures");
+}
+
 // Decision 0469: omni and spot lights' projectors (IES profiles; any texture) in the GI's light (SDFGI's direct light,
 // VoxelGI's), as on surfaces. Changes the image of a scene with projectors and SDFGI or VoxelGI. Read when the GI's light
 // is next made (SDFGI's dynamic lights every frame, its static lights and VoxelGI's when they are lit again).

@@ -257,6 +257,8 @@ private:
 		struct Texture {
 			int users;
 			Rect2 uv_rect;
+			bool fellow_dynamic = false; // FellowEngine (decision 0472): a proxy (ViewportTexture, AnimatedTexture), copied every frame
+			Size2i fellow_size; // its size when the atlas was made
 		};
 
 		struct SortItem {
@@ -277,6 +279,7 @@ private:
 
 		HashMap<RID, Texture> textures;
 		bool dirty = true;
+		bool fellow_has_dynamic = false; // FellowEngine (decision 0472)
 		int mipmaps = 8;
 
 		RID texture;
@@ -719,6 +722,8 @@ public:
 	uint32_t fellow_get_decals_allocated() const { return decal_owner.get_rid_count(); } // decision 0161
 
 	void fellow_update_dynamic_decal_atlas(); // FellowEngine (decision 0471): before a view's 3D render
+	void fellow_update_dynamic_area_light_atlas(); // FellowEngine (decision 0472): before a view's 3D render
+	void _area_light_atlas_make_mipmaps(RID p_texture, const Rect2 &p_uv_rect);
 	RID decal_atlas_get_texture() const;
 	RID decal_atlas_get_texture_srgb() const;
 	_FORCE_INLINE_ Rect2 decal_atlas_get_texture_rect(RID p_texture) {

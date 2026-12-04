@@ -55,7 +55,8 @@
     "ies_lights",
     "ies_fog",
     "ies_gi",
-    "light_function"
+    "light_function",
+    "screen_light"
    ]
   },
   "stock": {

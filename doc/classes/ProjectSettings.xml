@@ -3055,6 +3055,9 @@
 		<member name="rendering/fellow/animation/update_lod_offscreen_margin" type="float" setter="" getter="" default="2.0">
 			With animation/update_lod: how far (metres) a root node may be outside the camera's frustum and still count as in view (a character's body around its root). Decision 0265.
 		</member>
+		<member name="rendering/fellow/area_light_atlas/dynamic_textures" type="bool" setter="" getter="" default="true">
+			A [ViewportTexture] or an [AnimatedTexture] as an [AreaLight3D]'s [member AreaLight3D.area_texture] is copied into the area light atlas, with its blurred mipmaps, before each view's 3D render: a screen's picture (a SubViewport) lights the room with its own colours, frame by frame, as Unreal's rect lights' source textures. Stock copies a texture into the atlas only when the atlas is made, so such a texture is frozen at its first content. Read every frame. Decision 0472.
+		</member>
 		<member name="rendering/fellow/autotune/block_frames" type="int" setter="" getter="" default="16">
 			Frames in each block of an evaluation.
 		</member>

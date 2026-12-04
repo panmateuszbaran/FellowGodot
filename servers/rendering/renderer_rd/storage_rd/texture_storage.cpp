@@ -3449,6 +3449,7 @@ void TextureStorage::update_area_light_atlas() {
 	}
 
 	area_light_atlas.dirty = false;
+	area_light_atlas.fellow_has_dynamic = false;
 
 	if (area_light_atlas.texture.is_valid()) {
 		RD::get_singleton()->free_rid(area_light_atlas.texture);
@@ -3561,6 +3562,13 @@ void TextureStorage::update_area_light_atlas() {
 			t->uv_rect.position /= Size2(area_light_atlas.size);
 			t->uv_rect.size = items[i].pixel_size;
 			t->uv_rect.size /= Size2(area_light_atlas.size);
+			{
+				// FellowEngine (decision 0472): a proxy texture's content changes without the atlas being told.
+				const Texture *src_tex = get_texture(items[i].texture);
+				t->fellow_dynamic = src_tex && (src_tex->is_proxy || src_tex->is_render_target);
+				t->fellow_size = items[i].pixel_size;
+				area_light_atlas.fellow_has_dynamic = area_light_atlas.fellow_has_dynamic || t->fellow_dynamic;
+			}
 		}
 	} else {
 		//use border as size, so it at least has enough mipmaps
@@ -3625,61 +3633,108 @@ void TextureStorage::update_area_light_atlas() {
 
 		// Copy blurred mipmaps
 		for (const KeyValue<RID, AreaLightAtlas::Texture> &E : area_light_atlas.textures) {
-			Vector<RID> blur_textures;
-			RID prev_blur_texture;
-			AreaLightAtlas::Texture *t = area_light_atlas.textures.getptr(E.key);
-			Rect2 uv_rect = t->uv_rect;
+			_area_light_atlas_make_mipmaps(E.key, E.value.uv_rect); // (FellowEngine, decision 0472: a function of its own)
+		}
+	}
+}
 
-			for (int i = 0; i < area_light_atlas.texture_mipmaps.size(); i++) {
-				Vector2i mip_size = area_light_atlas.size / pow(2, i);
-				Vector2i mip_tex_size = uv_rect.size * mip_size;
-				if (MIN(mip_tex_size.x, mip_tex_size.y) < 1) {
-					break; // already too small
-				}
-				Rect2i uv_recti = Rect2i(uv_rect.position * mip_size, uv_rect.size * mip_size);
-				Texture *src_tex = get_texture(E.key);
+// The blurred mipmaps of one texture's place in the area light atlas (its mipmap 0 already copied there).
+void TextureStorage::_area_light_atlas_make_mipmaps(RID p_texture, const Rect2 &p_uv_rect) {
+	CopyEffects *copy_effects = CopyEffects::get_singleton();
+	ERR_FAIL_NULL(copy_effects);
+	Vector<Color> cc;
+	cc.push_back(Color(0, 0, 0, 0));
+	Vector<RID> blur_textures;
+	RID prev_blur_texture;
+	const Rect2 uv_rect = p_uv_rect;
+	for (int i = 0; i < area_light_atlas.texture_mipmaps.size(); i++) {
+		Vector2i mip_size = area_light_atlas.size / pow(2, i);
+		Vector2i mip_tex_size = uv_rect.size * mip_size;
+		if (MIN(mip_tex_size.x, mip_tex_size.y) < 1) {
+			break; // already too small
+		}
+		Rect2i uv_recti = Rect2i(uv_rect.position * mip_size, uv_rect.size * mip_size);
+		Texture *src_tex = get_texture(p_texture);
 
-				if (i == 0 && mip_tex_size.width == src_tex->width && mip_tex_size.height == src_tex->height) {
-					prev_blur_texture = src_tex->rd_texture;
+		if (i == 0 && mip_tex_size.width == src_tex->width && mip_tex_size.height == src_tex->height) {
+			prev_blur_texture = src_tex->rd_texture;
+		} else {
+			RD::TextureFormat tf_blur;
+			tf_blur.format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
+			tf_blur.width = mip_tex_size.width;
+			tf_blur.height = mip_tex_size.height;
+			tf_blur.texture_type = RD::TEXTURE_TYPE_2D;
+			tf_blur.usage_bits = RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT;
+			RID blur_tex = RD::get_singleton()->texture_create(tf_blur, RD::TextureView());
+			blur_textures.push_back(blur_tex);
+
+			if (i == 0) {
+				RID shared_tex = RD::get_singleton()->texture_create_shared_from_slice(RD::TextureView(), blur_tex, 0, 0);
+				Vector<RID> fb_vec;
+				fb_vec.push_back(shared_tex);
+				RID fb = RD::get_singleton()->framebuffer_create(fb_vec);
+				RD::DrawListID rescale_draw_list = RD::get_singleton()->draw_list_begin(fb, RD::DRAW_CLEAR_ALL, cc);
+				copy_effects->copy_to_atlas_fb(src_tex->rd_texture, fb, Rect2(Vector2(0.0, 0.0), Vector2(1.0, 1.0)), rescale_draw_list);
+				RD::get_singleton()->draw_list_end();
+				prev_blur_texture = blur_tex;
+
+			} else {
+				const AreaLightAtlas::MipMap &mm = area_light_atlas.texture_mipmaps[i];
+				Rect2i copy_rect = Rect2i(Vector2i(0, 0), mip_tex_size);
+
+				if (RendererSceneRenderRD::get_singleton()->_render_buffers_can_be_storage()) {
+					copy_effects->gaussian_blur(prev_blur_texture, blur_tex, copy_rect, mip_tex_size, true);
 				} else {
-					RD::TextureFormat tf_blur;
-					tf_blur.format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
-					tf_blur.width = mip_tex_size.width;
-					tf_blur.height = mip_tex_size.height;
-					tf_blur.texture_type = RD::TEXTURE_TYPE_2D;
-					tf_blur.usage_bits = RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT;
-					RID blur_tex = RD::get_singleton()->texture_create(tf_blur, RD::TextureView());
-					blur_textures.push_back(blur_tex);
-
-					if (i == 0) {
-						RID shared_tex = RD::get_singleton()->texture_create_shared_from_slice(RD::TextureView(), blur_tex, 0, 0);
-						Vector<RID> fb_vec;
-						fb_vec.push_back(shared_tex);
-						RID fb = RD::get_singleton()->framebuffer_create(fb_vec);
-						RD::DrawListID rescale_draw_list = RD::get_singleton()->draw_list_begin(fb, RD::DRAW_CLEAR_ALL, cc);
-						copy_effects->copy_to_atlas_fb(src_tex->rd_texture, fb, Rect2(Vector2(0.0, 0.0), Vector2(1.0, 1.0)), rescale_draw_list);
-						RD::get_singleton()->draw_list_end();
-						prev_blur_texture = blur_tex;
-
-					} else {
-						const AreaLightAtlas::MipMap &mm = area_light_atlas.texture_mipmaps[i];
-						Rect2i copy_rect = Rect2i(Vector2i(0, 0), mip_tex_size);
-
-						if (RendererSceneRenderRD::get_singleton()->_render_buffers_can_be_storage()) {
-							copy_effects->gaussian_blur(prev_blur_texture, blur_tex, copy_rect, mip_tex_size, true);
-						} else {
-							copy_effects->gaussian_blur_raster(prev_blur_texture, blur_tex, copy_rect, mip_tex_size);
-						}
-
-						copy_effects->copy_to_fb_rect(blur_tex, mm.fb, uv_recti, false, false, false, false, RID(), false, false, true);
-						prev_blur_texture = blur_tex;
-					}
+					copy_effects->gaussian_blur_raster(prev_blur_texture, blur_tex, copy_rect, mip_tex_size);
 				}
-			}
-			for (int i = 0; i < blur_textures.size(); i++) { // start at one, don't free original texture
-				RD::get_singleton()->free_rid(blur_textures[i]);
+
+				copy_effects->copy_to_fb_rect(blur_tex, mm.fb, uv_recti, false, false, false, false, RID(), false, false, true);
+				prev_blur_texture = blur_tex;
 			}
 		}
+	}
+	for (int i = 0; i < blur_textures.size(); i++) { // start at one, don't free original texture
+		RD::get_singleton()->free_rid(blur_textures[i]);
+	}
+}
+
+// FellowEngine (decision 0472, area_light_atlas/dynamic_textures): the area light atlas's proxy textures — a
+// ViewportTexture (a screen's picture lighting the room), an AnimatedTexture — copied into their places again before
+// each view's 3D render, and their places' blurred mipmaps made again as when the atlas is made; stock copies a texture
+// only when the atlas is made. A proxy whose size changed has the atlas made again.
+void TextureStorage::fellow_update_dynamic_area_light_atlas() {
+	if (!area_light_atlas.fellow_has_dynamic || area_light_atlas.dirty || !Fellow::area_light_atlas_dynamic_textures() || area_light_atlas.texture_mipmaps.is_empty()) {
+		return;
+	}
+	CopyEffects *copy_effects = CopyEffects::get_singleton();
+	ERR_FAIL_NULL(copy_effects);
+	LocalVector<RID> items;
+	for (const KeyValue<RID, AreaLightAtlas::Texture> &E : area_light_atlas.textures) {
+		if (!E.value.fellow_dynamic) {
+			continue;
+		}
+		const Texture *src_tex = get_texture(E.key);
+		if (!src_tex || src_tex->rd_texture.is_null() || !RD::get_singleton()->texture_is_valid(src_tex->rd_texture)) {
+			continue;
+		}
+		if (Size2i(src_tex->width, src_tex->height) != E.value.fellow_size) {
+			area_light_atlas.dirty = true; // (resized: the atlas made again, now)
+			update_area_light_atlas();
+			return;
+		}
+		items.push_back(E.key);
+	}
+	if (items.is_empty()) {
+		return;
+	}
+	const AreaLightAtlas::MipMap &mm0 = area_light_atlas.texture_mipmaps[0];
+	RD::DrawListID draw_list = RD::get_singleton()->draw_list_begin(mm0.fb); // (the rest of the atlas kept)
+	for (const RID &rid : items) {
+		copy_effects->copy_to_atlas_fb(get_texture(rid)->rd_texture_srgb, mm0.fb, area_light_atlas.textures[rid].uv_rect, draw_list);
+	}
+	RD::get_singleton()->draw_list_end();
+	for (const RID &rid : items) {
+		_area_light_atlas_make_mipmaps(rid, area_light_atlas.textures[rid].uv_rect);
 	}
 }
 

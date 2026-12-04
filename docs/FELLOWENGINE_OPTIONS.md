@@ -1870,6 +1870,10 @@ AnimatedTexture. Each is copied into the decal atlas, with its mipmaps, before e
 picture: Godot draws a viewport's SubViewports before it); stock copies such textures once, when the atlas is made. The
 volumetric fog and the GI take them too (decisions 0468, 0469). Off: as stock. Directional lights have no projector.
 
+`area_light_atlas/dynamic_textures` (on; milestone 320, decision 0472): an AreaLight3D's `area_texture` may be a
+ViewportTexture or an AnimatedTexture too, copied into the area light atlas with its blurred mipmaps before each view's
+3D render: a screen lights the room with its picture. Off: as stock (copied once).
+
 ## Options that change the image (off by default)
 
 | setting | what it does | image cost | record |

@@ -344,6 +344,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/lights/projectors_in_fog", true); // decision 0468 (changes the image)
 	GLOBAL_DEF("rendering/fellow/lights/projectors_in_gi", true); // decision 0469 (changes the image)
 	GLOBAL_DEF("rendering/fellow/decal_atlas/dynamic_textures", true); // decision 0471 (light functions: ViewportTexture projectors)
+	GLOBAL_DEF("rendering/fellow/area_light_atlas/dynamic_textures", true); // decision 0472 (a screen's picture lighting the room)
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/debug/cluster_verify", PROPERTY_HINT_ENUM, "Off,Verify,Verify With Negative Control"), 0);
 	GLOBAL_DEF("rendering/fellow/debug/cluster_keep_depth_words", false);
 	GLOBAL_DEF("rendering/fellow/lights/fields_early", true);

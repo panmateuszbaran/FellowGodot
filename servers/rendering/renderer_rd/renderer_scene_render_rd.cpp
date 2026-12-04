@@ -1642,6 +1642,7 @@ void RendererSceneRenderRD::render_scene(const Ref<RenderSceneBuffers> &p_render
 
 	if (p_reflection_probe.is_null()) {
 		texture_storage->fellow_update_dynamic_decal_atlas(); // FellowEngine (decision 0471): ViewportTexture projectors
+		texture_storage->fellow_update_dynamic_area_light_atlas(); // FellowEngine (decision 0472): ViewportTexture area lights
 	}
 
 	// setup scene data

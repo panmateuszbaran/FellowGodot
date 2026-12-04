@@ -6,10 +6,13 @@ extends SceneTree
 # pattern B (a checker); pictures saved at the frames listed.
 #   godot --path benchmarks/tools/light_function -s light_function.gd --resolution 640x360 --fixed-fps 60 --
 #         --mode=image|viewport|animated [--light=spot|omni] [--switch=60] [--capture=50,61,62,80] --out=<prefix>
-#         (<prefix>_<frame>.png); rendering/fellow/decal_atlas/dynamic_textures as the project has it (--dynamic=0: off)
+#         (<prefix>_<frame>.png); rendering/fellow/decal_atlas/dynamic_textures and area_light_atlas/dynamic_textures as
+#         the project has them (--dynamic=0: off)
 # --mode=image: an ImageTexture of the pattern, replaced at the switch (the reference); viewport: a 128 x 128
 # SubViewport drawing the pattern with a TextureRect (nearest filter); animated: an AnimatedTexture of the two patterns,
-# its frame set at the switch.
+# its frame set at the switch. --light=area (milestone 320, decision 0472): an AreaLight3D of 1.6 x 1 m standing on the
+# floor's far side facing the camera — a screen — its area_texture the pattern (the area light atlas, its blurred
+# mipmaps read by the lit surfaces' roughness).
 const SIZE := 128
 
 var _mode := "image"
@@ -57,6 +60,7 @@ func _init() -> void:
 			_out = a.substr(6)
 		elif a == "--dynamic=0":
 			ProjectSettings.set_setting("rendering/fellow/decal_atlas/dynamic_textures", false)
+			ProjectSettings.set_setting("rendering/fellow/area_light_atlas/dynamic_textures", false)
 	_a = _pattern(false)
 	_b = _pattern(true)
 
@@ -105,6 +109,17 @@ func _init() -> void:
 	else:
 		projector = _a
 
+	if _kind == "area":
+		var al := AreaLight3D.new()
+		al.area_size = Vector2(1.6, 1.0)
+		al.area_range = 20.0
+		al.area_texture = projector
+		_light = al
+		_light.position = Vector3(0, 0.8, -2.5)
+		_light.rotation = Vector3(0, PI, 0) # (lighting towards +Z, the camera's side)
+		_light.light_energy = 30.0
+		get_root().add_child(_light)
+		return
 	if _kind == "omni":
 		var ol := OmniLight3D.new()
 		ol.omni_range = 20.0
@@ -131,6 +146,8 @@ func _process(_d: float) -> bool:
 			_rect.texture = _b
 		elif _mode == "animated":
 			_anim.current_frame = 1
+		elif _kind == "area":
+			(_light as AreaLight3D).area_texture = _b
 		else:
 			_light.light_projector = _b
 	if _frames in _captures:
