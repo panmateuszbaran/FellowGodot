@@ -91,7 +91,7 @@ public:
 	static constexpr uint32_t LOCAL_BUFFER_SIZE = sizeof(LocalHeader) + LOCAL_MAX_MAPS * sizeof(LocalMap) + LOCAL_MAX_MAPS * LOCAL_MAP_ENTRIES * 4;
 	static constexpr uint32_t LOCAL_REQUEST_WORDS = LOCAL_MAX_MAPS * LOCAL_MAP_WORDS;
 	struct LocalPass { // std140: FellowVSMPass (binding 59) of a local map's pass
-		uint32_t drawn_bit[4] = {};
+		uint32_t drawn_bit[4] = {}; // x: the pages the pass draws (milestone 312: Fellow::VSM_ENTRY_STATIC_DRAWN, _DRAWN)
 		int32_t local[4] = {}; // x 1, y the map, z the mip
 		float params[4] = {}; // x the map's tan_half
 	};
@@ -120,13 +120,13 @@ private:
 	RID request_buffer;
 	RID clear_buffer;
 	uint32_t clear_capacity = 0;
-	RID copy_buffer;
-	uint32_t copy_capacity = 0;
+	RID copy_buffers[2]; // the sun's map's list, the local maps' (milestone 312)
+	uint32_t copy_capacity[2] = {};
 	RID pass_buffers[2]; // the passes' drawn bit: the static layers', the pages read's
 	RID dummy_pool; // 1 x 1, for the passes that do not read the pool
 	RID dummy_requests; // milestone 262: binding 60 of the passes that do not mark pages
 	RID empty_framebuffer; // the passes' (no attachments)
-	uint32_t copy_count = 0;
+	uint32_t copy_count[2] = {};
 	RID local_buffer; // milestone 308
 	RID local_request_buffer;
 	LocalVector<RID> local_pass_buffers;
@@ -141,10 +141,10 @@ public:
 	void upload(const Header &p_header, const uint32_t *p_table, uint32_t p_levels);
 	// Empties the pool's physical pages p_pages (before they are drawn again).
 	void clear_pages(RID p_pool, uint32_t p_pool_pages, const LocalVector<uint32_t> &p_pages);
-	// The list of pages copy_pages() copies (uploaded before the frame's shadow passes).
-	void set_copy_list(const LocalVector<uint32_t> &p_pages);
+	// The list of pages copy_pages() copies (uploaded before the frame's shadow passes; p_local: the local maps').
+	void set_copy_list(const LocalVector<uint32_t> &p_pages, bool p_local = false);
 	// The static layers of the pages set_copy_list() named, copied into the pool read.
-	void copy_pages(RID p_pool_static, RID p_pool_read, uint32_t p_pool_pages);
+	void copy_pages(RID p_pool_static, RID p_pool_read, uint32_t p_pool_pages, bool p_local = false);
 	// A pass's drawn bit (binding 59 of its render pass uniform set): p_dynamic the pages read's, else the static layers'.
 	RID get_pass_buffer(bool p_dynamic);
 	// Marks the pages the depth buffer's pixels look up (with this frame's header), into the request buffer.
@@ -158,8 +158,9 @@ public:
 
 	// Milestone 308 (decision 0459): the local maps.
 	RID get_local_buffer();
-	// (milestone 311: a map's table uploaded only where p_tables[i] is not null)
-	void upload_local(const LocalHeader &p_header, const LocalMap *p_maps, const uint32_t *const *p_tables, int p_count);
+	// (milestone 311: a map's table uploaded only where p_tables[i] is not null; milestone 312: only its entries
+	// p_ranges[i][0] to p_ranges[i][1] (excluded), all of them without p_ranges)
+	void upload_local(const LocalHeader &p_header, const LocalMap *p_maps, const uint32_t *const *p_tables, const uint32_t (*p_ranges)[2], int p_count);
 	// A local pass's buffer for binding 59 (one per pass of the frame, p_index), its content set.
 	RID get_local_pass_buffer(uint32_t p_index, const LocalPass &p_pass);
 	RID get_local_pass_buffer_rid(uint32_t p_index) const { return p_index < local_pass_buffers.size() ? local_pass_buffers[p_index] : RID(); }

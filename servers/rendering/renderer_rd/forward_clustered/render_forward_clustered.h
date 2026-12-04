@@ -571,6 +571,7 @@ private:
 			float fellow_clamp_max = 0.9999f; // 1: a positional face copied as it is (decision 0373)
 			uint8_t fellow_vsm = 0; // decision 0396: a pass into the virtual shadow map's static layers (1) or pages read (2); decision 0459: a spot light's map's pass 3 + k (its buffer k)
 			bool fellow_vsm_copy = false; // (with fellow_copy) the static layers copied into the pages read
+			bool fellow_vsm_copy_local = false; // (with fellow_vsm_copy) the local maps' (milestone 312, decision 0463)
 
 			// FellowEngine mesh clusters: world-space planes of the shadow camera's volume (no near plane when casters
 			// are pancaked).
@@ -1558,7 +1559,8 @@ private:
 	// Decision 0459: spot lights' virtual maps.
 	const Fellow::VSMLocalFrame *fellow_vsm_local_frame = nullptr;
 	bool fellow_vsm_local_active = false;
-	RID fellow_vsm_local_pool;
+	RID fellow_vsm_local_pool; // the pages read
+	RID fellow_vsm_local_pool_static; // milestone 312 (decision 0463): the static layers
 	HashMap<ObjectID, FellowVSMPool> fellow_vsm_local_pools;
 	LocalVector<RID> fellow_vsm_local_slot_lights; // the light instances given a map by the last frame set
 	Callable fellow_vsm_local_pending; // decision 0461: the requests read back after the transparent pass

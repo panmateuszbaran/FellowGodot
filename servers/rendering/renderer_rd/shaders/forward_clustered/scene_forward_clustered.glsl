@@ -1291,6 +1291,24 @@ float fellow_vsm_local_bilinear(uint p_base, int p_m, vec2 p_uv, float p_inv_ref
 	vec2 tc = p_uv * float(8192 >> p_m) - 0.5;
 	ivec2 i0 = ivec2(floor(tc));
 	vec2 f = tc - vec2(i0);
+	int res = 8192 >> p_m;
+	if (all(greaterThanEqual(i0, ivec2(0))) && all(lessThan(i0, ivec2(res - 1))) && all(notEqual(i0 & 127, ivec2(127)))) {
+		// Milestone 312 (decision 0463): the four texels in one page (all but a page's last row and column) gathered with
+		// one lookup of the table — the same texels as below.
+		int side = 64 >> p_m;
+		ivec2 pg = i0 >> 7;
+		uint e = fellow_vsm_local.table[p_base + uint(fellow_vsm_mip_offset[p_m] + pg.y * side + pg.x)];
+		if (e == 0u) {
+			return -1.0;
+		}
+		uint phys = (e & 0x00ffffffu) - 1u;
+		uint pool_pages = fellow_vsm_local.header.pool_pages;
+		ivec2 pt = ivec2(int(phys % pool_pages), int(phys / pool_pages)) * 128 + (i0 & 127);
+		// (x: (0, 1), y: (1, 1), z: (1, 0), w: (0, 0) from pt)
+		uvec4 g = textureGather(usampler2D(fellow_vsm_local_pool, SAMPLER_NEAREST_CLAMP), (vec2(pt) + 1.0) / float(pool_pages * 128u), 0);
+		vec4 lit = vec4(lessThanEqual(uintBitsToFloat(g), vec4(p_inv_ref)));
+		return mix(mix(lit.w, lit.z, f.x), mix(lit.x, lit.y, f.x), f.y);
+	}
 	float lit[4];
 	for (int k = 0; k < 4; k++) {
 		float s = fellow_vsm_local_texel(p_base, p_m, i0 + ivec2(k & 1, k >> 1));
@@ -5089,7 +5107,7 @@ void fragment_shader(in SceneData scene_data) {
 	if (fellow_vsm_pass.local.x != 0) {
 		// Milestone 308 (decision 0459): a spot light's map. The pass's camera is the light's (its projection a rectangle of
 		// one mip's pages): this fragment's texel from its direction, 1 / its depth along the light into the texel's page
-		// where the page is drawn this frame.
+		// where the page is drawn this frame by passes of this kind (decision 0463: its static layer, or the page read).
 		float fellow_d = -vertex_interp.z;
 		int fellow_mip = fellow_vsm_pass.local.z;
 		int fellow_side = 64 >> fellow_mip;
@@ -5098,7 +5116,7 @@ void fragment_shader(in SceneData scene_data) {
 		if (fellow_d > 0.0 && all(greaterThanEqual(fellow_page, ivec2(0))) && all(lessThan(fellow_page, ivec2(fellow_side)))) {
 			const int fellow_mip_offset[7] = int[](0, 4096, 5120, 5376, 5440, 5456, 5460);
 			uint fellow_entry = fellow_vsm_local.table[uint(fellow_vsm_pass.local.y) * 5461u + uint(fellow_mip_offset[fellow_mip] + fellow_page.y * fellow_side + fellow_page.x)];
-			if ((fellow_entry & (1u << 29)) != 0u) {
+			if ((fellow_entry & fellow_vsm_pass.drawn_bit.x) != 0u) {
 				uint fellow_phys = (fellow_entry & 0x00ffffffu) - 1u;
 				uint fellow_pool_pages = fellow_vsm_local.header.pool_pages;
 				ivec2 fellow_pt = ivec2(int(fellow_phys % fellow_pool_pages), int(fellow_phys / fellow_pool_pages)) * 128 + (fellow_texel & 127);

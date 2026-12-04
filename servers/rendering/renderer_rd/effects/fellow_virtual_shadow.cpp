@@ -48,7 +48,7 @@ FellowVirtualShadow::~FellowVirtualShadow() {
 	if (empty_framebuffer.is_valid() && rd->framebuffer_is_valid(empty_framebuffer)) {
 		rd->free_rid(empty_framebuffer);
 	}
-	for (RID *rid : { &buffer, &request_buffer, &clear_buffer, &copy_buffer, &dummy_pool, &dummy_requests, &pass_buffers[0], &pass_buffers[1], &local_buffer, &local_request_buffer }) {
+	for (RID *rid : { &buffer, &request_buffer, &clear_buffer, &copy_buffers[0], &copy_buffers[1], &dummy_pool, &dummy_requests, &pass_buffers[0], &pass_buffers[1], &local_buffer, &local_request_buffer }) {
 		if (rid->is_valid()) {
 			rd->free_rid(*rid);
 		}
@@ -158,24 +158,27 @@ void FellowVirtualShadow::clear_pages(RID p_pool, uint32_t p_pool_pages, const L
 	rd->draw_command_end_label();
 }
 
-void FellowVirtualShadow::set_copy_list(const LocalVector<uint32_t> &p_pages) {
-	copy_count = p_pages.size();
+void FellowVirtualShadow::set_copy_list(const LocalVector<uint32_t> &p_pages, bool p_local) {
+	const int k = p_local ? 1 : 0;
+	copy_count[k] = p_pages.size();
 	if (p_pages.is_empty()) {
 		return;
 	}
 	RD *rd = RD::get_singleton();
-	if (copy_capacity < p_pages.size()) {
-		if (copy_buffer.is_valid()) {
-			rd->free_rid(copy_buffer);
+	if (copy_capacity[k] < p_pages.size()) {
+		if (copy_buffers[k].is_valid()) {
+			rd->free_rid(copy_buffers[k]);
 		}
-		copy_capacity = MAX(1024u, Math::nearest_power_of_2_templated(p_pages.size()));
-		copy_buffer = rd->storage_buffer_create(copy_capacity * 4);
+		copy_capacity[k] = MAX(1024u, Math::nearest_power_of_2_templated(p_pages.size()));
+		copy_buffers[k] = rd->storage_buffer_create(copy_capacity[k] * 4);
 	}
-	rd->buffer_update(copy_buffer, 0, p_pages.size() * 4, p_pages.ptr());
+	rd->buffer_update(copy_buffers[k], 0, p_pages.size() * 4, p_pages.ptr());
 }
 
-void FellowVirtualShadow::copy_pages(RID p_pool_static, RID p_pool_read, uint32_t p_pool_pages) {
-	if (copy_count == 0) {
+void FellowVirtualShadow::copy_pages(RID p_pool_static, RID p_pool_read, uint32_t p_pool_pages, bool p_local) {
+	const int k = p_local ? 1 : 0;
+	const uint32_t count = copy_count[k];
+	if (count == 0) {
 		return;
 	}
 	_compile();
@@ -185,17 +188,17 @@ void FellowVirtualShadow::copy_pages(RID p_pool_static, RID p_pool_read, uint32_
 	ClearPush push;
 	memset(&push, 0, sizeof(push));
 	push.pool_pages = p_pool_pages;
-	push.count = copy_count;
+	push.count = count;
 	rd->draw_command_begin_label("FellowEngine VSM Copy Pages");
 	RID shader_rd = shader.version_get_shader(shader_version, 2);
 	RD::ComputeListID list = rd->compute_list_begin();
 	rd->compute_list_bind_compute_pipeline(list, pipelines[2]);
 	RD::Uniform u_static(RD::UNIFORM_TYPE_IMAGE, 0, p_pool_static);
-	RD::Uniform u_list(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, copy_buffer);
+	RD::Uniform u_list(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, copy_buffers[k]);
 	RD::Uniform u_read(RD::UNIFORM_TYPE_IMAGE, 2, p_pool_read);
 	rd->compute_list_bind_uniform_set(list, uniform_set_cache->get_cache(shader_rd, 0, u_static, u_list, u_read), 0);
 	rd->compute_list_set_push_constant(list, &push, sizeof(push));
-	rd->compute_list_dispatch(list, PAGE / 8, PAGE / 8, copy_count);
+	rd->compute_list_dispatch(list, PAGE / 8, PAGE / 8, count);
 	rd->compute_list_end();
 	rd->draw_command_end_label();
 }
@@ -281,7 +284,7 @@ RID FellowVirtualShadow::get_local_buffer() {
 	return local_buffer;
 }
 
-void FellowVirtualShadow::upload_local(const LocalHeader &p_header, const LocalMap *p_maps, const uint32_t *const *p_tables, int p_count) {
+void FellowVirtualShadow::upload_local(const LocalHeader &p_header, const LocalMap *p_maps, const uint32_t *const *p_tables, const uint32_t (*p_ranges)[2], int p_count) {
 	RID b = get_local_buffer();
 	RD *rd = RD::get_singleton();
 	rd->buffer_update(b, 0, sizeof(LocalHeader), &p_header);
@@ -289,8 +292,10 @@ void FellowVirtualShadow::upload_local(const LocalHeader &p_header, const LocalM
 		rd->buffer_update(b, sizeof(LocalHeader), p_count * sizeof(LocalMap), p_maps);
 		const uint32_t tables = sizeof(LocalHeader) + LOCAL_MAX_MAPS * sizeof(LocalMap);
 		for (int i = 0; i < p_count; i++) {
-			if (p_tables[i] != nullptr) {
-				rd->buffer_update(b, tables + i * LOCAL_MAP_ENTRIES * 4, LOCAL_MAP_ENTRIES * 4, p_tables[i]);
+			const uint32_t from = p_ranges != nullptr ? MIN(p_ranges[i][0], uint32_t(LOCAL_MAP_ENTRIES)) : 0;
+			const uint32_t to = p_ranges != nullptr ? MIN(p_ranges[i][1], uint32_t(LOCAL_MAP_ENTRIES)) : LOCAL_MAP_ENTRIES;
+			if (p_tables[i] != nullptr && to > from) {
+				rd->buffer_update(b, tables + (i * LOCAL_MAP_ENTRIES + from) * 4, (to - from) * 4, p_tables[i] + from);
 			}
 		}
 	}

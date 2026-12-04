@@ -1301,16 +1301,26 @@ public:
 		uint64_t last_frame = 0; // last assigned to a light
 		LocalVector<uint32_t> phys; // per page (Fellow::VSM_LOCAL_MAP_ENTRIES): the physical page + 1, 0 none
 		LocalVector<uint64_t> asked; // per page: the frame of the latest requests that asked for it
-		LocalVector<uint8_t> drawn; // per page: drawn at least once (looked up)
-		LocalVector<uint8_t> dirty; // per page: to draw (a new page, a caster over it changed)
-		LocalVector<Rect2> dynamic_prev; // dynamic casters' boxes (texture space) last frame
+		LocalVector<uint8_t> drawn; // per page: its page read made at least once (looked up)
+		LocalVector<uint8_t> dirty; // per page: its static layer to draw (1: a new page, a static caster over it changed; 2: drawn this frame)
+		// Milestone 312 (decision 0463): static layers and pages read, as the sun's map.
+		LocalVector<uint8_t> static_ok; // per page: its static layer drawn (the static pool holds it)
+		LocalVector<uint32_t> remake_stamp; // per page: the frame (low bits) it was last marked to make again
+		LocalVector<uint16_t> remake; // the frame's pages to make again: dynamic casters over them now or last frame
+		LocalVector<uint16_t> touched; // the entries whose table carries a frame's bits (made again, or their static layer drawn)
+		HashMap<RenderGeometryInstance *, Rect2> dynamic_prev; // dynamic casters' boxes (texture space) last frame
 		// Milestone 311 (decision 0462): counts kept as pages change, so a map at rest costs no pass over its pages.
 		uint32_t missing = 0; // pages the latest requests asked for that are not resident
-		uint32_t dirty_count = 0; // resident pages to draw
+		uint32_t dirty_count = 0; // resident pages whose static layer is to draw
 		uint32_t resident = 0;
-		bool table_changed = true; // its table differs from last frame's (a page drawn now or last frame, one evicted)
-		bool drew_last = false;
+		bool table_changed = true; // its table to make again whole (a new map, a page evicted)
 		LocalVector<uint32_t> table; // the frame's table (Fellow::VSMLocalMap::table)
+	};
+	struct FellowVSMLocalMotion { // milestone 312 (decision 0463): a light's moves
+		Transform3D xf;
+		uint64_t moved = 0; // the last frame it moved
+		uint32_t streak = 0; // the frames in a row it moved, to then
+		uint64_t seen = 0;
 	};
 	struct FellowVSMLocalState {
 		uint32_t state_id = 0;
@@ -1322,6 +1332,7 @@ public:
 		LocalVector<uint32_t> free_phys;
 		FellowVSMLocalMapState maps[Fellow::VSM_LOCAL_MAX_MAPS];
 		LocalVector<PagedArray<RenderGeometryInstance *> *> pass_lists;
+		HashMap<RID, FellowVSMLocalMotion> motion; // by light instance
 	};
 	HashMap<RID, FellowVSMLocalState *> fellow_vsm_local_states; // by viewport
 	Fellow::VSMLocalFrame fellow_vsm_local_frame;

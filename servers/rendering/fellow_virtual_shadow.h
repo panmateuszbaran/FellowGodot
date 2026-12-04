@@ -355,7 +355,9 @@ struct VSMLocalMap {
 	float range = 1.0f;
 	int face = -1; // -1 a spot light's map; 0-5 an omni light's face (+X, -X, +Y, -Y, +Z, -Z in the light's space)
 	float light_size = 0.0f; // decision 0461: the light's radius times its shadow blur (soft shadows), else 0
-	LocalVector<uint32_t> table; // VSM_LOCAL_MAP_ENTRIES: 0 none, else the physical page + 1 (| VSM_ENTRY_DRAWN)
+	// VSM_LOCAL_MAP_ENTRIES: 0 none, else the physical page + 1 (| VSM_ENTRY_STATIC_DRAWN: its static layer drawn this
+	// frame; | VSM_ENTRY_DRAWN: its dynamic casters drawn over the page read this frame, milestone 312)
+	LocalVector<uint32_t> table;
 };
 
 struct VSMLocalFrame {
@@ -366,15 +368,20 @@ struct VSMLocalFrame {
 	float lod_bias = 0.0f;
 	VSMLocalMap maps[VSM_LOCAL_MAX_MAPS];
 	int map_count = 0;
-	LocalVector<uint32_t> clear_pages; // physical pages drawn this frame (emptied before)
+	// Milestone 312 (decision 0463): as the sun's map, each physical page has a static layer (the static pool) and the
+	// page read; the static passes draw the static casters into the static layers, the pages made again are copied from
+	// them, then the dynamic passes draw the dynamic casters over the copies.
+	LocalVector<uint32_t> clear_pages; // physical pages whose static layer is drawn this frame (emptied before)
+	LocalVector<uint32_t> copy_pages; // physical pages made again this frame (their static layer copied, then drawn over)
 	struct Pass {
 		int map = 0;
 		int mip = 0;
+		bool dynamic = false; // into the pages read (the dynamic casters), else into the static layers
 		int32_t page_min[2] = {};
 		int32_t page_max[2] = {}; // inclusive
 		PagedArray<RenderGeometryInstance *> *instances = nullptr;
 	};
-	LocalVector<Pass> passes;
+	LocalVector<Pass> passes; // the static passes, then the dynamic ones
 	uint32_t resident = 0;
 	uint32_t drawn = 0;
 };
@@ -446,6 +453,12 @@ struct VSMLocalStats {
 	SafeNumeric<uint64_t> requested;
 	SafeNumeric<uint64_t> draws; // casters drawn by the passes (one per pass a caster is in)
 	SafeNumeric<uint64_t> update_usec;
+	// Milestone 312 (decision 0463), the last frame:
+	SafeNumeric<uint64_t> drawn_static; // pages whose static layer was drawn
+	SafeNumeric<uint64_t> remade; // pages made again for their dynamic casters
+	SafeNumeric<uint64_t> static_draws; // casters drawn by the static passes
+	SafeNumeric<uint64_t> dynamic_draws; // by the dynamic passes
+	SafeNumeric<uint64_t> movers; // dynamic casters in the maps
 };
 
 inline VSMLocalStats &vsm_local_stats() {

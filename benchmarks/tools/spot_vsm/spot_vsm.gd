@@ -7,7 +7,9 @@ extends SceneTree
 #         [--frames=40] [--soft=1: the light sized 0.2 m] [--move=1: the ball moves] [--two=1: a second spot light]
 #         [--energy=<multiplier>] [--omni=1: an omni light 3.2 m over the floor in place of the spot light, and a row of poles whose shadows
 #         cross its cube's faces (milestone 309, decision 0460; --view=seam looks at them)]
-#         --out=<png>
+#         --out=<png> [--perf=<frames>: the viewport's mean GPU time over that many frames after --frames, printed]
+#         [--orbit=1: the ball circles over the lattice, a dynamic caster in the light every frame (milestone 312)]
+#         [--movelight=1: the light wanders by a few centimetres every frame, as a fire's light (milestone 312)]
 # --mode=ball (milestone 310, decision 0461): the soft shadows' reference — 64 lights without a size spread through the
 # light's ball (radius 0.2 m), each 1/64 of its energy, their shadows from the atlas (16384, 64 shadows of 2048). With
 # --omni=1 the omni lights' paraboloids lose much of the lattice's 2 cm bars at 2048 texels: compare shadow factors (an
@@ -27,6 +29,13 @@ var _downspot := false
 var _noshadow := false
 var _batch := -1
 var _nolight := false
+var _perf := 0 # (milestone 312: frames whose GPU time is averaged after --frames)
+var _orbit := false
+var _movelight := false
+var _lamp: Node3D
+var _lamp_base := Vector3.ZERO
+var _gpu_sum := 0.0
+var _gpu_n := 0
 var _energy := 1.0 # (a multiplier: --energy=0.25 keeps the floor under the omni light below white)
 var _ball: MeshInstance3D
 func _init() -> void:
@@ -39,6 +48,12 @@ func _init() -> void:
 			_mode = a.substr(7)
 		elif a.begins_with("--view="):
 			view = a.substr(7)
+		elif a.begins_with("--perf="):
+			_perf = int(a.substr(7))
+		elif a == "--orbit=1":
+			_orbit = true
+		elif a == "--movelight=1":
+			_movelight = true
 		elif a.begins_with("--frames="):
 			_n = int(a.substr(9))
 		elif a == "--soft=1":
@@ -149,6 +164,7 @@ func _init() -> void:
 			ol.light_size = 0.2 if (soft and count == 1) else 0.0
 			ol.position = Vector3(0.4, 3.2, -1.6) + off
 			root3d.add_child(ol)
+			_lamp = ol
 		else:
 			var sl := SpotLight3D.new()
 			sl.spot_range = 20.0
@@ -159,6 +175,7 @@ func _init() -> void:
 			sl.light_size = 0.2 if (soft and count == 1) else 0.0
 			root3d.add_child(sl)
 			sl.look_at_from_position(Vector3(0.3, 6.0, 4.0) + off, Vector3(0, 0, -3.0) + off)
+			_lamp = sl
 	if _two:
 		var s2 := SpotLight3D.new()
 		s2.spot_range = 20.0
@@ -194,9 +211,24 @@ func _process(_d: float) -> bool:
 	_frames += 1
 	if _move:
 		_ball.position = Vector3(2.5 - 0.05 * _frames, 1.0, -1.5)
-	if _frames == _n:
+	elif _orbit:
+		_ball.position = Vector3(1.5 * cos(0.05 * _frames), 1.0, -1.5 + 1.5 * sin(0.05 * _frames))
+	if _movelight and _lamp:
+		if _frames == 1:
+			_lamp_base = _lamp.position
+		_lamp.position = _lamp_base + Vector3(0.03 * sin(_frames * 0.7), 0.02 * sin(_frames * 1.3), 0.03 * cos(_frames * 0.9))
+	if _frames == 2:
+		RenderingServer.viewport_set_measure_render_time(get_root().get_viewport_rid(), true)
+	if _perf > 0 and _frames > _n:
+		# (--perf=N: the viewport's GPU time over N frames after --frames, then the picture)
+		_gpu_sum += RenderingServer.viewport_get_measured_render_time_gpu(get_root().get_viewport_rid())
+		_gpu_n += 1
+		if _gpu_n < _perf:
+			return false
+		print("PERF frames=%d gpu_ms_mean=%.4f" % [_gpu_n, _gpu_sum / _gpu_n])
+	if _frames == _n + _perf:
 		var st: Dictionary = RenderingServer.fellow_get_stats()
-		print("STATS maps=", st.get("shadows_virtual_local_maps"), " resident=", st.get("shadows_virtual_local_resident_pages"), " drawn=", st.get("shadows_virtual_local_drawn_pages"), " passes=", st.get("shadows_virtual_local_passes"), " requested=", st.get("shadows_virtual_local_requested_pages"), " draws=", st.get("shadows_virtual_local_draws"), " update_usec=", st.get("shadows_virtual_local_update_usec"))
+		print("STATS maps=", st.get("shadows_virtual_local_maps"), " resident=", st.get("shadows_virtual_local_resident_pages"), " drawn=", st.get("shadows_virtual_local_drawn_pages"), " passes=", st.get("shadows_virtual_local_passes"), " requested=", st.get("shadows_virtual_local_requested_pages"), " draws=", st.get("shadows_virtual_local_draws"), " update_usec=", st.get("shadows_virtual_local_update_usec"), " static_drawn=", st.get("shadows_virtual_local_drawn_static", 0), " remade=", st.get("shadows_virtual_local_remade", 0), " static_draws=", st.get("shadows_virtual_local_static_draws", 0), " dynamic_draws=", st.get("shadows_virtual_local_dynamic_draws", 0), " movers=", st.get("shadows_virtual_local_movers", 0))
 		get_root().get_texture().get_image().save_png(_out)
 		return true
 	return false

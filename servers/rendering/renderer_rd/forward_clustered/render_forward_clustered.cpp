@@ -5745,6 +5745,7 @@ void RenderForwardClustered::fellow_vsm_local_set_frame(const Fellow::VSMLocalFr
 void RenderForwardClustered::_fellow_vsm_local_begin(RenderDataRD *p_render_data) {
 	fellow_vsm_local_active = false;
 	fellow_vsm_local_pool = RID();
+	fellow_vsm_local_pool_static = RID();
 	const Fellow::VSMLocalFrame *f = fellow_vsm_local_frame;
 	Ref<RenderSceneBuffersRD> rb = p_render_data->render_buffers;
 	const StringName scope = SNAME("fellow_vsm_local");
@@ -5758,17 +5759,21 @@ void RenderForwardClustered::_fellow_vsm_local_begin(RenderDataRD *p_render_data
 			rb->clear_context(scope);
 		}
 		RendererRD::FellowVirtualShadow::LocalHeader h;
-		fellow_vsm->upload_local(h, nullptr, nullptr, 0); // (no map)
+		fellow_vsm->upload_local(h, nullptr, nullptr, nullptr, 0); // (no map)
 		return;
 	}
+	// (milestone 312, decision 0463: the pages read, and the static layers they are made from)
+	const StringName name_static = SNAME("pool_static");
 	const int side = f->pool_pages * Fellow::VSM_PAGE;
-	if (rb->has_texture(scope, name) && rb->get_texture_format(scope, name).width != uint32_t(side)) {
+	if (rb->has_texture(scope, name) && (rb->get_texture_format(scope, name).width != uint32_t(side) || !rb->has_texture(scope, name_static))) {
 		rb->clear_context(scope);
 	}
 	if (!rb->has_texture(scope, name)) {
 		rb->create_texture(scope, name, RD::DATA_FORMAT_R32_UINT, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT, RD::TEXTURE_SAMPLES_1, Size2i(side, side));
+		rb->create_texture(scope, name_static, RD::DATA_FORMAT_R32_UINT, RD::TEXTURE_USAGE_STORAGE_BIT, RD::TEXTURE_SAMPLES_1, Size2i(side, side));
 	}
 	const RID pool = rb->get_texture(scope, name);
+	const RID pool_static = rb->get_texture(scope, name_static);
 
 	// A pool made again (resized buffers) holds nothing: the pages not drawn this frame are not looked up, and the scene
 	// cull starts over.
@@ -5790,8 +5795,8 @@ void RenderForwardClustered::_fellow_vsm_local_begin(RenderDataRD *p_render_data
 		}
 		if (fresh) {
 			for (uint32_t &e : tables[s]) {
-				if (e != 0 && !(e & Fellow::VSM_ENTRY_DRAWN)) {
-					e = 0;
+				if (e != 0 && !(e & Fellow::VSM_ENTRY_STATIC_DRAWN)) {
+					e = 0; // (a page made again from its old static layer would read garbage too)
 					masked = true;
 				}
 			}
@@ -5813,6 +5818,7 @@ void RenderForwardClustered::_fellow_vsm_local_begin(RenderDataRD *p_render_data
 	h.footprint = 2.0f / (MAX(float(CMP_EPSILON), Math::abs(float(proj.columns[1][1]))) * float(MAX(1, size.y)));
 	RendererRD::FellowVirtualShadow::LocalMap maps[Fellow::VSM_LOCAL_MAX_MAPS];
 	const uint32_t *table_ptrs[Fellow::VSM_LOCAL_MAX_MAPS];
+	uint32_t table_ranges[Fellow::VSM_LOCAL_MAX_MAPS][2];
 	const Transform3D &cam = p_render_data->scene_data->cam_transform;
 	// (milestone 311, decision 0462: a table uploaded only when it differs from the one the buffer holds for this view)
 	const bool same_view = fellow_vsm_local_uploaded_for == buffers;
@@ -5821,8 +5827,28 @@ void RenderForwardClustered::_fellow_vsm_local_begin(RenderDataRD *p_render_data
 		const Fellow::VSMLocalMap &fm = f->maps[s];
 		RendererRD::FellowVirtualShadow::LocalMap &lm = maps[s];
 		LocalVector<uint32_t> &held = fellow_vsm_local_uploaded[s];
-		if (same_view && held.size() == tables[s].size() && memcmp(held.ptr(), tables[s].ptr(), tables[s].size() * sizeof(uint32_t)) == 0) {
-			table_ptrs[s] = nullptr;
+		table_ptrs[s] = nullptr;
+		table_ranges[s][0] = 0;
+		table_ranges[s][1] = tables[s].size();
+		if (same_view && held.size() == tables[s].size()) {
+			// (milestone 312: only the entries from the first that differs to the last)
+			const uint32_t n = tables[s].size();
+			const uint32_t *a = held.ptr();
+			const uint32_t *b = tables[s].ptr();
+			uint32_t from = 0;
+			while (from < n && a[from] == b[from]) {
+				from++;
+			}
+			if (from < n) {
+				uint32_t to = n;
+				while (to > from && a[to - 1] == b[to - 1]) {
+					to--;
+				}
+				memcpy(held.ptr() + from, b + from, (to - from) * sizeof(uint32_t));
+				table_ptrs[s] = b;
+				table_ranges[s][0] = from;
+				table_ranges[s][1] = to;
+			}
 		} else {
 			held = tables[s];
 			table_ptrs[s] = tables[s].ptr();
@@ -5844,7 +5870,7 @@ void RenderForwardClustered::_fellow_vsm_local_begin(RenderDataRD *p_render_data
 		lm.texel0 = 2.0f * fm.tan_half / float(Fellow::VSM_LOCAL_PAGES * Fellow::VSM_PAGE);
 		lm.light_size = fm.light_size;
 	}
-	fellow_vsm->upload_local(h, maps, table_ptrs, f->map_count);
+	fellow_vsm->upload_local(h, maps, table_ptrs, table_ranges, f->map_count);
 
 	scene_shader.fellow_enable_vsm_shader_group();
 	if (scene_shader.default_shader_fellow_vsm_rd.is_null()) {
@@ -5852,6 +5878,7 @@ void RenderForwardClustered::_fellow_vsm_local_begin(RenderDataRD *p_render_data
 		ERR_FAIL_COND(scene_shader.default_shader_fellow_vsm_rd.is_null());
 	}
 	fellow_vsm_local_pool = pool;
+	fellow_vsm_local_pool_static = pool_static;
 	fellow_vsm_local_active = true;
 }
 
@@ -5895,7 +5922,7 @@ void RenderForwardClustered::_fellow_vsm_local_readback(const Vector<uint8_t> &p
 // camera, its projection the rectangle of one mip's pages.
 void RenderForwardClustered::_fellow_vsm_local_append_passes(RenderDataRD *p_render_data) {
 	const Fellow::VSMLocalFrame *f = fellow_vsm_local_frame;
-	if (!fellow_vsm_local_active || f == nullptr || f->passes.is_empty()) {
+	if (!fellow_vsm_local_active || f == nullptr || (f->passes.is_empty() && f->copy_pages.is_empty())) {
 		return;
 	}
 	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
@@ -5906,7 +5933,31 @@ void RenderForwardClustered::_fellow_vsm_local_append_passes(RenderDataRD *p_ren
 	}
 	const float lod_distance_multiplier = p_render_data->scene_data->cam_projection.get_lod_multiplier();
 	const uint32_t count = MIN(f->passes.size(), 250u);
-	for (uint32_t pi = 0; pi < count; pi++) {
+	bool copied = false;
+	for (uint32_t pi = 0; pi <= count; pi++) {
+		if (!copied && (pi == count || f->passes[pi].dynamic)) {
+			// Milestone 312 (decision 0463): the pages made again — their static layers (just drawn) copied into the pages
+			// read, before the dynamic casters.
+			copied = true;
+			if (!f->copy_pages.is_empty()) {
+				SceneState::ShadowPass copy_pass;
+				copy_pass.fellow_copy = true;
+				copy_pass.fellow_vsm_copy = true;
+				copy_pass.fellow_vsm_copy_local = true;
+				copy_pass.element_from = 0;
+				copy_pass.element_count = 0;
+				copy_pass.pass_mode = PASS_MODE_SHADOW;
+				copy_pass.lod_distance_multiplier = 0.0;
+				copy_pass.screen_mesh_lod_threshold = 0.0;
+				copy_pass.clear_depth = false;
+				copy_pass.flip_cull = false;
+				copy_pass.uniform_buffer_index = uint32_t(f->pool_pages); // (the pool's pages a side)
+				scene_state.shadow_passes.push_back(copy_pass);
+			}
+		}
+		if (pi == count) {
+			break;
+		}
 		const Fellow::VSMLocalFrame::Pass &pass = f->passes[pi];
 		const Fellow::VSMLocalMap &fm = f->maps[pass.map];
 		const RID base = light_storage->light_instance_get_base_light(fm.light_instance);
@@ -5921,6 +5972,7 @@ void RenderForwardClustered::_fellow_vsm_local_append_passes(RenderDataRD *p_ren
 		proj.set_frustum(real_t(at(pass.page_min[0])), real_t(at(pass.page_max[0] + 1)), real_t(at(pass.page_min[1])), real_t(at(pass.page_max[1] + 1)), real_t(n), real_t(fm.range));
 		const Rect2i rect(0, 0, (pass.page_max[0] - pass.page_min[0] + 1) * Fellow::VSM_PAGE, (pass.page_max[1] - pass.page_min[1] + 1) * Fellow::VSM_PAGE);
 		RendererRD::FellowVirtualShadow::LocalPass lp;
+		lp.drawn_bit[0] = pass.dynamic ? Fellow::VSM_ENTRY_DRAWN : Fellow::VSM_ENTRY_STATIC_DRAWN;
 		lp.local[0] = 1;
 		lp.local[1] = pass.map;
 		lp.local[2] = pass.mip;
@@ -7169,11 +7221,15 @@ void RenderForwardClustered::_pre_opaque_render(RenderDataRD *p_render_data, boo
 		}
 		fellow_vsm->set_copy_list(fellow_vsm_frame->copy_pages);
 	}
-	// Decision 0459: spot lights' maps' pages drawn this frame emptied, then drawn with the shadows.
-	const bool fellow_vsm_local_passes = fellow_vsm_local_active && fellow_vsm_local_frame != nullptr && !fellow_vsm_local_frame->passes.is_empty();
-	if (fellow_vsm_local_active && fellow_vsm_local_frame != nullptr && !fellow_vsm_local_frame->clear_pages.is_empty()) {
-		RENDER_TIMESTAMP("FellowEngine VSM Clear Local Pages");
-		fellow_vsm->clear_pages(fellow_vsm_local_pool, uint32_t(fellow_vsm_local_frame->pool_pages), fellow_vsm_local_frame->clear_pages);
+	// Decision 0459: spot lights' maps' pages drawn this frame emptied, then drawn with the shadows (milestone 312,
+	// decision 0463: the static layers drawn this frame emptied; the pages made again copied from them in the passes).
+	const bool fellow_vsm_local_passes = fellow_vsm_local_active && fellow_vsm_local_frame != nullptr && (!fellow_vsm_local_frame->passes.is_empty() || !fellow_vsm_local_frame->copy_pages.is_empty());
+	if (fellow_vsm_local_active && fellow_vsm_local_frame != nullptr) {
+		if (!fellow_vsm_local_frame->clear_pages.is_empty()) {
+			RENDER_TIMESTAMP("FellowEngine VSM Clear Local Pages");
+			fellow_vsm->clear_pages(fellow_vsm_local_pool_static, uint32_t(fellow_vsm_local_frame->pool_pages), fellow_vsm_local_frame->clear_pages);
+		}
+		fellow_vsm->set_copy_list(fellow_vsm_local_frame->copy_pages, true);
 	}
 
 	bool render_shadows = p_render_data->directional_shadows.size() || p_render_data->shadows.size() || fellow_vsm_passes || fellow_vsm_local_passes;
@@ -9891,7 +9947,11 @@ void RenderForwardClustered::_render_shadow_end() {
 
 	for (SceneState::ShadowPass &shadow_pass : scene_state.shadow_passes) {
 		if (shadow_pass.fellow_copy && shadow_pass.fellow_vsm_copy) {
-			fellow_vsm->copy_pages(fellow_vsm_pool, fellow_vsm_pool_read, shadow_pass.uniform_buffer_index); // decision 0396
+			if (shadow_pass.fellow_vsm_copy_local) {
+				fellow_vsm->copy_pages(fellow_vsm_local_pool_static, fellow_vsm_local_pool, shadow_pass.uniform_buffer_index, true); // decision 0463
+			} else {
+				fellow_vsm->copy_pages(fellow_vsm_pool, fellow_vsm_pool_read, shadow_pass.uniform_buffer_index); // decision 0396
+			}
 			continue;
 		}
 		if (shadow_pass.fellow_copy) {
@@ -11004,9 +11064,12 @@ RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_rend
 		u_local_requests.append_id(colour_pass && fellow_vsm_local_active ? fellow_vsm->get_local_request_buffer() : fellow_vsm->get_dummy_requests());
 		uniforms.push_back(u_local_requests);
 		if (p_fellow_vsm_pass) {
-			// (1: the static layers, pool A; 2: the pages read, pool B; 3 + k: a spot light's map's pass k, decision 0459)
+			// (1: the static layers, pool A; 2: the pages read, pool B; 3 + k: a spot light's map's pass k, decision 0459,
+			// into the local maps' static layers or pages read by its kind, decision 0463)
 			const bool local = p_fellow_vsm_pass >= 3;
-			const RID target = local ? fellow_vsm_local_pool : (p_fellow_vsm_pass == 2 ? fellow_vsm_pool_read : fellow_vsm_pool);
+			const uint32_t local_pass = local ? uint32_t(p_fellow_vsm_pass - 3) : 0;
+			const bool local_dynamic = local && fellow_vsm_local_frame != nullptr && local_pass < fellow_vsm_local_frame->passes.size() && fellow_vsm_local_frame->passes[local_pass].dynamic;
+			const RID target = local ? (local_dynamic ? fellow_vsm_local_pool : fellow_vsm_local_pool_static) : (p_fellow_vsm_pass == 2 ? fellow_vsm_pool_read : fellow_vsm_pool);
 			RD::Uniform u_image;
 			u_image.binding = 58;
 			u_image.uniform_type = RD::UNIFORM_TYPE_IMAGE;

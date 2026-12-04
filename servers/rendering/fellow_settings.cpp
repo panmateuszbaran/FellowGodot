@@ -825,6 +825,11 @@ Dictionary Fellow::get_stats_dictionary() {
 		d["shadows_virtual_local_requested_pages"] = Fellow::vsm_local_stats().requested.get();
 		d["shadows_virtual_local_draws"] = Fellow::vsm_local_stats().draws.get();
 		d["shadows_virtual_local_update_usec"] = Fellow::vsm_local_stats().update_usec.get();
+		d["shadows_virtual_local_drawn_static"] = Fellow::vsm_local_stats().drawn_static.get(); // decision 0463
+		d["shadows_virtual_local_remade"] = Fellow::vsm_local_stats().remade.get();
+		d["shadows_virtual_local_static_draws"] = Fellow::vsm_local_stats().static_draws.get();
+		d["shadows_virtual_local_dynamic_draws"] = Fellow::vsm_local_stats().dynamic_draws.get();
+		d["shadows_virtual_local_movers"] = Fellow::vsm_local_stats().movers.get();
 		d["geometry_cluster_dag_prepare_usec"] = cs.prepare_usec.get(); // decision 0384
 		d["geometry_cluster_dag_parallel_walks"] = cs.parallel_walks.get();
 		d["geometry_cluster_dag_cache_hits"] = cs.cache_hits.get();
