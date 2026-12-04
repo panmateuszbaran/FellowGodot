@@ -35,8 +35,14 @@ darker (61 by more than 8 levels: under the boxes and the red ball on the floor)
 poles' feet), `lights` 1. The lab at 960 × 540 (`spot_vsm.gd --contact=1`, the atlas): the fence's slats each with a
 dark foot, the ball's contact with the floor darker, the poles' bases; no lit face darkened by itself.
 
-RTX: _job m313a_.
+RTX 5070 Ti Laptop (job m313a), the osteria inside at 1080p (its chandelier, four candles, the fire: two of them with
+shadows), the GPU's mean over 600 frames, four runs interleaved (the first of each arm compiling its pipelines left
+out): through the atlas 8.44-9.50 ms → with the contact shadows 9.32-10.04 (+0.6 ms on average); through the virtual
+maps (decision 0463) 11.33-12.32 → 11.63-12.87 (+0.6). The job's frames (inside by day and night, from the door at
+night, without and with) were not looked at yet: the laptop's link dropped before they could be fetched.
 
 ## Decision
 
-KEEP as an option.
+KEEP as an option (off): it changes the image. The cost is the march's 8 depth fetches for every pixel a shadowed
+local light reaches and leaves lit — about 0.6 ms in the osteria. Open: the frames on the RTX; a light's own contact
+length (Unreal's per light) instead of the sun's setting for all.

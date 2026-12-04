@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 313 — contact shadows for omni and spot lights (2026-12-04)
+
+- Decision 0464: `rendering/fellow/post/contact_shadows/local_lights` (off) gives every omni and spot light with
+  shadows decision 0107's screen-space contact shadows: in the opaque colour pass, where the light's shadow leaves
+  light, a march towards it against a copy of the depth pre-pass. Lavapipe: the regression scenes' feet darkened, no
+  lit face shadowed by itself; RTX, the osteria at 1080p: +0.6 ms.
+- The regression suite: a new group `contact_local` (`lights`, `soft_lights`, `spot_shadows`); the lab's `--contact`.
+
 ## Milestone 312 — the local virtual maps' cost on the GPU (2026-12-04)
 
 - Decision 0463: the local virtual maps keep each page's static casters in a static layer of their own (a second pool,
