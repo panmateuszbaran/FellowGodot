@@ -1280,6 +1280,11 @@ float fellow_vsm_local_texel(uint p_base, int p_m, ivec2 p_t) {
 
 // The page under uv at mip p_m asked for (the colour passes' own requests).
 void fellow_vsm_local_ask(uint p_map, int p_m, vec2 p_uv) {
+#ifdef FELLOW_EXP_BIT25
+	// (milestone 312's diagnostics, debug/scene_shader_experiments bit 25, 33554432: no requests from the colour passes —
+	// their atomics take early depth testing from the opaque pass)
+	return;
+#endif
 	int side = 64 >> p_m;
 	ivec2 pg = clamp(ivec2(floor(p_uv * float(side))), ivec2(0), ivec2(side - 1));
 	uint index = p_map * 171u * 32u + uint(fellow_vsm_mip_offset[p_m] + pg.y * side + pg.x);
@@ -1321,7 +1326,8 @@ float fellow_vsm_local_bilinear(uint p_base, int p_m, vec2 p_uv, float p_inv_ref
 }
 
 // Milestone 312's diagnostics (debug/scene_shader_experiments): bit 23 (8388608) no lookup at all (the atlas, the maps
-// still drawn and marked: what the lookup's code costs the colour passes); bit 24 (16777216) its loops not unrolled.
+// still drawn and marked: what the lookup's code costs the colour passes); bit 24 (16777216) its loops not unrolled; bit 25
+// (33554432) no requests from the colour passes (fellow_vsm_local_ask()).
 #ifdef FELLOW_EXP_BIT24
 #extension GL_EXT_control_flow_attributes : require
 #define FELLOW_VSM_LOCAL_LOOP [[dont_unroll]]
