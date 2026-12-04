@@ -196,7 +196,8 @@ private:
 			float radiance_inverse_xform[12];
 
 			uint32_t fellow_vsm_active; // milestone 258: the view's virtual shadow map read for its light
-			uint32_t fellow_vsm_pad[3];
+			uint32_t fellow_projectors; // milestone 316: lights' projectors in the fog (lights/projectors_in_fog)
+			uint32_t fellow_vsm_pad[2];
 		};
 
 		VolumetricFogProcessShaderRD process_shader;
@@ -346,6 +347,7 @@ public:
 		RID sky_uniform_set;
 		RID fellow_vsm_pool_bound; // milestone 258: what the process sets were made with
 		RID fellow_vsm_buffer_bound;
+		RID fellow_projector_atlas_bound; // milestone 316: the decal atlas the process sets were made with
 
 		int last_shadow_filter = -1;
 

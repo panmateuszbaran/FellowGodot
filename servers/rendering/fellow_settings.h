@@ -1175,6 +1175,12 @@ inline bool lights_sun_disk_specular() {
 	return lights_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/sun_disk_specular");
 }
 
+// Decision 0468: omni and spot lights' projectors (IES profiles, FellowIESTexture; any texture) in the volumetric fog, as
+// on surfaces. Changes the image of a scene with projectors and volumetric fog. Read every frame.
+inline bool lights_projectors_in_fog() {
+	return lights_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/projectors_in_fog");
+}
+
 // Decision 0456: an omni or spot light with a size lights a surface's diffuse as a sphere does (N.L above its horizon,
 // a spline across it) in place of stock's N.L + the size term at every angle. Changes the image. Read every frame.
 inline bool lights_sphere_light_diffuse() {

@@ -52,7 +52,8 @@
     "pos_cache",
     "soft_lights",
     "spot_shadows",
-    "ies_lights"
+    "ies_lights",
+    "ies_fog"
    ]
   },
   "stock": {

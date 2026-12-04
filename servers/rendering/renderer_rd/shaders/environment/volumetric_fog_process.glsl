@@ -214,7 +214,7 @@ layout(set = 0, binding = 15, std140) uniform Params {
 	mat3 radiance_inverse_xform;
 
 	uint fellow_vsm_active; // milestone 258: the view's virtual shadow map (fellow_vsm) is in use this frame
-	uint fellow_vsm_pad0;
+	uint fellow_projectors; // milestone 316: lights' projectors in the fog (volumetric_fog/light_projectors)
 	uint fellow_vsm_pad1;
 	uint fellow_vsm_pad2;
 }
@@ -253,6 +253,10 @@ layout(set = 0, binding = 21) uniform texture2D area_light_atlas;
 #define FELLOW_VSM_POOL_BINDING 22
 #define FELLOW_VSM_BUFFER_BINDING 23
 #include "../fellow_vsm_volume_inc.glsl"
+
+// Milestone 316 (decision 0468): omni and spot lights' projectors in the fog (an IES profile's, FellowIESTexture; any
+// texture's), read as the opaque pass reads them (scene_forward_lights_inc.glsl), from the decal atlas's sRGB view.
+layout(set = 0, binding = 24) uniform texture2D fellow_projector_atlas;
 #endif
 
 float get_depth_at_pos(float cell_depth_size, int z) {
@@ -301,6 +305,32 @@ vec3 safe_normalize(vec3 v) {
 	float length_squared = dot(v, v);
 	return (length_squared > 1e-12) ? v * inversesqrt(length_squared) : vec3(0.0);
 }
+
+#ifdef MODE_DENSITY
+// Milestone 316: an omni light's projector in the direction of view_pos (its dual paraboloid, as the opaque pass).
+vec3 fellow_fog_projector_omni(uint p_index, vec3 p_view_pos) {
+	vec4 atlas_rect = omni_lights.data[p_index].projector_rect;
+	vec3 local_v = safe_normalize((omni_lights.data[p_index].shadow_matrix * vec4(p_view_pos, 1.0)).xyz);
+	if (local_v.z >= 0.0) {
+		atlas_rect.y += atlas_rect.w;
+	}
+	local_v.z = 1.0 + abs(local_v.z);
+	vec2 proj_uv = (local_v.xy / local_v.z * 0.5 + 0.5) * atlas_rect.zw;
+	vec2 texel_size = 1.0 / vec2(textureSize(sampler2D(fellow_projector_atlas, linear_sampler), 0));
+	proj_uv = clamp(proj_uv, texel_size * 0.5, atlas_rect.zw - texel_size * 0.5);
+	vec4 proj = textureLod(sampler2D(fellow_projector_atlas, linear_sampler), proj_uv + atlas_rect.xy, 0.0);
+	return proj.rgb * proj.a;
+}
+
+// Milestone 316: a spot light's projector at view_pos (its shadow's frustum, as the opaque pass).
+vec3 fellow_fog_projector_spot(uint p_index, vec3 p_view_pos) {
+	vec4 splane = spot_lights.data[p_index].shadow_matrix * vec4(p_view_pos, 1.0);
+	float safe_w = abs(splane.w) > 1e-6 ? splane.w : (splane.w >= 0.0 ? 1e-6 : -1e-6);
+	vec2 proj_uv = splane.xy / safe_w * spot_lights.data[p_index].projector_rect.zw;
+	vec4 proj = textureLod(sampler2D(fellow_projector_atlas, linear_sampler), proj_uv + spot_lights.data[p_index].projector_rect.xy, 0.0);
+	return proj.rgb * proj.a;
+}
+#endif
 
 #define TEMPORAL_FRAMES 16
 
@@ -596,6 +626,9 @@ void main() {
 						float attenuation = get_omni_attenuation(d, omni_lights.data[light_index].inv_radius, omni_lights.data[light_index].attenuation);
 
 						vec3 light = omni_lights.data[light_index].color;
+						if (params.fellow_projectors != 0u && omni_lights.data[light_index].projector_rect != vec4(0.0)) {
+							light *= fellow_fog_projector_omni(light_index, view_pos); // milestone 316
+						}
 
 						if (omni_lights.data[light_index].shadow_opacity > 0.001) {
 							//has shadow
@@ -691,6 +724,9 @@ void main() {
 						attenuation *= 1.0 - pow(spot_rim, spot_lights.data[light_index].cone_attenuation);
 
 						vec3 light = spot_lights.data[light_index].color;
+						if (params.fellow_projectors != 0u && spot_lights.data[light_index].projector_rect != vec4(0.0)) {
+							light *= fellow_fog_projector_spot(light_index, view_pos); // milestone 316
+						}
 
 						if (spot_lights.data[light_index].shadow_opacity > 0.001) {
 							//has shadow

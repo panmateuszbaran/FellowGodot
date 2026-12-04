@@ -3493,6 +3493,9 @@
 		<member name="rendering/fellow/lights/prefetch_next" type="int" setter="" getter="" default="0">
 			Measured and rejected (more registers, slower): the next light's fields read while the current one is processed. Decision 0046.
 		</member>
+		<member name="rendering/fellow/lights/projectors_in_fog" type="bool" setter="" getter="" default="true">
+			Omni and spot lights' projectors ([member Light3D.light_projector]: an IES profile's, [FellowIESTexture], or any texture) shape their light in the volumetric fog as they do on surfaces: the fog's light loop reads the projector from the decal atlas in each froxel's direction. Off: as stock, the fog lit as if the light had no projector. Changes the image of scenes with projectors and volumetric fog. Read every frame. Decision 0468.
+		</member>
 		<member name="rendering/fellow/lights/sphere_light_diffuse" type="bool" setter="" getter="" default="true">
 			An omni or spot light with a size ([member Light3D.light_size]) lights a surface's diffuse as a sphere does: N.L where the sphere is above the surface's horizon, a spline across the horizon (Unreal Engine's sphere lights). Stock adds the light's size term to N.L at every angle, brightening everything the light reaches — by up to a fifth where a sized light is near. Changes the image. Read every frame. Decision 0456.
 		</member>

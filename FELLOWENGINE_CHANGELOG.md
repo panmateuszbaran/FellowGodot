@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 316 — lights' projectors in the volumetric fog (2026-12-04)
+
+- Decision 0468: `rendering/fellow/lights/projectors_in_fog` (on) — the volumetric fog's light pass reads omni and
+  spot lights' projectors (IES profiles, `FellowIESTexture`; any texture) as surfaces do: a downlight's beam in the fog
+  is its profile's cone, not a ball of light. Lavapipe, a profile of half its peak below the light's plane: the fog
+  under it 0.505-0.507 of the fog without (0.503 expected), over it 0.995-1.004.
+- The IES lab's `ies_fog.gd`; the regression suite's scene `ies_fog`.
+
 ## Milestone 315 — IES light profiles (2026-12-04)
 
 - Decision 0467: `FellowIESProfile` reads a luminaire's IESNA LM-63 photometry (`.ies` files load as one; type C, the

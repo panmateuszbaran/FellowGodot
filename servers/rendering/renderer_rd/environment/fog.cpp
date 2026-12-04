@@ -839,6 +839,15 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 		fog->fellow_vsm_pool_bound = fellow_vsm_pool;
 		fog->fellow_vsm_buffer_bound = fellow_vsm_buffer;
 	}
+	// Milestone 316 (decision 0468): the decal atlas, where the lights' projectors are (made again as it grows).
+	RID fellow_projector_atlas = texture_storage->decal_atlas_get_texture_srgb();
+	if (fellow_projector_atlas.is_null()) {
+		fellow_projector_atlas = texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE);
+	}
+	if (fog->fellow_projector_atlas_bound != fellow_projector_atlas) {
+		fog->sync_gi_dependent_sets_validity(true);
+		fog->fellow_projector_atlas_bound = fellow_projector_atlas;
+	}
 
 	bool gi_dependent_sets_valid = fog->sync_gi_dependent_sets_validity();
 	if (!fog->copy_uniform_set.is_null() && !RD::get_singleton()->uniform_set_is_valid(fog->copy_uniform_set)) {
@@ -1066,6 +1075,13 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 			u.append_id(fellow_vsm_buffer);
 			uniforms.push_back(u);
 		}
+		{
+			RD::Uniform u; // milestone 316: the lights' projectors
+			u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+			u.binding = 24;
+			u.append_id(fellow_projector_atlas);
+			uniforms.push_back(u);
+		}
 
 		if (fog->copy_uniform_set.is_valid() && RD::get_singleton()->uniform_set_is_valid(fog->copy_uniform_set)) {
 			RD::get_singleton()->free_rid(fog->copy_uniform_set);
@@ -1232,7 +1248,8 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 	sky_transform = sky_transform.inverse() * p_cam_transform.basis;
 	RendererRD::MaterialStorage::store_transform_3x3(sky_transform, params.radiance_inverse_xform);
 	params.fellow_vsm_active = fellow_vsm_on ? 1u : 0u; // milestone 258
-	params.fellow_vsm_pad[0] = params.fellow_vsm_pad[1] = params.fellow_vsm_pad[2] = 0;
+	params.fellow_projectors = Fellow::lights_projectors_in_fog() ? 1u : 0u; // milestone 316
+	params.fellow_vsm_pad[0] = params.fellow_vsm_pad[1] = 0;
 
 	RD::get_singleton()->draw_command_begin_label("Render Volumetric Fog");
 
