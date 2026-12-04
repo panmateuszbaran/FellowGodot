@@ -34,6 +34,7 @@
 
 #include "servers/rendering/renderer_rd/cluster_builder_rd.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
+#include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
 #include "servers/rendering/renderer_rd/storage_rd/material_storage.h"
 #include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
 #include "servers/rendering/rendering_server_default.h"
@@ -848,6 +849,14 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 		fog->sync_gi_dependent_sets_validity(true);
 		fog->fellow_projector_atlas_bound = fellow_projector_atlas;
 	}
+	// Milestone 322 (decision 0474): the sun's light function's texture (white without one).
+	const RendererRD::LightStorage *fellow_ls = RendererRD::LightStorage::get_singleton();
+	const bool fellow_lf = fellow_ls->fellow_light_function_index() >= 0 && Fellow::lights_projectors_in_fog();
+	RID fellow_light_function = fellow_lf ? fellow_ls->fellow_light_function_texture() : texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE);
+	if (fog->fellow_light_function_bound != fellow_light_function) {
+		fog->sync_gi_dependent_sets_validity(true);
+		fog->fellow_light_function_bound = fellow_light_function;
+	}
 
 	bool gi_dependent_sets_valid = fog->sync_gi_dependent_sets_validity();
 	if (!fog->copy_uniform_set.is_null() && !RD::get_singleton()->uniform_set_is_valid(fog->copy_uniform_set)) {
@@ -1082,6 +1091,14 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 			u.append_id(fellow_projector_atlas);
 			uniforms.push_back(u);
 		}
+		{
+			RD::Uniform u; // milestone 322: the sun's light function, repeated
+			u.uniform_type = RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE;
+			u.binding = 25;
+			u.append_id(material_storage->sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, RSE::CANVAS_ITEM_TEXTURE_REPEAT_ENABLED));
+			u.append_id(fellow_light_function);
+			uniforms.push_back(u);
+		}
 
 		if (fog->copy_uniform_set.is_valid() && RD::get_singleton()->uniform_set_is_valid(fog->copy_uniform_set)) {
 			RD::get_singleton()->free_rid(fog->copy_uniform_set);
@@ -1249,6 +1266,12 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 	RendererRD::MaterialStorage::store_transform_3x3(sky_transform, params.radiance_inverse_xform);
 	params.fellow_vsm_active = fellow_vsm_on ? 1u : 0u; // milestone 258
 	params.fellow_projectors = Fellow::lights_projectors_in_fog() ? 1u : 0u; // milestone 316
+	if (fellow_lf) { // milestone 322
+		memcpy(params.fellow_lf, fellow_ls->fellow_light_function_data(), sizeof(params.fellow_lf));
+	} else {
+		memset(params.fellow_lf, 0, sizeof(params.fellow_lf));
+		params.fellow_lf[8] = -1.0f;
+	}
 	params.fellow_vsm_pad[0] = params.fellow_vsm_pad[1] = 0;
 
 	RD::get_singleton()->draw_command_begin_label("Render Volumetric Fog");

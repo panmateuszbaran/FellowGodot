@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 322 — a sun's light function in the fog (2026-12-04)
+
+- Decision 0474: the volumetric fog's light pass multiplies a sun's light function into its in-scattering (under
+  `lights/projectors_in_fog`, on): under a canopy the fog's light comes down in shafts through the gaps. Lavapipe, a
+  uniform function of half the light: the fog 0.5022 of the fog without (0.503 expected).
+- The light function lab's `sun_fog.gd`; the regression suite's scene `sun_shafts`.
+
 ## Milestone 321 — a sun's light function (2026-12-04)
 
 - Decision 0473: `FellowLightFunction3D`, a child of a DirectionalLight3D — a texture repeated over the light's plane,

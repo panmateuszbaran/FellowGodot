@@ -217,6 +217,12 @@ layout(set = 0, binding = 15, std140) uniform Params {
 	uint fellow_projectors; // milestone 316: lights' projectors in the fog (volumetric_fog/light_projectors)
 	uint fellow_vsm_pad1;
 	uint fellow_vsm_pad2;
+
+	// Milestone 322 (decision 0474): the sun's light function — its plane's axes in view space over the tile's size
+	// with the camera's place on them (x, y), its index among the directional lights (-1: none) and its strength.
+	vec4 fellow_lf_x;
+	vec4 fellow_lf_y;
+	vec4 fellow_lf_params;
 }
 params;
 #ifndef MODE_COPY
@@ -257,6 +263,8 @@ layout(set = 0, binding = 21) uniform texture2D area_light_atlas;
 // Milestone 316 (decision 0468): omni and spot lights' projectors in the fog (an IES profile's, FellowIESTexture; any
 // texture's), read as the opaque pass reads them (scene_forward_lights_inc.glsl), from the decal atlas's sRGB view.
 layout(set = 0, binding = 24) uniform texture2D fellow_projector_atlas;
+// Milestone 322 (decision 0474): the sun's light function's texture, repeated (white without one).
+layout(set = 0, binding = 25) uniform sampler2D fellow_light_function;
 #endif
 
 float get_depth_at_pos(float cell_depth_size, int z) {
@@ -546,6 +554,15 @@ void main() {
 					shadow_attenuation = mix(vec3(1.0 - directional_lights.data[i].shadow_opacity), vec3(1.0), shadow);
 				}
 
+				if (float(i) == params.fellow_lf_params.x) {
+					// Milestone 322: the sun's light function at the froxel, its mip by the froxel's size against the
+					// texture's texels (shafts through a canopy).
+					vec2 lf_uv = vec2(dot(view_pos, params.fellow_lf_x.xyz) + params.fellow_lf_x.w, dot(view_pos, params.fellow_lf_y.xyz) + params.fellow_lf_y.w);
+					float texels_per_metre = length(params.fellow_lf_x.xyz) * float(textureSize(fellow_light_function, 0).x);
+					float cell = params.fog_frustum_size_end.x / float(params.fog_volume_size.x) * (-view_pos.z / params.fog_frustum_end); // (the froxel's width there)
+					float lod = max(0.0, log2(cell * texels_per_metre));
+					shadow_attenuation *= mix(vec3(1.0), textureLod(fellow_light_function, lf_uv, lod).rgb, params.fellow_lf_params.y);
+				}
 				total_light += shadow_attenuation * directional_lights.data[i].color * directional_lights.data[i].energy * henyey_greenstein(dot(safe_normalize(view_pos), safe_normalize(directional_lights.data[i].direction)), params.phase_g) * directional_lights.data[i].volumetric_fog_energy;
 			}
 		}

@@ -1876,8 +1876,8 @@ ViewportTexture or an AnimatedTexture too, copied into the area light atlas with
 
 `FellowLightFunction3D` (milestone 321, decision 0473): a child of a DirectionalLight3D; its `texture` repeated over
 the light's plane every `size` metres (40 × 40), drifting by `scroll` m/s, blended in by `strength` (1): a canopy's
-dappled shade, clouds' shadows. The frame's first directional light with one has it; Forward+ (not the fog, the GI or
-Mobile). The FellowEngine menu adds a sun with one (a seamless cellular NoiseTexture2D).
+dappled shade, clouds' shadows. The frame's first directional light with one has it; Forward+, and the volumetric fog
+(milestone 322, decision 0474, under `lights/projectors_in_fog`: shafts through a canopy); not the GI or Mobile. The FellowEngine menu adds a sun with one (a seamless cellular NoiseTexture2D).
 
 ## Options that change the image (off by default)
 

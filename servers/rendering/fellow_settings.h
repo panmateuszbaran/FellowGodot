@@ -1176,7 +1176,7 @@ inline bool lights_sun_disk_specular() {
 }
 
 // Decision 0468: omni and spot lights' projectors (IES profiles, FellowIESTexture; any texture) in the volumetric fog, as
-// on surfaces. Changes the image of a scene with projectors and volumetric fog. Read every frame.
+// on surfaces. Decision 0474: a sun's light function (FellowLightFunction3D) in the fog too. Changes the image of a scene with projectors and volumetric fog. Read every frame.
 inline bool lights_projectors_in_fog() {
 	return lights_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/projectors_in_fog");
 }
