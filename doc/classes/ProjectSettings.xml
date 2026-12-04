@@ -3668,7 +3668,10 @@
 			Screen-space contact shadows of the first directional light: what its shadow map misses where objects touch. Needs the depth pre-pass, no MSAA. Decision 0107.
 		</member>
 		<member name="rendering/fellow/post/contact_shadows/length" type="float" setter="" getter="" default="0.3">
-			How far each pixel marches towards the sun, in metres.
+			How far each pixel marches towards the sun (and, with post/contact_shadows/local_lights, towards each omni and spot light), in metres.
+		</member>
+		<member name="rendering/fellow/post/contact_shadows/local_lights" type="bool" setter="" getter="" default="false">
+			Screen-space contact shadows of omni and spot lights with shadows too (milestone 313, decision 0464): in the opaque colour pass each such light's shadow, where it leaves light, is multiplied by a march towards the light (post/contact_shadows/length, steps and thickness, cut to 0.9 of the distance to the light) against a copy of the depth pre-pass — feet on floors, cups on tables, what the shadow maps' bias and texels lose. Needs the depth pre-pass, no MSAA, one view; not on transparent surfaces. Changes the image. Read every frame. Decision 0464.
 		</member>
 		<member name="rendering/fellow/post/contact_shadows/steps" type="int" setter="" getter="" default="8">
 			Steps of the march.

@@ -1442,6 +1442,66 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 	return -1.0;
 }
 
+// FellowEngine (decision 0464): an omni or spot light's contact shadow at the view-space point p_vertex, towards the light
+// at p_light (view space): decision 0107's march (steps over a length, each compared with the depth pre-pass: a surface
+// in front of the march by more than a bias and less than two steps' change of depth, at least the thickness, shadows
+// it), cut to 0.9 of the distance to the light, against the pre-pass's copy (the depth buffer is the pass's attachment).
+// 1 lit, 0 in contact shadow.
+#define FELLOW_CONTACT_LOCAL_AVAILABLE
+#undef projection_matrix // (the scene data's own fields below; defined again after)
+#undef inv_projection_matrix
+float fellow_contact_local(vec3 p_vertex, vec3 p_light, float p_taa_frame_count) {
+	vec3 d = p_light - p_vertex;
+	float dist = length(d);
+	if (dist < 1e-4) {
+		return 1.0;
+	}
+	vec3 l = d / dist;
+	float len = min(implementation_data.fellow_contact.x, dist * 0.9);
+	uint steps = uint(implementation_data.fellow_contact.y);
+	float step_len = len / float(steps);
+	vec2 jp = gl_FragCoord.xy + 5.588238 * float(uint(p_taa_frame_count) & 63u);
+	float jitter = fract(52.9829189 * fract(dot(jp, vec2(0.06711056, 0.00583715))));
+	float bias = 0.01 + 0.002 * abs(p_vertex.z);
+	float tolerance = max(abs(l.z) * step_len * 2.0, implementation_data.fellow_contact.z);
+	// (in clip space, linear along the ray; a depth's view-space z from the inverse projection's z and w rows alone)
+	vec4 c0 = scene_data_block.data.projection_matrix * vec4(p_vertex, 1.0);
+	vec4 dc = scene_data_block.data.projection_matrix * vec4(l, 0.0);
+	vec4 z_row = vec4(scene_data_block.data.inv_projection_matrix[0][2], scene_data_block.data.inv_projection_matrix[1][2], scene_data_block.data.inv_projection_matrix[2][2], scene_data_block.data.inv_projection_matrix[3][2]);
+	vec4 w_row = vec4(scene_data_block.data.inv_projection_matrix[0][3], scene_data_block.data.inv_projection_matrix[1][3], scene_data_block.data.inv_projection_matrix[2][3], scene_data_block.data.inv_projection_matrix[3][3]);
+	vec2 size = scene_data_block.data.viewport_size;
+	for (uint i = 0u; i < steps; i++) {
+		float t = (float(i) + jitter) * step_len + step_len * 0.5;
+		vec4 clip = c0 + dc * t;
+		if (clip.w <= 0.0) {
+			break;
+		}
+		vec2 suv = (clip.xy / clip.w) * 0.5 + 0.5;
+		if (any(lessThan(suv, vec2(0.0))) || any(greaterThanEqual(suv, vec2(1.0)))) {
+			break;
+		}
+		ivec2 sp = ivec2(suv * size);
+		float sd = texelFetch(sampler2D(fellow_contact_depth, SAMPLER_NEAREST_CLAMP), sp, 0).r;
+		if (sd == 0.0) {
+			continue; // (the sky)
+		}
+		vec4 ndc = vec4((vec2(sp) + 0.5) / size * 2.0 - 1.0, sd, 1.0);
+		float zs = dot(z_row, ndc) / dot(w_row, ndc);
+		float delta = zs - (p_vertex.z + l.z * t); // > 0: the surface seen there is in front of the march
+		if (delta > bias && delta < tolerance + bias) {
+			return 0.0;
+		}
+	}
+	return 1.0;
+}
+#ifdef USE_MULTIVIEW
+#define projection_matrix scene_data.projection_matrix_view[ViewIndex]
+#define inv_projection_matrix scene_data.inv_projection_matrix_view[ViewIndex]
+#else
+#define projection_matrix scene_data.projection_matrix
+#define inv_projection_matrix scene_data.inv_projection_matrix
+#endif
+
 #include "../scene_forward_lights_inc.glsl"
 
 // FellowEngine light tile culling (rendering/fellow/lights/tile_cull, decision 0049): in the opaque colour pass, the

@@ -109,6 +109,17 @@
     "soft_lights"
    ]
   },
+  "contact_local": {
+   "comment": "Decision 0464: omni and spot lights' contact shadows (a march towards the light in the opaque colour pass against the depth pre-pass's copy): their bases' contacts darkened where the shadow maps' bias leaves light.",
+   "settings": {
+    "rendering/fellow/post/contact_shadows/local_lights": true
+   },
+   "scenes": [
+    "lights",
+    "soft_lights",
+    "spot_shadows"
+   ]
+  },
   "post": {
    "settings": {
     "rendering/fellow/post/atmosphere/enabled": true,

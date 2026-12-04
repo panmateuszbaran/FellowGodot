@@ -333,6 +333,12 @@ bool sc_fellow_vsm_local() {
 	return ((sc_packed_2() >> 14) & 1U) != 0;
 }
 
+// FellowEngine (decision 0464): the opaque colour passes march towards each omni and spot light with contact shadows (its
+// LightData's pad[1]) against the depth pre-pass's copy (fellow_contact_depth).
+bool sc_fellow_contact_local() {
+	return ((sc_packed_2() >> 15) & 1U) != 0;
+}
+
 // FellowEngine DDGI (decision 0083): the colour passes take the ambient light from the probe volume.
 bool sc_fellow_ddgi() {
 	return ((sc_packed_2() >> 2) & 1U) != 0;
@@ -600,6 +606,8 @@ struct ImplementationData {
 	float volumetric_fog_inv_length;
 	float volumetric_fog_detail_spread;
 	uint fellow_zero; // was volumetric_fog_pad: always 0 (decision 0057, fellow_keep)
+
+	vec4 fellow_contact; // decision 0464: the local lights' contact shadows: length (m), steps, thickness (m)
 };
 
 layout(set = 1, binding = 1, std140) uniform ImplementationDataBlock {
@@ -954,6 +962,9 @@ layout(set = 1, binding = 63, std430) restrict buffer FellowVSMLocalRequests {
 	uint bits[];
 }
 fellow_vsm_local_requests;
+
+// Decision 0464: the depth pre-pass's copy (the opaque colour passes'; a placeholder elsewhere).
+layout(set = 1, binding = 64) uniform texture2D fellow_contact_depth;
 
 #endif
 

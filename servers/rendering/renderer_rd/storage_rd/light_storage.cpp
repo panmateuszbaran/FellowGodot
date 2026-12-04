@@ -34,6 +34,7 @@
 #include "core/math/geometry_3d.h"
 #include "core/os/os.h"
 #include "servers/rendering/fellow_settings.h"
+#include "servers/rendering/fellow_settings_look.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
 #include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
@@ -1102,7 +1103,8 @@ void LightStorage::update_light_buffers(RenderDataRD *p_render_data, const Paged
 		Transform3D light_transform = light_instance->transform;
 		// FellowEngine (decisions 0459, 0460): a spot light's virtual map this frame, an omni light's first face's.
 		light_data.pad[0] = ((type == RSE::LIGHT_SPOT || type == RSE::LIGHT_OMNI) && light_instance->fellow_vsm_slot >= 0 && light_instance->fellow_vsm_slot_frame == RSG::rasterizer->get_frame_number()) ? float(light_instance->fellow_vsm_slot + 1) : 0.0f;
-		light_data.pad[1] = 0.0f;
+		// FellowEngine (decision 0464): the light's contact shadows (the opaque colour pass marches towards it).
+		light_data.pad[1] = ((type == RSE::LIGHT_SPOT || type == RSE::LIGHT_OMNI) && light->shadow && Fellow::contact_shadows_local()) ? 1.0f : 0.0f;
 
 		float sign = light->negative ? -1 : 1;
 		Color linear_col = light->color.srgb_to_linear();

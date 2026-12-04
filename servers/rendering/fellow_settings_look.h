@@ -51,6 +51,10 @@ inline int contact_shadows_steps() {
 inline float contact_shadows_thickness() {
 	return GLOBAL_GET_CACHED(float, "rendering/fellow/post/contact_shadows/thickness");
 }
+// Milestone 313 (decision 0464): shadowed omni and spot lights' contact shadows too, marched in their colour passes.
+inline bool contact_shadows_local() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/contact_shadows/local_lights");
+}
 
 // post/atmosphere/* (decision 0108): Hillaire's sky atmosphere (a sky shader reads its tables through the global shader
 // parameters fellow_atmosphere_sky_view and fellow_atmosphere_transmittance) and aerial perspective on the opaque

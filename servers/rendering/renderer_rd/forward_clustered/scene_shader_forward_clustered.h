@@ -184,6 +184,7 @@ public:
 				uint32_t fellow_vsm_quad : 1; // decision 0400: its soft shadows' blocker search shared by pixel quads
 				uint32_t fellow_vsm_mark_alpha : 1; // decision 0403: the transparent pass's surfaces mark their pages
 				uint32_t fellow_vsm_local : 1; // decision 0459: spot lights' shadows from their virtual maps' pages
+				uint32_t fellow_contact_local : 1; // decision 0464: omni and spot lights' contact shadows (the depth's copy)
 			};
 		};
 	};

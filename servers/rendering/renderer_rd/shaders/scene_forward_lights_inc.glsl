@@ -1595,6 +1595,12 @@ void light_process_omni(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 			shadow = mix(half(1.0), sample_omni_pcf_shadow(shadow_atlas, FELLOW_SHO(soft_shadow_scale) / shadow_sample.z, pos, uv_rect, flip_offset, depth, taa_frame_count), half(FELLOW_LO(shadow_opacity)));
 		}
 		}
+#ifdef FELLOW_CONTACT_LOCAL_AVAILABLE
+		// FellowEngine (decision 0464): the light's contact shadows, where its shadow leaves light.
+		if (sc_fellow_contact_local() && omni_lights.data[idx].pad[1] > 0.5 && shadow > half(0.0)) {
+			shadow *= half(mix(1.0, fellow_contact_local(vertex, omni_lights.data[idx].position, taa_frame_count), FELLOW_LO(shadow_opacity)));
+		}
+#endif
 	}
 #if defined(FELLOW_HAS_NO_POSITIONAL_SHADOWS) && (defined(USE_SHADOW_TO_OPACITY) || defined(LIGHT_CODE_USED))
 	else if (!FELLOW_POSITIONAL_SHADOWS_ON) {
@@ -2030,6 +2036,12 @@ void light_process_spot(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 			shadow = mix(half(1.0), sample_pcf_shadow(shadow_atlas, FELLOW_SHS(soft_shadow_scale) * scene_data_block.data.shadow_atlas_pixel_size, shadow_uv, taa_frame_count), half(FELLOW_LS(shadow_opacity)));
 		}
 		}
+#ifdef FELLOW_CONTACT_LOCAL_AVAILABLE
+		// FellowEngine (decision 0464): the light's contact shadows, where its shadow leaves light.
+		if (sc_fellow_contact_local() && spot_lights.data[idx].pad[1] > 0.5 && shadow > half(0.0)) {
+			shadow *= half(mix(1.0, fellow_contact_local(vertex, spot_lights.data[idx].position, taa_frame_count), FELLOW_LS(shadow_opacity)));
+		}
+#endif
 	}
 #if defined(FELLOW_HAS_NO_POSITIONAL_SHADOWS) && (defined(USE_SHADOW_TO_OPACITY) || defined(LIGHT_CODE_USED))
 	else if (!FELLOW_POSITIONAL_SHADOWS_ON) {

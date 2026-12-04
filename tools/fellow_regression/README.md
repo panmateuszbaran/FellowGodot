@@ -45,6 +45,7 @@ game's project is before it runs on a template. On the cloud's two CPUs a run ta
 | `sphere_off` | `lights/sphere_light_specular`, `lights/sphere_light_diffuse`, `shadows/positional_receiver_plane` off | `soft_lights` — must match `stock_soft` exactly: FellowEngine's other default options leave stock's sized lights (their soft shadows, their highlights) alone |
 | `sun_disk` | `lights/sun_disk_specular` on | `soft_lights` — the sun's highlight as its disk's (decision 0455, off by default) |
 | `vsm_local` | `shadows/virtual/local_lights` on | `spot_shadows`, `pos_cache`, `soft_lights` — spot and omni lights' shadows through their virtual maps (decisions 0459-0461, off by default): sharp; the moving ball's pages drawn again, `pos_cache`'s hidden pillar and moved crate taken out of the pages, its omni lights through their cubes' six maps; `soft_lights`' sized lights soft through the pages |
+| `contact_local` | `post/contact_shadows/local_lights` on | `lights`, `soft_lights`, `spot_shadows` — omni and spot lights' contact shadows (decision 0464, off by default): their casters' feet darkened where the shadow maps' bias leaves light |
 | `post` | atmosphere, clouds, bloom, light shafts, vignette, local exposure | `sky` |
 | `rt` | ray-traced AO, sun shadows, reflections, GI (lavapipe has `VK_KHR_ray_query`) | `raytracing` |
 | `sdfgi_gather` | SDFGI's light gathered per screen probe (`sdfgi/screen_gather`, decision 0308) | `weather_gi`, `gi_cover` (the gather's rays past the covers' cloth) |

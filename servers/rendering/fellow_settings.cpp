@@ -95,6 +95,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/post/contact_shadows/length", PROPERTY_HINT_RANGE, "0.01,5,0.01,suffix:m"), 0.3);
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/post/contact_shadows/steps", PROPERTY_HINT_RANGE, "2,64,1"), 8);
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/post/contact_shadows/thickness", PROPERTY_HINT_RANGE, "0.001,1,0.001,suffix:m"), 0.02);
+	GLOBAL_DEF("rendering/fellow/post/contact_shadows/local_lights", false); // decision 0464
 	GLOBAL_DEF("rendering/fellow/post/exposure/histogram", false); // decision 0105
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/post/exposure/low_percent", PROPERTY_HINT_RANGE, "0,100,0.5,suffix:%"), 10.0);
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/post/exposure/high_percent", PROPERTY_HINT_RANGE, "0,100,0.5,suffix:%"), 90.0);

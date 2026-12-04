@@ -1477,6 +1477,10 @@ uint32_t RenderForwardClustered::_setup_environment(const RenderDataRD *p_render
 
 	scene_state.ubo.gi_upscale_for_msaa = false;
 	scene_state.ubo.fellow_zero = 0; // the scene shader's fellow_keep XORs with it (decision 0057)
+	scene_state.ubo.fellow_contact[0] = MAX(0.01f, Fellow::contact_shadows_length()); // decision 0464
+	scene_state.ubo.fellow_contact[1] = float(CLAMP(Fellow::contact_shadows_steps(), 2, 64));
+	scene_state.ubo.fellow_contact[2] = MAX(0.001f, Fellow::contact_shadows_thickness());
+	scene_state.ubo.fellow_contact[3] = 0.0f;
 	scene_state.ubo.volumetric_fog_enabled = false;
 
 	if (rd.is_valid()) {
@@ -5460,6 +5464,27 @@ RID RenderForwardClustered::_fellow_process_contact_shadow(RenderDataRD *p_rende
 	return params.dest;
 }
 
+// FellowEngine (decision 0464): the depth pre-pass copied for the opaque colour pass's contact shadows of local lights.
+RID RenderForwardClustered::_fellow_contact_depth_copy(const Ref<RenderSceneBuffersRD> &p_render_buffers) {
+	const Ref<RenderSceneBuffersRD> &rb = p_render_buffers;
+	const Size2i size = rb->get_internal_size();
+	const StringName scope = SNAME("fellow_contact_shadow");
+	const StringName name = SNAME("depth");
+	if (rb->has_texture(scope, name)) {
+		const RD::TextureFormat tf = rb->get_texture_format(scope, name);
+		if (tf.width != uint32_t(size.x) || tf.height != uint32_t(size.y)) {
+			rb->clear_context(scope);
+		}
+	}
+	if (!rb->has_texture(scope, name)) {
+		rb->create_texture(scope, name, RD::DATA_FORMAT_R32_SFLOAT, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT, RD::TEXTURE_SAMPLES_1, size);
+	}
+	RENDER_TIMESTAMP("FellowEngine Contact Depth");
+	const RID dest = rb->get_texture(scope, name);
+	copy_effects->copy_to_rect(rb->get_depth_texture(0), dest, Rect2i(0, 0, size.x, size.y));
+	return dest;
+}
+
 // FellowEngine virtual shadow maps (decision 0396): this render's pool (the render buffers'), the frame's header and
 // table (where the pool does not hold what the scene cull's state thinks resident, only the pages drawn this frame are
 // looked up, and the cull is told to start over), the shader group of the passes.
@@ -8197,6 +8222,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	fellow_rt_tlas = RID();
 	fellow_rt_shadow_mask = RID();
 	fellow_contact_shadow_mask = RID();
+	fellow_contact_depth = RID();
 	if (rb_data.is_valid() && !is_reflection_probe && rb->get_view_count() == 1 && Fellow::raytracing_scene_wanted() && !fellow_rt_instances.is_empty()) {
 		RENDER_TIMESTAMP("FellowEngine Ray Tracing Scene");
 		const uint64_t fellow_rt_t0 = OS::get_singleton()->get_ticks_usec();
@@ -8245,6 +8271,14 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	if (fellow_rt_shadow_mask.is_null() && Fellow::contact_shadows_enabled() && depth_pre_pass && !use_msaa && !is_reflection_probe && rb.is_valid() && rb->get_view_count() == 1 && p_render_data->directional_light_count > 0) {
 		fellow_contact_shadow_mask = _fellow_process_contact_shadow(p_render_data, rb);
 	}
+	// FellowEngine (decision 0464): the local lights' contact shadows march in the opaque colour pass against a copy of the
+	// depth pre-pass (the depth buffer is its attachment there).
+	if (Fellow::contact_shadows_local() && fellow_positional_light_count > 0 && depth_pre_pass && !use_msaa && !is_reflection_probe && rb.is_valid() && rb->get_view_count() == 1 && _render_buffers_can_be_storage()) {
+		fellow_contact_depth = _fellow_contact_depth_copy(rb);
+		fellow_stable_seen |= FELLOW_STABLE_CONTACT_LOCAL;
+	}
+	// (decision 0167's way: in frames without omni or spot lights the pipelines keep the march, their light loops empty)
+	const bool fellow_contact_local_code = fellow_contact_depth.is_valid() || (Fellow::frame_stable_scene_bits() && fellow_positional_light_count == 0 && Fellow::contact_shadows_local() && (fellow_stable_seen & FELLOW_STABLE_CONTACT_LOCAL));
 	// FellowEngine gas volumes (decision 0118): their light volumes, and the sun's shadow through them multiplied into the
 	// contact shadow mask (made here when the contact shadows are off).
 	fellow_gas_frame = false;
@@ -8392,6 +8426,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 			}
 			fellow_opaque_specialization.fellow_rt_sun_shadow = fellow_rt_shadow_mask.is_valid();
 			fellow_opaque_specialization.fellow_contact_shadow = fellow_contact_shadow_mask.is_valid();
+			fellow_opaque_specialization.fellow_contact_local = fellow_contact_local_code; // decision 0464
 			_fellow_stable_sun_masks(p_render_data, fellow_opaque_specialization);
 			fellow_opaque_specialization.fellow_rt_reflections = fellow_rt_reflection_texture.is_valid();
 			fellow_opaque_specialization.fellow_ddgi_screen = fellow_ddgi_screen.is_valid();
@@ -8447,6 +8482,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 			SceneShaderForwardClustered::ShaderSpecialization fellow_motion_specialization = base_specialization;
 			fellow_motion_specialization.fellow_rt_sun_shadow = fellow_rt_shadow_mask.is_valid(); // in the depth pre-pass too
 			fellow_motion_specialization.fellow_contact_shadow = fellow_contact_shadow_mask.is_valid();
+			fellow_motion_specialization.fellow_contact_local = fellow_contact_local_code; // decision 0464
 			_fellow_stable_sun_masks(p_render_data, fellow_motion_specialization);
 			fellow_motion_specialization.fellow_rt_reflections = fellow_rt_reflection_texture.is_valid();
 			fellow_motion_specialization.fellow_ddgi_screen = fellow_ddgi_screen.is_valid();
@@ -11063,6 +11099,12 @@ RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_rend
 		u_local_requests.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
 		u_local_requests.append_id(colour_pass && fellow_vsm_local_active ? fellow_vsm->get_local_request_buffer() : fellow_vsm->get_dummy_requests());
 		uniforms.push_back(u_local_requests);
+		// Decision 0464: the depth pre-pass's copy for the local lights' contact shadows (the opaque colour passes').
+		RD::Uniform u_contact_depth;
+		u_contact_depth.binding = 64;
+		u_contact_depth.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+		u_contact_depth.append_id(colour_pass && fellow_contact_depth.is_valid() ? fellow_contact_depth : texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK));
+		uniforms.push_back(u_contact_depth);
 		if (p_fellow_vsm_pass) {
 			// (1: the static layers, pool A; 2: the pages read, pool B; 3 + k: a spot light's map's pass k, decision 0459,
 			// into the local maps' static layers or pages read by its kind, decision 0463)

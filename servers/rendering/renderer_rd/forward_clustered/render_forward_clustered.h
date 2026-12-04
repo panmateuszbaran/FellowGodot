@@ -436,6 +436,8 @@ private:
 			float volumetric_fog_inv_length;
 			float volumetric_fog_detail_spread;
 			uint32_t fellow_zero; // was volumetric_fog_pad: always 0, the scene shader's fellow_keep (decision 0057)
+
+			float fellow_contact[4]; // decision 0464: the local lights' contact shadows: length (m), steps, thickness (m), 0
 		};
 
 		struct PushConstantUbershader {
@@ -1606,6 +1608,7 @@ private:
 		FELLOW_STABLE_DIRECTIONAL_SOFT = 512,
 		FELLOW_STABLE_RT_SUN_SHADOW = 1024,
 		FELLOW_STABLE_CONTACT_SHADOW = 2048,
+		FELLOW_STABLE_CONTACT_LOCAL = 4096, // decision 0464: the local lights' contact shadows
 	};
 	uint32_t fellow_stable_seen = 0;
 	void _fellow_stable_sun_masks(const RenderDataRD *p_render_data, SceneShaderForwardClustered::ShaderSpecialization &r_specialization);
@@ -1699,7 +1702,9 @@ private:
 	void _fellow_process_rtao(RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, const Ref<RenderBufferDataForwardClustered> &p_rb_data, RID p_normal_roughness);
 	RID _fellow_process_rt_sun_shadow(RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, const Ref<RenderBufferDataForwardClustered> &p_rb_data);
 	RID fellow_contact_shadow_mask; // decision 0107: this render's contact shadow mask (RID(): none), bound where the traced mask is
+	RID fellow_contact_depth; // decision 0464: this render's copy of the depth pre-pass for the local lights' contact shadows (RID(): none)
 	RID _fellow_process_contact_shadow(RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers);
+	RID _fellow_contact_depth_copy(const Ref<RenderSceneBuffersRD> &p_render_buffers); // decision 0464
 
 	/* Cluster builder */
 
