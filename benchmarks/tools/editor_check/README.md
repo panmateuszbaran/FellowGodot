@@ -30,6 +30,8 @@ copies `project/` to `<out>/project`, opens it in the editor, and lets its plugi
   configuration warning and undone.
 * milestone 318: the lights' warnings for an IES profile's texture made for the other kind of light or another spot
   angle (five cases); the IES downlight and spot light among the menu's setups; `idle/IESLights.tscn` for `--perf`.
+* milestone 321: `FellowLightFunction3D`'s warnings (not under a DirectionalLight3D, no texture; three cases); the sun
+  with a light function among the menu's setups.
 
 It prints `EDITOR_CHECK {json}` and quits; then `stream_back.gd` loads the saved level in a game and streams it back
 (`STREAM_BACK {json}`: every box where it was). `editor_check.json` in `--out` has both, the editor's errors and the

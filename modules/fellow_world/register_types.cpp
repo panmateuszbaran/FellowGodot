@@ -37,6 +37,7 @@
 #include "fellow_gi_cover_3d.h"
 #include "fellow_hlod_3d.h"
 #include "fellow_ies_profile.h"
+#include "fellow_light_function_3d.h"
 #include "fellow_interior_material_3d.h"
 #include "fellow_pipeline_warmer_3d.h"
 #include "fellow_terrain_3d.h"
@@ -135,6 +136,7 @@ void initialize_fellow_world_module(ModuleInitializationLevel p_level) {
 		GDREGISTER_CLASS(FellowGICover3D); // milestone 294
 		GDREGISTER_CLASS(FellowIESProfile); // milestone 315
 		GDREGISTER_CLASS(FellowIESTexture);
+		GDREGISTER_CLASS(FellowLightFunction3D); // milestone 321
 		fellow_ies_loader.instantiate();
 		ResourceLoader::add_resource_format_loader(fellow_ies_loader);
 		FellowBakeShaders::register_provider(&FellowTerrain3D::fellow_bake_shader_codes); // milestone 61

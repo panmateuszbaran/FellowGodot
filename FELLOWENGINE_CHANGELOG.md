@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 321 — a sun's light function (2026-12-04)
+
+- Decision 0473: `FellowLightFunction3D`, a child of a DirectionalLight3D — a texture repeated over the light's plane,
+  drifting, multiplied into its light: a canopy's dappled shade, clouds' shadows over a landscape, as Unreal's light
+  functions on a directional light (Forward+). Lavapipe, against the texture sampled by hand: mean error 0.19 % of the
+  light; scrolling 0.253 m where 0.25 m was expected. A setup in the FellowEngine menu (a sun with a seamless cellular
+  noise); warnings for a node not under a directional light or without a texture.
+- The light function lab's `sun_function.gd`; the regression suite's scene `sun_function`; the editor check's three
+  new cases.
+
 ## Milestone 320 — a screen's light (2026-12-04)
 
 - Decision 0472: `rendering/fellow/area_light_atlas/dynamic_textures` (on) — a ViewportTexture or an AnimatedTexture as

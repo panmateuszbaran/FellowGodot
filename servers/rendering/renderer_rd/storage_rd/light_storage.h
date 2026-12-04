@@ -69,6 +69,11 @@ private:
 		float param[RSE::LIGHT_PARAM_MAX];
 		Color color = Color(1, 1, 1, 1);
 		RID projector;
+		// FellowEngine (decision 0473): a directional light's light function.
+		RID fellow_function_texture;
+		Vector2 fellow_function_size = Vector2(40, 40);
+		Vector2 fellow_function_scroll;
+		float fellow_function_strength = 1.0;
 		bool shadow = false;
 		bool negative = false;
 		bool reverse_cull = false;
@@ -281,6 +286,9 @@ private:
 
 	uint32_t max_directional_lights;
 	DirectionalLightData *directional_lights = nullptr;
+	int fellow_lf_index = -1; // FellowEngine (decision 0473)
+	RID fellow_lf_texture;
+	float fellow_lf_data[12] = {};
 	RID directional_light_buffer;
 
 	/* REFLECTION PROBE */
@@ -560,6 +568,13 @@ public:
 	virtual void light_set_param(RID p_light, RSE::LightParam p_param, float p_value) override;
 	virtual void light_set_shadow(RID p_light, bool p_enabled) override;
 	virtual void light_set_projector(RID p_light, RID p_texture) override;
+	virtual void fellow_light_set_function(RID p_light, RID p_texture, const Vector2 &p_size, const Vector2 &p_scroll, float p_strength) override;
+	// FellowEngine (decision 0473): this frame's directional light with a light function — its index among the
+	// directional lights (-1: none), its texture, and its plane's axes in view space over the tile's size with the
+	// camera's place on them (x.xyz, x offset, y.xyz, y offset, index, strength, 0, 0).
+	int fellow_light_function_index() const { return fellow_lf_index; }
+	RID fellow_light_function_texture() const { return fellow_lf_texture; }
+	const float *fellow_light_function_data() const { return fellow_lf_data; }
 	virtual void light_set_negative(RID p_light, bool p_enable) override;
 	virtual void light_set_cull_mask(RID p_light, uint32_t p_mask) override;
 	virtual void light_set_distance_fade(RID p_light, bool p_enabled, float p_begin, float p_shadow, float p_length) override;

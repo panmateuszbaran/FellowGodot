@@ -1482,6 +1482,16 @@ uint32_t RenderForwardClustered::_setup_environment(const RenderDataRD *p_render
 	scene_state.ubo.fellow_contact[1] = float(CLAMP(Fellow::contact_shadows_steps(), 2, 64));
 	scene_state.ubo.fellow_contact[2] = MAX(0.001f, Fellow::contact_shadows_thickness());
 	scene_state.ubo.fellow_contact[3] = 0.0f;
+	{
+		// Decision 0473: the frame's directional light with a light function (its index -1: none).
+		const RendererRD::LightStorage *ls = RendererRD::LightStorage::get_singleton();
+		if (ls->fellow_light_function_index() >= 0) {
+			memcpy(scene_state.ubo.fellow_lf, ls->fellow_light_function_data(), sizeof(scene_state.ubo.fellow_lf));
+		} else {
+			memset(scene_state.ubo.fellow_lf, 0, sizeof(scene_state.ubo.fellow_lf));
+			scene_state.ubo.fellow_lf[8] = -1.0f;
+		}
+	}
 	scene_state.ubo.volumetric_fog_enabled = false;
 
 	if (rd.is_valid()) {
@@ -11107,6 +11117,12 @@ RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_rend
 		u_contact_depth.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
 		u_contact_depth.append_id(colour_pass && fellow_contact_depth.is_valid() ? fellow_contact_depth : texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK));
 		uniforms.push_back(u_contact_depth);
+		// Decision 0473: a directional light's light function (its texture, repeated; white without one).
+		RD::Uniform u_light_function;
+		u_light_function.binding = 65;
+		u_light_function.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+		u_light_function.append_id(light_storage->fellow_light_function_index() >= 0 ? light_storage->fellow_light_function_texture() : texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE));
+		uniforms.push_back(u_light_function);
 		if (p_fellow_vsm_pass) {
 			// (1: the static layers, pool A; 2: the pages read, pool B; 3 + k: a spot light's map's pass k, decision 0459,
 			// into the local maps' static layers or pages read by its kind, decision 0463)

@@ -1874,6 +1874,11 @@ volumetric fog and the GI take them too (decisions 0468, 0469). Off: as stock. D
 ViewportTexture or an AnimatedTexture too, copied into the area light atlas with its blurred mipmaps before each view's
 3D render: a screen lights the room with its picture. Off: as stock (copied once).
 
+`FellowLightFunction3D` (milestone 321, decision 0473): a child of a DirectionalLight3D; its `texture` repeated over
+the light's plane every `size` metres (40 × 40), drifting by `scroll` m/s, blended in by `strength` (1): a canopy's
+dappled shade, clouds' shadows. The frame's first directional light with one has it; Forward+ (not the fog, the GI or
+Mobile). The FellowEngine menu adds a sun with one (a seamless cellular NoiseTexture2D).
+
 ## Options that change the image (off by default)
 
 | setting | what it does | image cost | record |

@@ -4511,11 +4511,18 @@ void fragment_shader(in SceneData scene_data) {
 
 			float size_A = sc_use_directional_soft_shadows() ? directional_lights.data[i].size : 0.0;
 
+			// FellowEngine (decision 0473): the light's light function, a texture repeated over its plane.
+			vec3 fellow_lf = vec3(1.0);
+			if (float(i) == implementation_data.fellow_lf_params.x) {
+				vec2 lf_uv = vec2(dot(vertex, implementation_data.fellow_lf_x.xyz) + implementation_data.fellow_lf_x.w, dot(vertex, implementation_data.fellow_lf_y.xyz) + implementation_data.fellow_lf_y.w);
+				fellow_lf = mix(vec3(1.0), texture(sampler2D(fellow_light_function, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), lf_uv).rgb, implementation_data.fellow_lf_params.y);
+			}
+
 			light_compute(normal, directional_lights.data[i].direction, normalize(view), size_A,
 #ifndef DEBUG_DRAW_PSSM_SPLITS
-					directional_lights.data[i].color * directional_lights.data[i].energy,
+					directional_lights.data[i].color * directional_lights.data[i].energy * fellow_lf,
 #else
-					directional_lights.data[i].color * directional_lights.data[i].energy * tint,
+					directional_lights.data[i].color * directional_lights.data[i].energy * tint * fellow_lf,
 #endif
 					true, shadow, f0, roughness, metallic, directional_lights.data[i].specular, albedo, alpha, screen_uv, energy_compensation,
 #ifdef LIGHT_BACKLIGHT_USED

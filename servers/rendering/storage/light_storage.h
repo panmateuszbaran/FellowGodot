@@ -57,6 +57,9 @@ public:
 	virtual void light_set_param(RID p_light, RSE::LightParam p_param, float p_value) = 0;
 	virtual void light_set_shadow(RID p_light, bool p_enabled) = 0;
 	virtual void light_set_projector(RID p_light, RID p_texture) = 0;
+	// FellowEngine (decision 0473): a directional light's light function (FellowLightFunction3D): a texture repeated
+	// over the light's plane, its tile's size in metres, its scroll in metres a second, its strength.
+	virtual void fellow_light_set_function(RID p_light, RID p_texture, const Vector2 &p_size, const Vector2 &p_scroll, float p_strength) {}
 	virtual void light_set_negative(RID p_light, bool p_enable) = 0;
 	virtual void light_set_cull_mask(RID p_light, uint32_t p_mask) = 0;
 	virtual void light_set_distance_fade(RID p_light, bool p_enabled, float p_begin, float p_shadow, float p_length) = 0;

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="FellowLightFunction3D" inherits="Node" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		A directional light's light function: a texture repeated over the light's plane, shaping its light.
+	</brief_description>
+	<description>
+		A child of a [DirectionalLight3D] that multiplies the light's light by a [member texture] repeated over the light's plane (its local +X and +Y, [member size] metres a tile), drifting by [member scroll]: a canopy's or clouds' shadows moving over the ground, light through a lattice far away, as Unreal Engine's light functions on a directional light (FellowEngine, Forward+). The light's shadow, its colour and its energy apply as before; the texture's colour tints the light ([member strength] blends it in). Any [Texture2D]: a seamless [NoiseTexture2D] for a canopy or clouds, an [ImageTexture], or a [ViewportTexture] drawing anything (read as it is each frame).
+		Only the first directional light of a frame with a light function has it. The volumetric fog, the GI and the Mobile renderer do not see it. A light with a light function needs FellowEngine on ([member ProjectSettings.rendering/fellow/enabled]).
+		The 3D toolbar's FellowEngine menu adds a sun with one (a seamless cellular noise drifting slowly).
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="scroll" type="Vector2" setter="set_scroll" getter="get_scroll" default="Vector2(0, 0)">
+			How fast the pattern drifts over the light's plane, in metres a second along the light's +X and +Y (the renderer's time: no node work a frame).
+		</member>
+		<member name="size" type="Vector2" setter="set_size" getter="get_size" default="Vector2(40, 40)">
+			The size in metres of one repeat of the texture over the light's plane (along the light's +X and +Y).
+		</member>
+		<member name="strength" type="float" setter="set_strength" getter="get_strength" default="1.0">
+			How much of the texture is applied: [code]0.0[/code] leaves the light as it is, [code]1.0[/code] multiplies it by the texture.
+		</member>
+		<member name="texture" type="Texture2D" setter="set_texture" getter="get_texture">
+			The pattern, repeated (sampled with repeat and its mipmaps): white lets the light through, black stops it, a colour tints it.
+		</member>
+	</members>
+</class>

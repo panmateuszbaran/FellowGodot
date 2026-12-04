@@ -608,6 +608,12 @@ struct ImplementationData {
 	uint fellow_zero; // was volumetric_fog_pad: always 0 (decision 0057, fellow_keep)
 
 	vec4 fellow_contact; // decision 0464: the local lights' contact shadows: length (m), steps, thickness (m)
+
+	// Decision 0473: a directional light's light function — its plane's axes in view space over the tile's size with
+	// the camera's place on them (x, y), its index among the directional lights (-1: none) and its strength.
+	vec4 fellow_lf_x;
+	vec4 fellow_lf_y;
+	vec4 fellow_lf_params;
 };
 
 layout(set = 1, binding = 1, std140) uniform ImplementationDataBlock {
@@ -965,6 +971,8 @@ fellow_vsm_local_requests;
 
 // Decision 0464: the depth pre-pass's copy (the opaque colour passes'; a placeholder elsewhere).
 layout(set = 1, binding = 64) uniform texture2D fellow_contact_depth;
+// Decision 0473: a directional light's light function's texture (white without one).
+layout(set = 1, binding = 65) uniform texture2D fellow_light_function;
 
 #endif
 

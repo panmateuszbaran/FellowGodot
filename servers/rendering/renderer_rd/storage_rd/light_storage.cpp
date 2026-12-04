@@ -296,6 +296,15 @@ void LightStorage::light_set_projector(RID p_light, RID p_texture) {
 	}
 }
 
+void LightStorage::fellow_light_set_function(RID p_light, RID p_texture, const Vector2 &p_size, const Vector2 &p_scroll, float p_strength) {
+	Light *light = light_owner.get_or_null(p_light);
+	ERR_FAIL_NULL(light);
+	light->fellow_function_texture = p_texture;
+	light->fellow_function_size = p_size;
+	light->fellow_function_scroll = p_scroll;
+	light->fellow_function_strength = p_strength;
+}
+
 void LightStorage::light_set_negative(RID p_light, bool p_enable) {
 	Light *light = light_owner.get_or_null(p_light);
 	ERR_FAIL_NULL(light);
@@ -804,6 +813,8 @@ void LightStorage::update_light_buffers(RenderDataRD *p_render_data, const Paged
 	r_positional_light_count = 0;
 	fellow_positional_shadowed = 0;
 	fellow_directional_sized = false;
+	fellow_lf_index = -1;
+	fellow_lf_texture = RID();
 
 	omni_light_count = 0;
 	spot_light_count = 0;
@@ -962,6 +973,34 @@ void LightStorage::update_light_buffers(RenderDataRD *p_render_data, const Paged
 					float fade_start = light->param[RSE::LIGHT_PARAM_SHADOW_FADE_START];
 					light_data.fade_from = -light_data.shadow_split_offsets[3] * MIN(fade_start, 0.999); //using 1.0 would break smoothstep
 					light_data.fade_to = -light_data.shadow_split_offsets[3];
+				}
+
+				// FellowEngine (decision 0473): the first directional light with a light function. Its texture repeats over
+				// the light's plane (its +X and +Y): a point's place on it is its view-space position dotted with the axes
+				// carried into view space over the tile's size, plus the camera's place — wrapped here in doubles, which
+				// the repeating texture does not see — less the scroll.
+				if (fellow_lf_index < 0 && light->fellow_function_texture.is_valid() && Fellow::enabled()) {
+					const RID rd_tex = texture_storage->texture_get_rd_texture(light->fellow_function_texture, true);
+					if (rd_tex.is_valid()) {
+						const Basis lb = light_transform.basis.orthonormalized();
+						const Vector3 axes[2] = { lb.get_column(0), lb.get_column(1) };
+						const Vector2 size = light->fellow_function_size.max(Vector2(0.01, 0.01));
+						const double t = RSG::rasterizer->get_total_time();
+						for (int k = 0; k < 2; k++) {
+							const Vector3 a = inverse_transform.basis.xform(axes[k]) / size[k];
+							const double o = (double(p_camera_transform.origin.dot(axes[k])) - double(light->fellow_function_scroll[k]) * t) / double(size[k]);
+							fellow_lf_data[k * 4 + 0] = a.x;
+							fellow_lf_data[k * 4 + 1] = a.y;
+							fellow_lf_data[k * 4 + 2] = a.z;
+							fellow_lf_data[k * 4 + 3] = float(o - Math::floor(o));
+						}
+						fellow_lf_data[8] = float(r_directional_light_count);
+						fellow_lf_data[9] = CLAMP(light->fellow_function_strength, 0.0f, 1.0f);
+						fellow_lf_data[10] = 0.0f;
+						fellow_lf_data[11] = 0.0f;
+						fellow_lf_index = int(r_directional_light_count);
+						fellow_lf_texture = rd_tex;
+					}
 				}
 
 				r_directional_light_count++;

@@ -313,6 +313,20 @@ func _check_warnings() -> void:
 	spot_omni_tex.light_projector = ies_omni
 	box.add_child(spot_omni_tex)
 	_expect_warning("spot light, an omni light's profile", spot_omni_tex, "made for an omni light")
+	# A sun's light function (milestone 321): not under a DirectionalLight3D; under one without a texture; with one.
+	var lf_alone: Node = ClassDB.instantiate("FellowLightFunction3D")
+	lf_alone.set("texture", GradientTexture2D.new())
+	box.add_child(lf_alone)
+	_expect_warning("light function, not under a directional light", lf_alone, "shapes the DirectionalLight3D")
+	var sun := DirectionalLight3D.new()
+	box.add_child(sun)
+	var lf_bare: Node = ClassDB.instantiate("FellowLightFunction3D")
+	sun.add_child(lf_bare)
+	_expect_warning("light function, no texture", lf_bare, "No texture")
+	var lf_ok: Node = ClassDB.instantiate("FellowLightFunction3D")
+	lf_ok.set("texture", GradientTexture2D.new())
+	sun.add_child(lf_ok)
+	_expect_warning("light function, under a sun with a texture", lf_ok, "")
 	# A stock node's warning comes through as well.
 	var shape := CollisionShape3D.new()
 	box.add_child(shape)

@@ -1341,6 +1341,23 @@ Node3D *FellowEditorPlugin::make_preset(int p_preset, const Node *p_root) {
 			// Milestone 318: a spot light 3 m up pointing down, its cone 40 degrees, with a spot's profile made for it.
 			top = Object::cast_to<Node3D>(_fellow_make("SpotLight3D", "IESSpotLight", nullptr, Dictionary{ { "position", Vector3(0, 3.0, 0) }, { "rotation", Vector3(-Math::PI / 2.0, 0, 0) }, { "light_energy", 3.0 }, { "spot_range", 10.0 }, { "spot_angle", 40.0 }, { "spot_attenuation", 0.0 }, { "shadow_enabled", true }, { "light_projector", _fellow_ies_texture(true, 40.0f) } }));
 		} break;
+		case PRESET_LIGHT_FUNCTION: {
+			// Milestone 321: a sun at 50 degrees with a light function — a seamless cellular noise as a canopy's shadow
+			// over the ground, 12 m a tile, drifting slowly.
+			top = Object::cast_to<Node3D>(_fellow_make("DirectionalLight3D", "SunWithLightFunction", nullptr, Dictionary{ { "rotation", Vector3(Math::deg_to_rad(-50.0), Math::deg_to_rad(30.0), 0) }, { "shadow_enabled", true } }));
+			Ref<Resource> noise = Object::cast_to<Resource>(ClassDB::instantiate("FastNoiseLite"));
+			Ref<Resource> texture = Object::cast_to<Resource>(ClassDB::instantiate("NoiseTexture2D"));
+			if (top && noise.is_valid() && texture.is_valid()) {
+				noise->set("noise_type", 2); // (cellular)
+				noise->set("frequency", 0.02);
+				noise->set("fractal_octaves", 3);
+				texture->set("noise", noise);
+				texture->set("seamless", true);
+				texture->set("width", 256);
+				texture->set("height", 256);
+				_fellow_make("FellowLightFunction3D", "LightFunction", top, Dictionary{ { "texture", texture }, { "size", Vector2(12, 12) }, { "scroll", Vector2(0.15, 0.05) }, { "strength", 0.8 } });
+			}
+		} break;
 		case PRESET_ACOUSTIC_PORTAL: {
 			// Milestone 99: a doorway 1 x 2.1 m (its centre 1.05 m up, facing along Z): set it in a wall's opening.
 			top = Object::cast_to<Node3D>(_fellow_make("FellowAcousticPortal3D", "Doorway", nullptr, Dictionary{ { "position", Vector3(0, 1.05, 0) } }));
@@ -1597,6 +1614,7 @@ FellowEditorPlugin::FellowEditorPlugin() {
 	popup->add_item(TTR("Add GI Cover (thin cloth as SDFGI sees it: put the cloth under it)"), PRESET_GI_COVER);
 	popup->add_item(TTR("Add IES Downlight (an omni light shaped by a profile: give it an .ies)"), PRESET_IES_DOWNLIGHT);
 	popup->add_item(TTR("Add IES Spot Light (a spot light shaped by a profile: give it an .ies)"), PRESET_IES_SPOT);
+	popup->add_item(TTR("Add Sun with Light Function (a canopy's or clouds' shadows drifting over the ground)"), PRESET_LIGHT_FUNCTION);
 	popup->add_item(TTR("Add Hair (strands; put it under the head's BoneAttachment3D)"), PRESET_HAIR);
 	popup->add_separator();
 	popup->add_item(TTR("Add Destructible Crate (breaks when hit)"), PRESET_DESTRUCTIBLE_CRATE);

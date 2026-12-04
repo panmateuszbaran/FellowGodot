@@ -438,6 +438,7 @@ private:
 			uint32_t fellow_zero; // was volumetric_fog_pad: always 0, the scene shader's fellow_keep (decision 0057)
 
 			float fellow_contact[4]; // decision 0464: the local lights' contact shadows: length (m), steps, thickness (m), 0
+			float fellow_lf[12]; // decision 0473: a directional light's light function (LightStorage::fellow_light_function_data())
 		};
 
 		struct PushConstantUbershader {
