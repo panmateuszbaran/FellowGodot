@@ -1401,7 +1401,10 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 				float bias_f = 1.5 * dq * texel0 * exp2(float(m));
 				float lit = 0.0;
 				bool ok = true;
-				FELLOW_VSM_LOCAL_LOOP for (int i = 0; i < 16; i++) {
+				// (milestone 314, decision 0465: under a temporal filter every other tap — the rotation turns every frame —
+				// the header's flag 1, as decision 0410's for the sun's)
+				int f_stride = (fellow_vsm_local.header.flags & 1u) != 0u ? 2 : 1;
+				FELLOW_VSM_LOCAL_LOOP for (int i = 0; i < 16; i += f_stride) {
 					float rr = sqrt((float(i) + 0.5) / 16.0);
 					float th = float(i) * 2.3999632;
 					vec2 tt = t_r + rot * vec2(cos(th), sin(th)) * (rr * r_f);
@@ -1417,7 +1420,7 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 					lit += b;
 				}
 				if (ok) {
-					return lit / 16.0;
+					return lit * float(f_stride) / 16.0;
 				}
 			}
 			return -1.0;

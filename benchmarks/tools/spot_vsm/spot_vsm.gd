@@ -12,6 +12,7 @@ extends SceneTree
 #         [--movelight=1: the light wanders by a few centimetres every frame, as a fire's light (milestone 312)]
 #         [--region=<pages>: shadows/virtual/local_dynamic_region (milestone 312)]
 #         [--contact=1: post/contact_shadows/local_lights, the lights' contact shadows (milestone 313)]
+#         [--taa=1: the viewport's TAA on (milestone 314)] [--halftaps=0: shadows/virtual/soft_half_taps_temporal off]
 # --mode=ball (milestone 310, decision 0461): the soft shadows' reference — 64 lights without a size spread through the
 # light's ball (radius 0.2 m), each 1/64 of its energy, their shadows from the atlas (16384, 64 shadows of 2048). With
 # --omni=1 the omni lights' paraboloids lose much of the lattice's 2 cm bars at 2048 texels: compare shadow factors (an
@@ -56,6 +57,10 @@ func _init() -> void:
 			_orbit = true
 		elif a == "--movelight=1":
 			_movelight = true
+		elif a == "--taa=1":
+			get_root().use_taa = true
+		elif a == "--halftaps=0":
+			ProjectSettings.set_setting("rendering/fellow/shadows/virtual/soft_half_taps_temporal", false)
 		elif a == "--contact=1":
 			ProjectSettings.set_setting("rendering/fellow/post/contact_shadows/local_lights", true)
 		elif a.begins_with("--region="):

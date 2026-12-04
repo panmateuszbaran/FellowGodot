@@ -591,6 +591,7 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 			pipeline_specialization.fellow_vsm_quad = 0;
 			pipeline_specialization.fellow_vsm_mark_alpha = 0;
 			pipeline_specialization.fellow_vsm_local = 0;
+			pipeline_specialization.fellow_contact_local = 0; // decision 0464
 		}
 
 		pipeline_key.color_pass_flags = 0;
@@ -5838,6 +5839,13 @@ void RenderForwardClustered::_fellow_vsm_local_begin(RenderDataRD *p_render_data
 	h.count = uint32_t(f->map_count);
 	h.pool_pages = uint32_t(f->pool_pages);
 	h.lod_bias = f->lod_bias;
+	// Milestone 314 (decision 0465): under a temporal filter the soft filter takes every other tap (flag 1, decision
+	// 0410's setting).
+	{
+		const RSE::ViewportScaling3DMode scaling = rb->get_scaling_3d_mode();
+		const bool temporal = rb->get_use_taa() || scaling == RSE::VIEWPORT_SCALING_3D_MODE_FSR2 || scaling == RSE::VIEWPORT_SCALING_3D_MODE_METALFX_TEMPORAL;
+		h.flags = (temporal && Fellow::vsm_soft_half_taps_temporal()) ? 1u : 0u;
+	}
 	const Projection &proj = p_render_data->scene_data->cam_projection;
 	const Size2i size = rb->get_internal_size();
 	h.footprint = 2.0f / (MAX(float(CMP_EPSILON), Math::abs(float(proj.columns[1][1]))) * float(MAX(1, size.y)));
