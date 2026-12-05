@@ -88,6 +88,7 @@ const SCENES := {
 	"frontier": "res://scenes/frontier_lab.gd",
 	"gi": "res://scenes/gi_lab.gd",
 	"gi_arcade": "res://scenes/gi_arcade.gd",
+	"gi_rooms": "res://scenes/gi_rooms.gd", # milestone 328: small rooms and thin walls
 }
 const DT := 1.0 / 60.0
 
