@@ -1879,7 +1879,8 @@ the light's plane every `size` metres (40 × 40), drifting by `scroll` m/s, blen
 dappled shade, clouds' shadows. The frame's first directional light with one has it; Forward+, the volumetric fog
 (milestone 322, decision 0474, under `lights/projectors_in_fog`: shafts through a canopy) and SDFGI's light (milestone
 324, decision 0476, under `lights/projectors_in_gi`: the bounce light what the canopy lets through; a dynamic sun only,
-not VoxelGI); not Mobile. The FellowEngine menu adds a sun with one (a seamless cellular NoiseTexture2D).
+not VoxelGI); the Mobile renderer's surfaces too (milestone 327, decision 0479: not its per-vertex lighting); not
+Compatibility. The FellowEngine menu adds a sun with one (a seamless cellular NoiseTexture2D).
 
 ## Options that change the image (off by default)
 

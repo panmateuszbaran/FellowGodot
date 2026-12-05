@@ -89,4 +89,9 @@ struct DirectionalLightData {
 	vec2 uv_scale2;
 	vec2 uv_scale3;
 	vec2 uv_scale4;
+	// FellowEngine (milestone 327, decision 0479): the light's function for the Mobile renderer (x.xyz, x offset,
+	// y.xyz, y offset in view space; params.x the strength, 0: none).
+	vec4 fellow_lf_x;
+	vec4 fellow_lf_y;
+	vec4 fellow_lf_params;
 };

@@ -427,6 +427,10 @@ layout(set = 1, binding = 13 + 9) uniform sampler SAMPLER_LINEAR_WITH_MIPMAPS_RE
 layout(set = 1, binding = 13 + 10) uniform sampler SAMPLER_NEAREST_WITH_MIPMAPS_ANISOTROPIC_REPEAT;
 layout(set = 1, binding = 13 + 11) uniform sampler SAMPLER_LINEAR_WITH_MIPMAPS_ANISOTROPIC_REPEAT;
 
+// FellowEngine (milestone 327, decision 0479): a directional light's light function (FellowLightFunction3D), repeated;
+// its plane in DirectionalLightData's fellow_lf_* (white without one).
+layout(set = 1, binding = 25) uniform texture2D fellow_light_function;
+
 /* Set 2 Skeleton & Instancing (can change per item) */
 
 layout(set = 2, binding = 0, std430) restrict readonly buffer Transforms {

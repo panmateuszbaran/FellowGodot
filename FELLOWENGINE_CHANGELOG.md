@@ -9,6 +9,12 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 327 — a sun's light function in the Mobile renderer (2026-12-05)
+
+- Decision 0479: `FellowLightFunction3D` in the Mobile renderer too — the function's plane in the light's own entry of
+  the directional lights' buffer, its texture in Mobile's render pass, multiplied into the fragment's directional
+  light. Lavapipe against the texture sampled by hand: mean error 0.683 → 0.0031 of the light (Forward+ 0.0019).
+
 ## Milestone 326 — where the local maps' 2 ms go (2026-12-05)
 
 - Job m326a on the RTX, the osteria's passes: the local virtual maps 2.05 ms over the atlas — the opaque pass's lookup

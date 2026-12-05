@@ -282,6 +282,12 @@ private:
 		float uv_scale2[2];
 		float uv_scale3[2];
 		float uv_scale4[2];
+		// FellowEngine (milestone 327, decision 0479): this light's function (FellowLightFunction3D) for the Mobile
+		// renderer — the plane's axes in view space over the tile's size with the camera's place (x.xyz, x offset, y.xyz,
+		// y offset), the strength (0: none). Forward+ reads decision 0473's copy in its own scene data.
+		float fellow_lf_x[4];
+		float fellow_lf_y[4];
+		float fellow_lf_params[4];
 	};
 
 	uint32_t max_directional_lights;

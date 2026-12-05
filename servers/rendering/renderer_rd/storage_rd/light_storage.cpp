@@ -913,6 +913,9 @@ void LightStorage::update_light_buffers(RenderDataRD *p_render_data, const Paged
 				}
 
 				light_data.bake_mode = light->bake_mode;
+				memset(light_data.fellow_lf_x, 0, sizeof(light_data.fellow_lf_x)); // (milestone 327: no light function; set below)
+				memset(light_data.fellow_lf_y, 0, sizeof(light_data.fellow_lf_y));
+				memset(light_data.fellow_lf_params, 0, sizeof(light_data.fellow_lf_params));
 
 				if (light_data.shadow_opacity > 0.001) {
 					RSE::LightDirectionalShadowMode smode = light->directional_shadow_mode;
@@ -1002,6 +1005,10 @@ void LightStorage::update_light_buffers(RenderDataRD *p_render_data, const Paged
 						fellow_lf_data[11] = 0.0f;
 						fellow_lf_index = int(r_directional_light_count);
 						fellow_lf_texture = rd_tex;
+						// Milestone 327 (decision 0479): the same in the light's own data, for the Mobile renderer.
+						memcpy(light_data.fellow_lf_x, fellow_lf_data, sizeof(light_data.fellow_lf_x));
+						memcpy(light_data.fellow_lf_y, fellow_lf_data + 4, sizeof(light_data.fellow_lf_y));
+						light_data.fellow_lf_params[0] = fellow_lf_data[9];
 					}
 				}
 

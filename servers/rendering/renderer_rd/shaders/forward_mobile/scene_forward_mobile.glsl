@@ -2147,6 +2147,12 @@ void main() {
 
 			float size_A = sc_use_light_soft_shadows() ? directional_lights.data[i].size : 0.0;
 
+			// FellowEngine (milestone 327, decision 0479): the light's function (FellowLightFunction3D), as Forward+'s.
+			if (directional_lights.data[i].fellow_lf_params.x > 0.0) {
+				vec2 lf_uv = vec2(dot(vertex, directional_lights.data[i].fellow_lf_x.xyz) + directional_lights.data[i].fellow_lf_x.w, dot(vertex, directional_lights.data[i].fellow_lf_y.xyz) + directional_lights.data[i].fellow_lf_y.w);
+				tint *= mix(vec3(1.0), texture(sampler2D(fellow_light_function, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), lf_uv).rgb, directional_lights.data[i].fellow_lf_params.x);
+			}
+
 			light_compute(normal, hvec3(directional_lights.data[i].direction), view, saturateHalf(size_A),
 					hvec3(directional_lights.data[i].color * directional_lights.data[i].energy * tint),
 					true, shadow, f0, roughness, metallic, half(directional_lights.data[i].specular), albedo, alpha,

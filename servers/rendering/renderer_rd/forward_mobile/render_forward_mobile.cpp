@@ -721,6 +721,16 @@ RID RenderForwardMobile::_setup_render_pass_uniform_set(RenderListType p_render_
 
 	p_samplers.append_uniforms(uniforms, 13);
 
+	{
+		// FellowEngine (milestone 327, decision 0479): a directional light's light function (its texture, repeated; white
+		// without one), its plane in the light's own data.
+		RD::Uniform u;
+		u.binding = 25;
+		u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+		u.append_id(light_storage->fellow_light_function_index() >= 0 ? light_storage->fellow_light_function_texture() : RendererRD::TextureStorage::get_singleton()->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE));
+		uniforms.push_back(u);
+	}
+
 	return UniformSetCacheRD::get_singleton()->get_cache_vec(scene_shader.default_shader_rd, RENDER_PASS_UNIFORM_SET, uniforms);
 }
 
