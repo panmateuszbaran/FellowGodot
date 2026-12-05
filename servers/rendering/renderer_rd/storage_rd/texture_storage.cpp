@@ -680,6 +680,9 @@ TextureStorage::~TextureStorage() {
 
 	if (area_light_atlas.textures.size()) {
 		ERR_PRINT("Area Light Atlas: " + itos(area_light_atlas.textures.size()) + " textures were not removed from the atlas.");
+		for (KeyValue<RID, AreaLightAtlas::Texture> &E : area_light_atlas.textures) {
+			_fellow_area_blur_free(E.value); // (FellowEngine, milestone 325)
+		}
 	}
 
 	if (area_light_atlas.texture.is_valid()) {
@@ -3436,6 +3439,7 @@ void TextureStorage::area_light_atlas_mark_dirty_on_texture(RID p_texture) {
 
 void TextureStorage::area_light_atlas_remove_texture(RID p_texture) {
 	if (area_light_atlas.textures.has(p_texture)) {
+		_fellow_area_blur_free(area_light_atlas.textures[p_texture]); // (FellowEngine, milestone 325)
 		area_light_atlas.textures.erase(p_texture);
 	}
 }
@@ -3450,6 +3454,9 @@ void TextureStorage::update_area_light_atlas() {
 
 	area_light_atlas.dirty = false;
 	area_light_atlas.fellow_has_dynamic = false;
+	for (KeyValue<RID, AreaLightAtlas::Texture> &E : area_light_atlas.textures) {
+		_fellow_area_blur_free(E.value); // (FellowEngine, milestone 325: the places may move)
+	}
 
 	if (area_light_atlas.texture.is_valid()) {
 		RD::get_singleton()->free_rid(area_light_atlas.texture);
@@ -3638,8 +3645,21 @@ void TextureStorage::update_area_light_atlas() {
 	}
 }
 
-// The blurred mipmaps of one texture's place in the area light atlas (its mipmap 0 already copied there).
-void TextureStorage::_area_light_atlas_make_mipmaps(RID p_texture, const Rect2 &p_uv_rect) {
+// The blurred mipmaps of one texture's place in the area light atlas (its mipmap 0 already copied there). FellowEngine
+// (milestone 325, decision 0477): with p_keep (a dynamic texture's entry, every frame), its blur textures and the first's
+// framebuffer are kept in the entry and used again (stock made and freed them each time: textures, views, framebuffers
+// and the blur's uniform sets made every frame).
+void TextureStorage::_fellow_area_blur_free(AreaLightAtlas::Texture &p_texture) {
+	for (const RID &rid : p_texture.fellow_blur) {
+		if (rid.is_valid() && RD::get_singleton()->texture_is_valid(rid)) {
+			RD::get_singleton()->free_rid(rid); // (its views and framebuffer with it)
+		}
+	}
+	p_texture.fellow_blur.clear();
+	p_texture.fellow_blur_fb = RID();
+}
+
+void TextureStorage::_area_light_atlas_make_mipmaps(RID p_texture, const Rect2 &p_uv_rect, AreaLightAtlas::Texture *p_keep) {
 	CopyEffects *copy_effects = CopyEffects::get_singleton();
 	ERR_FAIL_NULL(copy_effects);
 	Vector<Color> cc;
@@ -3659,20 +3679,41 @@ void TextureStorage::_area_light_atlas_make_mipmaps(RID p_texture, const Rect2 &
 		if (i == 0 && mip_tex_size.width == src_tex->width && mip_tex_size.height == src_tex->height) {
 			prev_blur_texture = src_tex->rd_texture;
 		} else {
-			RD::TextureFormat tf_blur;
-			tf_blur.format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
-			tf_blur.width = mip_tex_size.width;
-			tf_blur.height = mip_tex_size.height;
-			tf_blur.texture_type = RD::TEXTURE_TYPE_2D;
-			tf_blur.usage_bits = RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT;
-			RID blur_tex = RD::get_singleton()->texture_create(tf_blur, RD::TextureView());
-			blur_textures.push_back(blur_tex);
+			RID blur_tex;
+			if (p_keep && i < int(p_keep->fellow_blur.size()) && p_keep->fellow_blur[i].is_valid() && RD::get_singleton()->texture_is_valid(p_keep->fellow_blur[i])) {
+				blur_tex = p_keep->fellow_blur[i]; // (FellowEngine, milestone 325: last frame's; the place's size unchanged)
+			} else {
+				RD::TextureFormat tf_blur;
+				tf_blur.format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
+				tf_blur.width = mip_tex_size.width;
+				tf_blur.height = mip_tex_size.height;
+				tf_blur.texture_type = RD::TEXTURE_TYPE_2D;
+				tf_blur.usage_bits = RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT;
+				blur_tex = RD::get_singleton()->texture_create(tf_blur, RD::TextureView());
+				if (p_keep) {
+					while (int(p_keep->fellow_blur.size()) <= i) {
+						p_keep->fellow_blur.push_back(RID());
+					}
+					p_keep->fellow_blur[i] = blur_tex;
+					if (i == 0) {
+						p_keep->fellow_blur_fb = RID();
+					}
+				} else {
+					blur_textures.push_back(blur_tex);
+				}
+			}
 
 			if (i == 0) {
-				RID shared_tex = RD::get_singleton()->texture_create_shared_from_slice(RD::TextureView(), blur_tex, 0, 0);
-				Vector<RID> fb_vec;
-				fb_vec.push_back(shared_tex);
-				RID fb = RD::get_singleton()->framebuffer_create(fb_vec);
+				RID fb = p_keep ? p_keep->fellow_blur_fb : RID();
+				if (fb.is_null() || !RD::get_singleton()->framebuffer_is_valid(fb)) {
+					RID shared_tex = RD::get_singleton()->texture_create_shared_from_slice(RD::TextureView(), blur_tex, 0, 0);
+					Vector<RID> fb_vec;
+					fb_vec.push_back(shared_tex);
+					fb = RD::get_singleton()->framebuffer_create(fb_vec);
+					if (p_keep) {
+						p_keep->fellow_blur_fb = fb;
+					}
+				}
 				RD::DrawListID rescale_draw_list = RD::get_singleton()->draw_list_begin(fb, RD::DRAW_CLEAR_ALL, cc);
 				copy_effects->copy_to_atlas_fb(src_tex->rd_texture, fb, Rect2(Vector2(0.0, 0.0), Vector2(1.0, 1.0)), rescale_draw_list);
 				RD::get_singleton()->draw_list_end();
@@ -3734,7 +3775,8 @@ void TextureStorage::fellow_update_dynamic_area_light_atlas() {
 	}
 	RD::get_singleton()->draw_list_end();
 	for (const RID &rid : items) {
-		_area_light_atlas_make_mipmaps(rid, area_light_atlas.textures[rid].uv_rect);
+		AreaLightAtlas::Texture *t = area_light_atlas.textures.getptr(rid);
+		_area_light_atlas_make_mipmaps(rid, t->uv_rect, t); // (milestone 325: its blur textures kept)
 	}
 }
 
@@ -3756,6 +3798,7 @@ void TextureStorage::texture_remove_from_area_light_atlas(RID p_texture) {
 	ERR_FAIL_NULL(t);
 	t->users--;
 	if (t->users == 0) {
+		_fellow_area_blur_free(*t); // (FellowEngine, milestone 325)
 		area_light_atlas.textures.erase(p_texture);
 	}
 }

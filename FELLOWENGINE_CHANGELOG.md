@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 325 — a screen's blur textures kept (2026-12-05)
+
+- Decision 0477: an AreaLight3D's dynamic texture (a SubViewport's picture: a screen lighting the room) has its blurred
+  mipmaps made every frame with blur textures and a framebuffer kept from frame to frame (stock's code, written for an
+  atlas made once, made and freed seven or eight textures a screen each frame). The same pixels; the RTX's timing
+  queued.
+- The light function lab's `screen_perf.gd` (screens round a floor: the render thread's and the GPU's time, the video
+  memory).
+
 ## Milestone 324 — a sun's light function in the GI (2026-12-05)
 
 - Decision 0476: SDFGI's direct-light pass multiplies a sun's light function into its light (under

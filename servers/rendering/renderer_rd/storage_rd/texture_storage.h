@@ -259,6 +259,11 @@ private:
 			Rect2 uv_rect;
 			bool fellow_dynamic = false; // FellowEngine (decision 0472): a proxy (ViewportTexture, AnimatedTexture), copied every frame
 			Size2i fellow_size; // its size when the atlas was made
+			// FellowEngine (milestone 325, decision 0477): a dynamic texture's blur textures (one a mipmap level, RID()
+			// where none) and the first's framebuffer, kept from frame to frame; freed when the atlas is made again or the
+			// texture leaves it.
+			LocalVector<RID> fellow_blur;
+			RID fellow_blur_fb;
 		};
 
 		struct SortItem {
@@ -723,7 +728,8 @@ public:
 
 	void fellow_update_dynamic_decal_atlas(); // FellowEngine (decision 0471): before a view's 3D render
 	void fellow_update_dynamic_area_light_atlas(); // FellowEngine (decision 0472): before a view's 3D render
-	void _area_light_atlas_make_mipmaps(RID p_texture, const Rect2 &p_uv_rect);
+	void _area_light_atlas_make_mipmaps(RID p_texture, const Rect2 &p_uv_rect, AreaLightAtlas::Texture *p_keep = nullptr);
+	void _fellow_area_blur_free(AreaLightAtlas::Texture &p_texture); // (milestone 325)
 	RID decal_atlas_get_texture() const;
 	RID decal_atlas_get_texture_srgb() const;
 	_FORCE_INLINE_ Rect2 decal_atlas_get_texture_rect(RID p_texture) {
