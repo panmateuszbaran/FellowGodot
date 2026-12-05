@@ -1313,80 +1313,8 @@ float fellow_vsm_local_bilinear(uint p_base, int p_m, vec2 p_uv, float p_inv_ref
 	return mix(mix(lit[0], lit[1], f.x), mix(lit[2], lit[3], f.x), f.y);
 }
 
-// Milestone 326 (decision 0478): a page of mip p_m through the table — its texels' origin in the pool, (-1, -1) where it
-// is not resident.
-ivec2 fellow_vsm_local_page(uint p_base, int p_m, ivec2 p_pg) {
-	uint e = fellow_vsm_local.table[p_base + uint(fellow_vsm_mip_offset[p_m] + p_pg.y * (64 >> p_m) + p_pg.x)];
-	if (e == 0u) {
-		return ivec2(-1);
-	}
-	uint phys = (e & 0x00ffffffu) - 1u;
-	uint pool_pages = fellow_vsm_local.header.pool_pages;
-	return ivec2(int(phys % pool_pages), int(phys / pool_pages)) * 128;
-}
-
-// Milestone 326 (decision 0478): the soft filter's taps fall mostly in one page — the one under the receiver: its table
-// entry read once (p_cpg, its origin p_corg) and the table read again only for a tap in another page, so that the taps'
-// fetches no longer each wait on a table read of their own. The same texels as fellow_vsm_local_texel() and
-// fellow_vsm_local_bilinear().
-float fellow_vsm_local_texel_c(uint p_base, int p_m, ivec2 p_t, ivec2 p_cpg, ivec2 p_corg) {
-	int res = 8192 >> p_m;
-	ivec2 t = clamp(p_t, ivec2(0), ivec2(res - 1));
-	ivec2 pg = t >> 7;
-	ivec2 org;
-	if (all(equal(pg, p_cpg))) {
-		org = p_corg;
-	} else {
-		org = fellow_vsm_local_page(p_base, p_m, pg);
-	}
-	if (org.x < 0) {
-		return -1.0;
-	}
-	return uintBitsToFloat(texelFetch(usampler2D(fellow_vsm_local_pool, SAMPLER_NEAREST_CLAMP), org + (t & 127), 0).r);
-}
-
-float fellow_vsm_local_bilinear_c(uint p_base, int p_m, vec2 p_uv, float p_inv_ref, ivec2 p_cpg, ivec2 p_corg) {
-	vec2 tc = p_uv * float(8192 >> p_m) - 0.5;
-	ivec2 i0 = ivec2(floor(tc));
-	vec2 f = tc - vec2(i0);
-	int res = 8192 >> p_m;
-	if (all(greaterThanEqual(i0, ivec2(0))) && all(lessThan(i0, ivec2(res - 1))) && all(notEqual(i0 & 127, ivec2(127)))) {
-		ivec2 pg = i0 >> 7;
-		ivec2 org;
-		if (all(equal(pg, p_cpg))) {
-			org = p_corg;
-		} else {
-			org = fellow_vsm_local_page(p_base, p_m, pg);
-		}
-		if (org.x < 0) {
-			return -1.0;
-		}
-		uint pool_pages = fellow_vsm_local.header.pool_pages;
-		ivec2 pt = org + (i0 & 127);
-		uvec4 g = textureGather(usampler2D(fellow_vsm_local_pool, SAMPLER_NEAREST_CLAMP), (vec2(pt) + 1.0) / float(pool_pages * 128u), 0);
-		vec4 lit = vec4(lessThanEqual(uintBitsToFloat(g), vec4(p_inv_ref)));
-		return mix(mix(lit.w, lit.z, f.x), mix(lit.x, lit.y, f.x), f.y);
-	}
-	float lit[4];
-	for (int k = 0; k < 4; k++) {
-		float s = fellow_vsm_local_texel_c(p_base, p_m, i0 + ivec2(k & 1, k >> 1), p_cpg, p_corg);
-		if (s < 0.0) {
-			return -1.0;
-		}
-		lit[k] = s <= p_inv_ref ? 1.0 : 0.0;
-	}
-	return mix(mix(lit[0], lit[1], f.x), mix(lit[2], lit[3], f.x), f.y);
-}
-
-// The page under a tangent-space point at mip p_m (the receiver's), clamped as the taps' texels are.
-ivec2 fellow_vsm_local_centre_page(vec2 p_t, float p_k_uv, int p_m) {
-	int res = 8192 >> p_m;
-	return clamp(ivec2(floor((p_t * p_k_uv + 0.5) * float(res))), ivec2(0), ivec2(res - 1)) >> 7;
-}
-
 // Milestone 312's diagnostics (debug/scene_shader_experiments): bit 23 (8388608) no lookup at all (the atlas, the maps
 // still drawn and marked: what the lookup's code costs the colour passes); bit 24 (16777216) its loops not unrolled.
-// Milestone 326: bit 26 (67108864) the blocker search's every other tap under a temporal filter (its cost, measured).
 #ifdef FELLOW_EXP_BIT24
 #extension GL_EXT_control_flow_attributes : require
 #define FELLOW_VSM_LOCAL_LOOP [[dont_unroll]]
@@ -1441,19 +1369,12 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 		float bias_s = 1.5 * dq * texel0 * exp2(float(m_s));
 		float sum = 0.0;
 		float found = 0.0;
-		ivec2 cpg_s = fellow_vsm_local_centre_page(t_r, k_uv, m_s); // (milestone 326)
-		ivec2 corg_s = fellow_vsm_local_page(base, m_s, cpg_s);
-#ifdef FELLOW_EXP_BIT26
-		int s_stride = (fellow_vsm_local.header.flags & 1u) != 0u ? 2 : 1;
-#else
-		const int s_stride = 1;
-#endif
-		FELLOW_VSM_LOCAL_LOOP for (int i = 0; i < 16; i += s_stride) {
+		FELLOW_VSM_LOCAL_LOOP for (int i = 0; i < 16; i++) {
 			float rr = sqrt((float(i) + 0.5) / 16.0);
 			float th = float(i) * 2.3999632;
 			vec2 tt = t_r + rot * vec2(cos(th), sin(th)) * (rr * r_s);
 			vec2 uv = tt * k_uv + 0.5;
-			float s = fellow_vsm_local_texel_c(base, m_s, ivec2(floor(uv * float(8192 >> m_s))), cpg_s, corg_s);
+			float s = fellow_vsm_local_texel(base, m_s, ivec2(floor(uv * float(8192 >> m_s))));
 			if (s < 0.0) {
 				return -1.0;
 			}
@@ -1483,8 +1404,6 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 				// (milestone 314, decision 0465: under a temporal filter every other tap — the rotation turns every frame —
 				// the header's flag 1, as decision 0410's for the sun's)
 				int f_stride = (fellow_vsm_local.header.flags & 1u) != 0u ? 2 : 1;
-				ivec2 cpg_f = fellow_vsm_local_centre_page(t_r, k_uv, m); // (milestone 326)
-				ivec2 corg_f = fellow_vsm_local_page(base, m, cpg_f);
 				FELLOW_VSM_LOCAL_LOOP for (int i = 0; i < 16; i += f_stride) {
 					float rr = sqrt((float(i) + 0.5) / 16.0);
 					float th = float(i) * 2.3999632;
@@ -1493,7 +1412,7 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 					float den = dot(ln, vec3(tt, -1.0));
 					float dpl = abs(den) > 1e-6 ? c / den : dq;
 					float ref = (dpl > 0.0 ? dpl : dq) - bias_f;
-					float b = fellow_vsm_local_bilinear_c(base, m, uv, 1.0 / max(ref, 1e-4), cpg_f, corg_f);
+					float b = fellow_vsm_local_bilinear(base, m, uv, 1.0 / max(ref, 1e-4));
 					if (b < 0.0) {
 						ok = false;
 						break;

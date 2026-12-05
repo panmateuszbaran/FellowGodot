@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 326 — where the local maps' 2 ms go (2026-12-05)
+
+- Job m326a on the RTX, the osteria's passes: the local virtual maps 2.05 ms over the atlas — the opaque pass's lookup
+  +1.07 ms, the maps' pages drawn +0.72, marked +0.20, the transparent pass +0.15.
+- Decision 0478, rejected and reverted: the soft filter reading the page under the receiver once (the same pixels) —
+  RTX 11.19 → 11.16 ms through the maps, the opaque pass 4.64 → 4.59; the blocker search halved (a diagnostic) no
+  faster either: the lookup's cost is not in the taps' table reads nor in the search.
+
 ## Milestone 325 — a screen's blur textures kept (2026-12-05)
 
 - Decision 0477: an AreaLight3D's dynamic texture (a SubViewport's picture: a screen lighting the room) has its blurred
