@@ -99,6 +99,9 @@ layout(set = 1, binding = 1) uniform texture2D fellow_projector_atlas;
 
 #include "../fellow_projector_inc.glsl"
 
+// FellowEngine (milestone 324, decision 0476): a directional light's function (FellowLightFunction3D), repeated.
+layout(set = 1, binding = 2) uniform sampler2D fellow_light_function;
+
 layout(push_constant, std430) uniform Params {
 	vec3 grid_size;
 	uint max_cascades;
@@ -372,6 +375,13 @@ void main() {
 		switch (lights.data[i].type) {
 			case LIGHT_TYPE_DIRECTIONAL: {
 				direction = -lights.data[i].direction;
+				if (lights.data[i].area_projector_rect.x > 0.0) {
+					// Milestone 324: the light's function at the cell's place on the light's plane, at the mip whose texels
+					// are the cell's size.
+					vec2 lf_uv = vec2(dot(position, lights.data[i].area_width.xyz) + lights.data[i].area_width.w, dot(position, lights.data[i].area_height.xyz) + lights.data[i].area_height.w);
+					float texels_per_cell = max(length(lights.data[i].area_width.xyz), length(lights.data[i].area_height.xyz)) * float(textureSize(fellow_light_function, 0).x) / cascades.data[params.cascade].to_cell;
+					texture_color = mix(vec3(1.0), textureLod(fellow_light_function, lf_uv, max(log2(texels_per_cell), 0.0)).rgb, lights.data[i].area_projector_rect.x);
+				}
 			} break;
 			case LIGHT_TYPE_OMNI: {
 				vec3 rel_vec = lights.data[i].position - position;

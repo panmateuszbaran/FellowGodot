@@ -58,7 +58,8 @@
     "light_function",
     "screen_light",
     "sun_function",
-    "sun_shafts"
+    "sun_shafts",
+    "sun_gi"
    ]
   },
   "stock": {

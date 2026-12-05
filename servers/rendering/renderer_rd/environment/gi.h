@@ -685,6 +685,7 @@ public:
 
 		int32_t cascade_dynamic_light_count[SDFGI::MAX_CASCADES]; //used dynamically
 		RID integrate_sky_uniform_set;
+		RID fellow_light_function; // FellowEngine (milestone 324, decision 0476): this frame's directional light function
 
 		// FellowEngine: SDFGI follows the scene (decision 0397): cascades a change touched (bits), frames since one was
 		// voxelized again.

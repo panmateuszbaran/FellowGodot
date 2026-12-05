@@ -26,7 +26,7 @@ Lavapipe, a spot light over a floor given three textures in turn, each made wher
 AreaLight3D given two: the floor under the light red, green, blue, then red, green (the same colours as the build
 before); the build before printed the error at each replacement (three times), this build none. climb_look's case
 (an IES texture then a SubViewport on the chandelier): no error. The image regression suite with the release template:
-70 of 70 as their goldens.
+70 of 70 as their goldens (`gi_cover` within its known one level).
 
 ## Decision
 

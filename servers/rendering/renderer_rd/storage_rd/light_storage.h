@@ -575,6 +575,17 @@ public:
 	int fellow_light_function_index() const { return fellow_lf_index; }
 	RID fellow_light_function_texture() const { return fellow_lf_texture; }
 	const float *fellow_light_function_data() const { return fellow_lf_data; }
+	// FellowEngine (decision 0476): a light's own function (texture, tile size, scroll, strength), for the GI's light pass.
+	RID fellow_light_get_function(RID p_light, Vector2 &r_size, Vector2 &r_scroll, float &r_strength) const {
+		const Light *light = light_owner.get_or_null(p_light);
+		if (!light) {
+			return RID();
+		}
+		r_size = light->fellow_function_size;
+		r_scroll = light->fellow_function_scroll;
+		r_strength = light->fellow_function_strength;
+		return light->fellow_function_texture;
+	}
 	virtual void light_set_negative(RID p_light, bool p_enable) override;
 	virtual void light_set_cull_mask(RID p_light, uint32_t p_mask) override;
 	virtual void light_set_distance_fade(RID p_light, bool p_enabled, float p_begin, float p_shadow, float p_length) override;

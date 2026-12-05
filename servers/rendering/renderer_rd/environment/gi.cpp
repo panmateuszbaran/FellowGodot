@@ -411,6 +411,7 @@ void GI::sdfgi_reset() {
 // projector), its rectangle in the decal atlas as the opaque pass gets it. With lights/projectors_in_gi.
 static void _fellow_gi_projector(RID p_light, RSE::LightType p_type, const Basis &p_basis, float *r_axis_x, float *r_axis_y, float *r_rect) {
 	r_axis_y[3] = 0.0f;
+	r_rect[0] = 0.0f; // (milestone 324: a directional light's function off; an area light's rectangle is written after)
 	if ((p_type != RSE::LIGHT_OMNI && p_type != RSE::LIGHT_SPOT) || !Fellow::lights_projectors_in_gi()) {
 		return;
 	}
@@ -448,6 +449,54 @@ static void _fellow_gi_projector(RID p_light, RSE::LightType p_type, const Basis
 }
 
 // Milestone 317: the decal atlas (the lights' projectors) at the GI light passes' set 1, binding 1.
+// FellowEngine (milestone 324, decision 0476): a directional light's function (FellowLightFunction3D) for SDFGI's light
+// pass, in the area-light fields directional lights leave unused: the light's +X and +Y axes over the tile's size,
+// carried into the pass's space (its y scaled by y_mult), each with the scroll's offset wrapped (x.xyz, x offset,
+// y.xyz, y offset), the strength in the rectangle's first (0: none). The first directional light with a function only
+// (one texture, as the opaque pass), with lights/projectors_in_gi. Returns its texture when it took it.
+static RID _fellow_gi_light_function(RID p_light, const Basis &p_basis, float p_y_mult, float *r_axis_x, float *r_axis_y, float *r_rect) {
+	r_rect[0] = 0.0f;
+	if (!Fellow::enabled() || !Fellow::lights_projectors_in_gi()) {
+		return RID();
+	}
+	Vector2 size;
+	Vector2 scroll;
+	float strength = 1.0f;
+	const RID tex = LightStorage::get_singleton()->fellow_light_get_function(p_light, size, scroll, strength);
+	if (!tex.is_valid()) {
+		return RID();
+	}
+	const RID rd_tex = TextureStorage::get_singleton()->texture_get_rd_texture(tex, true);
+	if (!rd_tex.is_valid()) {
+		return RID();
+	}
+	size = size.max(Vector2(0.01, 0.01));
+	const Basis b = p_basis.orthonormalized();
+	const double t = RSG::rasterizer->get_total_time();
+	float *out[2] = { r_axis_x, r_axis_y };
+	for (int k = 0; k < 2; k++) {
+		const Vector3 a = b.get_column(k) / size[k];
+		const double o = -double(scroll[k]) * t / double(size[k]);
+		out[k][0] = a.x;
+		out[k][1] = a.y / p_y_mult; // (the pass's y is the world's times y_mult)
+		out[k][2] = a.z;
+		out[k][3] = float(o - Math::floor(o));
+	}
+	r_rect[0] = CLAMP(strength, 0.0f, 1.0f);
+	r_rect[1] = r_rect[2] = r_rect[3] = 0.0f;
+	return rd_tex;
+}
+
+// Milestone 324: a directional light's function at the SDFGI light pass's set 1, binding 2 (white without one).
+static RD::Uniform _fellow_gi_light_function_uniform(RID p_texture) {
+	RD::Uniform u;
+	u.uniform_type = RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE;
+	u.binding = 2;
+	u.append_id(MaterialStorage::get_singleton()->sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, RSE::CANVAS_ITEM_TEXTURE_REPEAT_ENABLED));
+	u.append_id(p_texture.is_valid() ? p_texture : TextureStorage::get_singleton()->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_WHITE));
+	return u;
+}
+
 static RD::Uniform _fellow_gi_projector_atlas_uniform() {
 	RD::Uniform u;
 	u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
@@ -1429,7 +1478,7 @@ void GI::SDFGI::update_light() {
 		u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
 		u.append_id(RendererRD::TextureStorage::get_singleton()->area_light_atlas_get_texture());
 
-		area_light_atlas_dynamic_uniform_set = UniformSetCacheRD::get_singleton()->get_cache(gi->sdfgi_shader.direct_light.version_get_shader(gi->sdfgi_shader.direct_light_shader, SDFGIShader::DIRECT_LIGHT_MODE_DYNAMIC), 1, u, _fellow_gi_projector_atlas_uniform()); // (milestone 317: + the decal atlas)
+		area_light_atlas_dynamic_uniform_set = UniformSetCacheRD::get_singleton()->get_cache(gi->sdfgi_shader.direct_light.version_get_shader(gi->sdfgi_shader.direct_light_shader, SDFGIShader::DIRECT_LIGHT_MODE_DYNAMIC), 1, u, _fellow_gi_projector_atlas_uniform(), _fellow_gi_light_function_uniform(fellow_light_function)); // (milestone 317: + the decal atlas; 324: + the light function)
 	}
 
 	for (uint32_t i = 0; i < cascades.size(); i++) {
@@ -2208,11 +2257,14 @@ void GI::SDFGI::pre_process_gi(const Transform3D &p_transform, RenderDataRD *p_r
 
 	/* Update dynamic lights in SDFGI cascades */
 
+	fellow_light_function = RID(); // FellowEngine (milestone 324): this frame's directional light function
+
 	for (uint32_t i = 0; i < cascades.size(); i++) {
 		SDFGI::Cascade &cascade = cascades[i];
 
 		SDFGIShader::Light lights[SDFGI::MAX_DYNAMIC_LIGHTS];
 		uint32_t idx = 0;
+		bool fellow_lf_taken = false; // (milestone 324)
 		for (uint32_t j = 0; j < (uint32_t)p_render_data->sdfgi_update_data->directional_lights->size(); j++) {
 			if (idx == SDFGI::MAX_DYNAMIC_LIGHTS) {
 				break;
@@ -2257,6 +2309,16 @@ void GI::SDFGI::pre_process_gi(const Transform3D &p_transform, RenderDataRD *p_r
 			}
 
 			lights[idx].has_shadow = RSG::light_storage->light_has_shadow(light);
+			// Milestone 324 (decision 0476): the first directional light's function.
+			if (fellow_lf_taken) {
+				lights[idx].area_projector_rect[0] = 0.0f;
+			} else {
+				const RID lf = _fellow_gi_light_function(light, light_transform.basis, y_mult, lights[idx].area_width, lights[idx].area_height, lights[idx].area_projector_rect);
+				if (lf.is_valid()) {
+					fellow_lf_taken = true;
+					fellow_light_function = lf;
+				}
+			}
 
 			idx++;
 		}
@@ -2896,7 +2958,7 @@ void GI::SDFGI::render_static_lights(RenderDataRD *p_render_data, Ref<RenderScen
 		u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
 		u.append_id(texture_storage->area_light_atlas_get_texture());
 
-		area_light_atlas_static_uniform_set = UniformSetCacheRD::get_singleton()->get_cache(gi->sdfgi_shader.direct_light.version_get_shader(gi->sdfgi_shader.direct_light_shader, SDFGIShader::DIRECT_LIGHT_MODE_STATIC), 1, u, _fellow_gi_projector_atlas_uniform()); // (milestone 317: + the decal atlas)
+		area_light_atlas_static_uniform_set = UniformSetCacheRD::get_singleton()->get_cache(gi->sdfgi_shader.direct_light.version_get_shader(gi->sdfgi_shader.direct_light_shader, SDFGIShader::DIRECT_LIGHT_MODE_STATIC), 1, u, _fellow_gi_projector_atlas_uniform(), _fellow_gi_light_function_uniform(RID())); // (milestone 317: + the decal atlas; 324: no light function for static lights)
 	}
 
 	for (uint32_t i = 0; i < p_cascade_count; i++) {

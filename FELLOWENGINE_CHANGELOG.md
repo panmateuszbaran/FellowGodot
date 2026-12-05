@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 324 — a sun's light function in the GI (2026-12-05)
+
+- Decision 0476: SDFGI's direct-light pass multiplies a sun's light function into its light (under
+  `lights/projectors_in_gi`, on): the bounce light under a canopy is what the canopy lets through. Lavapipe, a uniform
+  function of half the light: every pixel 0.5016 of the picture without it (0.503 expected), the pixels lit by the
+  bounces alone 0.501 (1.000 with the setting off).
+- The light function lab's `sun_gi.gd`; the regression suite's scene `sun_gi`.
+
 ## Milestone 322 — a sun's light function in the fog (2026-12-04)
 
 - Decision 0474: the volumetric fog's light pass multiplies a sun's light function into its in-scattering (under

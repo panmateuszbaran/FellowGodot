@@ -5,7 +5,7 @@
 	</brief_description>
 	<description>
 		A child of a [DirectionalLight3D] that multiplies the light's light by a [member texture] repeated over the light's plane (its local +X and +Y, [member size] metres a tile), drifting by [member scroll]: a canopy's or clouds' shadows moving over the ground, light through a lattice far away, as Unreal Engine's light functions on a directional light (FellowEngine, Forward+). The light's shadow, its colour and its energy apply as before; the texture's colour tints the light ([member strength] blends it in). Any [Texture2D]: a seamless [NoiseTexture2D] for a canopy or clouds, an [ImageTexture], or a [ViewportTexture] drawing anything (read as it is each frame).
-		Only the first directional light of a frame with a light function has it. The volumetric fog sees it too (shafts through a canopy; [member ProjectSettings.rendering/fellow/lights/projectors_in_fog]); the GI and the Mobile renderer do not. A light with a light function needs FellowEngine on ([member ProjectSettings.rendering/fellow/enabled]).
+		Only the first directional light of a frame with a light function has it. The volumetric fog sees it too (shafts through a canopy; [member ProjectSettings.rendering/fellow/lights/projectors_in_fog]), and SDFGI's light of a light whose bake mode is Dynamic (the bounce light under a canopy is what it lets through; [member ProjectSettings.rendering/fellow/lights/projectors_in_gi]); VoxelGI and the Mobile renderer do not. A light with a light function needs FellowEngine on ([member ProjectSettings.rendering/fellow/enabled]).
 		The 3D toolbar's FellowEngine menu adds a sun with one (a seamless cellular noise drifting slowly).
 	</description>
 	<tutorials>
