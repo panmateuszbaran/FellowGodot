@@ -46,7 +46,9 @@ The regression suite's new scene `sun_gi` (base): a court of white walls and a r
 and shade (a pergola's). The whole suite with the release template: 71 of 71 as their goldens (`gi_cover` within its
 known one level).
 
-RTX: not timed. The cost is a fetch a cell in SDFGI's light pass for the sun, only with a light function.
+RTX (job m323a, milestone 323, this milestone's build): from the osteria's door with the sun's clouds — the surfaces',
+the fog's and SDFGI's together — 9.59 ms a frame against 9.45 without: within the measure's floor: the same frame from
+the door with nothing in it using milestones 315-324, 9.29 ms with m313a's build and 9.45 with this one.
 
 ## Decision
 

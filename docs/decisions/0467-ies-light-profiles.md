@@ -85,9 +85,10 @@ profile throws its light at the wall, and a spot light pointing down with it. Wi
 of the two lights without a shadow on lavapipe (their projector read through a matrix never filled). Mobile draws it as Forward+ does;
 Compatibility has no projectors (stock). The whole suite with the release template: 64 of 64 as their goldens.
 
-RTX: not timed (no GPU for now). A projector costs a pixel a light reaches one matrix product and one filtered fetch
-from the decal atlas (two more products for its derivatives), and only in the pipelines of what a projector light
-lights (stock's specialization constant): lights without a profile pay nothing.
+RTX (job m323a, milestone 323): the osteria inside at 1080p with each of its six lights given a profile (the chandelier
+and five candles' own lights; `climb_look --ies=all`), three runs each interleaved: 9.54 ms a frame on the GPU against
+9.40 without; with the fog's and the GI's projectors off (decisions 0468, 0469) 9.51. Within the measure's floor: the
+same frame from the door with nothing in it using milestones 315-324, 9.29 ms with m313a's build and 9.45 with this one.
 
 ## Decision
 

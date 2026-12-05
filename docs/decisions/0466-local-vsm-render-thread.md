@@ -48,7 +48,9 @@ The render thread's whole time in the first case 1.50-1.62 → 1.30-1.57 ms (the
 The pictures the same pixels: the crowd, the ball circling through a spot light and through a sized omni light, a sized
 spot light over the fence. The image regression suite with the release template: 63 of 63 as their goldens.
 
-RTX: not timed (the owner: no GPU for now) — the osteria's render thread is the number to look at.
+RTX (job m323a, milestone 323): the osteria inside at 1080p through the local maps, three runs a build interleaved: the
+maps' update (`local_update_usec`) 352-428 → **77-115 µs**, the render thread **4.48 → 4.17 ms** a frame (through the
+atlas 3.53 and 3.55).
 
 ## Decision
 

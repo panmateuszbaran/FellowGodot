@@ -48,8 +48,9 @@ nadir (its planes had given the nadir each its own intensity, which no luminaire
 light): `ies_lights` and `ies_fog` blessed again with it, looked at — the same scenes, the floors under the wall-washers
 a little brighter, no pinch. The whole suite with the release template: 66 of 66 as their goldens.
 
-RTX: not timed (no GPU for now). The cost is three dot products and a filtered fetch a cell for each profiled light in
-SDFGI's light passes (spread over frames as SDFGI spreads them) and VoxelGI's.
+RTX (job m323a, milestone 323): the osteria's six profiled lights with the fog's and the GI's projectors 9.54 ms a
+frame, without them 9.51: nothing above the measure's floor: the same frame from the door with nothing in it using
+milestones 315-324, 9.29 ms with m313a's build and 9.45 with this one.
 
 ## Decision
 

@@ -29,8 +29,8 @@ through a ramp): off, the fog glows evenly over the dappled floor; on, its light
 The regression suite's new scene `sun_shafts` (base): the canopy, a few trunks, a floor, fog; the same picture in two
 runs. The whole suite with the release template: 70 of 70 as their goldens.
 
-RTX: not timed (no GPU for now). The cost is a fetch a froxel (Godot's default: 64 × 64 × 64) for the sun, only with a
-light function.
+RTX (job m323a, milestone 323): from the osteria's door with the sun's clouds, the fog's light function on 9.59 ms a
+frame, off 9.60: nothing measurable.
 
 ## Decision
 

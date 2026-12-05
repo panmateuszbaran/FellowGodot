@@ -17,6 +17,18 @@ Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.m
   bounces alone 0.501 (1.000 with the setting off).
 - The light function lab's `sun_gi.gd`; the regression suite's scene `sun_gi`.
 
+## Milestone 323 — milestones 314-324 on the RTX (2026-12-05)
+
+- The osteria at 1080p on the RTX (job m323a), m313a's build against this one: through the local virtual maps the GPU
+  12.01 → 11.38 ms (decision 0465, half the soft filter's taps under TAA), the render thread 4.48 → 4.17 ms and the
+  maps' update 352-428 → 77-115 µs (decision 0466); through the atlas 9.41 and 9.40 (milestones 315-324 cost nothing
+  unused). The osteria's six lights with IES profiles 9.54 ms against 9.40 (fog's and GI's projectors off 9.51), the
+  chandelier's projector a SubViewport 9.36, the sun's drifting clouds from the door 9.59 against 9.45: within the
+  measure's floor (the same frame, nothing changed in it, 9.29 and 9.45 with the two builds).
+- Decision 0475: a light's projector or an AreaLight3D's texture replaced when only the light held the old one printed
+  `Parameter "t" is null` (stock Godot); fixed.
+- climb_look's `--ies`, `--light_fn`, `--sun_function` (the features in the showcase, for their costs).
+
 ## Milestone 322 — a sun's light function in the fog (2026-12-04)
 
 - Decision 0474: the volumetric fog's light pass multiplies a sun's light function into its in-scattering (under

@@ -44,9 +44,9 @@ light's beam the wall-washer's asymmetric throw.
 The regression suite's new scene `ies_fog` (base; the setting on by default): the two lights' beams over a floor. The
 whole suite with the release template: 65 of 65 as their goldens.
 
-RTX: not timed (no GPU for now). The cost is a froxel's matrix product and filtered fetch for each light with a
-projector that reaches it: Godot's default fog has 64 × 64 × 64 froxels a view, fewer than the opaque pass's pixels a
-profiled light lights.
+RTX (job m323a, milestone 323): the osteria's six profiled lights with the fog's and the GI's projectors 9.54 ms a
+frame, without them 9.51: nothing above the measure's floor: the same frame from the door with nothing in it using
+milestones 315-324, 9.29 ms with m313a's build and 9.45 with this one.
 
 ## Decision
 

@@ -50,8 +50,8 @@ The regression suite's new scene `light_function` (base): a spot light's caustic
 (animated by TIME at the suite's fixed frame rate), an omni light's AnimatedTexture switched after the atlas was made, a
 decal of the same SubViewport; the same picture in two runs. The whole suite with the release template: 67 of 67 as their goldens.
 
-RTX: not timed (no GPU for now). The cost is a draw a texture into the atlas and one a mipmap level (5), each the size
-of the texture's place, before each view's 3D render; nothing without such textures.
+RTX (job m323a, milestone 323): the osteria inside with the chandelier's projector a 128 × 256 SubViewport drawing a
+flicker every frame (`climb_look --light_fn=1`): 9.36 ms a frame on the GPU against 9.40 without — nothing measurable.
 
 ## Decision
 

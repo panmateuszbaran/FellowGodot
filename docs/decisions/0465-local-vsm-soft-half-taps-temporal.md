@@ -1,6 +1,6 @@
 # 0465 — The local virtual maps' soft filter takes every other tap under a temporal filter
 
-Status: **KEEP, pending the RTX's timing** (under decision 0459's option `rendering/fellow/shadows/virtual/local_lights`,
+Status: **KEEP** (under decision 0459's option `rendering/fellow/shadows/virtual/local_lights`,
 off, and decision 0410's setting `shadows/virtual/soft_half_taps_temporal`, on; changes the image under TAA only) ·
 Branch `fellow/geometry` · Code: `forward_clustered/render_forward_clustered.cpp` (the local maps' header's flag 1 where
 the view has TAA, FSR 2/3 or MetalFX's temporal upscaler), `scene_forward_clustered.glsl` (`fellow_vsm_local_shadow()`'s
@@ -31,7 +31,10 @@ a size through the light's ball, TAA too) · 99th percentile · pixels over 16 l
 The two 0.36 and 0.58 levels apart on average. Without TAA the same pixels as before. The suite (no TAA in its scenes):
 the `vsm_local`, `contact_local`, `stock_soft` groups and two base scenes with the template as their goldens.
 
-RTX: not timed yet (the laptop's link dropped).
+RTX (job m323a, milestone 323): the osteria inside at 1080p through the local maps (TAA on), three runs a build
+interleaved (each build's first run left out: its pipelines compiled), the mean GPU time a frame over 600 frames:
+m313a's build (every tap) 12.01 ms (11.56-12.24), this one 11.38 (10.78-11.68): **−0.63 ms**. Through the atlas the two
+builds 9.41 and 9.40 (nothing else in the frame changed). The local maps still 2.0 ms over the atlas.
 
 ## Rejected
 

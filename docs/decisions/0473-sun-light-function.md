@@ -41,8 +41,10 @@ The editor check: the setup added without a warning and undone; the three new wa
 scene `sun_function` (base): a canopy's dappled shade from a seamless cellular noise over a floor, a wall and posts with
 their shadows; the same picture in two runs. The whole suite with the release template: 69 of 69 as their goldens.
 
-RTX: not timed (no GPU for now). The cost is a texture fetch for each pixel the sun lights, in the opaque passes, only
-with a light function.
+RTX (job m323a, milestone 323): the osteria from its door by day, the sun given drifting clouds (`climb_look
+--sun_function=1`: on the surfaces, in the fog and in SDFGI's light): 9.59 ms a frame on the GPU against 9.45 without;
+with the fog's off 9.60. Within the measure's floor: the same frame from the door with nothing in it using milestones
+315-324, 9.29 ms with m313a's build and 9.45 with this one.
 
 ## Decision
 
