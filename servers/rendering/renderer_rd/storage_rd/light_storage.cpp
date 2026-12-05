@@ -282,7 +282,9 @@ void LightStorage::light_set_projector(RID p_light, RID p_texture) {
 
 	ERR_FAIL_COND(p_texture.is_valid() && !texture_storage->owns_texture(p_texture));
 
-	if (light->type != RSE::LIGHT_DIRECTIONAL && light->projector.is_valid()) {
+	// FellowEngine: the old texture may be freed already (Light3D lets go of it first; freeing it took it out of the
+	// atlas), as decal_set_texture() allows.
+	if (light->type != RSE::LIGHT_DIRECTIONAL && light->projector.is_valid() && texture_storage->owns_texture(light->projector)) {
 		texture_storage->texture_remove_from_decal_atlas(light->projector, light->type == RSE::LIGHT_OMNI);
 	}
 
@@ -480,7 +482,7 @@ void LightStorage::light_area_set_texture(RID p_light, RID p_texture) {
 
 	ERR_FAIL_COND(p_texture.is_valid() && !texture_storage->owns_texture(p_texture));
 
-	if (light->area_texture.is_valid()) {
+	if (light->area_texture.is_valid() && texture_storage->owns_texture(light->area_texture)) { // (freed already: see light_set_projector())
 		texture_storage->texture_remove_from_area_light_atlas(light->area_texture);
 	}
 
