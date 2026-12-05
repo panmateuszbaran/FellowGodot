@@ -13,8 +13,8 @@ Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.m
 
 - Decision 0477: an AreaLight3D's dynamic texture (a SubViewport's picture: a screen lighting the room) has its blurred
   mipmaps made every frame with blur textures and a framebuffer kept from frame to frame (stock's code, written for an
-  atlas made once, made and freed seven or eight textures a screen each frame). The same pixels; the RTX's timing
-  queued.
+  atlas made once, made and freed seven or eight textures a screen each frame). The same pixels; RTX, sixteen screens
+  of 512 × 288 the render thread 1.58 → 1.48 ms, eight small ones no difference.
 - The light function lab's `screen_perf.gd` (screens round a floor: the render thread's and the GPU's time, the video
   memory).
 

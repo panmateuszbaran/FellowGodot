@@ -1,6 +1,6 @@
 # 0477 — A screen's blurred mipmaps made with textures kept from frame to frame
 
-Status: **KEEP, pending the RTX's timing** (under decision 0472's `rendering/fellow/area_light_atlas/dynamic_textures`,
+Status: **KEEP** (under decision 0472's `rendering/fellow/area_light_atlas/dynamic_textures`,
 on; the same pictures) · Branch `fellow/geometry` · Code: `storage_rd/texture_storage.{h,cpp}`
 (`_area_light_atlas_make_mipmaps()` with an entry to keep its textures in, `_fellow_area_blur_free()`) · Check:
 `benchmarks/tools/light_function/light_function.gd --light=area` on lavapipe against the build before; the new
@@ -31,8 +31,21 @@ is the one to read.
 
 The image regression suite with the release template: 71 of 71 as their goldens (`gi_cover` within its known one level).
 
-RTX: queued (job m325a: eight screens of 256 × 144 and sixteen of 512 × 288, m323a's build against this one).
+RTX (job m325a), `screen_perf.gd` at 1080p, four runs of each arm interleaved, the mean over 600 frames — the render
+thread's CPU time and the GPU's a frame:
+
+| | m323a's build (made and freed) | **this one (kept)** | the screens' first pictures only (stock) |
+|---|---|---|---|
+| eight screens of 256 × 144 | 0.662 ms · 1.674 ms | **0.667 · 1.670** | 0.081 · 1.539 |
+| sixteen screens of 512 × 288 | 1.578 · 2.906 | **1.475 · 2.940** | — |
+
+The same pixels from the two builds (sixteen screens, the last run's frame). Sixteen large screens 0.10 ms less of the
+render thread; eight small ones no difference: the textures' making and freeing was not the cost. A screen costs the
+render thread 0.07-0.09 ms a frame and the GPU about 0.02 ms (its copy, then a blur and a copy for each of its seven or
+eight levels, each with its barriers).
 
 ## Decision
 
-KEEP: less work a frame for the same pictures (nothing made and freed a frame); the RTX's timing to come.
+KEEP: the same pictures for no more work, a little less with many large screens; nothing made and freed a frame.
+Not done: the copies and blurs of all screens recorded together (the render thread's 0.07-0.09 ms a screen is in
+recording them), worth it only for scenes of many screens.
