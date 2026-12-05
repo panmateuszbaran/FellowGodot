@@ -28,6 +28,11 @@ extends SceneTree
 ##       printed)
 ## --drop=<node>,...: the scene's top-level nodes left out (an A/B). --setting=<project setting>:<value> for this run.
 ## --skin_relief=0: the people's skin without its baked occlusion and micro-relief (milestone 249, an A/B).
+## Milestone 323 (the RTX's costs of milestones 315-322): --ies=chandelier|all: the osteria's chandelier (and with
+## "all" every candle's own light) given an IES profile as its projector (decisions 0467-0469); --light_fn=1: the
+## chandelier's projector a SubViewport drawing a flicker every frame (decision 0471); --sun_function=1: the sun given a
+## FellowLightFunction3D of drifting clouds (decisions 0473, 0474). Made through ClassDB: the script still runs on builds
+## without those classes (the arms of an A/B against an older build).
 ##   godot ... -s res://tools/climb_look.gd -- --program=talk [--talk_to=<group>] --out=<dir> [--seconds=10] ...
 ##       (milestone 212: the player walks up to one of a group and talks — E at 1.4 s, then every 2.6 s — the camera over
 ##       the player's shoulder; the crowd's social counts printed)
@@ -123,6 +128,12 @@ func _init() -> void:
 			_omni_dp = a.get_slice("=", 1)
 		elif a == "--omni_dp_level=1":
 			_omni_dp_level = true
+		elif a.begins_with("--ies="):
+			_ies = a.get_slice("=", 1)
+		elif a == "--light_fn=1":
+			_light_fn = true
+		elif a == "--sun_function=1":
+			_sun_function = true
 		elif a.begins_with("--env_set="):
 			_env_set = a.get_slice("=", 1).split(",")
 		elif a.begins_with("--hide="):
@@ -242,6 +253,7 @@ func _init() -> void:
 				var fl := g.call("get_fire_light_node") as OmniLight3D
 				if fl and fl.omni_shadow_mode == OmniLight3D.SHADOW_DUAL_PARABOLOID:
 					fl.global_basis = Basis(Vector3.RIGHT, -PI * 0.5)
+	_light_features(sc)
 	if _cam_mode != "demo":
 		_cam = Camera3D.new()
 		_cam.fov = 50.0
@@ -665,6 +677,9 @@ var _drop: PackedStringArray = []
 var _omni_dp_level := false
 var _env_set: PackedStringArray = [] # --env_set=name:value,...: the WorldEnvironment's Environment's properties
 var _omni_dp := "" # --omni_dp=all|fire|lamps (milestone 219): shadowed omni lights dual paraboloid (an A/B)
+var _ies := "" # milestone 323: --ies=chandelier|all
+var _light_fn := false # milestone 323: --light_fn=1
+var _sun_function := false # milestone 323: --sun_function=1
 var _perf := false # --perf=1: every frame drawn, none saved, vsync off; the GPU's and the CPU's time a frame printed
 ## --passes=1 (milestone 217): --perf and the GPU's time in each of the engine's passes (its RENDER_TIMESTAMP markers, with
 ## --setting=rendering/fellow/profiling/pass_timestamps:true — they fence the passes: the frame's total is not --perf's).
@@ -1087,3 +1102,102 @@ func _v2(p: Vector2) -> Array:
 
 func _v(p: Vector3) -> Array:
 	return [snappedf(p.x, 0.0001), snappedf(p.y, 0.0001), snappedf(p.z, 0.0001)]
+
+
+# ------------------------------------------------------------------ milestone 323: the lights' features, for their costs
+
+
+## An omni light's profile (a single plane, rotationally symmetric): [degrees from the nadir, share of the peak], ...
+func _ies_profile(p_points: Array) -> Resource:
+	var prof := ClassDB.instantiate("FellowIESProfile") as Resource
+	var v := PackedFloat32Array()
+	var cd := PackedFloat32Array()
+	for k in 37:
+		var g := k * 5.0
+		var i := 0
+		while i < p_points.size() - 2 and g > p_points[i + 1][0]:
+			i += 1
+		var t := clampf((g - p_points[i][0]) / maxf(p_points[i + 1][0] - p_points[i][0], 1e-3), 0.0, 1.0)
+		v.append(g)
+		cd.append(1000.0 * lerpf(p_points[i][1], p_points[i + 1][1], t))
+	prof.set("vertical_angles", v)
+	prof.set("horizontal_angles", PackedFloat32Array([0.0]))
+	prof.set("candela", cd)
+	return prof
+
+
+func _ies_texture(p_profile: Resource) -> Texture2D:
+	var tex := ClassDB.instantiate("FellowIESTexture") as Texture2D
+	tex.set("mode", 0) # (omni)
+	tex.set("resolution", 64)
+	tex.set("profile", p_profile)
+	return tex
+
+
+func _light_features(p_scene: Node) -> void:
+	if _ies == "" and not _light_fn and not _sun_function:
+		return
+	if (_ies != "" or _light_fn) and not ClassDB.class_exists("FellowIESProfile"):
+		print("climb_look: no FellowIESProfile in this build: --ies / --light_fn ignored")
+		return
+	var lights: Array = []
+	var chandelier: OmniLight3D = null
+	var osteria := p_scene.get_node_or_null("Town/CasaRosa/Osteria")
+	if osteria:
+		for l in osteria.find_children("*", "OmniLight3D", true, false):
+			lights.append(l)
+			if (l as OmniLight3D).shadow_enabled and is_equal_approx((l as OmniLight3D).omni_range, 7.5):
+				chandelier = l # (the ring's one light, shadowed, 7.5 m)
+	if _ies != "" and chandelier:
+		# (the chandelier's iron ring shades the space under it a little; a candle's holder and wax the space under it more)
+		chandelier.light_projector = _ies_texture(_ies_profile([[0, 0.55], [30, 0.85], [60, 1.0], [120, 1.0], [150, 0.9], [180, 0.8]]))
+		var n := 1
+		if _ies == "all":
+			var candle := _ies_texture(_ies_profile([[0, 0.25], [20, 0.6], [45, 1.0], [140, 1.0], [160, 0.9], [180, 0.7]]))
+			for l in lights:
+				if l != chandelier:
+					(l as OmniLight3D).light_projector = candle
+					n += 1
+		print("climb_look: ies %s: %d of the osteria's %d lights" % [_ies, n, lights.size()])
+	if _light_fn and chandelier:
+		# (a flicker drawn every frame: the omni light's panorama, 128 x 256 — its columns round the light, its rows from
+		# the nadir up)
+		var sv := SubViewport.new()
+		sv.size = Vector2i(128, 256)
+		sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		sv.transparent_bg = false
+		var rect := ColorRect.new()
+		rect.size = Vector2(128, 256)
+		var sh := Shader.new()
+		sh.code = """shader_type canvas_item;
+void fragment() {
+	float a = UV.x * 6.2831853;
+	float f = 0.82 + 0.1 * sin(TIME * 11.0 + a * 3.0) + 0.08 * sin(TIME * 23.0 - a * 5.0 + UV.y * 9.0);
+	COLOR = vec4(vec3(f), 1.0);
+}"""
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		rect.material = mat
+		sv.add_child(rect)
+		p_scene.add_child(sv)
+		chandelier.light_projector = sv.get_texture()
+		print("climb_look: light function: the chandelier's projector a SubViewport")
+	if _sun_function:
+		var sun := p_scene.get_node_or_null("Sun") as DirectionalLight3D
+		if not sun or not ClassDB.class_exists("FellowLightFunction3D"):
+			print("climb_look: no sun or no FellowLightFunction3D: --sun_function ignored")
+			return
+		var noise := FastNoiseLite.new()
+		noise.frequency = 0.012
+		noise.fractal_octaves = 4
+		var img := noise.get_seamless_image(512, 512)
+		img.generate_mipmaps()
+		var nt := ImageTexture.create_from_image(img)
+		var lf := ClassDB.instantiate("FellowLightFunction3D") as Node
+		lf.set("texture", nt)
+		lf.set("size", Vector2(40, 40))
+		lf.set("scroll", Vector2(1.5, 0.6))
+		lf.set("strength", 0.6)
+		sun.add_child(lf)
+		print("climb_look: sun function: clouds 40 m, 0.6")
+
