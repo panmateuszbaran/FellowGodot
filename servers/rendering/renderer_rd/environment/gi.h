@@ -381,6 +381,10 @@ private:
 			float bounce_feedback;
 			float y_mult;
 			uint32_t use_occlusion;
+
+			uint32_t fellow_flags; // FellowEngine (milestone 328): bit 0, a cell's bounce light only from the probes it sees
+			float fellow_vis_share; // (bit 0) the share of its probes' weight a face's light is divided by at least
+			uint32_t fellow_pad[2];
 		};
 
 		enum {

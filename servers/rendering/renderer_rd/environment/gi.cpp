@@ -1470,6 +1470,9 @@ void GI::SDFGI::update_light() {
 	push_constant.bounce_feedback = bounce_feedback;
 	push_constant.y_mult = y_mult;
 	push_constant.use_occlusion = uses_occlusion;
+	push_constant.fellow_flags = Fellow::sdfgi_bounce_probe_visibility() ? 1u : 0u; // milestone 328
+	push_constant.fellow_vis_share = Fellow::sdfgi_bounce_probe_visibility_share();
+	push_constant.fellow_pad[0] = push_constant.fellow_pad[1] = 0;
 
 	RID area_light_atlas_dynamic_uniform_set;
 	{
@@ -2946,6 +2949,9 @@ void GI::SDFGI::render_static_lights(RenderDataRD *p_render_data, Ref<RenderScen
 	dl_push_constant.bounce_feedback = 0.0; // this is static light, do not multibounce yet
 	dl_push_constant.y_mult = y_mult;
 	dl_push_constant.use_occlusion = uses_occlusion;
+	dl_push_constant.fellow_flags = Fellow::sdfgi_bounce_probe_visibility() ? 1u : 0u; // milestone 328
+	dl_push_constant.fellow_vis_share = Fellow::sdfgi_bounce_probe_visibility_share();
+	dl_push_constant.fellow_pad[0] = dl_push_constant.fellow_pad[1] = 0;
 
 	//all must be processed
 	dl_push_constant.process_offset = 0;

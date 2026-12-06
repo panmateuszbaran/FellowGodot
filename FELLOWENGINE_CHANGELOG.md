@@ -9,6 +9,20 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 328 — small rooms and thin walls in SDFGI (2026-12-06)
+
+- FellowBench's GI Rooms: two small rooms behind 10-15 cm walls (one lit through a window, one only through a doorway),
+  a sealed closet of 5 cm boards in the sun, a corridor open at one end — against the path tracer the screen gather
+  +2.40 stops in the room lit through the doorway, +1.60 in the corridor, the closet lit.
+- Decision 0480 (an option, off): `sdfgi/bounce_probe_visibility` — each face of SDFGI's cells takes its bounce light
+  only from the probes it sees through the distance field (none inside a solid), a face seeing few of them that share
+  of their light. GI Rooms 1.48 → 0.87 stops off a pixel (the doorway's room +1.13, the corridor +0.47, the closet's
+  leak a third); GI Arcade and open views unchanged; GI Lab's larger room 0.14-0.19 stops darker (the leak had hidden
+  the gather's own deficit), so not the default.
+- Decision 0481, jobs m328a and m328b on the RTX: the local maps' lookup costs the osteria's opaque pass by its work, not by its code
+  (compiled but never run, the pass is the atlas's 3.1 ms; looked up, 4.2; no positional shadow looked up, 2.7);
+  scene shader experiments 25 and 27 added to split that work.
+
 ## Milestone 327 — a sun's light function in the Mobile renderer (2026-12-05)
 
 - Decision 0479: `FellowLightFunction3D` in the Mobile renderer too — the function's plane in the light's own entry of

@@ -621,6 +621,18 @@ inline bool sdfgi_exact_probe_light() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/sdfgi/exact_probe_light");
 }
 
+// sdfgi/bounce_probe_visibility (decision 0480): an SDFGI cell's bounce light only from the probes it sees through the
+// distance field.
+inline bool sdfgi_bounce_probe_visibility() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/sdfgi/bounce_probe_visibility");
+}
+
+// sdfgi/bounce_probe_visibility_share (decision 0480): a face that sees less than this share of its probes' weight takes
+// that share of their light (0: the probes it sees, however few; 1: the seen share of every probe's).
+inline float sdfgi_bounce_probe_visibility_share() {
+	return CLAMP(GLOBAL_GET_CACHED(float, "rendering/fellow/sdfgi/bounce_probe_visibility_share"), 0.0f, 1.0f);
+}
+
 // sdfgi/skip_embedded_probes (decision 0447, start-up): the gather weighs a probe inside a solid as an occluded one.
 inline bool sdfgi_skip_embedded_probes() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/sdfgi/skip_embedded_probes");

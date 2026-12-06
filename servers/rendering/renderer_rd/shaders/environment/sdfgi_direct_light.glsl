@@ -115,6 +115,11 @@ layout(push_constant, std430) uniform Params {
 	float bounce_feedback;
 	float y_mult;
 	bool use_occlusion;
+
+	uint fellow_flags; // FellowEngine (milestone 328): bit 0, a cell's bounce light only from the probes it sees
+	float fellow_vis_share; // (bit 0) the share of its probes' weight a face's light is divided by at least
+	uint fellow_pad1;
+	uint fellow_pad2;
 }
 params;
 
@@ -227,6 +232,37 @@ bool fellow_shadow_march(vec3 p_pos, vec3 p_dir, float p_distance, out vec3 r_hi
 	return false;
 }
 
+// FellowEngine (milestone 328, decision 0480): whether the probe at p_probe (this cascade's cells) is seen from p_from,
+// the empty cell in front of the face that takes the light: the distance field marched from there to a cell short of the
+// probe; a cell of the field's (a wall, a board) on the way hides it. With walls thinner than a cell, a small room's cells
+// otherwise take their bounce light from probes outside it (the room 1.6 m between probes): a closet of boards lit as the
+// open air. Marched from the face's own cell instead, the surface's next cells (sampled between solid and empty) hid every
+// probe within 30 degrees of the surface.
+bool fellow_probe_seen(vec3 p_from, vec3 p_probe) {
+	// A probe inside a solid (a slab, a wall) is seen by no face (decision 0447's test: its rays see both sides).
+	if (texture(sampler3D(sdf_cascades[params.cascade], linear_sampler), p_probe / params.grid_size).r * 255.0 - 1.0 < 0.05) {
+		return false;
+	}
+	vec3 d = p_probe - p_from;
+	float len = length(d);
+	if (len <= 1.0) {
+		return true;
+	}
+	vec3 dir = d / len;
+	float t = 0.5;
+	for (int s = 0; s < 24; s++) {
+		if (t >= len - 1.0) {
+			return true;
+		}
+		float dist = texture(sampler3D(sdf_cascades[params.cascade], linear_sampler), (p_from + dir * t) / params.grid_size).r * 255.0 - 1.0;
+		if (dist < 0.001) {
+			return false;
+		}
+		t += max(dist, 0.25);
+	}
+	return true;
+}
+
 void main() {
 	uint voxel_index = uint(gl_GlobalInvocationID.x);
 
@@ -271,6 +307,7 @@ void main() {
 		ivec3 probe_base_pos = ivec3(pos);
 
 		float weight_accum[6] = float[](0, 0, 0, 0, 0, 0);
+		float fellow_weight_all[6] = float[](0, 0, 0, 0, 0, 0); // (milestone 328: the probes' weight, seen or not)
 
 		ivec3 tex_pos = ivec3(probe_base_pos.xy, int(params.cascade));
 		tex_pos.x += probe_base_pos.z * int(params.probe_axis_size);
@@ -291,6 +328,8 @@ void main() {
 			vec3 probe_pos = vec3(probe_posi);
 			vec3 probe_to_pos = pos - probe_pos;
 			vec3 probe_dir = normalize(-probe_to_pos);
+			// Milestone 328 (decision 0480): a probe a face does not see gives it no bounce light.
+			vec3 fellow_probe_cell = probe_pos * params.grid_size / float(params.probe_axis_size - 1);
 
 			// Compute lightprobe texture position
 
@@ -316,6 +355,13 @@ void main() {
 						weight *= occlusion;
 					}
 
+					if (weight > 0.0 && (params.fellow_flags & 1u) != 0u) {
+						fellow_weight_all[k] += weight;
+						if (!fellow_probe_seen(vec3(positioni) + vec3(0.5) + n, fellow_probe_cell)) {
+							weight = 0.0;
+						}
+					}
+
 					if (weight > 0.0) {
 						vec3 tex_posf = base_tex_posf + vec3(octahedron_encode(n) * float(OCT_SIZE), 0.0);
 						tex_posf.xy *= tex_pixel_size;
@@ -334,7 +380,9 @@ void main() {
 
 		for (uint k = 0; k < 6; k++) {
 			if (weight_accum[k] > 0.0) {
-				light_accum[k] /= weight_accum[k];
+				// (milestone 328: a face that sees less than fellow_vis_share of its probes' weight takes that share of
+				// their light; the probes it sees through a doorway are not the light of the room it is in)
+				light_accum[k] /= (params.fellow_flags & 1u) != 0u ? max(weight_accum[k], params.fellow_vis_share * fellow_weight_all[k]) : weight_accum[k];
 				light_accum[k] *= feedback;
 			}
 		}

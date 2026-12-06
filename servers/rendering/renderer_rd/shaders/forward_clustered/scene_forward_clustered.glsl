@@ -1315,6 +1315,9 @@ float fellow_vsm_local_bilinear(uint p_base, int p_m, vec2 p_uv, float p_inv_ref
 
 // Milestone 312's diagnostics (debug/scene_shader_experiments): bit 23 (8388608) no lookup at all (the atlas, the maps
 // still drawn and marked: what the lookup's code costs the colour passes); bit 24 (16777216) its loops not unrolled.
+// Milestone 328's: bit 25 (33554432) a sized light's lookup as a point light's (no blocker search, no soft filter); bit
+// 27 (134217728) the lookup lit after its setup (the map's fields read, the receiver placed, its mip chosen): what its
+// texel reads cost. The image changes with either.
 #ifdef FELLOW_EXP_BIT24
 #extension GL_EXT_control_flow_attributes : require
 #define FELLOW_VSM_LOCAL_LOOP [[dont_unroll]]
@@ -1349,6 +1352,17 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 	uint base = p_map * 5461u;
 	float size = fellow_vsm_local.maps[p_map].light_size;
 	float k_uv = 0.5 / tan_half; // tangent space (x / depth) to the map's uv, about its centre
+#ifdef FELLOW_EXP_BIT27
+	if (p_taa_frame_count >= 0.0) {
+		// (the setup's results used, so that the compiler keeps it)
+		return (float(m0) + nl + k_uv + size + float(base)) > -1e30 ? 1.0 : 0.0;
+	}
+#endif
+#ifdef FELLOW_EXP_BIT25
+	if (p_taa_frame_count >= 0.0) {
+		size = 0.0;
+	}
+#endif
 
 	if (size > 0.0) {
 		// The receiver, offset along its normal by 1.5 of the pixel's mip's texels, and its plane.
