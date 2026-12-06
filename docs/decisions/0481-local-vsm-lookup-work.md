@@ -1,6 +1,6 @@
 # 0481 — Where the local virtual maps' lookup spends the opaque pass's time (diagnostics)
 
-Status: **MEASURED** (diagnostics: scene shader experiments 25 and 27 added; no change to the image) · Branch
+Status: **MEASURED** (diagnostics: scene shader experiments 25-28 added; no change to the image) · Branch
 `fellow/geometry` · Code: `shaders/forward_clustered/scene_forward_clustered.glsl` (`fellow_vsm_local_shadow()`),
 `forward_clustered/render_forward_clustered.cpp` (the experiments' names) · Check: jobs m328a, m328b and m328c on the
 RTX (the osteria inside at 1080p, `profiling/pass_timestamps`); `benchmarks/tools/spot_vsm/` on lavapipe (the
@@ -54,3 +54,13 @@ texels gathered by hand, on as many mips as it takes to find the filter's pages 
 MEASURED. The lookup's cost is its work, not its code's weight, and that work is the sized light's soft filter: a
 lighter colour shader would not help, a cheaper filter would. Next: the filter's taps as hardware comparisons (a
 comparison sampler's bilinear test, one instruction a tap, where a tap's four texels lie in one page) or fewer of them.
+
+## Milestone 329: the filter's mips and taps (experiments 26 and 28)
+
+Two more experiments in the soft filter: bit 26 (67108864) the filter on the blocker search's mip alone (its pages
+resident: one mip, never the finer ones tried first — a blockier shadow, a diagnostic), bit 28 (268435456) under a
+temporal filter every fourth tap (4 of 16) instead of every other. Lavapipe, `spot_vsm.gd --mode=vsm --soft=1 --taa=1
+--view=lattice` at 480 × 270 after 40 frames: experiment 28 within 0.7 levels on average of the eight taps' picture,
+26 the lattice's shadow in coarse blocks, as meant. The image regression suite with the release template: 71 of 71 as
+their goldens (`gi_cover` within its known one level). Their times: job m329a.
+

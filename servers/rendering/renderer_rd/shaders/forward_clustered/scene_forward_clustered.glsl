@@ -1317,7 +1317,9 @@ float fellow_vsm_local_bilinear(uint p_base, int p_m, vec2 p_uv, float p_inv_ref
 // still drawn and marked: what the lookup's code costs the colour passes); bit 24 (16777216) its loops not unrolled.
 // Milestone 328's: bit 25 (33554432) a sized light's lookup as a point light's (no blocker search, no soft filter); bit
 // 27 (134217728) the lookup lit after its setup (the map's fields read, the receiver placed, its mip chosen): what its
-// texel reads cost. The image changes with either.
+// texel reads cost. Milestone 329's: bit 26 (67108864) the soft filter on the blocker search's mip alone (its pages
+// resident: one mip, never the finer ones first); bit 28 (268435456) under a temporal filter every fourth filter tap.
+// The image changes with any of them.
 #ifdef FELLOW_EXP_BIT24
 #extension GL_EXT_control_flow_attributes : require
 #define FELLOW_VSM_LOCAL_LOOP [[dont_unroll]]
@@ -1411,6 +1413,11 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 		if (r_f > texel0 * exp2(float(m0))) {
 			// The filter, on the finest resident mip from the one whose texels are about a quarter of its radius.
 			int m_f = clamp(int(floor(log2(max(r_f / (4.0 * texel0), 1e-8)))), m0, m_s);
+#ifdef FELLOW_EXP_BIT26
+			if (p_taa_frame_count >= 0.0) {
+				m_f = m_s;
+			}
+#endif
 			FELLOW_VSM_LOCAL_LOOP for (int m = m_f; m <= m_s; m++) {
 				float bias_f = 1.5 * dq * texel0 * exp2(float(m));
 				float lit = 0.0;
@@ -1418,6 +1425,9 @@ float fellow_vsm_local_shadow(uint p_map, vec3 p_vertex, vec3 p_geo, vec3 p_norm
 				// (milestone 314, decision 0465: under a temporal filter every other tap — the rotation turns every frame —
 				// the header's flag 1, as decision 0410's for the sun's)
 				int f_stride = (fellow_vsm_local.header.flags & 1u) != 0u ? 2 : 1;
+#ifdef FELLOW_EXP_BIT28
+				f_stride *= (p_taa_frame_count >= 0.0 && f_stride == 2) ? 2 : 1;
+#endif
 				FELLOW_VSM_LOCAL_LOOP for (int i = 0; i < 16; i += f_stride) {
 					float rr = sqrt((float(i) + 0.5) / 16.0);
 					float th = float(i) * 2.3999632;
