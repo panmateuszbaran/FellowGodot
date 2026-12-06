@@ -11,15 +11,33 @@ extends SceneTree
 ##
 ## (--set: a project setting for this run, as play_look.gd's. --skip: the first frames left out of the statistics, the
 ## scene's own start.)
+##
+## Milestone 333 (b): each frame also notes the pipelines compiled since the one before (RenderingServer's
+## RENDERING_INFO_PIPELINE_COMPILATIONS_* counts: a cold cache's first run) and whether the camera cut (the current camera
+## changed or moved more than 1.5 m); a hitch is printed when it happens (the engine's messages round it in the log).
+## The main thread's process and physics times (Performance's TIME_PROCESS, TIME_PHYSICS_PROCESS: the frame before's) and
+## the video memory used go to frames.csv too: a frame whose wall time neither the GPU nor those explain waited elsewhere.
+## --passes=1 with --set=rendering/fellow/profiling/pass_timestamps=true: the GPU's time in each of the engine's passes
+## (its RENDER_TIMESTAMP markers), per shot their means and for each hitch the four costliest.
 
 var _out := "user://demo_perf"
 var _skip := 60
 var _demo: Node
 var _vp: RID
-var _frames: Array = [] # [frame, shot, gpu ms, cpu ms, wall ms]
+var _frames: Array = [] # [frame, shot, gpu ms, cpu ms, wall ms, pipelines compiled, camera cut, top passes, process ms,
+		# physics ms, video memory MB]
 var _last_us := 0
 var _frame := 0
 var _done := false
+var _passes := false
+var _pass_sum := {} # shot -> {pass name -> ms summed}
+var _pass_frames := {} # shot -> frames with timestamps
+var _compiled_last := -1
+var _cam_last: Camera3D
+var _cam_pos_last := Vector3.ZERO
+const _COMPILE_INFOS := [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS,
+		RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE,
+		RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]
 
 
 func _initialize() -> void:
@@ -28,6 +46,8 @@ func _initialize() -> void:
 			_out = a.get_slice("=", 1)
 		elif a.begins_with("--skip="):
 			_skip = int(a.get_slice("=", 1))
+		elif a == "--passes=1":
+			_passes = true
 		elif a.begins_with("--set="):
 			var kv := a.substr(6)
 			var value = str_to_var(kv.get_slice("=", 1))
@@ -56,7 +76,45 @@ func _on_frame() -> void:
 			shot_name = shots[i]["name"]
 	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(_vp)
 	var cpu := RenderingServer.viewport_get_measured_render_time_cpu(_vp) + RenderingServer.get_frame_setup_time_cpu()
-	_frames.append([_frame, shot_name, gpu, cpu, wall])
+	var compiled := 0
+	for info in _COMPILE_INFOS:
+		compiled += RenderingServer.get_rendering_info(info)
+	var new_pipelines := compiled - _compiled_last if _compiled_last >= 0 else 0
+	_compiled_last = compiled
+	var cam := root.get_camera_3d()
+	var cut := false
+	if cam:
+		var pos := cam.global_position
+		cut = cam != _cam_last or pos.distance_to(_cam_pos_last) > 1.5
+		_cam_last = cam
+		_cam_pos_last = pos
+	var top := []
+	if _passes and _frame >= _skip:
+		var rd := RenderingServer.get_rendering_device()
+		var n := rd.get_captured_timestamps_count() if rd else 0
+		if n > 1:
+			if not _pass_sum.has(shot_name):
+				_pass_sum[shot_name] = {}
+				_pass_frames[shot_name] = 0
+			_pass_frames[shot_name] += 1
+			var sums: Dictionary = _pass_sum[shot_name]
+			var cur := {}
+			for k in range(1, n):
+				var pname := rd.get_captured_timestamp_name(k - 1)
+				var dt := float(rd.get_captured_timestamp_gpu_time(k) - rd.get_captured_timestamp_gpu_time(k - 1)) / 1e6
+				sums[pname] = float(sums.get(pname, 0.0)) + dt
+				cur[pname] = float(cur.get(pname, 0.0)) + dt
+			var names := cur.keys()
+			names.sort_custom(func(a, b): return cur[a] > cur[b])
+			for pname in names.slice(0, 4):
+				top.append("%s %.1f" % [pname, cur[pname]])
+	var proc := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	var phys := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+	var vram := float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)) / 1048576.0
+	_frames.append([_frame, shot_name, gpu, cpu, wall, new_pipelines, cut, top, proc, phys, vram])
+	if _frame >= _skip and wall > 40.0:
+		print("demo_perf: hitch frame %d %s wall %.1f ms GPU %.1f CPU %.1f process %.1f physics %.1f VRAM %.0f MB, pipelines +%d%s %s" % [
+				_frame, shot_name, wall, gpu, cpu, proc, phys, vram, new_pipelines, ", cut" if cut else "", str(top)])
 	_frame += 1
 
 
@@ -79,21 +137,26 @@ func _stats(p_rows: Array) -> Dictionary:
 	w.sort()
 	var med_w := _pct(w, 0.5)
 	var hitches := []
+	var pipelines := 0
+	var cuts := 0
 	for r in p_rows:
+		pipelines += r[5]
+		cuts += 1 if r[6] else 0
 		if r[4] > maxf(2.0 * med_w, 25.0):
 			hitches.append(r)
-	return {"frames": p_rows.size(), "gpu_med": _pct(g, 0.5), "gpu_p95": _pct(g, 0.95), "gpu_p99": _pct(g, 0.99),
+	return {"pipelines": pipelines, "cuts": cuts, "frames": p_rows.size(), "gpu_med": _pct(g, 0.5), "gpu_p95": _pct(g, 0.95), "gpu_p99": _pct(g, 0.99),
 			"gpu_max": g.back() if not g.is_empty() else 0.0, "cpu_med": _pct(c, 0.5), "cpu_p99": _pct(c, 0.99),
 			"wall_med": med_w, "wall_p99": _pct(w, 0.99), "wall_max": w.back() if not w.is_empty() else 0.0,
-			"hitches": hitches.size(), "hitch_frames": hitches.map(func(r): return [r[0], snappedf(r[4], 0.1), snappedf(r[2], 0.01)])}
+			"hitches": hitches.size(), "hitch_frames": hitches.map(func(r): return [r[0], snappedf(r[4], 0.1), snappedf(r[2], 0.01), r[5], r[6], r[7]])}
 
 
 func _finalize() -> void:
 	var f := FileAccess.open(_out.path_join("frames.csv"), FileAccess.WRITE)
 	if f:
-		f.store_line("frame,shot,gpu_ms,cpu_ms,wall_ms")
+		f.store_line("frame,shot,gpu_ms,cpu_ms,wall_ms,pipelines,cut,process_ms,physics_ms,vram_mb,top_passes")
 		for r in _frames:
-			f.store_line("%d,%s,%.3f,%.3f,%.3f" % r)
+			f.store_line("%d,%s,%.3f,%.3f,%.3f,%d,%d,%.3f,%.3f,%.0f,%s" % [r[0], r[1], r[2], r[3], r[4], r[5], 1 if r[6] else 0,
+					r[8], r[9], r[10], "|".join(PackedStringArray(r[7]))])
 	var rows := _frames.slice(_skip)
 	var by_shot := {}
 	var order := []
@@ -107,7 +170,16 @@ func _finalize() -> void:
 		summary[s] = _stats(by_shot[s])
 	for s in ["all"] + order:
 		var st: Dictionary = summary[s]
-		print("demo_perf: %-14s %5d frames  GPU med %.2f p95 %.2f p99 %.2f max %.2f  CPU med %.2f p99 %.2f  wall med %.2f p99 %.2f max %.2f  hitches %d %s" % [
+		print("demo_perf: %-14s %5d frames  GPU med %.2f p95 %.2f p99 %.2f max %.2f  CPU med %.2f p99 %.2f  wall med %.2f p99 %.2f max %.2f  pipelines %d cuts %d hitches %d %s" % [
 				s, st.frames, st.gpu_med, st.gpu_p95, st.gpu_p99, st.gpu_max, st.cpu_med, st.cpu_p99, st.wall_med, st.wall_p99,
-				st.wall_max, st.hitches, str(st.hitch_frames.slice(0, 8))])
+				st.wall_max, st.pipelines, st.cuts, st.hitches, str(st.hitch_frames.slice(0, 8).map(func(h): return h.slice(0, 5)))])
+	for s in order:
+		if _pass_sum.has(s) and _pass_frames[s] > 0:
+			var sums: Dictionary = _pass_sum[s]
+			var names := sums.keys()
+			names.sort_custom(func(a, b): return sums[a] > sums[b])
+			var parts := PackedStringArray()
+			for pname in names.slice(0, 10):
+				parts.append("%s %.2f" % [pname, sums[pname] / _pass_frames[s]])
+			print("demo_perf: passes %-14s %s" % [s, ", ".join(parts)])
 	print("DEMO_PERF " + JSON.stringify(summary))
