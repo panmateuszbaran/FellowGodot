@@ -76,6 +76,26 @@ corridor's leak gone, the doorway room's a third, the closet's light a quarter, 
 The image regression suite with the release template (the setting 0): 71 of 71 as their goldens (`gi_cover` within its
 known one level). GPU time: a dot product a ray (not measured; the GPU paused).
 
+## The showcase on the RTX (job m331a)
+
+Milestone 331's build, the showcase at 1080p: SDFGI as it is (with the screen gather) against the three together
+(`bounce_probe_visibility`, `hit_face` 1, `--env_set=sdfgi_bounce_feedback:1.0`), and the same views path-traced on the
+RTX (`raytracing_gi_reference` 16 in place of SDFGI; `docs/showcase/gi_tight_m331.jpg`; the osteria's inside did not
+finish its path tracing within the job's five minutes).
+
+| | as it is | the three together |
+|---|---|---|
+| the osteria inside, the frame's GPU time (four runs) | 9.17-9.93 ms | 8.98-9.65 |
+| SDFGI's pass (the passes' timestamps, three runs) | 0.149-0.162 | 0.208-0.224 (`hit_face` 1 alone: 0.161-0.167) |
+| the osteria from its door, against the path tracer (the pictures' luminance, mean error in stops) | 1.00 | 0.92 |
+| the doorway's inside alone | 0.75 | 0.71 |
+| the square | 0.33 | 0.31 |
+| the pictures' mean difference (levels of 255): inside, the door, the square | | 0.46, 1.26, 0.75 |
+
+The showcase has few walls thinner than a cell, and the three change it little: a little nearer the path tracer in both
+views, for 0.06 ms of SDFGI's pass (the visibility's; `hit_face` 0.01). (The path tracer is darker than SDFGI's frames
+overall — a whole stop from the door — so the pictures' errors are mostly their exposure's, not the leaks'.)
+
 ## Decision
 
 KEEP as an option (0 by default: SDFGI's scenes as before, the feedback being the scene's choice). For SDFGI with the
