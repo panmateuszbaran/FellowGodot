@@ -78,12 +78,15 @@ func build(p_args: Dictionary) -> void:
 	_box("white", Vector3(8.0, 0.0, 0.05), Vector3(8.05, 2.2, 1.55))
 	_box("white", Vector3(9.55, 0.0, 0.05), Vector3(9.6, 2.2, 1.55))
 
-	# The corridor: inside x -6.0..-4.8, y 0..2.6, z -4..3, open at z 3 (the sun's side), closed at z -4.
-	_box("floor", Vector3(-6.1, 0.0, -4.1), Vector3(-4.7, 0.02, 3.0))
-	_box("white", Vector3(-6.1, 2.6, -4.1), Vector3(-4.7, 2.7, 3.0))
-	_box("white", Vector3(-6.1, 0.0, -4.1), Vector3(-6.0, 2.6, 3.0))
-	_box("white", Vector3(-4.8, 0.0, -4.1), Vector3(-4.7, 2.6, 3.0))
-	_box("white", Vector3(-6.0, 0.0, -4.1), Vector3(-4.8, 2.6, -4.0))
+	# The corridor: inside x -6.0..-4.8, y 0..2.6, z -4..3, open at z 3 (the sun's side), closed at z -4. Its walls and
+	# roof 10 cm (--corridor_wall=<m> thickens them outwards, the inside the same: milestone 331's check of what a thin
+	# wall lets through).
+	var cw := float(args.get("corridor_wall", "0.1"))
+	_box("floor", Vector3(-6.0 - cw, 0.0, -4.0 - cw), Vector3(-4.8 + cw, 0.02, 3.0))
+	_box("white", Vector3(-6.0 - cw, 2.6, -4.0 - cw), Vector3(-4.8 + cw, 2.6 + cw, 3.0))
+	_box("white", Vector3(-6.0 - cw, 0.0, -4.0 - cw), Vector3(-6.0, 2.6, 3.0))
+	_box("white", Vector3(-4.8, 0.0, -4.0 - cw), Vector3(-4.8 + cw, 2.6, 3.0))
+	_box("white", Vector3(-6.0, 0.0, -4.0 - cw), Vector3(-4.8, 2.6, -4.0))
 
 	fixed_cameras = {
 		"rooms_lit": {"pos": Vector3(2.25, 1.6, 2.75), "target": Vector3(0.3, 0.8, 0.3), "fov": 75.0, "time": 0.0,
