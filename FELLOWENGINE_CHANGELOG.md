@@ -14,7 +14,8 @@ Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.m
 - The owner's yes to decision 0483's three together: the showcase's project turns on `sdfgi/bounce_probe_visibility`
   and `sdfgi/hit_face` 1, its Environment's `sdfgi_bounce_feedback` 0.6 → 1.0 (`build_rooftops.gd`,
   `rooftops.tscn`). On the RTX: the osteria's door view and the square a little nearer the path tracer, SDFGI's pass
-  +0.06 ms.
+  +0.06 ms. Job m332a: the showcase's pictures now job m331a's with the three (the door's 0.06 levels of 255 apart on
+  average, the square's 0.28; inside, its fire's flames).
 
 ## Milestone 331 — SDFGI's rays and walls thinner than a cell (2026-12-06)
 
