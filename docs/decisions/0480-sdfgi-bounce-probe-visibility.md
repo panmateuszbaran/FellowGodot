@@ -116,7 +116,7 @@ The gather's first bounce alone (`env.sdfgi_bounce_feedback` 0) against the path
 
 The dark room's first bounce is right: the gather's rays do not leak through the partition. What is left there is in
 the further bounces, which come through SDFGI's probes — with the visibility, the one or two probes the room holds or
-sees through its doorway stand for the whole room (the probe by the doorway sees the lit room), 2.9 times the path
-tracer's further light where it was 9.3 times. That is the probes' spacing, which this decision cannot change. The
+sees through its doorway stand for the whole room (the probe by the doorway sees the lit room): 3.8 times the path
+tracer's further light, where it was 12.3 times without the visibility. That is the probes' spacing, which this decision cannot change. The
 corridor's first bounce is 0.69 stops bright on its own: its light reaches the gather's rays down a 1.2 m corridor of
 10 cm walls (six cells wide) — the next thing to look at there.
