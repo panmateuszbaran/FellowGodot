@@ -18,10 +18,11 @@ Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.m
   only from the probes it sees through the distance field (none inside a solid), a face seeing few of them that share
   of their light. GI Rooms 1.48 → 0.87 stops off a pixel (the doorway's room +1.13, the corridor +0.47, the closet's
   leak a third); GI Arcade and open views unchanged; GI Lab's larger room 0.14-0.19 stops darker (the leak had hidden
-  the gather's own deficit), so not the default.
-- Decision 0481, jobs m328a and m328b on the RTX: the local maps' lookup costs the osteria's opaque pass by its work, not by its code
-  (compiled but never run, the pass is the atlas's 3.1 ms; looked up, 4.2; no positional shadow looked up, 2.7);
-  scene shader experiments 25 and 27 added to split that work.
+  the gather's own deficit), so not the default. RTX, the osteria: SDFGI's pass +0.06 ms.
+- Decision 0481, jobs m328a-m328c on the RTX: the local maps' lookup costs the osteria's opaque pass by its work, not
+  by its code (compiled but never run, the pass is the atlas's 3.1 ms; looked up, 4.2; no positional shadow looked up,
+  2.7); with the chandelier looked up as a point light (new experiment 25) the maps cost the pass what the atlas does
+  (3.2 ms): the soft filter's taps are the lookup's 1.0-1.4 ms.
 
 ## Milestone 327 — a sun's light function in the Mobile renderer (2026-12-05)
 

@@ -31,13 +31,26 @@ The lookup's code costs nothing compiled: experiment 23's opaque pass is the atl
 the positional shadows looked up cost the opaque pass about 0.5 ms through the atlas and 1.5 ms through the maps, three
 times as much, for the osteria's six lights with maps (the chandelier sized).
 
-Splitting the work (new experiments, job m328c): bit 25 (33554432) a sized light looked up as a point light (no blocker
-search, no soft filter), bit 27 (134217728) the lookup lit after its setup (the map's fields read, the receiver placed,
-its mip chosen: no texel read). Their pictures on lavapipe (`spot_vsm.gd --mode=vsm --soft=1 --view=lattice`):
-experiment 25 the lattice's shadow hard, 27 none, as meant. Their times: job m328c, to be added.
+Splitting the work (new experiments): bit 25 (33554432) a sized light looked up as a point light (no blocker search, no
+soft filter), bit 27 (134217728) the lookup lit after its setup (the map's fields read, the receiver placed, its mip
+chosen: no texel read). Their pictures on lavapipe (`spot_vsm.gd --mode=vsm --soft=1 --view=lattice`): experiment 25 the
+lattice's shadow hard, 27 none, as meant. Job m328c (milestone 328's build, the same views, runs 2 and 3 of three; this
+session's atlas a little slower than m328a's):
+
+| | the frame | the opaque pass | the transparent pass |
+|---|---|---|---|
+| through the atlas | 9.09-9.71 ms | 3.39-3.65 | 0.40-0.43 |
+| through the local maps | 10.65-11.64 | 4.18-4.63 | 0.52-0.57 |
+| the maps, experiment 25 (the chandelier looked up as a point) | 10.19-10.20 | **3.20-3.21** | 0.40-0.41 |
+| the maps, experiment 27 (every lookup lit after its setup) | 10.14-10.17 | **3.12** | 0.39 |
+
+The chandelier's soft shadow is nearly all of it: looked up as a point light, the maps' opaque pass is the atlas's
+(3.2 ms; the other five lights' hard lookups, against no texel read at all, 0.08 ms). With decision 0478's experiment
+26 (the blocker search halved: no faster), the soft filter's taps — eight under TAA, each a bilinear comparison of four
+texels gathered by hand, on as many mips as it takes to find the filter's pages resident — are the lookup's 1.0-1.4 ms.
 
 ## Decision
 
-MEASURED. The lookup's cost is its work, not its code's weight: making the colour shader lighter would not help; making
-the lookup do less would. Next: experiments 25 and 27 on the RTX (job m328c) — the sized light's search and filter
-against the lookups' texel reads and their setup.
+MEASURED. The lookup's cost is its work, not its code's weight, and that work is the sized light's soft filter: a
+lighter colour shader would not help, a cheaper filter would. Next: the filter's taps as hardware comparisons (a
+comparison sampler's bilinear test, one instruction a tap, where a tap's four texels lie in one page) or fewer of them.

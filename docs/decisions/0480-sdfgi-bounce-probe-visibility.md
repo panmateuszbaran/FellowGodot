@@ -49,28 +49,29 @@ inside a solid and see both sides (the corridor's probes stood in its wall).
 Lavapipe, 320 × 180, against sixteen path-traced bounces (`raytracing_gi_reference` 16), bias / error in stops (the
 sealed closet and box, black in the path tracer: their mean luminance):
 
-| | the gather | **with the visibility** | SDFGI alone |
-|---|---|---|---|
-| GI Rooms, the lit room | +0.26 / 0.35 | **−0.06 / 0.35** | +0.91 / 1.20 |
-| the dark room | +2.40 / 2.43 | **+1.13 / 1.31** | +3.13 / 3.13 |
-| the corridor | +1.60 / 1.67 | **+0.47 / 0.95** | +3.10 / 3.11 |
-| the closet (luminance) | 0.0429 | **0.0160** | 0.086 |
-| GI Lab, the room | −0.10 / 0.24 | **−0.29 / 0.38** | +0.31 / 0.43 |
-| the dark room | −0.05 / 0.19 | **−0.18 / 0.26** | +0.25 / 0.41 |
-| outside | −0.00 / 0.02 | −0.00 / 0.02 | +0.01 / 0.03 |
-| the sealed box (luminance) | 0.0069 | **0.0030** | — |
-| GI Arcade, four views (mean) | −0.36 / 0.38 | −0.37 / 0.39 (\*) | −0.26 / 0.33 |
-
-(\*) The version before a probe inside a solid was unseen (from the empty cell in front, share 0); every view within
-0.01 stops of the gather's.
+| | the gather | **with the visibility** | SDFGI alone | with the visibility |
+|---|---|---|---|---|
+| GI Rooms, the lit room | +0.26 / 0.35 | **−0.06 / 0.35** | +0.91 / 1.20 | +0.67 / 1.11 |
+| the dark room | +2.40 / 2.43 | **+1.13 / 1.31** | +3.13 / 3.13 | +1.90 / 1.91 |
+| the corridor | +1.60 / 1.67 | **+0.47 / 0.95** | +3.10 / 3.11 | +3.09 / 3.10 |
+| the closet (luminance) | 0.0429 | **0.0160** | 0.0861 | 0.0855 |
+| GI Lab, the room | −0.10 / 0.24 | **−0.29 / 0.38** | +0.31 / 0.43 | +0.19 / 0.42 |
+| the dark room | −0.05 / 0.19 | **−0.18 / 0.26** | +0.25 / 0.41 | +0.16 / 0.42 |
+| outside | −0.00 / 0.02 | −0.00 / 0.02 | +0.01 / 0.03 | +0.01 / 0.03 |
+| the sealed box (luminance) | 0.0069 | **0.0030** | 0.0226 | 0.0199 |
+| GI Arcade, four views (mean) | −0.36 / 0.38 | −0.37 / 0.39 | −0.26 / 0.33 | −0.27 / 0.33 |
 
 The small rooms much closer to the truth (GI Rooms' error 1.48 → 0.87 stops on average, the closet's light a third),
-the open views and the arcade unchanged. GI Lab's room 0.14-0.19 stops darker: the probes outside its walls are gone,
+the open views and the arcade unchanged (every view within 0.02 stops). GI Lab's room 0.14-0.19 stops darker: the probes outside its walls are gone,
 and with them the light that hid the gather's own deficit there (decision 0434: its first bounce dark). What is left in
 the dark room is the gather's own: its pixels read the probes round them (decision 0447 skips only those inside a
-solid), the lit room's through the partition among them.
+solid), the lit room's through the partition among them. SDFGI alone keeps more of its leak for the same reason (its GI
+pass reads the probes round each pixel): every room's bias smaller (the dark room +3.13 → +1.90, GI Lab's room +0.31 →
++0.19), the corridor and the closet, read through their walls from the probes outside, as before.
 
-GPU time: job m328c on the RTX (the osteria, which has SDFGI), to be added.
+GPU time, RTX 5070 Ti laptop, job m328c (the osteria inside at 1080p, which has SDFGI; the passes' timestamps, three
+runs each): SDFGI's pass 0.15-0.16 → 0.20-0.23 ms (+0.06), the frame within its run-to-run spread (9.09-9.71 against
+8.77-9.70 ms).
 
 The image regression suite with the release template (the setting off: the direct-light pass's push constant grew by a
 float, its code the same): 71 of 71 as their goldens (`gi_cover` within its known one level).
