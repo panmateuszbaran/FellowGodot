@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 330 — hair strands in locks and frizz (2026-12-06)
+
+- Decision 0482: `FellowHair3D.clump` (strands drawn towards their own guide along their length: locks at the tips) and
+  `frizz`, `frizz_frequency` (each strand waved across itself, growing towards its tip, its highlights broken up) — a
+  groom's two standard operations, in the ribbons and the strand rasterizer alike; 0 by default (the same picture). On
+  the check's head the locks and stray strands show; on the showcase's people, whose guides are traced from their
+  MakeHuman cards, they barely do: the hair needs a real groom.
+
 ## Milestone 329 — what is left in the small rooms and in the local maps' soft shadows (2026-12-06)
 
 - Decision 0480 re-measured: Godot's own `Environment.sdfgi_use_occlusion` does most of what

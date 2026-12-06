@@ -5,7 +5,7 @@ extends SceneTree
 ##
 ##   godot --path benchmarks/project --resolution 1920x1080 -s res://bench/strands_bench.gd -- --out=<dir>
 ##       [--what=hair,grass] [--rounds=2] [--settle=90] [--frames=240] [--heads=4] [--strands=10000]
-##       [--grass_range=20] [--grass_density=3] [--grass_blades=32]
+##       [--grass_range=20] [--grass_density=3] [--grass_blades=32] [--clump=<0-1>] [--frizz=<m>] (milestone 330)
 ##
 ## Hair: --heads heads in a row (a sphere on a neck, hair 0.32 m of --strands strands), seen close (1.2 m from the middle)
 ## and as a group (4 m). Grass: a flat 256 m FellowTerrain3D with a grass kind (a crossed-quad mesh, --grass_density a
@@ -102,6 +102,8 @@ func _make_hair() -> void:
 		hair.scalp_center = Vector3(0, 0.012, 0)
 		hair.strand_count = int(_arg("strands", "10000"))
 		hair.seed = i
+		hair.clump = float(_arg("clump", "0")) # (milestone 330, decision 0482)
+		hair.frizz = float(_arg("frizz", "0"))
 		head.add_child(hair)
 		hairs.append(hair)
 

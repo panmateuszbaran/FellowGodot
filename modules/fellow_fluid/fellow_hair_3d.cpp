@@ -85,6 +85,9 @@ uniform float transmission = 0.35;
 uniform float root_occlusion = 0.6;
 uniform float layer_occlusion = 0.45;
 uniform float width_scale = 1.0;
+uniform float clump = 0.0;
+uniform float frizz = 0.0;
+uniform float frizz_frequency = 3.0;
 
 varying vec3 hair_tangent;
 varying float hair_t;
@@ -116,12 +119,13 @@ void vertex() {
 	int g0 = int(INSTANCE_CUSTOM.x + 0.5);
 	int g1 = int(COLOR.r + 0.5);
 	int g2 = int(COLOR.g + 0.5);
-	float w1 = COLOR.b;
-	float w2 = COLOR.a;
-	float w0 = 1.0 - w1 - w2;
 	hair_seed = INSTANCE_CUSTOM.y;
 	float t = UV.y;
 	hair_t = t;
+	// (decision 0482) clump: the strand drawn towards its own guide along its length (locks); frizz below.
+	float w1 = COLOR.b * (1.0 - clump * t);
+	float w2 = COLOR.a * (1.0 - clump * t);
+	float w0 = 1.0 - w1 - w2;
 	float u = t * INSTANCE_CUSTOM.z;
 	vec3 d0;
 	vec3 d1;
@@ -130,6 +134,21 @@ void vertex() {
 	vec3 tw = w0 * d0 + w1 * d1 + w2 * d2;
 	if (dot(tw, tw) < 1e-14) {
 		tw = vec3(0.0, -1.0, 0.0);
+	}
+	if (frizz > 0.0) {
+		// (decision 0482) frizz: each strand waved off its place across itself, growing with the square of its length
+		// (its phases and their axes' mix from its seed); its direction the wave's too (its highlights broken up).
+		vec3 tn = normalize(tw);
+		vec3 ax = normalize(cross(tn, abs(tn.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+		vec3 ay = cross(tn, ax);
+		float h1 = fract(sin(hair_seed * 12.9898) * 43758.5453) * 6.2831853;
+		float h2 = fract(sin(hair_seed * 78.233) * 43758.5453) * 6.2831853;
+		float om = frizz_frequency * 6.2831853;
+		float a1 = h1 + om * t;
+		float a2 = h2 + om * 1.31 * t;
+		vec3 wave = ax * sin(a1) + ay * cos(a2);
+		p += wave * (frizz * t * t);
+		tw += (wave * (2.0 * frizz * t) + (ax * cos(a1) * om - ay * sin(a2) * om * 1.31) * (frizz * t * t)) / max(INSTANCE_CUSTOM.z, 1e-3);
 	}
 	vec3 pv = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
 	vec3 tv = normalize(mat3(VIEW_MATRIX) * tw);
@@ -644,6 +663,9 @@ void FellowHair3D::_update_material() {
 	material->set_shader_parameter("transmission", transmission);
 	material->set_shader_parameter("root_occlusion", root_occlusion);
 	material->set_shader_parameter("width_scale", width_scale);
+	material->set_shader_parameter("clump", clump); // (decision 0482)
+	material->set_shader_parameter("frizz", frizz);
+	material->set_shader_parameter("frizz_frequency", frizz_frequency);
 	if (self_shadow > 0.0f) {
 		material->set_shader_parameter("self_shadow", self_shadow);
 		material->set_shader_parameter("self_shadow_dir", self_shadow_dir);
@@ -1150,7 +1172,7 @@ void FellowHair3D::_upload() {
 	}
 	if (strands_drawn) {
 		// (Catmull-Rom overshoots the points a little; the strands lie between their guides)
-		strands_aabb = g > 0 ? AABB(bmin, bmax - bmin).grow(0.02f + root_width * 0.001f * width_scale) : AABB();
+		strands_aabb = g > 0 ? AABB(bmin, bmax - bmin).grow(0.02f + root_width * 0.001f * width_scale + frizz * 1.5f) : AABB();
 		_send_strand_frame();
 	}
 	last_upload_usec = OS::get_singleton()->get_ticks_usec() - t0;
@@ -1454,6 +1476,7 @@ void FellowHair3D::_send_strand_frame() {
 	u.widths[0] = root_width * 0.001f;
 	u.widths[1] = tip_width * 0.001f;
 	u.widths[2] = width_scale;
+	u.widths[3] = frizz_frequency; // (decision 0482)
 	const Color rc = root_color.srgb_to_linear(); // (the material's colours are source_color)
 	const Color tc = tip_color.srgb_to_linear();
 	u.root_color[0] = rc.r;
@@ -1470,6 +1493,8 @@ void FellowHair3D::_send_strand_frame() {
 	u.spec[3] = transmission;
 	u.shade[0] = 0.45f; // the material's layer_occlusion
 	u.shade[1] = self_shadow;
+	u.shade[2] = clump; // (decision 0482)
+	u.shade[3] = frizz;
 	u.self_shadow_dir[0] = self_shadow_dir.x;
 	u.self_shadow_dir[1] = self_shadow_dir.y;
 	u.self_shadow_dir[2] = self_shadow_dir.z;
@@ -1590,6 +1615,9 @@ FELLOW_HAIR_LOOK_SETTER(specular_strength, float, MAX(0.0f, p_value))
 FELLOW_HAIR_LOOK_SETTER(specular_sharpness, float, MAX(1.0f, p_value))
 FELLOW_HAIR_LOOK_SETTER(transmission, float, MAX(0.0f, p_value))
 FELLOW_HAIR_LOOK_SETTER(root_occlusion, float, CLAMP(p_value, 0.0f, 1.0f))
+FELLOW_HAIR_LOOK_SETTER(clump, float, CLAMP(p_value, 0.0f, 1.0f))
+FELLOW_HAIR_LOOK_SETTER(frizz, float, CLAMP(p_value, 0.0f, 0.1f))
+FELLOW_HAIR_LOOK_SETTER(frizz_frequency, float, CLAMP(p_value, 0.0f, 50.0f))
 
 void FellowHair3D::set_guide_shapes(const PackedVector3Array &p_points) {
 	guide_shapes = p_points;
@@ -1688,6 +1716,9 @@ void FellowHair3D::_bind_methods() {
 	FELLOW_HAIR_BIND(tip_color, get_tip_color)
 	FELLOW_HAIR_BIND(color_variation, get_color_variation)
 	FELLOW_HAIR_BIND(specular_shift, get_specular_shift)
+	FELLOW_HAIR_BIND(clump, get_clump)
+	FELLOW_HAIR_BIND(frizz, get_frizz)
+	FELLOW_HAIR_BIND(frizz_frequency, get_frizz_frequency)
 	FELLOW_HAIR_BIND(specular_strength, get_specular_strength)
 	FELLOW_HAIR_BIND(specular_sharpness, get_specular_sharpness)
 	FELLOW_HAIR_BIND(transmission, get_transmission)
@@ -1715,6 +1746,9 @@ void FellowHair3D::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "curl", PROPERTY_HINT_RANGE, "0,0.05,0.0005,or_greater,suffix:m"), "set_curl", "get_curl");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "curl_frequency", PROPERTY_HINT_RANGE, "0,100,0.1,or_greater"), "set_curl_frequency", "get_curl_frequency");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "spread", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_spread", "get_spread");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "clump", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_clump", "get_clump");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "frizz", PROPERTY_HINT_RANGE, "0,0.1,0.0005,suffix:m"), "set_frizz", "get_frizz");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "frizz_frequency", PROPERTY_HINT_RANGE, "0,50,0.1"), "set_frizz_frequency", "get_frizz_frequency");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "seed"), "set_seed", "get_seed");
 	ADD_GROUP("Motion", "");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "simulating"), "set_simulating", "is_simulating");

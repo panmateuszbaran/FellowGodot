@@ -242,11 +242,11 @@ layout(set = 1, binding = 2, std140) uniform Set {
 	ivec4 info; // guides, points a guide, this frame's first row, strands drawn
 	ivec4 info2; // segments a strand, flags (1 self-shadow from an omni or spot light), the last frame's first row, the
 	// positional lights near the hair (decision 0419)
-	vec4 widths; // root width (m), tip width (m), width scale (fewer strands drawn wider), -
+	vec4 widths; // root width (m), tip width (m), width scale (fewer strands drawn wider), frizz's waves a strand (decision 0482)
 	vec4 root_color; // linear; a: colour variation
 	vec4 tip_color; // linear; a: root occlusion
 	vec4 spec; // shift, strength, sharpness, transmission
-	vec4 shade; // layer occlusion, self-shadow, -, -
+	vec4 shade; // layer occlusion, self-shadow, clump, frizz (m; decision 0482)
 	vec4 self_shadow_dir; // world, towards the light the hair's deep opacity was made for
 	ivec4 lights_a; // the positional lights near the hair: their indices, POSITIONAL_SPOT for a spot light's
 	ivec4 lights_b;
@@ -422,9 +422,30 @@ vec3 strand_at(StrandRef r, float t, bool p_previous, out vec3 r_tangent) {
 	vec3 d0;
 	vec3 d1;
 	vec3 d2;
-	vec3 p = r.w0 * guide_at(r.g0, row_base, u, d0) + r.w1 * guide_at(r.g1, row_base, u, d1) + r.w2 * guide_at(r.g2, row_base, u, d2);
-	vec3 tw = r.w0 * d0 + r.w1 * d1 + r.w2 * d2;
-	r_tangent = dot(tw, tw) > 1e-14 ? normalize(tw) : vec3(0.0, -1.0, 0.0);
+	// (decision 0482: FellowHair3D's ribbons' clump and frizz, the same expressions)
+	float w1 = r.w1 * (1.0 - set_params.shade.z * t);
+	float w2 = r.w2 * (1.0 - set_params.shade.z * t);
+	float w0 = 1.0 - w1 - w2;
+	vec3 p = w0 * guide_at(r.g0, row_base, u, d0) + w1 * guide_at(r.g1, row_base, u, d1) + w2 * guide_at(r.g2, row_base, u, d2);
+	vec3 tw = w0 * d0 + w1 * d1 + w2 * d2;
+	if (dot(tw, tw) < 1e-14) {
+		tw = vec3(0.0, -1.0, 0.0);
+	}
+	float frizz = set_params.shade.w;
+	if (frizz > 0.0) {
+		vec3 tn = normalize(tw);
+		vec3 ax = normalize(cross(tn, abs(tn.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+		vec3 ay = cross(tn, ax);
+		float h1 = fract(sin(r.seed * 12.9898) * 43758.5453) * 6.2831853;
+		float h2 = fract(sin(r.seed * 78.233) * 43758.5453) * 6.2831853;
+		float om = set_params.widths.w * 6.2831853;
+		float a1 = h1 + om * t;
+		float a2 = h2 + om * 1.31 * t;
+		vec3 wave = ax * sin(a1) + ay * cos(a2);
+		p += wave * (frizz * t * t);
+		tw += (wave * (2.0 * frizz * t) + (ax * cos(a1) * om - ay * sin(a2) * om * 1.31) * (frizz * t * t)) / max(r.share, 1e-3);
+	}
+	r_tangent = normalize(tw);
 	return p;
 }
 

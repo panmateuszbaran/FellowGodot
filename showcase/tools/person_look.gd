@@ -15,7 +15,8 @@ extends SceneTree
 ##   `--fixed-fps 60` before -s: each frame then advances 1/60 s — at the renderer's own pace the clouds' shadows moved
 ##   tens of metres between frames (a face lit in one picture, shaded in the next) and the clip left the hair behind.
 ##   --parts=0: the small parts (eyes, brows, lashes, teeth, tongue) as before milestone 247.
-##   --view=hair (milestone 261): the head from behind and above, three-quarters.
+##   --view=hair (milestone 261): the head from behind and above, three-quarters. --clump=<0-1>, --frizz=<m> (milestone
+##   330): the strands' locks and stray waves (FellowHair3D.clump, frizz).
 ##   --skirt=0 (milestone 290): Giulia's gown with its own weights (as trousers); --skirt_set=leg_top:<share>,
 ##   leg_hem:<share>,band:<m>,shin:<share>,drape:<share>: FellowPerson's skirt and drape weights.
 ##   --relief=0: the skin without its baked occlusion and micro-relief (milestone 249); --dist=<m>: the face view's
@@ -80,6 +81,10 @@ func _init() -> void:
 		elif a == "--strands=2":
 			FellowPerson.strand_hair = true
 			FellowPerson.strand_rasterized = true
+		elif a.begins_with("--clump="):
+			FellowPerson.strand_clump = float(a.get_slice("=", 1))
+		elif a.begins_with("--frizz="):
+			FellowPerson.strand_frizz = float(a.get_slice("=", 1))
 		elif a == "--parts=0":
 			FellowPerson.parts_lod = false
 		elif a == "--relief=0":

@@ -238,6 +238,10 @@ static var strand_hair := false # (milestone 244: FellowHair3D with traced guide
 ## of its ribbons (which then cast the shadows only).
 static var strand_rasterized := false
 static var strand_simulated := true # (milestone 286: off, the strands keep their traced shape — person_look.gd --strand_sim=0)
+## Milestone 330 (decision 0482): the strands' clump (locks towards their tips) and frizz (m), person_look.gd --clump=,
+## --frizz=; 0: as before.
+static var strand_clump := 0.0
+static var strand_frizz := 0.0
 const STRANDS := 24000
 const STRAND_LOD := 3.0 # m
 const STRAND_SIMULATION := 12.0 # m
@@ -305,6 +309,10 @@ static func _strands(p_person: Skeleton3D, p_json: String, p_tint: Color, p_play
 	hair.set("root_width", 0.2)
 	hair.set("tip_width", 0.08)
 	hair.set("self_shadow", 0.6 if p_player else 0.0)
+	if strand_clump > 0.0:
+		hair.set("clump", strand_clump)
+	if strand_frizz > 0.0:
+		hair.set("frizz", strand_frizz)
 	if strand_rasterized:
 		hair.set("render_mode", 1) # FellowHair3D.RENDER_MODE_STRANDS
 	if not strand_simulated:

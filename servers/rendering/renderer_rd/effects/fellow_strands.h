@@ -56,11 +56,11 @@ public:
 		int32_t info2[4]; // segments a strand, flags (1: the deep opacity made for an omni or spot light), the last frame's
 		// first row, the positional lights near the hair
 
-		float widths[4]; // root width (m), tip width (m), width scale, -
+		float widths[4]; // root width (m), tip width (m), width scale, frizz's waves a strand (decision 0482)
 		float root_color[4]; // linear; a: colour variation
 		float tip_color[4]; // linear; a: root occlusion
 		float spec[4]; // shift, strength, sharpness, transmission
-		float shade[4]; // layer occlusion, self-shadow, -, -
+		float shade[4]; // layer occlusion, self-shadow, clump, frizz (m; decision 0482)
 		float self_shadow_dir[4]; // world, towards the light the deep opacity was made for
 		int32_t lights[8]; // the positional lights near the hair (decision 0419): their buffers' indices, SPOT_LIGHT for a spot's
 		// Decision 0422: a grass set's (blades made from its tufts on the GPU).

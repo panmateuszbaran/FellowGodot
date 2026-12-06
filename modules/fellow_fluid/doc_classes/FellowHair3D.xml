@@ -60,6 +60,9 @@
 		</method>
 	</methods>
 	<members>
+		<member name="clump" type="float" setter="set_clump" getter="get_clump" default="0.0">
+			How far each strand is drawn towards its own guide along its length (0: not at all; 1: its tip on the guide): strands spread between their guides at the root gather into locks towards their tips, as real hair parts into clumps. With [member spread] near 1 (the strands anywhere between their guides at the root), 0.5-0.8 gives locks that still overlap. Both [constant RENDER_MODE_RIBBONS] and [constant RENDER_MODE_STRANDS] draw it; the guides, their motion and the hair's self-shadow are unchanged.
+		</member>
 		<member name="colliders" type="NodePath[]" setter="set_colliders" getter="get_colliders" default="[]">
 			[CollisionShape3D] nodes with a [SphereShape3D] or [CapsuleShape3D] the strands are kept out of (shoulders, a collar), besides the scalp's sphere.
 		</member>
@@ -86,6 +89,12 @@
 		</member>
 		<member name="forehead_angle" type="float" setter="set_forehead_angle" getter="get_forehead_angle" default="55.0">
 			The angle about the face's direction (the node's -Z) left bare: the hairline (degrees; 0: none).
+		</member>
+		<member name="frizz" type="float" setter="set_frizz" getter="get_frizz" default="0.0">
+			How far each strand waves off its place across itself at its tip (metres; growing with the square of the distance along it, 0 at the root): stray strands that break a smooth surface of hair and its highlights. Each strand's waves have their own phases (from its seed); [member frizz_frequency] sets how many there are along a strand. The strands' bounding box grows by one and a half times this. A few millimetres for tidy hair, a centimetre or more for unkempt hair.
+		</member>
+		<member name="frizz_frequency" type="float" setter="set_frizz_frequency" getter="get_frizz_frequency" default="3.0">
+			The waves [member frizz] makes along a strand (from root to tip).
 		</member>
 		<member name="gravity_scale" type="float" setter="set_gravity_scale" getter="get_gravity_scale" default="1.0">
 			Gravity on the strands, in multiples of the project's.

@@ -125,6 +125,9 @@ private:
 	float curl = 0.0f; // the curls' radius (m)
 	float curl_frequency = 18.0f; // turns a metre
 	float spread = 0.6f; // how far between its guides a strand's root may lie (0: on a guide)
+	float clump = 0.0f; // decision 0482: the strands drawn towards their own guide along their length (locks)
+	float frizz = 0.0f; // decision 0482: the strands' waves across themselves at their tips (m)
+	float frizz_frequency = 3.0f; // the waves along a strand
 	int seed = 0;
 	// The motion.
 	bool simulating = true;
@@ -330,6 +333,12 @@ public:
 	float get_color_variation() const { return color_variation; }
 	void set_specular_shift(float p_shift);
 	float get_specular_shift() const { return specular_shift; }
+	void set_clump(float p_clump);
+	float get_clump() const { return clump; }
+	void set_frizz(float p_frizz);
+	float get_frizz() const { return frizz; }
+	void set_frizz_frequency(float p_frequency);
+	float get_frizz_frequency() const { return frizz_frequency; }
 	void set_specular_strength(float p_strength);
 	float get_specular_strength() const { return specular_strength; }
 	void set_specular_sharpness(float p_sharpness);

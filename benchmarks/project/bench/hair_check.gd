@@ -13,6 +13,7 @@ extends SceneTree
 ## --lamp=<metres> (milestone 149) lights it from an omni light that far away where the sun shines from instead (the sun
 ## off), the hair shadowing itself from the lamp. --sun_turn=<degrees> turns the sun about the vertical that far between the head's turn and the wind (another picture,
 ## "sun", and the hair's mean share of the light before and after: with self_shadow the shade follows the sun).
+## Milestone 330 (decision 0482): --clump=<0-1>, --frizz=<m> (FellowHair3D.clump, frizz), --spread=<0-1>.
 
 var args := {}
 var out_dir := ""
@@ -161,6 +162,11 @@ func _build() -> void:
 	hair.guide_count = int(_arg("guides", "160"))
 	# Milestone 144 (decision 0268): the hair shadowing itself from the sun (--self_shadow=<0-1>, --self_shadow_density).
 	hair.self_shadow = float(_arg("self_shadow", "0"))
+	# (milestone 330, decision 0482: --clump=<0-1>, --frizz=<m>, --spread=<0-1>)
+	hair.clump = float(_arg("clump", "0"))
+	hair.frizz = float(_arg("frizz", "0"))
+	if _arg("spread", "") != "":
+		hair.spread = float(_arg("spread", "0.6"))
 	if args.has("self_shadow_density"):
 		hair.self_shadow_density = float(_arg("self_shadow_density", "0.5"))
 	# Milestone 278 (decision 0418): --render_mode=strands — the strands drawn by the compute rasterizer.

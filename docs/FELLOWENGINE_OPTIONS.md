@@ -1150,7 +1150,12 @@ picture; on the RTX 5070 Ti laptop four heads close up 2.0 ms of strand passes i
 timestamps with `profiling/pass_timestamps` (`FellowEngine Strands Points`, `Bin`, `Tiles`, `Composite`, `Depth
 Write`); `strands_bench.gd --tiled=0`. Milestone 289 (decision 0429): `rendering/fellow/strands/tile_chunk` (2048): a
 tile with more entries is shared among workgroups, a chunk each (hair seen as a group: 2.5 → 2.14 ms of frame);
-`strands_bench.gd --tile_chunk=<n>`.
+`strands_bench.gd --tile_chunk=<n>`. Milestone 330 (decision 0482): `clump` (0-1, 0: as before) — each strand drawn
+towards its own guide along its length (its weights on the other two scaled by 1 − clump × t), locks gathering at the
+tips; `frizz` (m, 0: as before) and `frizz_frequency` (3 waves a strand) — each strand waved across itself by up to
+`frizz` at its tip (growing with the square of the distance along it, its phases from its seed, its direction the
+wave's too); both drawn by the ribbons and the strand rasterizer alike, the guides, their motion and the self-shadow
+unchanged; `hair_check.gd --clump= --frizz= --spread=`, `person_look.gd --clump= --frizz=`.
 
 ## Characters up and down steps (milestone 169)
 
