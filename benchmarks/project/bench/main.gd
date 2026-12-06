@@ -15,6 +15,7 @@ extends Node
 ##   --cameras=<a,b>          restrict capture/reference to these fixed cameras
 ##   --seqs=<a,b>             restrict temporal sequences
 ##   --settle=<frames>        frames rendered before a still capture (default 96, fills TAA history)
+##   --debug_draw=<n>         capture: the viewport's debug draw (16 SDFGI's voxel light, 17 its probes; milestone 331)
 ##   --pipeline_settle=<n>    temporal: before each sequence, render its first pose until n consecutive frames compile
 ##                            no pipeline (default 0: off; at most 20 s). The ubershader draws while a specialized
 ##                            pipeline compiles, so a sequence started earlier can depend on the compile threads' timing.
@@ -1156,6 +1157,9 @@ func _run_capture() -> void:
 	# can be compared with the accumulated ground truth. Default captures keep auto exposure (what a player sees).
 	if args.get("freeze_exposure", "0") == "1":
 		_freeze_exposure()
+	# --debug_draw=<n> (milestone 331): the viewport's debug draw (16: SDFGI's voxel light, 17: its probes).
+	if args.has("debug_draw"):
+		get_viewport().debug_draw = int(args["debug_draw"]) as Viewport.DebugDraw
 	var settle := int(args.get("settle", "96"))
 	var files := []
 	var stem := _file_stem()
