@@ -1598,6 +1598,7 @@ void GI::SDFGI::update_probes(RID p_env, SkyRD::Sky *p_sky) {
 	// FellowEngine (decision 0452): each probe's weight in the gather (decision 0447) written here, once per probe; the
 	// gather's own expression for the probe's coordinate (probe_to_uvw).
 	push_constant.fellow_probe_to_uvw = Fellow::sdfgi_skip_embedded_probes() ? float(1.0 / float(probe_axis_count - 1)) : 0.0f;
+	push_constant.fellow_hit_face = uint32_t(Fellow::sdfgi_hit_face()); // milestone 331 (decision 0483)
 
 	RD::ComputeListID compute_list = RD::get_singleton()->compute_list_begin();
 	RD::get_singleton()->compute_list_bind_compute_pipeline(compute_list, gi->sdfgi_shader.integrate_pipeline[SDFGIShader::INTEGRATE_MODE_PROCESS].get_rid());

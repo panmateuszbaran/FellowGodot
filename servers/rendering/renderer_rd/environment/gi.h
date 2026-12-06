@@ -434,6 +434,9 @@ private:
 			float sky_irradiance_border_size[2];
 			uint32_t store_ambient_texture;
 			float fellow_probe_to_uvw = 0.0f; // FellowEngine (decision 0452): > 0, the probe pass writes each probe's gather weight (was padding)
+
+			uint32_t fellow_hit_face = 0; // FellowEngine (decision 0483): sdfgi/hit_face
+			uint32_t fellow_pad[3] = {};
 		};
 
 		SdfgiIntegrateShaderRD integrate;

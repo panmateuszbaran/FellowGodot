@@ -54,7 +54,7 @@ layout(set = 0, binding = 0, std140) uniform Params {
 	ivec4 probes; // xy the probe grid, z tile (pixels), w rays per probe
 	ivec4 frame; // x frame, y 1: the history is valid, z 1: persistent probes, w 1: the ray-traced hits' further bounces from the previous frame's probes
 	vec4 temporal; // xyz the previous frame's eye, w the pixels' history's largest frame count (0: the previous frame's resolve holds nothing)
-	vec4 screen_trace; // milestone 292: x the rays' screen trace (m; 0: none), y its steps, z the surfaces' thickness (m)
+	vec4 screen_trace; // milestone 292: x the rays' screen trace (m; 0: none), y its steps, z the surfaces' thickness (m), w (milestone 331) which face of a hit cell lights a ray: 0 the field's gradient's, 1 that, turned round where it faces away from the ray, 2 the faces towards the ray
 }
 params;
 
@@ -284,6 +284,14 @@ vec3 trace(vec3 p_origin, vec3 p_dir, out float r_t, out float r_cell) {
 					texture(sampler3D(sdf_cascades[j], linear_sampler), uvw + vec3(0.0, e, 0.0)).r - texture(sampler3D(sdf_cascades[j], linear_sampler), uvw - vec3(0.0, e, 0.0)).r,
 					texture(sampler3D(sdf_cascades[j], linear_sampler), uvw + vec3(0.0, 0.0, e)).r - texture(sampler3D(sdf_cascades[j], linear_sampler), uvw - vec3(0.0, 0.0, e)).r);
 			vec3 n = dot(g, g) > 1e-12 ? normalize(g) : -ray_dir;
+			// Milestone 331 (decision 0483, sdfgi/hit_face): beside a wall thinner than a cell the field's gradient often
+			// points to the wall's far side, and the ray took the light of the face it cannot see (a corridor of 10 cm walls
+			// lit from outside).
+			if (params.screen_trace.w > 1.5) {
+				n = -ray_dir;
+			} else if (params.screen_trace.w > 0.5 && dot(n, ray_dir) > 0.0) {
+				n = -n; // (the near side's face, by the gradient's own weights)
+			}
 			vec3 voxel = texture(sampler3D(light_cascades[j], linear_sampler), uvw).rgb;
 			vec4 a0 = texture(sampler3D(aniso0_cascades[j], linear_sampler), uvw);
 			vec3 a1 = vec3(a0.a, texture(sampler3D(aniso1_cascades[j], linear_sampler), uvw).rg);

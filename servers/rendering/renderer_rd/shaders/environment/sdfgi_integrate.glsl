@@ -88,8 +88,26 @@ layout(push_constant, std430) uniform Params {
 	vec2 sky_irradiance_border_size;
 	bool store_ambient_texture;
 	float fellow_probe_to_uvw; // FellowEngine (decision 0452): > 0, MODE_PROCESS writes each probe's gather weight
+
+	uint fellow_hit_face; // FellowEngine (decision 0483): 0 the field's gradient's face lights a ray, 1 that turned round where it faces away from the ray, 2 the faces towards it
+	uint fellow_pad0;
+	uint fellow_pad1;
+	uint fellow_pad2;
 }
 params;
+
+// FellowEngine (milestone 331, decision 0483): the normal a ray's hit is lit by (sdfgi/hit_face). Beside a wall thinner
+// than a cell the field's gradient often points to the wall's far side: a probe's ray took the light of a face it cannot
+// see.
+vec3 fellow_hit_normal(vec3 p_gradient_normal, vec3 p_ray_dir) {
+	if (params.fellow_hit_face > 1u) {
+		return -p_ray_dir;
+	}
+	if (params.fellow_hit_face == 1u && dot(p_gradient_normal, p_ray_dir) > 0.0) {
+		return -p_gradient_normal; // (the near side's face, by the gradient's own weights)
+	}
+	return p_gradient_normal;
+}
 
 const float PI = 3.14159265f;
 const float GOLDEN_ANGLE = PI * (3.0 - sqrt(5.0));
@@ -205,6 +223,7 @@ vec4 fellow_integrate_trace(vec3 p_pos, vec3 p_dir, out bool r_hit, out vec3 r_h
 						texture(sampler3D(sdf_cascades[j], linear_sampler), uvw + vec3(EPSILON, 0.0, 0.0)).r - texture(sampler3D(sdf_cascades[j], linear_sampler), uvw - vec3(EPSILON, 0.0, 0.0)).r,
 						texture(sampler3D(sdf_cascades[j], linear_sampler), uvw + vec3(0.0, EPSILON, 0.0)).r - texture(sampler3D(sdf_cascades[j], linear_sampler), uvw - vec3(0.0, EPSILON, 0.0)).r,
 						texture(sampler3D(sdf_cascades[j], linear_sampler), uvw + vec3(0.0, 0.0, EPSILON)).r - texture(sampler3D(sdf_cascades[j], linear_sampler), uvw - vec3(0.0, 0.0, EPSILON)).r));
+				hit_normal = fellow_hit_normal(hit_normal, p_dir);
 				vec3 hit_light = texture(sampler3D(light_cascades[j], linear_sampler), uvw).rgb;
 				vec4 aniso0 = texture(sampler3D(aniso0_cascades[j], linear_sampler), uvw);
 				vec3 hit_aniso1 = vec3(aniso0.a, texture(sampler3D(aniso1_cascades[j], linear_sampler), uvw).rg);
@@ -344,6 +363,7 @@ void main() {
 							texture(sampler3D(sdf_cascades[hit_cascade], linear_sampler), uvw + vec3(EPSILON, 0.0, 0.0)).r - texture(sampler3D(sdf_cascades[hit_cascade], linear_sampler), uvw - vec3(EPSILON, 0.0, 0.0)).r,
 							texture(sampler3D(sdf_cascades[hit_cascade], linear_sampler), uvw + vec3(0.0, EPSILON, 0.0)).r - texture(sampler3D(sdf_cascades[hit_cascade], linear_sampler), uvw - vec3(0.0, EPSILON, 0.0)).r,
 							texture(sampler3D(sdf_cascades[hit_cascade], linear_sampler), uvw + vec3(0.0, 0.0, EPSILON)).r - texture(sampler3D(sdf_cascades[hit_cascade], linear_sampler), uvw - vec3(0.0, 0.0, EPSILON)).r));
+					hit_normal = fellow_hit_normal(hit_normal, ray_dir);
 
 					vec3 hit_light = texture(sampler3D(light_cascades[hit_cascade], linear_sampler), uvw).rgb;
 					vec4 aniso0 = texture(sampler3D(aniso0_cascades[hit_cascade], linear_sampler), uvw);

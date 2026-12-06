@@ -6495,6 +6495,7 @@ void RenderForwardClustered::_fellow_screen_gather(RenderDataRD *p_render_data, 
 		params.light_scale = is_using_physical_light_units() ? float(1.0 / Math::PI) : 1.0f;
 		params.energy = environment_get_sdfgi_energy(p_render_data->environment);
 		params.normal_bias = environment_get_sdfgi_normal_bias(p_render_data->environment);
+		params.hit_face = Fellow::sdfgi_hit_face(); // milestone 331 (decision 0483)
 		params.surface_bias = Fellow::sdfgi_trace_surface_bias();
 	}
 	params.radiance = lighting.radiance;

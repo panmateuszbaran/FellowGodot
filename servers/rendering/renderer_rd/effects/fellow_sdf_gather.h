@@ -60,6 +60,7 @@ public:
 		int max_steps = 64;
 		float light_scale = 1.0; // the voxels' light to the scene shader's units
 		float energy = 1.0;
+		int hit_face = 0; // milestone 331 (decision 0483, sdfgi/hit_face): 0 the field's gradient, 1 unless it faces away from the ray, 2 the faces towards the ray
 		float normal_bias = 1.0; // cascade 0 cells
 		float surface_bias = 1.0; // cells: the distance field's values are this much more than the hits' (SDFGI's own rays take 1)
 		// The environment's ambient light (as DDGI's FellowRTLighting).

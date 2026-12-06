@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 331 — SDFGI's rays and walls thinner than a cell (2026-12-06)
+
+- GI Rooms' corridor with its walls thickened outwards (new `--corridor_wall`): its first bounce right, so a 10 cm
+  wall leaked its sunlit outside in. FellowBench's new `--debug_draw` for captures.
+- Decision 0483 (an option, 0 by default): `sdfgi/hit_face` — the face of a hit cell that lights a ray of the screen
+  gather or of SDFGI's probes: the field's gradient (stock's), the gradient turned round where it faces away from the
+  ray (a thin wall's far side), or the faces towards the ray. 1 halves the corridor's leak; with
+  `sdfgi/bounce_probe_visibility` and the physical bounce feedback (1.0, which the leaks had made too bright) GI Rooms
+  1.48 → 0.80 stops off a pixel, GI Arcade 0.38 → 0.27, GI Lab as before, the sealed spaces' leaks a quarter.
+
 ## Milestone 330 — hair strands in locks and frizz (2026-12-06)
 
 - Decision 0482: `FellowHair3D.clump` (strands drawn towards their own guide along their length: locks at the tips) and

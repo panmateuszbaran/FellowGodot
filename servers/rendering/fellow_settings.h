@@ -629,6 +629,13 @@ inline bool sdfgi_bounce_probe_visibility() {
 
 // sdfgi/bounce_probe_visibility_share (decision 0480): a face that sees less than this share of its probes' weight takes
 // that share of their light (0: the probes it sees, however few; 1: the seen share of every probe's).
+// sdfgi/hit_face (decision 0483): which face of the cell a ray hits lights it — 0 the field's gradient's (stock's), 1
+// that unless the gradient faces away from the ray (a wall thinner than a cell: its far side), 2 the faces towards the
+// ray, weighed by how much they face it.
+inline int sdfgi_hit_face() {
+	return enabled() ? CLAMP(int(GLOBAL_GET_CACHED(int, "rendering/fellow/sdfgi/hit_face")), 0, 2) : 0;
+}
+
 inline float sdfgi_bounce_probe_visibility_share() {
 	return CLAMP(GLOBAL_GET_CACHED(float, "rendering/fellow/sdfgi/bounce_probe_visibility_share"), 0.0f, 1.0f);
 }
