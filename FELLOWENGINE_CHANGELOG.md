@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 329 — what is left in the small rooms and in the local maps' soft shadows (2026-12-06)
+
+- Decision 0480 re-measured: Godot's own `Environment.sdfgi_use_occlusion` does most of what
+  `sdfgi/bounce_probe_visibility` does in GI Rooms' rooms (and darkens GI Lab's room as much); only the visibility
+  fixes the corridor whose probes stand in its wall. The gather's first bounce in the room lit through a doorway is the
+  path tracer's (no leak through the partition): its excess is the further bounces through SDFGI's coarse probes (3.8
+  times the path tracer's, 12.3 without the visibility); the corridor's first bounce is 0.69 stops bright.
+- Decision 0481, job m329a on the RTX: the local maps' soft filter on one mip (experiment 26) or with half its taps
+  under TAA (experiment 28) saves 0.2 ms each of its 1.05 ms in the osteria — no counted part of the soft path is
+  most of its cost; the path itself is.
+
 ## Milestone 328 — small rooms and thin walls in SDFGI (2026-12-06)
 
 - FellowBench's GI Rooms: two small rooms behind 10-15 cm walls (one lit through a window, one only through a doorway),

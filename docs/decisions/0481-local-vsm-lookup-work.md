@@ -1,6 +1,6 @@
 # 0481 — Where the local virtual maps' lookup spends the opaque pass's time (diagnostics)
 
-Status: **MEASURED** (diagnostics: scene shader experiments 25-28 added; no change to the image) · Branch
+Status: **MEASURED** (diagnostics: scene shader experiments 25-28; no change to the image) · Branch
 `fellow/geometry` · Code: `shaders/forward_clustered/scene_forward_clustered.glsl` (`fellow_vsm_local_shadow()`),
 `forward_clustered/render_forward_clustered.cpp` (the experiments' names) · Check: jobs m328a, m328b and m328c on the
 RTX (the osteria inside at 1080p, `profiling/pass_timestamps`); `benchmarks/tools/spot_vsm/` on lavapipe (the
@@ -62,5 +62,25 @@ resident: one mip, never the finer ones tried first — a blockier shadow, a dia
 temporal filter every fourth tap (4 of 16) instead of every other. Lavapipe, `spot_vsm.gd --mode=vsm --soft=1 --taa=1
 --view=lattice` at 480 × 270 after 40 frames: experiment 28 within 0.7 levels on average of the eight taps' picture,
 26 the lattice's shadow in coarse blocks, as meant. The image regression suite with the release template: 71 of 71 as
-their goldens (`gi_cover` within its known one level). Their times: job m329a.
+their goldens (`gi_cover` within its known one level).
+
+Job m329a (the RTX, the osteria inside at 1080p, milestone 329's build, runs 2 and 3 of three, the passes' timestamps):
+
+| | the frame | the opaque pass | the transparent pass |
+|---|---|---|---|
+| through the atlas | 9.47-9.51 ms | 3.55-3.56 | 0.42 |
+| through the local maps | 11.61-11.65 | 4.60-4.65 | 0.58 |
+| the maps, experiment 26 (the filter on the search's mip alone) | 11.46-11.57 | 4.40-4.43 | 0.55-0.56 |
+| the maps, experiment 28 (every fourth filter tap) | 11.32-11.51 | 4.37-4.42 | 0.54-0.55 |
+
+Half the filter's taps take 0.2 ms of the soft path's 1.05, its finer mips 0.2, half the blocker search's taps under
+0.1 (decision 0478): no part of the path's work, counted in taps or mips, is most of it. What is left is the path
+itself — a pixel's setup, the search's sixteen reads before the filter can start, the filter's mips one after the
+other — run by every pixel of the chandelier's room, and run by the whole of a warp when any of its pixels takes it.
+Experiment 28's picture is within 0.7 levels of the eight taps' under TAA; 0.2 ms is not enough to give a quarter of the
+filter's samples for.
+
+Next, if the local maps' soft shadows are to become cheap: one soft lookup a 2 × 2 quad (shared by subgroup
+operations, the penumbra being wider than a quad), or the sized light's shadow in a half-resolution mask before the
+opaque pass — either changes the picture and needs its own record.
 
