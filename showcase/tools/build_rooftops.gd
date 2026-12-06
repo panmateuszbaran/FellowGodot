@@ -677,7 +677,10 @@ func _environment(p_root: Node3D) -> void:
 	env.sdfgi_use_occlusion = true
 	env.sdfgi_cascades = 4
 	env.sdfgi_min_cell_size = 0.25
-	env.sdfgi_bounce_feedback = 0.6
+	# Milestone 332 (decision 0483, the owner's yes): the physical bounce (1.0: the next bounce the light times the
+	# albedo) with the project's sdfgi/bounce_probe_visibility and sdfgi/hit_face 1, which close the leaks that had made
+	# it too bright (0.6 before).
+	env.sdfgi_bounce_feedback = 1.0
 	env.sdfgi_energy = 1.0
 	env.fog_enabled = true
 	# Milestone 153: the golden hour's haze — the city's far houses and the hills paler and bluer with distance (the

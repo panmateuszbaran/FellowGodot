@@ -100,5 +100,5 @@ overall — a whole stop from the door — so the pictures' errors are mostly th
 
 KEEP as an option (0 by default: SDFGI's scenes as before, the feedback being the scene's choice). For SDFGI with the
 screen gather: `sdfgi/bounce_probe_visibility` on, `sdfgi/hit_face` 1 and the Environment's `sdfgi_bounce_feedback` 1.0
-— together, not one at a time. Whether that becomes the showcase's (its osteria's interior, its square's arcades) is the
-owner's call; the next step is the showcase's views with it against the path tracer.
+— together, not one at a time. The showcase uses them since milestone 332 (the owner's yes after job m331a's pictures;
+its Environment's feedback 0.6 → 1.0, its occlusion on as before).

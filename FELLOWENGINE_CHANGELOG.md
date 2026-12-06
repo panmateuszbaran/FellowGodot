@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 332 — the showcase with SDFGI's leaks closed (2026-12-06)
+
+- The owner's yes to decision 0483's three together: the showcase's project turns on `sdfgi/bounce_probe_visibility`
+  and `sdfgi/hit_face` 1, its Environment's `sdfgi_bounce_feedback` 0.6 → 1.0 (`build_rooftops.gd`,
+  `rooftops.tscn`). On the RTX: the osteria's door view and the square a little nearer the path tracer, SDFGI's pass
+  +0.06 ms.
+
 ## Milestone 331 — SDFGI's rays and walls thinner than a cell (2026-12-06)
 
 - GI Rooms' corridor with its walls thickened outwards (new `--corridor_wall`): its first bounce right, so a 10 cm
