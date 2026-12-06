@@ -102,3 +102,21 @@ Stock's occlusion does most of what the visibility does in the rooms — and dar
 own deficit again). What only the visibility does is the corridor, whose probes stood in its wall (a probe inside a
 solid unseen). Both together are the visibility alone within 0.05 stops. The visibility stays an option; for interiors
 of thin walls either, and the visibility where probes may stand in the walls.
+
+## What is left (milestone 329)
+
+The gather's first bounce alone (`env.sdfgi_bounce_feedback` 0) against the path tracer's (`raytracing_gi_reference`
+1), GI Rooms' views, mean luminance:
+
+| | the gather's first bounce | the path tracer's | all bounces: the gather · with the visibility · the path tracer |
+|---|---|---|---|
+| the dark room | 0.0006 | 0.0006 (+0.13 stops) | 0.0124 · 0.0043 · 0.0015 |
+| the corridor | 0.0206 | 0.0128 (+0.69 stops) | 0.0345 · 0.0228 · 0.0201 |
+| the lit room | 0.0205 | 0.0209 (−0.03 stops) | 0.0274 · 0.0250 · 0.0260 |
+
+The dark room's first bounce is right: the gather's rays do not leak through the partition. What is left there is in
+the further bounces, which come through SDFGI's probes — with the visibility, the one or two probes the room holds or
+sees through its doorway stand for the whole room (the probe by the doorway sees the lit room), 2.9 times the path
+tracer's further light where it was 9.3 times. That is the probes' spacing, which this decision cannot change. The
+corridor's first bounce is 0.69 stops bright on its own: its light reaches the gather's rays down a 1.2 m corridor of
+10 cm walls (six cells wide) — the next thing to look at there.
