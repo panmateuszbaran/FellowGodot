@@ -41,7 +41,17 @@ drawn under the strands (darkened, decision 0426) fill the gaps between her lock
 8 mm softens the outline and the surface, more like felt than hair. Locks and frizz need guides that are a hairstyle's
 own (a groom), not a card's shell.
 
-GPU time: job m330a on the RTX (`strands_bench.gd`, four heads), to be added.
+GPU time, RTX 5070 Ti laptop, job m330b (`strands_bench.gd` at 1080p: four heads of 10 000 strands, the ribbons and
+the strands alternating in one process; three runs of two rounds each, interleaved; medians of the frame's GPU time):
+
+| | without | clump 0.7, frizz 6 mm |
+|---|---|---|
+| the ribbons, close | 2.34 ms | 2.35 |
+| the ribbons, as a group | 1.97 | 2.10 (1.91-2.65) |
+| the strands, close | 3.08 | 3.08 |
+| the strands, as a group | 2.14 | 2.22 |
+
+Close up the same; as a group within 0.1 ms (the frizzed strands cover a little more of the screen).
 
 The image regression suite with the release template: 71 of 71 as their goldens (`gi_cover` within its known one
 level; `hair` and `hair_strands` exact).
