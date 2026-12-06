@@ -81,3 +81,24 @@ float, its code the same): 71 of 71 as their goldens (`gi_cover` within its know
 KEEP as an option, off: for interiors of small rooms and thin walls (cabins, closets, corridors, a ship's cabins) it
 removes most of SDFGI's bounce leak; in larger rooms it uncovers the gather's own darkness, so it is not the default.
 Next: the same visibility in the gather's own reading of the probes, which leaks across a thin wall too.
+
+## Against stock's SDFGI occlusion (milestone 329)
+
+Godot's own `Environment.sdfgi_use_occlusion` (off by default) weighs each probe by an occlusion its pre-pass estimates
+per cell, in the direct-light pass's bounce and in the GI pass. Not measured against before. Lavapipe, the same cameras
+and reference (the screen gather; bias / error in stops, the sealed spaces' luminance):
+
+| | the gather | stock's occlusion | the visibility | both |
+|---|---|---|---|---|
+| GI Rooms, the lit room | +0.26 / 0.35 | −0.02 / 0.29 | −0.06 / 0.35 | −0.06 / 0.30 |
+| the dark room | +2.40 / 2.43 | +1.18 / 1.33 | +1.13 / 1.31 | +1.14 / 1.30 |
+| the corridor | +1.60 / 1.67 | +1.62 / 1.69 | +0.47 / 0.95 | +0.48 / 0.95 |
+| the closet | 0.0429 | 0.0166 | 0.0160 | 0.0161 |
+| GI Lab, the room | −0.10 / 0.24 | −0.25 / 0.35 | −0.29 / 0.38 | −0.26 / 0.36 |
+| the dark room | −0.05 / 0.19 | −0.16 / 0.24 | −0.18 / 0.26 | −0.17 / 0.25 |
+| the sealed box | 0.0069 | 0.0031 | 0.0030 | 0.0030 |
+
+Stock's occlusion does most of what the visibility does in the rooms — and darkens GI Lab's room as much (the gather's
+own deficit again). What only the visibility does is the corridor, whose probes stood in its wall (a probe inside a
+solid unseen). Both together are the visibility alone within 0.05 stops. The visibility stays an option; for interiors
+of thin walls either, and the visibility where probes may stand in the walls.
