@@ -42,7 +42,22 @@ experiment's code is the RTX laptop's job bundle `.tools/bundles/m336o.bundle` (
   second) while reporting them as spanning the step, and described the 90 s frame by the gas's set-up in its first
   0.26 s — decision 0491's wrong turn. Past 256 samples every other one is now dropped and the interval doubled.
 
-## Checks
+## The night's work in one comparison (job m336r)
+
+The branch as this milestone leaves it, the rooftops' demo at 1080p on the RTX with warm caches, the whole demo twice
+each, alternating: the showcase's settings ("now") against the options of milestones 333-335 set back with an
+`override.cfg` ("before": SDFGI's cut spread off, autotune on, lazy variants' masks off, autotune's prepared pipelines
+at high priority, no dynamic buffer reserve; decision 0486, the warm-up's view size, has no setting and stays):
+
+| | before | now |
+|---|---|---|
+| the first frame | 1.28, 1.32 s | 0.52, 0.79 s |
+| the longest frame | 121, 176 ms | 26.4, 25.5 ms |
+| p99.9; p99 | 31.9, 29.9; 16.5, 17.0 ms | 23.7, 21.5; 17.2, 15.3 ms |
+| frames over 25 ms; over 33.3 ms | 13, 14; 6, 5 | 3, 1; 0, 0 |
+| pipelines compiled during the demo | 195, 222 | 18, 17 |
+| median frame; median GPU | 9.99, 10.02; 8.71, 8.61 ms | 10.35, 9.77; 8.97, 8.06 ms |
+
 
 * RTX (an RTX 5070 Ti Laptop GPU): jobs m336b (the exports and their first runs), m336c-m336d (which caches a run
   starts with), m336e-m336i (the sampler, the statistics, decision 0491), m336j-m336k (decision 0492, the specialized
