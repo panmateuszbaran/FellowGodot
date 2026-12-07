@@ -29,8 +29,8 @@ var _only := "" # milestone 157: the one shot to play (--demo_only=<name>)
 var _reference: Node3D # milestone 157: the owner's reference video performed (ReferenceShot), shown in its shot
 var _sun_rotation := Vector3()
 var _sky_mode := Sky.PROCESS_MODE_INCREMENTAL
-## Milestone 333 (diagnostics): --demo_ref_skip=sky,sun,crowd,camera leaves those parts of the reference shot's setup out
-## (the realtime sky, the turned sun, the square's people hidden, its camera made current).
+## Milestone 333 (diagnostics): --demo_ref_skip=sky,sun,crowd,camera,dof leaves those parts of the reference shot's setup
+## out (the realtime sky, the turned sun, the square's people hidden, its camera made current, its camera's attributes).
 var _ref_skip: PackedStringArray = []
 
 
@@ -278,6 +278,8 @@ func _show_reference(p_on: bool) -> void:
 	if p_on:
 		ap.play(&"reference")
 		ap.seek(0.0, true)
+		if _ref_skip.has("dof"):
+			cam.attributes = null
 		if not _ref_skip.has("camera"):
 			cam.make_current()
 		if shot >= 0 and Engine.get_process_frames() < 30:
