@@ -12,6 +12,9 @@ errors) or 2 (it could not run).
   import    the project's assets imported by an editor build (needed once before the others, and after new assets)
   api       FellowEngine's / Godot's class reference for a class, from the repository's XML (or --search)
   init      write an AGENTS.md for a game project, telling agents how to use this toolkit
+  live      a running game an agent drives: start it, eval GDScript in it, press keys, wait, take screenshots, read
+            its tree, stop it (milestone 337; stepped: the game advances only while a command asks for time)
+  play      a scene played with a list of steps (keys, waits, evals, asserts, screenshots), a report
 
 The engine binary: --godot, or $FELLOW_GODOT, or the newest bin/godot.* of this repository (an editor build is needed
 for `import`; the others run with an export template too). On Linux without a display, capture and run use xvfb-run.
@@ -33,6 +36,9 @@ import tempfile
 import time
 import zlib
 import xml.etree.ElementTree as ET
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fellow_live  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -432,7 +438,26 @@ def cmd_init(a):
     text = text.replace("{{FELLOW_AGENT}}", tool.replace("\\", "/"))
     with open(target, "w", encoding="utf-8") as f:
         f.write(text)
-    print(json.dumps({"ok": True, "written": target}, indent=1))
+    written = [target]
+    if a.mcp:
+        # Milestone 337: the toolkit's MCP server for this project (Claude Code reads .mcp.json at the project's root).
+        mcp = os.path.join(project, ".mcp.json")
+        server = os.path.join(HERE, "fellow_mcp.py")
+        if not a.absolute:
+            server = os.path.relpath(server, project).replace("\\", "/")
+        entry = {"command": "python" if sys.platform.startswith("win") else "python3", "args": [server]}
+        godot = find_godot(None)
+        if godot:
+            entry["env"] = {"FELLOW_GODOT": os.path.abspath(godot)}
+        cfg = {}
+        if os.path.exists(mcp):
+            with open(mcp, encoding="utf-8") as f:
+                cfg = json.load(f)
+        cfg.setdefault("mcpServers", {})["fellow"] = entry
+        with open(mcp, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2)
+        written.append(mcp)
+    print(json.dumps({"ok": True, "written": written}, indent=1))
     return 0
 
 
@@ -463,6 +488,7 @@ def main():
     p.add_argument("--frames", type=int, default=30, help="frames rendered before each picture (TAA, streaming, effects settle)")
     p.add_argument("--fps", type=int, default=60, help="the fixed frame rate (--fixed-fps: the same pictures every run)")
     p.add_argument("--preview-lighting", choices=["auto", "on", "off"], default="auto", help="a sun and sky where the scene has none (auto)")
+    p.add_argument("--draft", action="store_true", help="draft pictures: SDFGI, volumetric fog, SSAO, SSIL, SSR, MSAA and TAA off (fast without a GPU)")
 
     p = engine_parser("describe", "a scene's tree as data", False)
     p.add_argument("--scene", required=True)
@@ -504,11 +530,24 @@ def main():
     p.add_argument("--project", required=True)
     p.add_argument("--force", action="store_true")
     p.add_argument("--absolute", action="store_true", help="the toolkit's absolute path in it (default: relative)")
+    p.add_argument("--mcp", action="store_true", help="also .mcp.json: the toolkit's MCP server (fellow_mcp.py) for Claude Code and other MCP clients")
+
+    def play_options(p):
+        p.add_argument("--project", required=True, help="the project's directory (with project.godot)")
+        p.add_argument("--godot", help="the engine binary (default: $FELLOW_GODOT, then this repository's bin/)")
+        p.add_argument("--out", help="a directory for the report and screenshots (default: a new temporary one)")
+        p.add_argument("--timeout", type=float, default=600.0, help="seconds to wait for each step's answer")
+        p.add_argument("--quiet", action="store_true", help="print only the steps that failed or reported errors")
+        p.add_argument("--size", default="1280x720")
+        p.add_argument("--renderer", choices=["forward_plus", "mobile", "gl_compatibility"])
+        p.add_argument("--driver")
+
+    fellow_live.add_cli(sub, play_options)
 
     a = ap.parse_args()
     if a.command == "capture":
         extra = [f"--cmd=capture", f"--scene={a.scene}", f"--views={a.views}", f"--frames={a.frames}",
-                 f"--preview_lighting={a.preview_lighting}"] + ([f"--camera={a.camera}"] if a.camera else [])
+                 f"--preview_lighting={a.preview_lighting}"] + ([f"--camera={a.camera}"] if a.camera else []) + (["--draft"] if a.draft else [])
         return engine_command(a, extra, True)
     if a.command == "describe":
         return engine_command(a, ["--cmd=describe", f"--scene={a.scene}", f"--max_nodes={a.max_nodes}", f"--depth={a.depth}"], False)
@@ -532,6 +571,8 @@ def main():
         return cmd_api(a)
     if a.command == "init":
         return cmd_init(a)
+    if a.command in ("live", "play"):
+        return fellow_live.run_cli(a, find_godot)
     return 2
 
 

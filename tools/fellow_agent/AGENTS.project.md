@@ -17,10 +17,27 @@ python $T run      --project . --scene res://main.tscn --passes      # + the GPU
 python $T compare  before.png after.png --out diff.png            # did a change alter the picture?
 python $T api FellowWater3D                                       # a class's reference (members, methods, signals)
 python $T api --search wetness                                    # find classes and members by name
+
+python $T live start --project . [--draft]                        # the game running, stepped: it moves only on command
+python $T live key Enter ; python $T live key W --hold 1.5        # keys (Godot's names); `live action jump`, `live click x y`
+python $T live eval "scene.player.position"                       # any GDScript in the running game; `scene` is its root
+python $T live wait 2 ; python $T live shot /tmp/now.png          # game time; a screenshot (look at it)
+python $T live tree --depth 2 ; python $T live reload ; python $T live stop
+python $T play --project . --steps tests/play.json --out /tmp/play   # keys, waits, asserts, screenshots from a list
 ```
 
 The engine binary comes from `--godot` or `$FELLOW_GODOT`; use an **editor build** for `import`, `check` and `run`
 (a release export template does not check scripts' errors: a call on null crashes it).
+
+## Playing the game while you build it
+
+`live` is the fastest way to see a game work: start it once, then press keys, read and change anything with `eval`
+(an expression's value, or statements with `return`), advance time with `wait`, and take screenshots. The game is
+stepped: it does not move between commands. Every answer lists the errors (file and line) and printed lines since the
+previous one. After editing scripts or scenes, `live reload`. Without a GPU, `--draft` makes pictures 2-3x faster,
+and only screenshots are drawn (the first one compiles the shaders: it can take half a minute). For a check to repeat
+after each change, write the steps as a `play` file (`{"key": "W", "hold": 1.5}`, `{"assert": "scene.got == 1"}`,
+`{"shot": "walk"}`) and keep it in the project. MCP clients get the same as tools from `.mcp.json` (`init --mcp`).
 
 ## How to check a change
 

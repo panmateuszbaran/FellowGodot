@@ -63,7 +63,7 @@ def main():
     r = report(d)
     by_path = {x["path"]: x for x in r.get("scenes", []) + r.get("scripts", [])}
     expect("check: exits 1 (faults planted)", rc == 1, f"rc {rc}")
-    for good in ("res://scenes/fellow_3d.tscn", "res://scenes/with_camera.tscn", "res://scenes/ui.tscn", "res://scenes/spinning.tscn", "res://scenes/lights.tscn", "res://scripts/spinner.gd"):
+    for good in ("res://scenes/fellow_3d.tscn", "res://scenes/with_camera.tscn", "res://scenes/ui.tscn", "res://scenes/spinning.tscn", "res://scenes/lights.tscn", "res://scripts/spinner.gd", "res://scenes/counter.tscn"):
         expect(f"check: {good} ok", by_path.get(good, {}).get("ok"), json.dumps(by_path.get(good, {}).get("errors", []))[:200])
     parse = by_path.get("res://scripts/does_not_parse.gd", {})
     expect("check: the parse error found", parse and not parse.get("ok") and any("does_not_parse.gd" in (e.get("file", "") + e.get("message", "")) for e in parse.get("errors", [])),
@@ -145,6 +145,110 @@ def main():
     rc, d = tool("init", "--project", project)
     agents = os.path.join(project, "AGENTS.md")
     expect("init: AGENTS.md written", rc == 0 and os.path.exists(agents) and "fellow_agent.py" in open(agents, encoding="utf-8").read())
+
+    # live (milestone 337): a stepped game driven command by command.
+    def live_cmd(*args, name="selftest"):
+        p = subprocess.run([sys.executable, TOOL, "live", "--name", name] + list(args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        text = p.stdout.decode("utf-8", errors="replace")
+        try:
+            return p.returncode, json.loads(text)
+        except ValueError:
+            return p.returncode, {"text": text}
+
+    rc, d = live_cmd("start", "--project", project, "--scene", "res://scenes/counter.tscn", "--headless", "--godot", a.godot)
+    expect("live start: a headless stepped game", rc == 0 and d.get("stepped") and d.get("port"), json.dumps(d)[:300])
+    rc, d = live_cmd("eval", "scene.count")
+    expect("live eval: an expression's value", rc == 0 and d.get("result") == 0, json.dumps(d)[:200])
+    rc, d = live_cmd("key", "Space")
+    rc2, d2 = live_cmd("eval", "scene.count")
+    expect("live key: a tap reaches the game", rc == 0 and d2.get("result") == 1, json.dumps(d2)[:200])
+    rc, d = live_cmd("eval", "scene.elapsed")
+    t0 = d.get("result", 0)
+    rc, d = live_cmd("eval", "scene.elapsed")
+    expect("live: stepped, the game stands still between commands", d.get("result") == t0, f"{t0} then {d.get('result')}")
+    live_cmd("wait", "0.5")
+    rc, d = live_cmd("eval", "scene.elapsed")
+    expect("live wait: half a second of game time", abs(d.get("result", 0) - t0 - 0.5) < 0.02, f"{t0} -> {d.get('result')}")
+    rc, d = live_cmd("action", "jump", "--hold", "0.25")
+    rc2, d2 = live_cmd("eval", "scene.jump_ticks")
+    expect("live action: held for 0.25 s (15 ticks at 60 Hz)", rc == 0 and abs(d2.get("result", 0) - 15) <= 1, json.dumps(d2)[:200])
+    rc, d = live_cmd("action", "fly")
+    expect("live action: an unknown action named, the project's listed", rc == 1 and "jump" in d.get("error", ""), d.get("error", "")[:200])
+    rc, d = live_cmd("eval", "var n = scene.add(5)\nprint('added ', n)\nreturn n")
+    expect("live eval: statements, a return value and printed lines", rc == 0 and d.get("result") == 6 and "added 6" in d.get("prints", []), json.dumps(d)[:300])
+    rc, d = live_cmd("eval", "scene.no_such_method()")
+    errs = d.get("errors", [])
+    expect("live eval: an error with its line in the code sent", rc == 1 and not d.get("ok") and any(e.get("script_location") == "<eval>:1" for e in errs), json.dumps(errs)[:300])
+    rc, d = live_cmd("set", "Label", "text", "\"Changed\"")
+    rc2, d2 = live_cmd("tree", "--depth", "1")
+    labels = [c for c in d2.get("tree", {}).get("children", []) if isinstance(c, dict) and c.get("class") == "Label"]
+    expect("live set and tree: a node's property changed, the tree shows it", rc == 0 and labels and labels[0].get("text") == "Changed", json.dumps(labels)[:200])
+    rc, d = live_cmd("call", "", "add", "2")
+    expect("live call: a method with arguments", rc == 0 and d.get("result") == 8, json.dumps(d)[:200])
+    counter = os.path.join(project, "scripts", "counter.gd")
+    with open(counter, encoding="utf-8") as f:
+        src = f.read()
+    with open(counter, "w", encoding="utf-8") as f:
+        f.write(src.replace("count += 1\n", "count += 10\n"))
+    rc, d = live_cmd("reload")
+    live_cmd("key", "Space")
+    rc2, d2 = live_cmd("eval", "scene.count")
+    expect("live reload: an edited script recompiled, the scene new", rc == 0 and "res://scripts/counter.gd" in d.get("scripts_reloaded", []) and d2.get("result") == 10,
+           json.dumps(d)[:200] + " " + json.dumps(d2)[:100])
+    with open(counter, "w", encoding="utf-8") as f:
+        f.write(src)
+    rc, d = live_cmd("shot")
+    expect("live shot: refused without a renderer", rc == 1 and "headless" in d.get("error", ""), d.get("error", ""))
+    live_cmd("stop")
+    rc, d = live_cmd("eval", "1")
+    expect("live stop: the game is gone", rc == 2, json.dumps(d)[:200])
+    # With a renderer: only screenshots draw, in a draft.
+    rc, d = live_cmd("start", "--project", project, "--scene", "res://scenes/fellow_3d.tscn", "--draft", "--size", a.size, "--godot", a.godot)
+    rc, d = live_cmd("shot")
+    expect("live shot: a 3D scene without a camera, said so", d.get("blank") and "Camera3D" in d.get("hint", ""), json.dumps(d)[:300])
+    rc, d = live_cmd("start", "--project", project, "--scene", "res://scenes/with_camera.tscn", "--draft", "--size", a.size, "--godot", a.godot)
+    rc, d = live_cmd("shot", os.path.join(out, "live_shot.png"))
+    expect("live shot: a picture of a rendered game", rc == 0 and not d.get("blank") and os.path.exists(os.path.join(out, "live_shot.png")), json.dumps(d)[:300])
+    live_cmd("stop")
+
+    # play (milestone 337): a list of steps.
+    steps = [{"key": "Space"}, {"key": "Space"}, {"assert": "scene.count == 2"}, {"action": "jump", "hold": 0.1},
+             {"wait": 0.25}, {"eval": "scene.count", "expect": 2}, {"shot": "end"}]
+    with open(os.path.join(out, "steps.json"), "w", encoding="utf-8") as f:
+        json.dump(steps, f)
+    rc, d = tool("play", "--project", project, "--scene", "res://scenes/counter.tscn", "--steps", os.path.join(out, "steps.json"), "--headless", "--out", os.path.join(out, "play"))
+    expect("play: the steps pass (headless: the screenshot skipped)", rc == 0 and d.get("ok") and d["steps"][-1].get("skipped") == "headless", json.dumps(d.get("steps", [])[-2:])[:300])
+    steps.append({"assert": "scene.count == 3"})
+    with open(os.path.join(out, "steps_bad.json"), "w", encoding="utf-8") as f:
+        json.dump(steps, f)
+    rc, d = tool("play", "--project", project, "--scene", "res://scenes/counter.tscn", "--steps", os.path.join(out, "steps_bad.json"), "--headless", "--quiet", "--out", os.path.join(out, "play_bad"))
+    expect("play: a failing assert reported, exit 1", rc == 1 and d.get("problems") == 1 and "assert failed" in json.dumps(d.get("steps")), json.dumps(d.get("steps"))[:300])
+
+    # The MCP server (milestone 337): initialize, the tools, a game driven through them.
+    env = dict(os.environ, FELLOW_GODOT=a.godot)
+    mcp = subprocess.Popen([sys.executable, os.path.join(HERE, "fellow_mcp.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+
+    def rpc(i, method, params):
+        mcp.stdin.write(json.dumps({"jsonrpc": "2.0", "id": i, "method": method, "params": params}) + "\n")
+        mcp.stdin.flush()
+        return json.loads(mcp.stdout.readline())
+
+    r = rpc(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "selftest", "version": "1"}})
+    names = [t["name"] for t in rpc(2, "tools/list", {}).get("result", {}).get("tools", [])]
+    expect("mcp: initialize and the tools", r.get("result", {}).get("serverInfo", {}).get("name") == "fellow" and {"game_start", "game_eval", "game_screenshot"} <= set(names), str(names))
+    r = rpc(3, "tools/call", {"name": "game_start", "arguments": {"project": project, "scene": "res://scenes/counter.tscn", "headless": True}})
+    r = rpc(4, "tools/call", {"name": "game_input", "arguments": {"key": "Space"}})
+    r = rpc(5, "tools/call", {"name": "game_eval", "arguments": {"code": "scene.count"}})
+    text = r.get("result", {}).get("content", [{}])[0].get("text", "")
+    expect("mcp: a key and an eval through the tools", '"result": 1' in text and not r["result"]["isError"], text[:200])
+    rpc(6, "tools/call", {"name": "game_stop", "arguments": {}})
+    mcp.stdin.close()
+    mcp.wait(timeout=30)
+
+    rc, d = tool("init", "--project", project, "--force", "--mcp")
+    mcp_json = os.path.join(project, ".mcp.json")
+    cfg = json.load(open(mcp_json, encoding="utf-8")) if os.path.exists(mcp_json) else {}
+    expect("init --mcp: .mcp.json with the fellow server", rc == 0 and cfg.get("mcpServers", {}).get("fellow", {}).get("args", [""])[0].endswith("fellow_mcp.py"), json.dumps(cfg)[:300])
 
     failed = [x for x in results if not x["ok"]]
     summary = {"checks": len(results), "failed": len(failed), "failures": failed, "out": out}

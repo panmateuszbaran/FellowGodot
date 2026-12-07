@@ -9,6 +9,27 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 337 — a running game an agent drives (2026-12-07)
+
+- Decision 0494 (tools): `fellow_agent.py live` — a game started once (`live start`, the project's main scene by
+  default) and driven command by command: `eval` of GDScript in it (an expression's value, or statements; `scene` is
+  its root), keys and input actions (a tap, held for seconds, down/up), clicks, typed text, `wait` (game time),
+  `shot`, `tree`, `get`/`set`/`call`, `resize`, `reload` (edited scripts recompiled, the scene new). Stepped by
+  default: the game advances only while a command asks for time, so nothing changes while an agent thinks. Every
+  answer has the errors (file, line, an eval's own lines as `<eval>:N`) and printed lines since the previous one.
+- `fellow_agent.py play`: a scene played through a JSON list of steps (keys, waits, evals with `expect`, asserts,
+  screenshots), a report, exit 1 when an assert fails; `games/swietliki/tests/play.json` is its example.
+- `fellow_mcp.py`: the same as an MCP server (stdio, the standard library): `game_start`, `game_eval`, `game_input`,
+  `game_wait`, `game_screenshot` (an image), `game_tree`, `game_reload`, `game_stop`, `project_check`,
+  `scene_capture`, `class_reference`; `init --mcp` writes a game project's `.mcp.json`.
+- Without a GPU: only screenshots draw (the game's logic runs at the speed of its scripts), and `--draft` (`live`,
+  `play`, `capture`) turns SDFGI, volumetric fog, SSAO, SSIL, SSR, MSAA and TAA off — frames 2-3x faster on lavapipe.
+  The Świetliki play test with 8 screenshots on lavapipe: 7 min 35 s (a hand-written script drawing every frame) →
+  70-73 s, a draft 37 s, the checks alone headless 0.9 s.
+- Found on the way (Godot's): `RenderingServer.render_loop_enabled = false` still draws every viewport, only not
+  presenting, in the frames after an RD resource was freed — every frame when a material changes every frame.
+- `games/swietliki`: the comparison's game (Three.js against FellowEngine, both written from code by an agent).
+
 ## Milestone 336 — a player's first run, measured (2026-12-07)
 
 - Decision 0493 (measured): the showcase exported with Godot's shader baker draws its first frame after 2.4 s from a

@@ -411,9 +411,19 @@ func _capture() -> void:
 	var root: Node = loaded["node"]
 	get_root().add_child(root)
 	RenderingServer.viewport_set_measure_render_time(get_root().get_viewport_rid(), true)
+	# Milestone 337: draft pictures (SDFGI, volumetric fog, the screen-space effects, MSAA and TAA off), fast on a CPU
+	# renderer; fellow_draft.gd says what stays.
+	var draft = null
+	if args.get("draft", "false") == "true":
+		draft = load((get_script() as Script).resource_path.get_base_dir().path_join("fellow_draft.gd"))
+		draft.apply_viewport(get_root())
+		draft.apply_tree(get_root())
+		result["draft"] = true
 	# Frames for the scene to build itself (scripts that add their content in _ready or over a few frames) before
 	# it is summarised, framed and lit.
 	await _frames(int(args.get("build_frames", "10")))
+	if draft != null:
+		draft.apply_tree(get_root())
 	result["summary"] = _scene_summary(root)
 	var is_3d := root is Node3D or _has_class(root, "VisualInstance3D")
 	var views: Array = []

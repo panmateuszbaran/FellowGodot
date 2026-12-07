@@ -37,8 +37,11 @@ Other platforms build in containers: `benchmarks/tools/platforms/platforms.sh bu
 * **A scene, a node, a visual change**: `tools/fellow_agent/fellow_agent.py` (Python 3, no packages needed):
   `capture` renders a scene to PNGs (from its camera or framed views) with statistics and the errors with file and
   line; `check` loads and runs every scene and script of a project; `describe` dumps a scene's tree; `run` measures
-  frame times; `compare` diffs two PNGs; `api` prints a class's reference. Use an editor build (`$FELLOW_GODOT`):
-  release templates do not check scripts' errors. Look at the PNGs you capture.
+  frame times; `compare` diffs two PNGs; `api` prints a class's reference; `live` runs a game you drive command by
+  command (keys, `eval` of GDScript in it, waits, screenshots; stepped, only screenshots drawn, `--draft` without a
+  GPU) and `play` runs a list of such steps with asserts (milestone 337; `fellow_mcp.py` is the same as an MCP
+  server). Use an editor build (`$FELLOW_GODOT`): release templates do not check scripts' errors. Look at the PNGs
+  you capture.
 * **Rendering changes**: FellowEngine's rule is that the frame is stock Godot's unless a setting or node says
   otherwise. Compare captures before and after (`compare`; on lavapipe, Mesa's CPU Vulkan driver, renders are
   deterministic: `benchmarks/tools/lavapipe/`), and the three renderers with

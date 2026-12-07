@@ -17,7 +17,9 @@ python tools/fellow_agent/fellow_agent.py <command> --help
 | `compare a.png b.png [--out diff.png]` | mean and largest difference, pixels over a threshold, PSNR | Python only |
 | `import --project P` | imports the project's assets | an editor build |
 | `api ClassName` / `api --search text` | the class reference from this repository's XML | Python only |
-| `init --project P` | writes `AGENTS.md` into a game project (from `AGENTS.project.md`) | Python only |
+| `init --project P [--mcp]` | writes `AGENTS.md` into a game project (from `AGENTS.project.md`); `--mcp` also `.mcp.json` for the MCP server | Python only |
+| `live start --project P [--scene S] [--draft] [--headless]`, then `live eval\|key\|action\|click\|type\|wait\|shot\|tree\|get\|set\|call\|resize\|reload\|stop` | a running game an agent drives command by command (milestone 337, below) | a renderer for `shot` |
+| `play --project P --steps steps.json [--draft] [--headless]` | a scene played through a list of steps (keys, waits, evals, asserts, screenshots); a report, exit 1 when an assert fails | a renderer for screenshots |
 
 The engine: `--godot`, `$FELLOW_GODOT`, or the newest `bin/godot.*` (editor builds first). Use an editor build for
 `check` and `run`: release templates do not check scripts' errors. A capture renders at a fixed frame rate (`--fps`,
@@ -31,3 +33,48 @@ the log's other error lines and writes `report.json` and `engine.log` to `--out`
 Self-test: `python tools/fellow_agent/selftest.py --godot <editor build> --out <new directory>` (every command on
 `test_project/`, with three planted faults and, from milestone 52, a misplaced gas emitter whose configuration warning
 must be reported).
+
+## A running game (milestone 337: `live`, `play`, the MCP server)
+
+Decision record: `docs/decisions/0494-live-game-for-agents.md`. `fellow_live.gd` runs as the main loop, instantiates
+the scene (the project's main scene by default) and answers JSON requests on a local TCP port; `fellow_live.py` is the
+client (`live`, `play`), `fellow_mcp.py` the MCP server.
+
+```
+T=tools/fellow_agent/fellow_agent.py
+python $T live start --project games/swietliki --draft     # stepped; only screenshots draw; draft pictures
+python $T live key Enter                                   # a tap (--hold 1.5, --down, --up); `live action jump`
+python $T live eval "scene.player.position"                # an expression's value
+python $T live eval 'scene.lamp = 5
+print(scene.mode)
+return scene.got'                                          # statements; `await wait(0.5)` advances the game
+python $T live wait 2                                      # two seconds of game time (--frames 10)
+python $T live shot /tmp/now.png                           # the game's time stands still while it settles
+python $T live tree --depth 2                              # classes, positions, UI rects, text, scripts
+python $T live reload                                      # after editing the scene or its scripts
+python $T live stop
+python $T play --project games/swietliki --steps games/swietliki/tests/play.json --draft --out /tmp/play
+```
+
+* **Stepped** (the default): the game advances only while a command asks for time — a `wait`, a held key, the awaits
+  of an `eval` — so nothing changes while the agent thinks, and the same commands give the same game (`--fixed-fps`).
+  `--realtime` runs it on its own, every frame drawn (on a GPU, to watch it).
+* Every answer has `errors` (file, line, message, script backtrace; an eval's own lines as `<eval>:N`) and `prints`
+  since the previous answer; the exit code is 1 when the answer is not ok or reports errors.
+* **Only screenshots draw**: without a GPU the game runs at the speed of its scripts; the first screenshot compiles the
+  scene's pipelines (8-26 s on lavapipe), later ones take a frame or a few. `--draft` turns SDFGI, volumetric fog,
+  SSAO, SSIL, SSR, MSAA and TAA off (2-3x faster frames on lavapipe); `--headless` has no renderer at all.
+* Sessions have names (`--name`, several games at once), live in `$TMPDIR/fellow_live/`, and quit after 30 minutes
+  without a command.
+* `play` steps: `{"key": "W", "hold": 1.5}`, `{"key": "Enter"}`, `{"action": "jump"}`, `{"click": [x, y]}`,
+  `{"text": "abc"}`, `{"wait": 0.5}`, `{"frames": 10}`, `{"eval": "code", "expect": value}`, `{"assert": "expr"}`,
+  `{"shot": "name"}`, `{"resize": [390, 844]}`, `{"set": [node, property, value]}`, `{"call": [node, method, args...]}`,
+  `{"reload": true}`, `{"note": "..."}`.
+* **MCP** (`fellow_mcp.py`, stdio): `game_start`, `game_eval`, `game_input`, `game_wait`, `game_screenshot` (an image),
+  `game_tree`, `game_reload`, `game_stop`, `project_check`, `scene_capture` (images), `class_reference`. A client's
+  configuration — `init --mcp` writes it into a game project as `.mcp.json`:
+
+```
+{"mcpServers": {"fellow": {"command": "python3", "args": ["<repo>/tools/fellow_agent/fellow_mcp.py"],
+                           "env": {"FELLOW_GODOT": "<an editor build>"}}}}
+```
