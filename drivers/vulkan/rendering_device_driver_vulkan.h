@@ -253,6 +253,13 @@ private:
 
 	VmaPool _find_or_create_small_allocs_pool(uint32_t p_mem_type_index);
 
+	// FellowEngine (frame/dynamic_buffer_reserve_mb, decision 0490): dynamic persistent buffers in a pool whose blocks
+	// are made with the first of them (at startup), not when a frame needs more.
+	VmaPool fellow_dynamic_pool = VK_NULL_HANDLE;
+	uint32_t fellow_dynamic_pool_type = UINT32_MAX;
+	bool fellow_dynamic_pool_tried = false;
+	VmaPool _fellow_dynamic_pool(uint32_t p_mem_type_index);
+
 private:
 #if defined(DEBUG_ENABLED) || defined(DEV_ENABLED)
 	// It's a circular buffer.

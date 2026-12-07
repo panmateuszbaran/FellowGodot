@@ -2157,6 +2157,37 @@ VmaPool RenderingDeviceDriverVulkan::_find_or_create_small_allocs_pool(uint32_t 
 	return pool;
 }
 
+// FellowEngine (frame/dynamic_buffer_reserve_mb, decision 0490): the blocks of the dynamic persistent buffers' pool.
+// A buffer larger than a block is made outside the pool.
+static const VkDeviceSize FELLOW_DYNAMIC_POOL_BLOCK_SIZE = VkDeviceSize(64) << 20;
+
+VmaPool RenderingDeviceDriverVulkan::_fellow_dynamic_pool(uint32_t p_mem_type_index) {
+	if (!fellow_dynamic_pool_tried) {
+		// The first dynamic persistent buffer (the renderer's, at startup) decides the memory type.
+		fellow_dynamic_pool_tried = true;
+		const int reserve_mb = Fellow::frame_dynamic_buffer_reserve_mb();
+		if (reserve_mb > 0) {
+			VmaPoolCreateInfo pci = {};
+			pci.memoryTypeIndex = p_mem_type_index;
+			pci.blockSize = FELLOW_DYNAMIC_POOL_BLOCK_SIZE;
+			pci.minBlockCount = size_t((VkDeviceSize(reserve_mb) << 20) + FELLOW_DYNAMIC_POOL_BLOCK_SIZE - 1) / FELLOW_DYNAMIC_POOL_BLOCK_SIZE;
+			pci.maxBlockCount = 0; // No limit: more blocks as needed, a block at a time.
+			pci.priority = 0.5f;
+			const uint64_t from = OS::get_singleton()->get_ticks_usec();
+			VmaPool pool = VK_NULL_HANDLE;
+			const VkResult res = vmaCreatePool(allocator, &pci, &pool);
+			if (res == VK_SUCCESS) {
+				fellow_dynamic_pool = pool;
+				fellow_dynamic_pool_type = p_mem_type_index;
+				print_verbose(vformat("FellowEngine: dynamic buffers' pool, %d blocks of %d MiB in memory type %d (%d us).", int64_t(pci.minBlockCount), int64_t(FELLOW_DYNAMIC_POOL_BLOCK_SIZE >> 20), int64_t(p_mem_type_index), int64_t(OS::get_singleton()->get_ticks_usec() - from)));
+			} else {
+				WARN_PRINT(vformat("FellowEngine: couldn't make the dynamic buffers' pool of %d MiB (VkResult error %d); they are allocated as before.", reserve_mb, res));
+			}
+		}
+	}
+	return p_mem_type_index == fellow_dynamic_pool_type ? fellow_dynamic_pool : VK_NULL_HANDLE;
+}
+
 /*****************/
 /**** BUFFERS ****/
 /*****************/
@@ -2257,6 +2288,12 @@ RDD::BufferID RenderingDeviceDriverVulkan::buffer_create(uint64_t p_size, BitFie
 				uint32_t mem_type_index = 0;
 				vmaFindMemoryTypeIndexForBufferInfo(allocator, &create_info, &alloc_create_info, &mem_type_index);
 				alloc_create_info.pool = _find_or_create_small_allocs_pool(mem_type_index);
+			} else if (p_usage.has_flag(BUFFER_USAGE_DYNAMIC_PERSISTENT_BIT) && p_size <= FELLOW_DYNAMIC_POOL_BLOCK_SIZE && !Engine::get_singleton()->is_extra_gpu_memory_tracking_enabled()) {
+				// FellowEngine (frame/dynamic_buffer_reserve_mb, decision 0490).
+				uint32_t mem_type_index = 0;
+				if (vmaFindMemoryTypeIndexForBufferInfo(allocator, &create_info, &alloc_create_info, &mem_type_index) == VK_SUCCESS) {
+					alloc_create_info.pool = _fellow_dynamic_pool(mem_type_index);
+				}
 			}
 		} break;
 	}
@@ -2269,6 +2306,11 @@ RDD::BufferID RenderingDeviceDriverVulkan::buffer_create(uint64_t p_size, BitFie
 		alloc_create_info.preferredFlags &= ~vma_flags_to_remove;
 		alloc_create_info.usage = vma_usage;
 		VkResult err = vmaCreateBuffer(allocator, &create_info, &alloc_create_info, &vk_buffer, &allocation, &alloc_info);
+		if (err != VK_SUCCESS && alloc_create_info.pool != VK_NULL_HANDLE && alloc_create_info.pool == fellow_dynamic_pool) {
+			// FellowEngine (decision 0490): out of the pool's reach (the device's memory), as before.
+			alloc_create_info.pool = VK_NULL_HANDLE;
+			err = vmaCreateBuffer(allocator, &create_info, &alloc_create_info, &vk_buffer, &allocation, &alloc_info);
+		}
 		ERR_FAIL_COND_V_MSG(err, BufferID(), vformat("Can't create buffer of size: %d (VkResult error %d).", p_size, err));
 	} else {
 		VkResult err = vkCreateBuffer(vk_device, &create_info, VKC::get_allocation_callbacks(VK_OBJECT_TYPE_BUFFER), &vk_buffer);
@@ -2296,8 +2338,17 @@ RDD::BufferID RenderingDeviceDriverVulkan::buffer_create(uint64_t p_size, BitFie
 	BufferInfo *buf_info;
 	if (p_usage.has_flag(BUFFER_USAGE_DYNAMIC_PERSISTENT_BIT)) {
 		void *persistent_ptr = nullptr;
+		const uint64_t fellow_map_from = OS::get_singleton()->get_ticks_usec();
 		VkResult err = vmaMapMemory(allocator, allocation, &persistent_ptr);
 		ERR_FAIL_COND_V_MSG(err, BufferID(), vformat("Couldn't map Vulkan buffer memory (VkResult error %d).", err));
+		{
+			// FELLOW_LOG_ALLOCATIONS=1 (milestone 335): a mapping of 1 ms or more (a block mapped for the first time).
+			static const bool fellow_log = OS::get_singleton()->has_environment("FELLOW_LOG_ALLOCATIONS");
+			const uint64_t fellow_map_usec = OS::get_singleton()->get_ticks_usec() - fellow_map_from;
+			if (unlikely(fellow_log) && fellow_map_usec >= 1000) {
+				print_line(vformat("FellowEngine mapping: %d us, %.1f MiB buffer, frame %d", int64_t(fellow_map_usec), double(alloc_info.size) / 1048576.0, int64_t(Engine::get_singleton()->get_frames_drawn())));
+			}
+		}
 
 		BufferDynamicInfo *dyn_buffer = VersatileResource::allocate<BufferDynamicInfo>(resources_allocator);
 		buf_info = dyn_buffer;
@@ -8396,6 +8447,10 @@ RenderingDeviceDriverVulkan::~RenderingDeviceDriverVulkan() {
 		HashMap<uint32_t, VmaPool>::Iterator E = small_allocs_pools.begin();
 		vmaDestroyPool(allocator, E->value);
 		small_allocs_pools.remove(E);
+	}
+	if (fellow_dynamic_pool != VK_NULL_HANDLE) {
+		vmaDestroyPool(allocator, fellow_dynamic_pool);
+		fellow_dynamic_pool = VK_NULL_HANDLE;
 	}
 	vmaDestroyAllocator(allocator);
 

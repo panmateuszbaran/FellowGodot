@@ -3337,6 +3337,9 @@
 		<member name="rendering/fellow/frame/depth_pipeline_keys" type="bool" setter="" getter="" default="true">
 			The depth passes' pipeline keys without bits their code does not read: fewer duplicate pipelines. Decision 0069.
 		</member>
+		<member name="rendering/fellow/frame/dynamic_buffer_reserve_mb" type="int" setter="" getter="" default="0">
+			Vulkan, read at startup: Godot's dynamic persistent buffers (the render lists' instance data and the other rings of buffers mapped once and written every frame; host-visible device memory where the GPU has it) of more than 4 KiB and up to 64 MiB are made in a pool of the memory allocator with blocks of 64 MiB, as many made with the first of them, at startup, as this asks; the pool grows a block at a time beyond it. 0: as stock, the allocator makes their blocks as frames need them, 128 and 256 MiB at a time, and on Windows' NVIDIA driver a new block of that memory holds up a present about in proportion to its size (80-145 ms for 256 MiB). The same buffers and frames; the startup pays for the blocks (the rooftops' demo with 512 MiB: its first frame 165 ms longer, its longest frame 93-157 → 24-27 ms). FELLOW_LOG_ALLOCATIONS=1 prints the blocks made, to find a project's peak. Decision 0490.
+		</member>
 		<member name="rendering/fellow/frame/early_submit" type="bool" setter="" getter="" default="false">
 			Measured and rejected: the frame's command buffers submitted early. Decision 0009.
 		</member>

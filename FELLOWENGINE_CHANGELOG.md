@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 335 — no frame held up for new buffer memory (2026-12-07)
+
+- Decision 0490 (option; the showcase 512 MiB): `frame/dynamic_buffer_reserve_mb` — Godot's dynamic persistent
+  buffers (the render lists' instance data and the other rings written every frame; host-visible device memory) in a
+  pool of 64 MiB blocks made at startup. The memory allocator had made their blocks as frames needed them, and on
+  Windows' NVIDIA driver each new block held up a present about in proportion to its size: the rooftops' demo's
+  establish shot (128 MiB, 25-55 ms) and its reference camera's switch (256 MiB, 80-145 ms, when the rebuilt shadow
+  caches each map the shadow list anew). With 512 MiB the demo's longest frame on the RTX 93-157 → 24-27 ms, frames
+  over 33 ms 2-3 → 0 a run; the first frame 165 ms longer.
+- `FELLOW_LOG_ALLOCATIONS=1` (diagnostics, milestone 334) also prints each mapping of 1 ms or more.
+
 ## Milestone 334 — the first frame a second shorter, no burst of pipelines in the way (2026-12-07)
 
 - Decision 0488 (on, exact): `frame/lazy_shader_variants_masks` — a shader variant decision 0061 left uncreated gives

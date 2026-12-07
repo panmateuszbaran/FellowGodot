@@ -1350,6 +1350,14 @@ inline bool frame_lazy_shader_variants_masks() {
 	return frame_lazy_shader_variants() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/lazy_shader_variants_masks");
 }
 
+// Decision 0490 (Vulkan): MiB of the memory Godot's dynamic persistent buffers use (the rings of instance data and
+// uniforms mapped every frame; host-visible device memory where there is one) made in blocks with the first of them,
+// at startup. Without it, a frame that needs more makes a new block, and on Windows the frame after holds up for
+// 40-130 ms. 0: as stock.
+inline int frame_dynamic_buffer_reserve_mb() {
+	return enabled() ? (int)GLOBAL_GET("rendering/fellow/frame/dynamic_buffer_reserve_mb") : 0;
+}
+
 // Parallel replay: large draw lists (192+ draws) are replayed into secondary command buffers by worker threads at the
 // end of the frame (render graph), each segment starting with the state the instructions before it set; the render
 // pass executes them in order. Same commands in the same order: same images. Vulkan; read every frame.
