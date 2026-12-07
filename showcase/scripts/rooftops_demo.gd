@@ -29,6 +29,9 @@ var _only := "" # milestone 157: the one shot to play (--demo_only=<name>)
 var _reference: Node3D # milestone 157: the owner's reference video performed (ReferenceShot), shown in its shot
 var _sun_rotation := Vector3()
 var _sky_mode := Sky.PROCESS_MODE_INCREMENTAL
+## Milestone 333 (diagnostics): --demo_ref_skip=sky,sun,crowd,camera leaves those parts of the reference shot's setup out
+## (the realtime sky, the turned sun, the square's people hidden, its camera made current).
+var _ref_skip: PackedStringArray = []
 
 
 func _ready() -> void:
@@ -51,6 +54,8 @@ func _ready() -> void:
 			_quit_at_end = true
 		if a.begins_with("--demo_only="):
 			_only = a.get_slice("=", 1)
+		if a.begins_with("--demo_ref_skip="):
+			_ref_skip = a.get_slice("=", 1).split(",")
 	_player = get_node("../Player")
 	_rig = get_node("../CameraRig")
 	_cam = _rig.get_node("Camera3D")
@@ -246,11 +251,13 @@ func _show_reference(p_on: bool) -> void:
 	_reference.visible = p_on
 	_player.visible = not p_on
 	var crowd := get_node_or_null("../Crowd") as Node3D
-	if crowd:
+	if crowd and not _ref_skip.has("crowd"):
 		crowd.visible = not p_on
 	var sun := get_node_or_null("../Sun") as DirectionalLight3D
+	if _ref_skip.has("sun"):
+		sun = null
 	var we := get_node_or_null("../WorldEnvironment") as WorldEnvironment
-	if we and we.environment and we.environment.sky:
+	if we and we.environment and we.environment.sky and not _ref_skip.has("sky"):
 		# The sky's light redrawn at once for the turned sun (incrementally, the shot's first 7 frames had the old
 		# sky's ambient light and fog: hazy).
 		if p_on:
@@ -271,7 +278,8 @@ func _show_reference(p_on: bool) -> void:
 	if p_on:
 		ap.play(&"reference")
 		ap.seek(0.0, true)
-		cam.make_current()
+		if not _ref_skip.has("camera"):
+			cam.make_current()
 		if shot >= 0 and Engine.get_process_frames() < 30:
 			# Milestone 160: the scene just started (--demo_only=reference): its first pose held a second while the
 			# sky's and the bounce's light settle at the shot's camera (they had made the clip's first frames hazy).

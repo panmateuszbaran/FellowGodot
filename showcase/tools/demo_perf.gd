@@ -28,7 +28,8 @@ var _skip := 60
 var _demo: Node
 var _vp: RID
 var _frames: Array = [] # [frame, shot, gpu ms, cpu ms, wall ms, pipelines compiled, camera cut, top passes, process ms,
-		# physics ms, video memory MB, ubershader draws, fallback draws, the sun's virtual shadow pages resident]
+		# physics ms, video memory MB, ubershader draws, fallback draws, the sun's virtual shadow pages resident, textures' MB,
+		# buffers' MB]
 var _uber_last := -1
 var _fallback_last := -1
 var _last_us := 0
@@ -153,7 +154,9 @@ func _on_frame() -> void:
 		fallback = fb - _fallback_last if _fallback_last >= 0 else 0
 		_uber_last = u
 		_fallback_last = fb
-	_frames.append([_frame, shot_name, gpu, cpu, wall, new_pipelines, cut, top, proc, phys, vram, uber, fallback, vsm_pages])
+	var tex_mb := float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)) / 1048576.0
+	var buf_mb := float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED)) / 1048576.0
+	_frames.append([_frame, shot_name, gpu, cpu, wall, new_pipelines, cut, top, proc, phys, vram, uber, fallback, vsm_pages, tex_mb, buf_mb])
 	if _frame >= _skip and wall > 40.0:
 		print("demo_perf: hitch frame %d %s wall %.1f ms GPU %.1f CPU %.1f process %.1f physics %.1f VRAM %.0f MB, pipelines +%d, ubershader draws %d, fallback draws %d%s %s" % [
 				_frame, shot_name, wall, gpu, cpu, proc, phys, vram, new_pipelines, uber, fallback, ", cut" if cut else "", str(top)])
@@ -197,10 +200,10 @@ func _stats(p_rows: Array) -> Dictionary:
 func _finalize() -> void:
 	var f := FileAccess.open(_out.path_join("frames.csv"), FileAccess.WRITE)
 	if f:
-		f.store_line("frame,shot,gpu_ms,cpu_ms,wall_ms,pipelines,cut,process_ms,physics_ms,vram_mb,ubershader_draws,fallback_draws,vsm_pages,top_passes")
+		f.store_line("frame,shot,gpu_ms,cpu_ms,wall_ms,pipelines,cut,process_ms,physics_ms,vram_mb,ubershader_draws,fallback_draws,vsm_pages,texture_mb,buffer_mb,top_passes")
 		for r in _frames:
-			f.store_line("%d,%s,%.3f,%.3f,%.3f,%d,%d,%.3f,%.3f,%.0f,%d,%d,%d,%s" % [r[0], r[1], r[2], r[3], r[4], r[5], 1 if r[6] else 0,
-					r[8], r[9], r[10], r[11], r[12], r[13], "|".join(PackedStringArray(r[7]))])
+			f.store_line("%d,%s,%.3f,%.3f,%.3f,%d,%d,%.3f,%.3f,%.0f,%d,%d,%d,%.1f,%.1f,%s" % [r[0], r[1], r[2], r[3], r[4], r[5], 1 if r[6] else 0,
+					r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15], "|".join(PackedStringArray(r[7]))])
 	var rows := _frames.slice(_skip)
 	var by_shot := {}
 	var order := []
