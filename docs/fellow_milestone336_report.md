@@ -72,7 +72,8 @@ at high priority, no dynamic buffer reserve; decision 0486, the warm-up's view s
    of them; a count of the compilations pending, for a loading screen; then the first frame's own 26 s (39 % of it the
    render thread making shader variants for the materials the baker missed).
 2. Fewer pipelines before the first frame: which of the 668 the first frames draw with (Godot asks for every surface's
-   ubershader in every pass it could be drawn in), and the 32 shaders the baker misses (materials the showcase's
-   scripts make at run time).
+   ubershader in every pass it could be drawn in), and the 32 shaders the baker misses (31 scene shader versions
+   compiled as the people load — the materials `fellow_person_*.gd` and the hair make at run time — and a particles
+   shader; job m336b's verbose run).
 3. From milestone 335: the first frame with warm caches (0.5-0.8 s), autotune in the showcase again, the shadow
    passes' instance data mapped once.
