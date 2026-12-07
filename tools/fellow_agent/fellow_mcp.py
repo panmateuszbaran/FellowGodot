@@ -199,6 +199,9 @@ def _reply(mid, result=None, error=None):
 
 
 def main():
+    # MCP's messages are UTF-8, one per line: not the console's code page, no CRLF (Windows).
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     for line in sys.stdin:
         line = line.strip()
         if not line:

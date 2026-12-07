@@ -68,8 +68,11 @@ lavapipe on the cloud container's 2 vCPUs, the editor build of milestone 335, `g
   screenshot pays it (it had been the first command's: 16-46 s for a tap of Enter), later screenshots 0.76 s (a draft).
 * Godot's quirk: `render_loop_enabled = false` does not stop drawing. `Main::iteration` calls
   `RenderingServer::draw(false)` while `RenderingDevice::has_pending_resources_for_processing()`, set for the frames
-  in flight whenever an RD resource is freed, and `draw(false)` draws every viewport, only not presenting. A material
-  changed every frame (the lantern's colour) frees a uniform set every frame. Deactivating the viewport works.
+  in flight whenever an RD resource is freed, and `draw(false)` draws every viewport, only not presenting. Świetliki's
+  HUD frees one every frame: its lantern bar, a `ProgressBar` whose value changes every frame, has rounded
+  `StyleBoxFlat`s, drawn as triangle arrays — a polygon's buffers made anew and the old ones freed at each redraw
+  (hidden, the frames were not drawn; a material changed every frame frees nothing). Deactivating the viewport works;
+  decision 0495 fixes the main loop.
 * `selftest.py`: 51 checks, none failed — the toolkit's 29 and 22 new (a headless stepped game: values, a tap, the
   game standing still between commands, half a second of game time to 0.02 s, an action held 15 ticks, an unknown
   action named with the project's, statements with prints, an error at `<eval>:1`, set/tree/call, an edited script

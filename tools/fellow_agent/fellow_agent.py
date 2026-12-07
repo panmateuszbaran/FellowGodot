@@ -464,6 +464,9 @@ def cmd_init(a):
 # ------------------------------------------------------------------ main
 
 def main():
+    # JSON out as UTF-8 whatever the console's code page (Windows), so a game's text prints as it is.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
 

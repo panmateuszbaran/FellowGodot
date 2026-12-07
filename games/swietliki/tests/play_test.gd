@@ -72,7 +72,8 @@ func place(x: float, z: float, yaw: float) -> void:
 func _run() -> void:
 	if fast:
 		# RenderingServer.render_loop_enabled = false is not enough: the main loop still draws every viewport (without
-		# presenting) in the frames after an RD resource was freed, which a material changed every frame causes
+		# presenting) in the frames after an RD resource was freed, which the HUD's lantern bar (rounded StyleBoxFlats,
+		# redrawn every frame) causes (FellowEngine decision 0495 fixes it)
 		RenderingServer.viewport_set_active(root.get_viewport_rid(), false)
 	await wait(1.0)
 	await shot("1_title")

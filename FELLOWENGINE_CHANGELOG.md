@@ -27,7 +27,8 @@ Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.m
   The Świetliki play test with 8 screenshots on lavapipe: 7 min 35 s (a hand-written script drawing every frame) →
   70-73 s, a draft 37 s, the checks alone headless 0.9 s.
 - Found on the way (Godot's): `RenderingServer.render_loop_enabled = false` still draws every viewport, only not
-  presenting, in the frames after an RD resource was freed — every frame when a material changes every frame.
+  presenting, in the frames after an RD resource was freed — every frame while a UI with rounded `StyleBoxFlat`s
+  redraws every frame (their polygons' buffers freed at each redraw: Świetliki's lantern bar).
 - `games/swietliki`: the comparison's game (Three.js against FellowEngine, both written from code by an agent).
 
 ## Milestone 336 — a player's first run, measured (2026-12-07)

@@ -43,7 +43,8 @@ draft. With these tools the game of the comparison would have taken about 10 min
 
 Found on the way: Godot's `RenderingServer.render_loop_enabled = false` does not stop drawing — `Main::iteration` calls
 `RenderingServer::draw(false)` in the frames after any RD resource was freed, and that draws every viewport, only not
-presenting; a material changed every frame keeps it drawing every frame.
+presenting; Świetliki's lantern bar (a `ProgressBar` with rounded `StyleBoxFlat`s, its polygons' buffers freed at
+each redraw) keeps it drawing every frame. Milestone 338 (decision 0495) fixes it.
 
 ## Checks
 
