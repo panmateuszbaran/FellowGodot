@@ -32,6 +32,17 @@ None reaches the deficit: the rays do not stop short of the doorway, and the lig
 cells. What the surface bias's sensitivity showed is the partition's 10 cm (the thick-shell experiment kept it), not the
 doorway.
 
+Two existing settings, for the record (the first bounce, the shell 40 cm):
+
+| | the doorway room | the lit room | the corridor |
+|---|---|---|---|
+| denser screen probes (`screen_gather_tile` 8, `screen_gather_rays` 32) | −0.90 / 0.95 | −0.33 / 0.40 | +1.15 / 1.40 |
+| no screen trace (`screen_gather_screen_trace` 0; 1.5 m as before) | −0.81 / 0.97 | −0.32 / 0.43 | −0.82 / 0.97 |
+
+The probes' density is a tenth of the doorway room's deficit. The screen trace (decision 0434) moves the corridor's
+first bounce by two stops (+1.22 with it, −0.82 without), which its sixteen bounces (−0.37) hide: a further thing to
+look at.
+
 ## Next
 
 The deficit's places — round the doorway in the dark room, the lit room's walls — are what sees the sun's patch through

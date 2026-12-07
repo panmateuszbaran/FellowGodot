@@ -18,8 +18,11 @@ first bounce alone and on sixteen bounces:
 None kept (decision 0498). A smaller field surface bias (an existing setting) brightens the doorway room, through its
 10 cm partition: the corridor's leak grows with it.
 
+Two existing settings on the first bounce: denser screen probes (tile 8, 32 rays) the doorway room −1.03 → −0.90; no
+screen trace −0.81, and the corridor's first bounce +1.22 → −0.82 — decision 0434's screen trace moves it by two stops.
+
 ## Next
 
-1. The sun's patch as SDFGI's cells hold it, against the path tracer's floor (SDFGI's debug view), and the screen probes'
-   density round the doorway.
+1. The corridor's first bounce with and without the screen trace (+1.22, −0.82 against the path tracer): what the
+   on-screen hits read there; then the sun's patch as SDFGI's cells hold it.
 2. On the RTX (when there is a GPU again): decision 0497's cost and the showcase's osteria with it.
