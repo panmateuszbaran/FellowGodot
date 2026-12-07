@@ -33,7 +33,8 @@ experiment build (not kept, jobs m336l-m336p) went the other way: the draws whos
 not waited for — the first frame still 78 s, because a 2D pipeline of milliseconds and the shader variants waited
 behind the scene's 600 compilations (the sampler) — then with the surfaces' ubershaders asked for at low priority and
 the waited-for compilations ahead of the queue: **the first frame 26 s**, the scene filled in by about 46 s (drawn with
-the ubershaders meanwhile, 40 ms frames), against 85-103 s of one frame. That is the next milestone's design.
+the ubershaders meanwhile, 40 ms frames), against 85-103 s of one frame. That is the next milestone's design; the
+experiment's code is the RTX laptop's job bundle `.tools/bundles/m336o.bundle` (branch `wip/m336g`, not pushed).
 
 ## Kept
 
