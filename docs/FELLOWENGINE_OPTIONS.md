@@ -1483,8 +1483,9 @@ handshake, −5 no response; a collector not reached is not tried again for the 
 Decision 0231. `rendering/fellow/debug/hitch_sampler` (off; read at the first frame): a watchdog thread follows the main
 thread's frame steps (`Main::iteration()` up to the frame delay) and, with Godot's separate render thread, its draws.
 Once a step has run for half of `rendering/fellow/debug/hitch_sampler_ms` (33.3 ms), the stepping thread's call stack is
-sampled about every millisecond, with the CPU time it got, and every other thread's stack every fourth sample. A step
-longer than the threshold is a hitch; up to 64 are reported when the engine exits (printed): the step's length, when,
+sampled about every millisecond, with the CPU time it got, and every other thread's stack every fourth sample (milestone
+336, decision 0493: past 256 samples every other one is dropped and the interval doubled, so that the samples cover a
+step of any length, not its first quarter second). A step longer than the threshold is a hitch; up to 64 are reported when the engine exits (printed): the step's length, when,
 the share of it the thread was on a CPU (none: waiting or not scheduled), the hottest call path, the innermost
 functions, and the other threads that were busy or not waiting (a thread holding what the step waits for may not be
 running either) with theirs. Windows x86-64: stacks copied while the thread is suspended and unwound from the images'

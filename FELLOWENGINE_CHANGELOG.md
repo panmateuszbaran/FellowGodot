@@ -9,6 +9,21 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 336 — a player's first run, measured (2026-12-07)
+
+- Decision 0493 (measured): the showcase exported with Godot's shader baker draws its first frame after 2.4 s from a
+  new user folder (7.8 s without the baker), and after 85-94 s on a GPU driver that has never compiled its pipelines —
+  every player's first start: 668 pipeline compilations of about 3.2 s on the RTX laptop's 24 threads, the render thread
+  waiting for the first frame's ubershaders behind Godot's for every surface of the scene. `__GL_SHADER_DISK_CACHE_PATH`
+  (a new folder) gives a run such a driver on NVIDIA's Windows driver.
+- `debug/hitch_sampler`: a step longer than a quarter second is sampled over its whole length (past 256 samples every
+  other one dropped and the interval doubled); it had kept the first quarter second only.
+- Rejected: the gas's compute pipelines made in parallel (decision 0491, 1 % of that first frame) and the pipelines a
+  frame waits for moved ahead of the queue (decision 0492, 3-7 %, the frames after it worse).
+- An experiment build (not kept) shows the way: draws that skip their uncompiled ubershaders, the surfaces' ubershaders
+  asked for at low priority and the waited-for compilations ahead of the queue — the first frame 85-103 → 26 s, the
+  scene filled in by about 46 s.
+
 ## Milestone 335 — no frame held up for new buffer memory (2026-12-07)
 
 - Decision 0490 (option; the showcase 512 MiB): `frame/dynamic_buffer_reserve_mb` — Godot's dynamic persistent

@@ -257,7 +257,7 @@ void gpu_report() {
 namespace {
 
 constexpr uint32_t MAX_DEPTH = 64;
-constexpr uint32_t MAX_SAMPLES = 256; // the stepping thread's, a hitch (about a quarter of a second)
+constexpr uint32_t MAX_SAMPLES = 256; // the stepping thread's, a hitch (spread over it: see stride)
 constexpr uint32_t MAX_THREADS = 128; // other threads followed during a hitch
 constexpr uint32_t MAX_OTHER_STACKS = 2048; // their samples, a hitch
 constexpr uint64_t OTHERS_BUDGET_USEC = 400; // the other threads sampled in turn after each sample of the stepping thread, for this long
@@ -351,6 +351,10 @@ struct Capture {
 	uint32_t cpu_reads = 0;
 	uint32_t samples = 0;
 	uint32_t ticks = 0;
+	// Milestone 336: a sample every stride ticks. When the stepping thread's samples fill (a step longer than about a
+	// quarter of a second), every other one is dropped and the stride doubles: the samples cover the whole step, not
+	// its first quarter second (a first frame of 90 s had been described by its first 0.26 s).
+	uint32_t stride = 1;
 	Stack *stacks = nullptr; // MAX_SAMPLES
 	uint32_t thread_count = 0;
 	uint32_t next_other = 0;
@@ -1034,6 +1038,7 @@ void capture_reset(Capture &r_capture) {
 	r_capture.active = false;
 	r_capture.samples = 0;
 	r_capture.ticks = 0;
+	r_capture.stride = 1;
 	r_capture.cpu_reads = 0;
 	r_capture.thread_count = 0;
 	r_capture.next_other = 0;
@@ -1210,7 +1215,7 @@ void watchdog(void *) {
 			uint64_t cpu = 0;
 			const bool cpu_ok = thread_cpu(slot.thread, cpu);
 			const uint64_t t = OS::get_singleton()->get_ticks_usec();
-			if (capture.samples < MAX_SAMPLES && sample_thread(slot.thread, capture.stacks[capture.samples], slot.script_head)) {
+			if (capture.samples < MAX_SAMPLES && capture.ticks % capture.stride == 0 && sample_thread(slot.thread, capture.stacks[capture.samples], slot.script_head)) {
 				if (capture.samples == 0) {
 					capture.first_usec = t;
 				} else {
@@ -1218,6 +1223,14 @@ void watchdog(void *) {
 				}
 				capture.samples++;
 				sample_count.fetch_add(1, std::memory_order_relaxed);
+				if (capture.samples == MAX_SAMPLES) {
+					// Milestone 336: the even samples kept, the stride doubled.
+					for (uint32_t i = 1; i < MAX_SAMPLES / 2; i++) {
+						capture.stacks[i] = capture.stacks[i * 2];
+					}
+					capture.samples = MAX_SAMPLES / 2;
+					capture.stride *= 2;
+				}
 			}
 			if (capture.samples > 0) {
 				capture.last_usec = t;
