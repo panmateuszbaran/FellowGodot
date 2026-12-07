@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 339 — a first start's pipeline order, measured without a GPU (2026-12-07)
+
+- Rejected: decision 0496, the speculative ubershader compilations Godot queues as a scene loads held back and
+  submitted as many at a time as the worker threads. On lavapipe (every start compiles every pipeline) Świetliki's
+  first frame 10.2-10.3 → 16.6-17.0 s: a small scene's first frame needs most of what it sets up, and held, its draws
+  ask for their pipelines one at a time and wait for each.
+- `benchmarks/tools/lavapipe/first_frames.gd` (a scene's first frames from loading it, with the pipeline statistics)
+  and `many_materials.gd` (48 materials, two in view).
+
 ## Milestone 338 — a frame that presents nothing draws nothing (2026-12-07)
 
 - Decision 0495 (on; presented frames exact): `frame/skip_unpresented_viewports` — a frame the main loop draws without
