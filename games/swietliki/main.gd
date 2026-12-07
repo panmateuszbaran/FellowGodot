@@ -35,6 +35,7 @@ var ui_count: Label
 var ui_hearts: Label
 var ui_lamp: ProgressBar
 var ui_hud: Control
+var ui_right: Control
 var ui_title: Control
 var ui_end: Control
 var ui_end_title: Label
@@ -68,6 +69,7 @@ func _ready() -> void:
 	_wisps()
 	_ui()
 	_reset()
+	_layout()
 	_show("title")
 
 
@@ -686,9 +688,9 @@ func _ui() -> void:
 	left.add_child(hb)
 	ui_hud.add_child(left)
 	var right := _panel()
-	right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	right.position = Vector2(-236, 12)
+	ui_right = right
 	right.custom_minimum_size = Vector2(220, 0)
+	get_viewport().size_changed.connect(_layout)
 	var vb := VBoxContainer.new()
 	var lab := _label("Latarnia", 13, Color(0.6, 0.65, 0.78))
 	lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -717,6 +719,12 @@ func _ui() -> void:
 	ui_end_text = _label("", 19, Color(0.79, 0.83, 0.93))
 	ui_end = _screen([ui_end_title, ui_end_text], "Jeszcze raz (R)")
 	layer.add_child(ui_end)
+
+
+func _layout() -> void:
+	# the lantern panel at the top right; under the counter when the window is too narrow for both
+	var w := get_viewport().get_visible_rect().size.x
+	ui_right.position = Vector2(16, 64) if w < 560 else Vector2(w - 236, 12)
 
 
 func _hud() -> void:
