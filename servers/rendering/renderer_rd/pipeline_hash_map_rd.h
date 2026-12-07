@@ -32,6 +32,8 @@
 
 #include "core/object/worker_thread_pool.h"
 #include "core/os/mutex.h"
+#include "core/os/os.h"
+#include "core/templates/safe_refcount.h"
 #include "core/templates/hash_map.h"
 #include "core/templates/local_vector.h"
 #include "core/templates/rb_map.h"
@@ -57,6 +59,52 @@ private:
 	RBSet<uint32_t> compilation_set;
 	HashMap<uint32_t, WorkerThreadPool::TaskID> compilation_tasks;
 	Mutex local_mutex;
+
+	// FellowEngine (decision 0496, rendering/fellow/frame/hold_speculative_pipelines): the compilations Godot asks for
+	// as a scene's surfaces are set up — every surface's ubershader in every pass it could be drawn in, at high priority —
+	// held here and submitted a few at a time, as many in flight as the worker threads (fellow_submit_held(), once a
+	// frame), so that what a frame draws with, asked for when it is needed, is not queued behind them. One asked for while
+	// held is compiled as asked, and skipped when its turn comes.
+	struct FellowHeld {
+		Key key;
+		uint32_t hash = 0;
+		RSE::PipelineSource source = RSE::PIPELINE_SOURCE_SURFACE;
+	};
+	LocalVector<FellowHeld> fellow_held; // local_mutex
+	uint32_t fellow_held_next = 0; // local_mutex
+	RBSet<uint32_t> fellow_held_set; // local_mutex
+	RBSet<uint32_t> fellow_speculative; // submitted from fellow_held, not compiled yet: compiled_queue_mutex
+	static inline SafeNumeric<int32_t> fellow_in_flight; // every map of this type
+	static inline SafeNumeric<int32_t> fellow_max_in_flight; // the worker threads, from fellow_submit_held()
+	static inline SafeNumeric<uint64_t> fellow_last_progress_usec;
+	static inline Mutex fellow_registry_mutex; // taken before a map's local_mutex, never after
+	static inline LocalVector<PipelineHashMapRD *> fellow_registry; // the maps holding compilations
+
+	// Submits held compilations while fewer than p_max are in flight; true once none is held.
+	bool _fellow_submit_some(int32_t p_max) {
+		while (fellow_in_flight.get() < p_max) {
+			FellowHeld h;
+			{
+				MutexLock local_lock(local_mutex);
+				if (fellow_held_next >= fellow_held.size()) {
+					fellow_held.clear();
+					fellow_held_next = 0;
+					return true;
+				}
+				h = fellow_held[fellow_held_next++];
+				fellow_held_set.erase(h.hash);
+				if (compilation_set.has(h.hash)) {
+					continue; // asked for meanwhile
+				}
+				MutexLock queue_lock(compiled_queue_mutex);
+				fellow_speculative.insert(h.hash);
+			}
+			fellow_in_flight.increment();
+			compile_pipeline(h.key, h.hash, h.source, true);
+		}
+		MutexLock local_lock(local_mutex);
+		return fellow_held_next >= fellow_held.size();
+	}
 
 	bool _add_new_pipelines_to_map() {
 		thread_local Vector<uint32_t> hashes_added;
@@ -102,9 +150,67 @@ private:
 
 public:
 	void add_compiled_pipeline(uint32_t p_hash, RID p_pipeline) {
+		bool fellow_next = false;
 		compiled_queue_mutex.lock();
 		compiled_queue.push_back({ p_hash, p_pipeline });
+		if (unlikely(!fellow_speculative.is_empty()) && fellow_speculative.erase(p_hash)) {
+			fellow_in_flight.decrement(); // decision 0496
+			fellow_last_progress_usec.set(OS::get_singleton()->get_ticks_usec());
+			fellow_next = true;
+		}
 		compiled_queue_mutex.unlock();
+		if (fellow_next) {
+			// Decision 0496: the next held one, from this worker thread — the threads stay busy while the render thread
+			// waits for a pipeline it needs (queued ahead of the held ones, which are submitted one at a time).
+			fellow_submit_held(fellow_max_in_flight.get());
+		}
+	}
+
+	// FellowEngine (decision 0496): a speculative compilation held, not submitted (see fellow_held).
+	void fellow_hold_pipeline(const Key &p_key, uint32_t p_key_hash, RSE::PipelineSource p_source) {
+		bool first = false;
+		{
+			MutexLock local_lock(local_mutex);
+			if (compilation_set.has(p_key_hash) || fellow_held_set.has(p_key_hash)) {
+				return;
+			}
+			fellow_held_set.insert(p_key_hash);
+			fellow_held.push_back({ p_key, p_key_hash, p_source });
+			first = fellow_held.size() - fellow_held_next == 1;
+		}
+		if (first) {
+			MutexLock reg_lock(fellow_registry_mutex);
+			if (fellow_registry.find(this) < 0) {
+				fellow_registry.push_back(this);
+			}
+		}
+	}
+
+	// FellowEngine (decision 0496): the held compilations of every map of this type submitted while fewer than p_max (the
+	// worker threads) are in flight — once a frame, and as each one finishes. A compilation that failed never reports:
+	// after 10 s without one submitted, the count starts again.
+	static void fellow_submit_held(int32_t p_max) {
+		fellow_max_in_flight.set(p_max);
+		const uint64_t now = OS::get_singleton()->get_ticks_usec();
+		if (fellow_in_flight.get() > 0 && now - fellow_last_progress_usec.get() > 10000000) {
+			fellow_in_flight.set(0);
+		}
+		if (fellow_in_flight.get() >= p_max) {
+			return;
+		}
+		MutexLock reg_lock(fellow_registry_mutex);
+		const int32_t before = fellow_in_flight.get();
+		uint32_t i = 0;
+		while (i < fellow_registry.size() && fellow_in_flight.get() < p_max) {
+			if (fellow_registry[i]->_fellow_submit_some(p_max)) {
+				fellow_registry.remove_at_unordered(i);
+			} else {
+				i++;
+			}
+		}
+		if (fellow_in_flight.get() > before) {
+			fellow_last_progress_usec.set(now);
+		}
 	}
 
 	// Start compilation of a pipeline ahead of time in the background. Returns true if the compilation was started, false if it wasn't required. Source is only used for collecting statistics.
@@ -228,6 +334,12 @@ public:
 	void clear_pipelines() {
 		_wait_for_all_pipelines();
 		_add_new_pipelines_to_map();
+		{
+			MutexLock local_lock(local_mutex); // decision 0496: the held compilations dropped with the rest
+			fellow_held.clear();
+			fellow_held_set.clear();
+			fellow_held_next = 0;
+		}
 
 		for (KeyValue<uint32_t, RID> entry : hash_map) {
 			RD::get_singleton()->free_rid(entry.value);
@@ -251,6 +363,13 @@ public:
 	PipelineHashMapRD() {}
 
 	~PipelineHashMapRD() {
+		{
+			MutexLock reg_lock(fellow_registry_mutex); // decision 0496
+			int64_t idx = fellow_registry.find(this);
+			if (idx >= 0) {
+				fellow_registry.remove_at_unordered(idx);
+			}
+		}
 		clear_pipelines();
 	}
 };

@@ -345,6 +345,8 @@ void RenderForwardClustered::update() {
 	RendererSceneRenderRD::update();
 	_update_global_pipeline_data_requirements_from_project();
 	_update_global_pipeline_data_requirements_from_light_storage();
+	// FellowEngine (decision 0496): the held speculative compilations, as many in flight as the worker threads.
+	decltype(SceneShaderForwardClustered::ShaderData::pipeline_hash_map)::fellow_submit_held(MAX(1, WorkerThreadPool::get_singleton()->get_thread_count()));
 }
 
 /// RENDERING ///
@@ -12158,6 +12160,14 @@ void RenderForwardClustered::_mesh_compile_pipeline_for_surface(SceneShaderForwa
 	r_pipeline_key.vertex_format_id = mesh_storage->mesh_surface_get_vertex_format(p_mesh_surface, input_mask, p_instanced_surface, pipeline_motion_vectors, emulate_point_size);
 	r_pipeline_key.ubershader = p_ubershader;
 
+	// FellowEngine (decision 0496): the ubershaders asked for as the scene's surfaces are set up, for every pass they could
+	// be drawn in, held and submitted a few at a time (update()), not queued at high priority ahead of what frames draw
+	// with. A loader that waits for its mesh's pipelines (r_pipeline_pairs) gets them compiled as stock does.
+	if (r_pipeline_pairs == nullptr && p_source == RSE::PIPELINE_SOURCE_SURFACE && p_ubershader && Fellow::enabled() &&
+			GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/hold_speculative_pipelines")) {
+		p_shader->pipeline_hash_map.fellow_hold_pipeline(r_pipeline_key, r_pipeline_key.hash(), p_source);
+		return;
+	}
 	p_shader->pipeline_hash_map.compile_pipeline(r_pipeline_key, r_pipeline_key.hash(), p_source, p_ubershader);
 
 	if (r_pipeline_pairs != nullptr) {

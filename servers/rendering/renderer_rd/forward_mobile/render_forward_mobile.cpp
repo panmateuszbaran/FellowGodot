@@ -453,6 +453,8 @@ void RenderForwardMobile::update() {
 	RendererSceneRenderRD::update();
 	_update_global_pipeline_data_requirements_from_project();
 	_update_global_pipeline_data_requirements_from_light_storage();
+	// FellowEngine (decision 0496): the held speculative compilations, as many in flight as the worker threads.
+	decltype(SceneShaderForwardMobile::ShaderData::pipeline_hash_map)::fellow_submit_held(MAX(1, WorkerThreadPool::get_singleton()->get_thread_count()));
 }
 
 /* Render functions */
@@ -3351,6 +3353,12 @@ void RenderForwardMobile::_mesh_compile_pipeline_for_surface(SceneShaderForwardM
 	bool emulate_point_size = p_shader->uses_point_size && scene_shader.emulate_point_size;
 	r_pipeline_key.vertex_format_id = mesh_storage->mesh_surface_get_vertex_format(p_mesh_surface, input_mask, p_instanced_surface, false, emulate_point_size);
 	r_pipeline_key.ubershader = true;
+	// FellowEngine (decision 0496): the surfaces' speculative ubershaders held and submitted a few at a time (update()).
+	if (r_pipeline_pairs == nullptr && p_source == RSE::PIPELINE_SOURCE_SURFACE && r_pipeline_key.ubershader && Fellow::enabled() &&
+			GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/hold_speculative_pipelines")) {
+		p_shader->pipeline_hash_map.fellow_hold_pipeline(r_pipeline_key, r_pipeline_key.hash(), p_source);
+		return;
+	}
 	p_shader->pipeline_hash_map.compile_pipeline(r_pipeline_key, r_pipeline_key.hash(), p_source, r_pipeline_key.ubershader);
 
 	if (r_pipeline_pairs != nullptr) {
