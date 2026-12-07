@@ -507,6 +507,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/frame/parallel_shader_create", true); // decision 0061
 	GLOBAL_DEF("rendering/fellow/frame/lazy_shader_variants", true); // decision 0061
 	GLOBAL_DEF("rendering/fellow/frame/lazy_shader_variants_fill", true); // decision 0176
+	GLOBAL_DEF("rendering/fellow/frame/lazy_shader_variants_masks", true); // decision 0488: a lazy variant's vertex input mask from its bytecode, the variant made by the pipeline compilation that needs it
 	GLOBAL_DEF("rendering/fellow/frame/submit_thread", true);
 	GLOBAL_DEF("rendering/fellow/frame/parallel_replay", true);
 	GLOBAL_DEF("rendering/fellow/frame/replay_recorded_segments", true); // decision 0283 (rejected; diagnostics for 0270)
@@ -520,6 +521,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/autotune/skip_creation_frames", true); // decision 0064
 	GLOBAL_DEF("rendering/fellow/autotune/continue_undecided", true); // decision 0064
 	GLOBAL_DEF("rendering/fellow/autotune/prepare_pipelines", true); // decision 0068
+	GLOBAL_DEF("rendering/fellow/autotune/prepare_low_priority", true); // decision 0489: the prepared pipelines compiled at low priority (never every worker thread)
 	GLOBAL_DEF("rendering/fellow/frame/replay_frame_plan", false);
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/frame/replay_plan_min_draws", PROPERTY_HINT_RANGE, "1,4096,1"), 16);
 	GLOBAL_DEF_RST("rendering/fellow/frame/separate_present_queue", false);
@@ -950,6 +952,7 @@ Dictionary Fellow::get_stats_dictionary() {
 	d["cost_shader_variants"] = s.cost_shader_variants.get();
 	d["cost_shader_cache_loads"] = s.cost_shader_cache_loads.get();
 	d["cost_shader_lazy_creates"] = s.cost_shader_lazy_creates.get();
+	d["cost_shader_lazy_masks"] = s.cost_shader_lazy_masks.get(); // decision 0488
 	d["cost_shader_background_creates"] = s.cost_shader_background_creates.get();
 	d["cost_shader_create_usec"] = s.cost_shader_create_usec.get();
 	d["cost_shader_creates"] = s.cost_shader_creates.get();

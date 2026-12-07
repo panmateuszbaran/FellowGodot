@@ -30,6 +30,7 @@
 
 #pragma once
 
+#include "core/os/os.h"
 #include "servers/rendering/rendering_device.h"
 
 class MultiUmaBufferBase {
@@ -41,6 +42,7 @@ protected:
 #ifdef DEBUG_ENABLED
 	const char *debug_name;
 #endif
+	const char *fellow_name; // FellowEngine (FELLOW_LOG_ALLOCATIONS, milestone 335): the name in every build
 
 	MultiUmaBufferBase(uint32_t p_max_extra_buffers, const char *p_debug_name) :
 			max_extra_buffers(p_max_extra_buffers)
@@ -48,7 +50,8 @@ protected:
 			,
 			debug_name(p_debug_name)
 #endif
-	{
+			,
+			fellow_name(p_debug_name) {
 	}
 
 #ifdef DEV_ENABLED
@@ -318,6 +321,12 @@ class MultiUmaBuffer : public MultiUmaBufferBase {
 					break;
 			}
 			buffers.push_back(buffer);
+			// FELLOW_LOG_ALLOCATIONS=1 (milestone 335, diagnostics): a buffer added to the ring (one more mapping in a frame
+			// than before, or the ring made again at a new size).
+			static const bool fellow_log = OS::get_singleton()->has_environment("FELLOW_LOG_ALLOCATIONS");
+			if (unlikely(fellow_log)) {
+				print_line(vformat("FellowEngine ring buffer: %s #%d, %d bytes, frame %d", String(fellow_name), int64_t(buffers.size()), int64_t(info.size_bytes), int64_t(rd->get_frames_drawn())));
+			}
 		}
 	}
 

@@ -3079,6 +3079,9 @@
 		<member name="rendering/fellow/autotune/min_gain_percent" type="float" setter="" getter="" default="0.5">
 			The least gain, as a share of the frame's GPU time, for an option to be switched.
 		</member>
+		<member name="rendering/fellow/autotune/prepare_low_priority" type="bool" setter="" getter="" default="true">
+			With autotune/prepare_pipelines: the pipelines prepared before an evaluation are compiled at low priority, as Godot compiles the specialized pipelines its draws ask for, on at most a share of the worker threads (threading/worker_pool/low_priority_thread_ratio). At high priority a burst of them took every worker thread, and whatever waited for one waited behind them: in a player's first run of the rooftops' demo (no pipeline cache) the physics step, 134-150 ms. An evaluation may wait longer for its pipelines (at most 240 frames, as before). The same frames. Decision 0489.
+		</member>
 		<member name="rendering/fellow/autotune/prepare_pipelines" type="bool" setter="" getter="" default="true">
 			An evaluation that switches a pipeline bit waits until the pipelines of the materials in view are compiled the other way. Decision 0068.
 		</member>
@@ -3354,6 +3357,9 @@
 		</member>
 		<member name="rendering/fellow/frame/lazy_shader_variants_fill" type="bool" setter="" getter="" default="true">
 			The variants left for later by frame/lazy_shader_variants made one by one on a worker thread after the load, so that a material appearing in play (rain's, the rainbow's) does not make its variant on the render thread. Decision 0176.
+		</member>
+		<member name="rendering/fellow/frame/lazy_shader_variants_masks" type="bool" setter="" getter="" default="true">
+			With frame/lazy_shader_variants: a variant not created yet gives the vertex input mask its pipelines need from its bytecode's reflection, and is created by the first pipeline compilation that uses it, on a worker thread. Before, the first frame's surfaces asked for the masks one by one on the render thread and each variant was created there (the SPIR-V re-specializer's parsing most of it): the rooftops' demo's first frame on an RTX 5070 Ti Laptop GPU 1.2-1.7 s → 0.4-0.5 s. Exact. Decision 0488.
 		</member>
 		<member name="rendering/fellow/frame/movie_wait_pipelines" type="bool" setter="" getter="" default="true">
 			While Movie Maker mode writes a video, a 3D draw waits for its pipeline instead of drawing with the ubershader: the same recording every run. Decision 0072.

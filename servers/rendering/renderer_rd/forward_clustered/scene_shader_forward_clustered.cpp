@@ -665,10 +665,17 @@ uint64_t SceneShaderForwardClustered::ShaderData::get_vertex_input_mask(Pipeline
 	uint16_t shader_version = _get_shader_version(p_pipeline_version, p_color_pass_flags, p_ubershader);
 	uint64_t input_mask = vertex_input_masks[shader_version].load(std::memory_order_relaxed);
 	if (input_mask == 0) {
-		RID shader_rid = _get_shader_variant(shader_version);
-		ERR_FAIL_COND_V(shader_rid.is_null(), 0);
+		if (Fellow::frame_lazy_shader_variants_masks() && version.is_valid()) {
+			// FellowEngine (decision 0488): without making a lazy variant (the first frames' pipelines asked for their masks
+			// one by one on the render thread: 1.2 s of variants made, most of it the SPIR-V re-specializer's parsing).
+			ERR_FAIL_NULL_V(SceneShaderForwardClustered::singleton, 0);
+			input_mask = SceneShaderForwardClustered::singleton->shader.fellow_version_get_vertex_input_mask(version, shader_version);
+		} else {
+			RID shader_rid = _get_shader_variant(shader_version);
+			ERR_FAIL_COND_V(shader_rid.is_null(), 0);
 
-		input_mask = RD::get_singleton()->shader_get_vertex_input_attribute_mask(shader_rid);
+			input_mask = RD::get_singleton()->shader_get_vertex_input_attribute_mask(shader_rid);
+		}
 		vertex_input_masks[shader_version].store(input_mask, std::memory_order_relaxed);
 	}
 

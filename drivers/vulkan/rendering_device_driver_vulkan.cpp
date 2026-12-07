@@ -1746,6 +1746,11 @@ static VKAPI_ATTR VkResult VKAPI_CALL fellow_vk_allocate_memory(VkDevice p_devic
 	FellowMemoryCounters::allocation_bytes.add(p_info->allocationSize);
 	FellowMemoryCounters::allocation_usec.add(usec);
 	FellowMemoryCounters::allocation_max_usec.exchange_if_greater(usec);
+	// FELLOW_LOG_ALLOCATIONS=1 (milestone 335, diagnostics): each device memory allocation, with the frame it came in.
+	static const bool fellow_log = OS::get_singleton()->has_environment("FELLOW_LOG_ALLOCATIONS");
+	if (unlikely(fellow_log)) {
+		print_line(vformat("FellowEngine allocation: %.1f MiB, memory type %d, %d us, frame %d", double(p_info->allocationSize) / 1048576.0, int(p_info->memoryTypeIndex), int64_t(usec), int64_t(Engine::get_singleton()->get_frames_drawn())));
+	}
 	return result;
 }
 
@@ -2274,6 +2279,13 @@ RDD::BufferID RenderingDeviceDriverVulkan::buffer_create(uint64_t p_size, BitFie
 		ERR_FAIL_COND_V_MSG(err, BufferID(), vformat("Can't bind memory to buffer of size: %d (VkResult error %d).", p_size, err));
 	}
 
+	{
+		// FELLOW_LOG_ALLOCATIONS=1 (milestone 335): buffers of 4 MiB or more as they are made.
+		static const bool fellow_log = OS::get_singleton()->has_environment("FELLOW_LOG_ALLOCATIONS");
+		if (unlikely(fellow_log) && alloc_info.size >= (4u << 20)) {
+			print_line(vformat("FellowEngine buffer: %.1f MiB, usage 0x%x, allocation type %d, memory type %d, frame %d", double(alloc_info.size) / 1048576.0, int64_t(p_usage), int(p_allocation_type), int(alloc_info.memoryType), int64_t(Engine::get_singleton()->get_frames_drawn())));
+		}
+	}
 	if (fellow_host && is_print_verbose_enabled()) {
 		VkMemoryPropertyFlags memory_flags = 0;
 		vmaGetMemoryTypeProperties(allocator, alloc_info.memoryType, &memory_flags);
@@ -2636,6 +2648,13 @@ RDD::TextureID RenderingDeviceDriverVulkan::texture_create(const TextureFormat &
 		ERR_FAIL_COND_V_MSG(err, TextureID(), vformat("Couldn't allocate memory for Vulkan image (VkResult error %d).", err));
 		err = vmaBindImageMemory2(allocator, allocation, 0, vk_image, nullptr);
 		ERR_FAIL_COND_V_MSG(err, TextureID(), vformat("Couldn't bind memory to Vulkan image (VkResult error %d).", err));
+	}
+	{
+		// FELLOW_LOG_ALLOCATIONS=1 (milestone 335): textures of 4 MiB or more as they are made.
+		static const bool fellow_log = OS::get_singleton()->has_environment("FELLOW_LOG_ALLOCATIONS");
+		if (unlikely(fellow_log) && alloc_info.size >= (4u << 20)) {
+			print_line(vformat("FellowEngine texture: %.1f MiB, %dx%dx%d, %d layers, %d mips, format %d, memory type %d, frame %d", double(alloc_info.size) / 1048576.0, int(p_format.width), int(p_format.height), int(p_format.depth), int(p_format.array_layers), int(p_format.mipmaps), int(p_format.format), int(alloc_info.memoryType), int64_t(Engine::get_singleton()->get_frames_drawn())));
+		}
 	}
 
 	// Create view.

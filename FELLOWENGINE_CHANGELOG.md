@@ -9,6 +9,19 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 334 — the first frame a second shorter, no burst of pipelines in the way (2026-12-07)
+
+- Decision 0488 (on, exact): `frame/lazy_shader_variants_masks` — a shader variant decision 0061 left uncreated gives
+  its vertex input mask from its bytecode, and is created by the first pipeline compilation that needs it on a worker
+  thread. The first frame's surfaces had asked for the masks one by one on the render thread, creating every variant
+  there (the SPIR-V re-specializer's parsing most of it). The rooftops' demo's first frame on the RTX 1.2-1.7 s →
+  0.4-0.5 s, its first 20 frames 2.5-3.1 → 1.7-2.0 s.
+- Decision 0489 (on): `autotune/prepare_low_priority` — autotune's pipelines prepared before an evaluation compiled at
+  low priority: at high priority a burst took every worker thread and the physics step waited behind it. A player's
+  first run of the demo with autotune on: the frames at its bursts 66-222 → 12-15 ms.
+- `FELLOW_LOG_ALLOCATIONS=1` (environment, diagnostics): each device memory allocation, each buffer and texture of
+  4 MiB or more and each buffer added to one of Godot's rings of mapped buffers, printed as it is made with its frame.
+
 ## Milestone 333 — the demo's frame pacing (2026-12-07)
 
 - `showcase/tools/demo_perf.gd`: the rooftops' demo played through at the real frame rate, every frame's GPU, render

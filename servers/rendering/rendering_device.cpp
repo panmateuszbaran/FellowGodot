@@ -4574,6 +4574,14 @@ uint64_t RenderingDevice::shader_get_vertex_input_attribute_mask(RID p_shader) {
 	return shader->vertex_input_mask;
 }
 
+uint64_t RenderingDevice::fellow_shader_container_vertex_input_mask(const Vector<uint8_t> &p_shader_binary) {
+	Ref<RenderingShaderContainer> shader_container = driver->get_shader_container_format().create_container();
+	if (shader_container.is_null() || p_shader_binary.is_empty() || !shader_container->from_bytes(p_shader_binary)) {
+		return 0;
+	}
+	return shader_container->get_shader_reflection().vertex_input_mask;
+}
+
 /******************/
 /**** UNIFORMS ****/
 /******************/

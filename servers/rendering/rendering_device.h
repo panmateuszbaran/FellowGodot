@@ -1060,6 +1060,9 @@ public:
 	void shader_destroy_modules(RID p_shader);
 
 	uint64_t shader_get_vertex_input_attribute_mask(RID p_shader);
+	// FellowEngine (decision 0488): a shader's vertex input mask from its container's bytes, without creating it (0 if they
+	// do not parse). Touches no state of the device: any thread.
+	uint64_t fellow_shader_container_vertex_input_mask(const Vector<uint8_t> &p_shader_binary);
 
 	/******************/
 	/**** UNIFORMS ****/

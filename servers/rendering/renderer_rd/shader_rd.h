@@ -279,6 +279,11 @@ public:
 		return version->variants[p_variant];
 	}
 
+	// FellowEngine (decision 0488): a variant's vertex input mask; a lazy variant not made yet (decision 0061) is not made
+	// for it (its mask read from its bytecode), so that it is made by the first pipeline compilation that needs it, on a
+	// worker thread, not by the render thread asking for the mask.
+	uint64_t fellow_version_get_vertex_input_mask(RID p_version, int p_variant);
+
 	bool version_is_valid(RID p_version);
 
 	bool version_free(RID p_version);

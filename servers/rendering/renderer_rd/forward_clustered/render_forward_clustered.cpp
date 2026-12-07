@@ -1805,17 +1805,21 @@ void RenderForwardClustered::_fellow_prepare_flipped(SceneShaderForwardClustered
 }
 
 // Render thread, after a render's colour passes while autotune prepares an evaluation: the missing pipelines requested
-// (at high priority: at most the pipelines of the materials in view, once per evaluation), and reported.
+// (at most the pipelines of the materials in view, once per evaluation), and reported. Decision 0489
+// (autotune/prepare_low_priority): at low priority, as stock compiles the specialized pipelines draws ask for — at high
+// priority (decision 0068's) a burst of 33-67 of them took every worker thread in a player's first run of the rooftops'
+// demo, and the physics step waited 134-150 ms for one.
 void RenderForwardClustered::_fellow_prepare_request() {
 	uint32_t not_ready = 0;
 	HashSet<uint64_t> seen;
+	const bool high_priority = !GLOBAL_GET_CACHED(bool, "rendering/fellow/autotune/prepare_low_priority");
 	for (const FellowPrepareRequest &r : fellow_prepare_requests) {
 		const uint64_t id = (uint64_t(uintptr_t(r.shader)) * 0x9E3779B97F4A7C15ull) ^ r.hash;
 		if (seen.has(id)) {
 			continue;
 		}
 		seen.insert(id);
-		r.shader->pipeline_hash_map.compile_pipeline(r.key, r.hash, RSE::PIPELINE_SOURCE_SPECIALIZATION, true);
+		r.shader->pipeline_hash_map.compile_pipeline(r.key, r.hash, RSE::PIPELINE_SOURCE_SPECIALIZATION, high_priority);
 		if (r.shader->pipeline_hash_map.get_pipeline(r.key, r.hash, false, RSE::PIPELINE_SOURCE_SPECIALIZATION).is_null()) {
 			not_ready++;
 		}

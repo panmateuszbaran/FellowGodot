@@ -1260,6 +1260,47 @@ void ShaderRD::fellow_version_compile_start(RID p_version) {
 	}
 }
 
+uint64_t ShaderRD::fellow_version_get_vertex_input_mask(RID p_version, int p_variant) {
+	ERR_FAIL_INDEX_V(p_variant, variant_defines.size(), 0);
+	ERR_FAIL_COND_V(!variants_enabled[p_variant], 0);
+	Version *version = version_owner.get_or_null(p_version);
+	ERR_FAIL_NULL_V(version, 0);
+	Vector<uint8_t> bytes;
+	{
+		MutexLock lock(*version->mutex);
+		if (version->dirty) {
+			_initialize_version(version);
+			for (int i = 0; i < group_enabled.size(); i++) {
+				if (!group_enabled[i]) {
+					_allocate_placeholders(version, i);
+					continue;
+				}
+				_compile_version_start(version, i);
+			}
+		}
+		const uint32_t group = variant_to_group[p_variant];
+		if (version->group_compilation_tasks[group] != 0) {
+			_compile_version_end(version, group);
+		}
+		if (!version->valid) {
+			return 0;
+		}
+		if (version->fellow_lazy_count > 0 && version->fellow_lazy[p_variant] != 0) {
+			bytes = version->variant_data[p_variant]; // shared, not copied
+		}
+	}
+	if (!bytes.is_empty()) {
+		const uint64_t mask = RD::get_singleton()->fellow_shader_container_vertex_input_mask(bytes);
+		if (mask != 0) {
+			Fellow::stats().cost_shader_lazy_masks.increment();
+			return mask;
+		}
+	}
+	// Made already (or a mask of none, or bytes that did not parse): the shader's own.
+	const RID shader = version_get_shader(p_version, p_variant);
+	return shader.is_valid() ? RD::get_singleton()->shader_get_vertex_input_attribute_mask(shader) : 0;
+}
+
 bool ShaderRD::version_is_valid(RID p_version) {
 	Version *version = version_owner.get_or_null(p_version);
 	ERR_FAIL_NULL_V(version, false);
