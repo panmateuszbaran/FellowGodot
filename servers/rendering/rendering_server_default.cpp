@@ -79,7 +79,7 @@ void RenderingServerDefault::request_frame_drawn_callback(const Callable &p_call
 	frame_drawn_callbacks.push_back(p_callable);
 }
 
-void RenderingServerDefault::_draw(bool p_swap_buffers, double frame_step) {
+void RenderingServerDefault::_draw(bool p_swap_buffers, double frame_step, bool p_viewports) {
 	// FellowEngine hitch sampler (decision 0231): the draw, when a thread of its own runs it.
 	FellowHitchSampler::step_begin(FellowHitchSampler::SLOT_DRAW);
 	struct FellowStepEnd {
@@ -132,24 +132,29 @@ void RenderingServerDefault::_draw(bool p_swap_buffers, double frame_step) {
 	frame_setup_time = double(OS::get_singleton()->get_ticks_usec() - time_usec) / 1000.0;
 	fellow_lap(Fellow::stats().draw_setup_usec);
 
-	if (Fellow::list_markers()) {
-		RENDER_TIMESTAMP("FellowEngine Particles and Probes");
+	// FellowEngine (decision 0495): a frame that presents nothing (the main loop's, while the render loop is disabled or
+	// the windows minimized, for the RenderingDevice to process what earlier frames freed) draws no viewport, simulates
+	// no particles and renders no probe.
+	if (p_viewports) {
+		if (Fellow::list_markers()) {
+			RENDER_TIMESTAMP("FellowEngine Particles and Probes");
+		}
+		GodotProfileZoneGrouped(_profile_zone, "particles_storage->update_particles");
+		RSG::particles_storage->update_particles(); //need to be done after instances are updated (colliders and particle transforms), and colliders are rendered
+
+		GodotProfileZoneGrouped(_profile_zone, "scene->render_probes");
+		RSG::scene->render_probes();
+
+		if (Fellow::list_markers()) {
+			RENDER_TIMESTAMP("FellowEngine Draw Viewports");
+		}
+
+		fellow_lap(Fellow::stats().draw_particles_probes_usec);
+		GodotProfileZoneGrouped(_profile_zone, "viewport->draw_viewports");
+		Fellow::autotune_frame_begin();
+		RSG::viewport->draw_viewports(p_swap_buffers);
+		Fellow::autotune_frame_end();
 	}
-	GodotProfileZoneGrouped(_profile_zone, "particles_storage->update_particles");
-	RSG::particles_storage->update_particles(); //need to be done after instances are updated (colliders and particle transforms), and colliders are rendered
-
-	GodotProfileZoneGrouped(_profile_zone, "scene->render_probes");
-	RSG::scene->render_probes();
-
-	if (Fellow::list_markers()) {
-		RENDER_TIMESTAMP("FellowEngine Draw Viewports");
-	}
-
-	fellow_lap(Fellow::stats().draw_particles_probes_usec);
-	GodotProfileZoneGrouped(_profile_zone, "viewport->draw_viewports");
-	Fellow::autotune_frame_begin();
-	RSG::viewport->draw_viewports(p_swap_buffers);
-	Fellow::autotune_frame_end();
 
 	GodotProfileZoneGrouped(_profile_zone, "canvas_render->update");
 	RSG::canvas_render->update();
@@ -521,9 +526,27 @@ void RenderingServerDefault::draw(bool p_present, double frame_step) {
 	RS::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
 	changes.store(0, std::memory_order_relaxed);
 	if (create_thread) {
-		command_queue.push(this, &RenderingServerDefault::_draw, p_present, frame_step);
+		command_queue.push(this, &RenderingServerDefault::_draw, p_present, frame_step, true); // FellowEngine: the viewports (decision 0495)
 	} else {
 		_draw(p_present, frame_step);
+	}
+}
+
+// FellowEngine (decision 0495): see rendering_server_default.h.
+void RenderingServerDefault::fellow_draw_unpresented(double frame_step) {
+	// rendering/fellow/frame/skip_unpresented_viewports: stock draws every viewport (in every frame while a script
+	// changes a material every frame); presented frames are the same either way.
+	if (!Fellow::enabled() || !GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/skip_unpresented_viewports")) {
+		draw(false, frame_step);
+		return;
+	}
+	ERR_FAIL_COND_MSG(!Thread::is_main_thread(), "Manually triggering the draw function from the RenderingServer can only be done on the main thread. Call this function from the main thread or use call_deferred().");
+	RS::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+	changes.store(0, std::memory_order_relaxed);
+	if (create_thread) {
+		command_queue.push(this, &RenderingServerDefault::_draw, false, frame_step, false);
+	} else {
+		_draw(false, frame_step, false);
 	}
 }
 

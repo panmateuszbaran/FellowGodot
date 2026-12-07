@@ -3403,6 +3403,9 @@
 		<member name="rendering/fellow/frame/separate_present_queue" type="bool" setter="" getter="" default="false">
 			Measured and rejected: presentation from a second queue. Decision 0009.
 		</member>
+		<member name="rendering/fellow/frame/skip_unpresented_viewports" type="bool" setter="" getter="" default="true">
+			A frame the main loop draws without presenting it — while [member RenderingServer.render_loop_enabled] is false or the windows are minimized, for the RenderingDevice to free what the frames in flight released — draws no viewport, simulates no GPU particles and renders no reflection probe. Stock draws every viewport then, only not presenting: in every frame while a UI with rounded StyleBoxFlats redraws every frame (their polygons' buffers are freed at each redraw: a ProgressBar whose value changes), so a minimized game kept its full rendering cost. Presented frames are the same. lavapipe, a small game with such a bar and the render loop disabled: 990 → 38 ms a frame. Decision 0495.
+		</member>
 		<member name="rendering/fellow/frame/stable_scene_bits" type="bool" setter="" getter="" default="true">
 			The colour passes' specialization bits that follow what a frame holds (absent decals, probes and lights, the positional lights' loop variants and tile culling, the weather's wetness, the clouds' shadow) take the value that compiles the feature's code once the feature exists or has been in a frame, and keep it: no new pipelines for every material in view when a light switches on or the rain starts. The same image either way. Decision 0161.
 		</member>
