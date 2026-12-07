@@ -33,8 +33,23 @@ feedback 1.0 (the showcase's settings):
 * The image regression suite with the editor build and the release template (the setting off): 71 of 71 as their
   goldens, the template's pictures as the editor's (37 min on lavapipe).
 
+## The light through the doorway: the first bounce already short
+
+The first bounce alone (`sdfgi_bounce_feedback` 0, per cell) against the path tracer's one bounce
+(`raytracing_gi_reference` 1, session gi329_fb0's), bias / error in stops:
+
+| | the shell 15 cm | 40 cm |
+|---|---|---|
+| the room lit through a doorway | −0.51 / 0.72 | −1.03 / 1.16 |
+| the lit room | +0.16 / 0.31 | −0.30 / 0.41 |
+
+Without leaks both rooms' first bounce falls short — the lit room's too, whose light comes from the sun's patch on its
+floor through the window. The light SDFGI's cells hold where the sun falls through an opening of a few cells (their
+direct light, shadowed cell by cell) is the next suspect, before the bounces after it.
+
 ## Next
 
-1. The light through a doorway (the thick-shelled room −1.26 stops): which of its bounces falls short.
+1. The first bounce in a room lit through a window (the shell 40 cm: −0.30 stops, the doorway room behind it −1.03):
+   SDFGI's cells' direct light at the sun's patch.
 2. On the RTX: the option's cost and the showcase's osteria against the path tracer, before the showcase uses it.
 3. SDFGI's own probes' rays (without the screen gather) lit the same way.
