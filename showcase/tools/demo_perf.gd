@@ -17,6 +17,8 @@ extends SceneTree
 ## changed or moved more than 1.5 m); a hitch is printed when it happens (the engine's messages round it in the log).
 ## The main thread's process and physics times (Performance's TIME_PROCESS, TIME_PHYSICS_PROCESS: the frame before's) and
 ## the video memory used go to frames.csv too: a frame whose wall time neither the GPU nor those explain waited elsewhere.
+## --cut_images=1,4,12: the frames that many frames after each camera cut saved as <dir>/cut<k>_<shot>_<n>.png (a run for
+## looking, not for timing: reading a frame back waits for the GPU).
 ## --passes=1 with --set=rendering/fellow/profiling/pass_timestamps=true: the GPU's time in each of the engine's passes
 ## (its RENDER_TIMESTAMP markers), per shot their means and for each hitch the four costliest.
 
@@ -34,6 +36,10 @@ var _pass_sum := {} # shot -> {pass name -> ms summed}
 var _pass_frames := {} # shot -> frames with timestamps
 var _compiled_last := -1
 var _cam_last: Camera3D
+var _cut_images: Array = [] # frames after a cut to save
+var _cut_frame := -1
+var _cut_shot := ""
+var _cut_count := 0
 var _cam_pos_last := Vector3.ZERO
 const _COMPILE_INFOS := [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS,
 		RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE,
@@ -48,6 +54,9 @@ func _initialize() -> void:
 			_skip = int(a.get_slice("=", 1))
 		elif a == "--passes=1":
 			_passes = true
+		elif a.begins_with("--cut_images="):
+			for n in a.get_slice("=", 1).split(","):
+				_cut_images.append(int(n))
 		elif a.begins_with("--set="):
 			var kv := a.substr(6)
 			var value = str_to_var(kv.get_slice("=", 1))
@@ -88,6 +97,14 @@ func _on_frame() -> void:
 		cut = cam != _cam_last or pos.distance_to(_cam_pos_last) > 1.5
 		_cam_last = cam
 		_cam_pos_last = pos
+	if cut and _frame > 0:
+		_cut_frame = _frame
+		_cut_shot = shot_name
+		_cut_count += 1
+	if not _cut_images.is_empty() and _cut_frame >= 0 and _cut_images.has(_frame - _cut_frame):
+		var img := root.get_texture().get_image()
+		if img:
+			img.save_png(_out.path_join("cut%02d_%s_%d.png" % [_cut_count, _cut_shot, _frame - _cut_frame]))
 	var top := []
 	if _passes and _frame >= _skip:
 		var rd := RenderingServer.get_rendering_device()
