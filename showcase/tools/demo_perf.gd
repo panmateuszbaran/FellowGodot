@@ -8,7 +8,7 @@ extends SceneTree
 ##
 ##   godot --path showcase --resolution 1920x1080 --disable-vsync -s res://tools/demo_perf.gd -- --out=<dir> \
 ##       [--demo_from=<shot>] [--demo_only=<shot>] [--set=<setting>=<value>]... [--skip=60] [--frames=<n>]
-##       [--warmer_view=<px>]
+##       [--warmer_view=<px>] [--stats_dump=<shot>]
 ##
 ## (--set: a project setting for this run, as play_look.gd's. --skip: the first frames left out of the statistics, the
 ## scene's own start.)
@@ -38,6 +38,10 @@ var _done := false
 var _passes := false
 var _max_frames := 0 # --frames=N: quit after N frames (0: at the demo's end)
 var _warmer_view := 0 # --warmer_view=N: the scene's FellowPipelineWarmer3D's view_size (0: the scene's)
+var _dump_shot := "" # --stats_dump=<shot>: FellowEngine's statistics written around that shot's start
+var _dump_from := -1
+var _dumps := {}
+var _prev_stats := {}
 var _pass_sum := {} # shot -> {pass name -> ms summed}
 var _pass_frames := {} # shot -> frames with timestamps
 var _compiled_last := -1
@@ -64,6 +68,8 @@ func _initialize() -> void:
 			_max_frames = int(a.get_slice("=", 1))
 		elif a.begins_with("--warmer_view="):
 			_warmer_view = int(a.get_slice("=", 1))
+		elif a.begins_with("--stats_dump="):
+			_dump_shot = a.get_slice("=", 1)
 		elif a.begins_with("--cut_images="):
 			for n in a.get_slice("=", 1).split(","):
 				_cut_images.append(int(n))
@@ -148,6 +154,14 @@ func _on_frame() -> void:
 	if RenderingServer.has_method("fellow_get_stats"):
 		var st: Dictionary = RenderingServer.call("fellow_get_stats")
 		vsm_pages = int(st.get("shadows_virtual_resident_pages", 0))
+		if _dump_shot != "":
+			# --stats_dump: the statistics of the frame before the shot and of its first four frames.
+			if shot_name == _dump_shot and _dump_from < 0:
+				_dump_from = _frame
+				_dumps["before"] = _prev_stats
+			if _dump_from >= 0 and _frame - _dump_from < 4:
+				_dumps["+%d" % (_frame - _dump_from)] = st
+			_prev_stats = st
 		var u := int(st.get("pipeline_ubershader_draws", 0))
 		var fb := int(st.get("pipeline_fallback_draws", 0))
 		uber = u - _uber_last if _uber_last >= 0 else 0
@@ -234,4 +248,8 @@ func _finalize() -> void:
 		var st: Dictionary = RenderingServer.call("fellow_get_stats")
 		summary["sdfgi_cascades_deferred"] = int(st.get("sdfgi_cascades_deferred", 0))
 		print("demo_perf: SDFGI cascades left for a later frame: %d" % summary["sdfgi_cascades_deferred"])
+	if not _dumps.is_empty():
+		var df := FileAccess.open(_out.path_join("stats_dump.json"), FileAccess.WRITE)
+		if df:
+			df.store_string(JSON.stringify(_dumps, " "))
 	print("DEMO_PERF " + JSON.stringify(summary))
