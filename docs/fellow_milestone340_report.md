@@ -47,9 +47,15 @@ Without leaks both rooms' first bounce falls short — the lit room's too, whose
 floor through the window. The light SDFGI's cells hold where the sun falls through an opening of a few cells (their
 direct light, shadowed cell by cell) is the next suspect, before the bounces after it.
 
+Tried (not kept, the code on `wip/m341`): SDFGI's direct light pass dims a cell's light by the nearest its shadow ray
+passes to a surface — suspected of dimming the sun's patch by the cell's own floor. It does not: that factor applies only
+to a ray that hits (a shadowed cell, which gets no light anyway). Counting it only past the ray's first two cells, or not
+at all, gave pictures bit for bit the same.
+
 ## Next
 
-1. The first bounce in a room lit through a window (the shell 40 cm: −0.30 stops, the doorway room behind it −1.03):
-   SDFGI's cells' direct light at the sun's patch.
+1. The first bounce in a room lit through a window (the shell 40 cm: −0.30 stops, the doorway room behind it −1.03),
+   which the open views do not show (GI Lab outside: 0.00): the gather's rays in a small room (their surface bias
+   near the floor and walls, the screen probes' spacing) before the cells' light.
 2. On the RTX: the option's cost and the showcase's osteria against the path tracer, before the showcase uses it.
 3. SDFGI's own probes' rays (without the screen gather) lit the same way.
