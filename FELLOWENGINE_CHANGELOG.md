@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 340 — a room behind thin walls, lit cell by cell (2026-12-07)
+
+- Decision 0497 (option): `sdfgi/hit_light_per_cell` — a screen gather's ray that ends in SDFGI's field is lit from
+  the eight cells around its hit, each its own light towards the face the ray sees, then interpolated. Read through
+  the hardware's filter apart and multiplied, a wall's sunlit outside cell lent its light to the dark inside cell's
+  faces (walls thinner than two cells: 40 cm in the first cascade). Lavapipe against the path tracer, with decisions
+  0480 and 0483 and the bounce feedback 1.0: GI Rooms' room lit only through a doorway +1.52 → +0.35 stops, GI Rooms'
+  mean error 0.80 → 0.43, GI Lab 0.15 → 0.13, GI Arcade 0.27 → 0.28.
+- FellowBench GI Rooms: `--room_wall` thickens the rooms' shell outwards (the room through the doorway −1.26 stops
+  with 40 cm: its light through the doorway falls short — the next thing to look at).
+
 ## Milestone 339 — a first start's pipeline order, measured without a GPU (2026-12-07)
 
 - Rejected: decision 0496, the speculative ubershader compilations Godot queues as a scene loads held back and

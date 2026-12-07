@@ -6500,6 +6500,9 @@ void RenderForwardClustered::_fellow_screen_gather(RenderDataRD *p_render_data, 
 		params.energy = environment_get_sdfgi_energy(p_render_data->environment);
 		params.normal_bias = environment_get_sdfgi_normal_bias(p_render_data->environment);
 		params.hit_face = Fellow::sdfgi_hit_face(); // milestone 331 (decision 0483)
+		if (Fellow::enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/sdfgi/hit_light_per_cell")) {
+			params.hit_face += 4; // milestone 339 (decision 0497): the hit's light from each cell's own light and faces
+		}
 		params.surface_bias = Fellow::sdfgi_trace_surface_bias();
 	}
 	params.radiance = lighting.radiance;

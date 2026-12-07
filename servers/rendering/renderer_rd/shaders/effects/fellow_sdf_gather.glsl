@@ -228,6 +228,29 @@ float radical_inverse(uint p_bits) {
 #if !defined(FELLOW_TRACE_RT)
 // The radiance a ray from p_origin (world) brings: the voxel it reaches through SDFGI's cascades, or the ambient light;
 // r_t how far (world, m) it went (1e9: nothing hit), r_cell the size of a cell where it ended (m).
+// Milestone 339 (decision 0497, sdfgi/hit_light_per_cell): a cell's light towards n, interpolated between the eight
+// cells around p_uvw from each one's own light and faces. The light and the faces' weights interpolated apart and then
+// multiplied — the hardware's filtering — mix a wall's sunlit outside cell's light with its dark inside cell's weights
+// (all on the inside face): beside a wall thinner than two cells a ray from inside took the outside's light.
+vec3 cell_light_toward(int p_cascade, vec3 p_uvw, vec3 p_n) {
+	const ivec3 grid = ivec3(params.sdf.x);
+	vec3 t = p_uvw * vec3(grid) - 0.5;
+	ivec3 c0 = ivec3(floor(t));
+	vec3 f = t - vec3(c0);
+	vec3 light = vec3(0.0);
+	for (int i = 0; i < 8; i++) {
+		ivec3 o = ivec3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
+		ivec3 c = clamp(c0 + o, ivec3(0), grid - 1);
+		vec3 w3 = mix(1.0 - f, f, vec3(o));
+		float w = w3.x * w3.y * w3.z;
+		vec3 voxel = texelFetch(sampler3D(light_cascades[p_cascade], linear_sampler), c, 0).rgb;
+		vec4 a0 = texelFetch(sampler3D(aniso0_cascades[p_cascade], linear_sampler), c, 0);
+		vec3 a1 = vec3(a0.a, texelFetch(sampler3D(aniso1_cascades[p_cascade], linear_sampler), c, 0).rg);
+		light += w * voxel * (dot(max(vec3(0.0), p_n * a0.rgb), vec3(1.0)) + dot(max(vec3(0.0), -p_n * a1), vec3(1.0)));
+	}
+	return light;
+}
+
 vec3 trace(vec3 p_origin, vec3 p_dir, out float r_t, out float r_cell) {
 	const float y_mult = params.sdf.z;
 	const vec3 grid = vec3(params.sdf.x);
@@ -287,15 +310,21 @@ vec3 trace(vec3 p_origin, vec3 p_dir, out float r_t, out float r_cell) {
 			// Milestone 331 (decision 0483, sdfgi/hit_face): beside a wall thinner than a cell the field's gradient often
 			// points to the wall's far side, and the ray took the light of the face it cannot see (a corridor of 10 cm walls
 			// lit from outside).
-			if (params.screen_trace.w > 1.5) {
+			const bool per_cell = params.screen_trace.w > 3.5; // decision 0497 (the face mode + 4)
+			const float face_mode = per_cell ? params.screen_trace.w - 4.0 : params.screen_trace.w;
+			if (face_mode > 1.5) {
 				n = -ray_dir;
-			} else if (params.screen_trace.w > 0.5 && dot(n, ray_dir) > 0.0) {
+			} else if (face_mode > 0.5 && dot(n, ray_dir) > 0.0) {
 				n = -n; // (the near side's face, by the gradient's own weights)
 			}
-			vec3 voxel = texture(sampler3D(light_cascades[j], linear_sampler), uvw).rgb;
-			vec4 a0 = texture(sampler3D(aniso0_cascades[j], linear_sampler), uvw);
-			vec3 a1 = vec3(a0.a, texture(sampler3D(aniso1_cascades[j], linear_sampler), uvw).rg);
-			light = voxel * (dot(max(vec3(0.0), n * a0.rgb), vec3(1.0)) + dot(max(vec3(0.0), -n * a1), vec3(1.0)));
+			if (per_cell) {
+				light = cell_light_toward(j, uvw, n);
+			} else {
+				vec3 voxel = texture(sampler3D(light_cascades[j], linear_sampler), uvw).rgb;
+				vec4 a0 = texture(sampler3D(aniso0_cascades[j], linear_sampler), uvw);
+				vec3 a1 = vec3(a0.a, texture(sampler3D(aniso1_cascades[j], linear_sampler), uvw).rg);
+				light = voxel * (dot(max(vec3(0.0), n * a0.rgb), vec3(1.0)) + dot(max(vec3(0.0), -n * a1), vec3(1.0)));
+			}
 		}
 	}
 	return light * params.light.x;
@@ -376,10 +405,14 @@ vec3 voxel_light_at(vec3 p_world, vec3 p_n) {
 	vec3 light = vec3(0.0);
 	for (int j = 0; j < cascade_count; j++) {
 		if (j == c) { // (the same texture for every invocation that reads one)
-			vec3 voxel = texture(sampler3D(light_cascades[j], linear_sampler), uvw).rgb;
-			vec4 a0 = texture(sampler3D(aniso0_cascades[j], linear_sampler), uvw);
-			vec3 a1 = vec3(a0.a, texture(sampler3D(aniso1_cascades[j], linear_sampler), uvw).rg);
-			light = voxel * (dot(max(vec3(0.0), ns * a0.rgb), vec3(1.0)) + dot(max(vec3(0.0), -ns * a1), vec3(1.0)));
+			if (params.screen_trace.w > 3.5) {
+				light = cell_light_toward(j, uvw, ns); // decision 0497
+			} else {
+				vec3 voxel = texture(sampler3D(light_cascades[j], linear_sampler), uvw).rgb;
+				vec4 a0 = texture(sampler3D(aniso0_cascades[j], linear_sampler), uvw);
+				vec3 a1 = vec3(a0.a, texture(sampler3D(aniso1_cascades[j], linear_sampler), uvw).rg);
+				light = voxel * (dot(max(vec3(0.0), ns * a0.rgb), vec3(1.0)) + dot(max(vec3(0.0), -ns * a1), vec3(1.0)));
+			}
 		}
 	}
 	return light * params.light.x;
