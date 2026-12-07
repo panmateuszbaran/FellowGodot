@@ -490,10 +490,14 @@ func _player() -> void:
 	vis.add_child(halo)
 	lamp_light = OmniLight3D.new()
 	lamp_light.light_color = Color(1.0, 0.65, 0.3)
-	lamp_light.omni_range = 14.0
-	lamp_light.omni_attenuation = 1.4
+	lamp_light.omni_range = 13.0
+	lamp_light.omni_attenuation = 1.0
 	lamp_light.shadow_enabled = true
+	lamp_light.shadow_caster_mask = 1 # the player's own meshes (layer 2) cast the moon's shadow, not the lantern's
 	lamp_light.position = Vector3(0.42, 0.9, 0.15)
+	for m in vis.get_children():
+		if m is GeometryInstance3D:
+			m.layers = 2
 	vis.add_child(lamp_light)
 	add_child(player)
 	cam = Camera3D.new()
@@ -556,7 +560,8 @@ func _fireflies() -> void:
 	pm.scale_min = 0.6
 	pm.scale_max = 1.2
 	sparks.process_material = pm
-	var spark := _glow(Color(1.0, 0.85, 0.4), 0.35, 1.6)
+	var spark := _glow(Color(1.0, 0.85, 0.4), 0.14, 2.0)
+	(spark.material_override as StandardMaterial3D).billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	sparks.draw_pass_1 = spark.mesh
 	sparks.material_override = spark.material_override
 	spark.free()
@@ -869,7 +874,7 @@ func _animate(dt: float) -> void:
 			(w.motes[i] as Node3D).position = Vector3(cos(w.t * 3 + i * 2.1) * 0.7, sin(w.t * 4 + i) * 0.3, sin(w.t * 3 + i * 2.1) * 0.7)
 	var lv := maxf(lamp, 0.0) / 100.0
 	var now := Time.get_ticks_msec()
-	lamp_light.light_energy = (0.4 + 1.6 * lv) * (0.93 + sin(now * 0.013) * 0.04 + sin(now * 0.031) * 0.03)
+	lamp_light.light_energy = (0.8 + 3.2 * lv) * (0.93 + sin(now * 0.013) * 0.04 + sin(now * 0.031) * 0.03)
 	(lamp_mesh.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.55 + 0.25 * lv, 0.25 * lv)
 	_camera(dt)
 
