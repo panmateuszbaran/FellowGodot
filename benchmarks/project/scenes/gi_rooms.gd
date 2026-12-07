@@ -55,21 +55,24 @@ func build(p_args: Dictionary) -> void:
 
 	_box("ground", Vector3(-40, -0.2, -40), Vector3(40, 0.0, 40))
 
-	# The two rooms: inside y 0..2.6, z 0..3; the first x 0..2.5, the second x 2.6..5.1 (the partition x 2.5..2.6).
-	_box("floor", Vector3(-0.15, 0.0, -0.15), Vector3(5.25, 0.02, 3.15)) # the floor
-	_box("white", Vector3(-0.15, 2.6, -0.15), Vector3(5.25, 2.75, 3.15)) # the ceiling slab
-	_box("white", Vector3(-0.15, 0.0, -0.15), Vector3(5.25, 2.6, 0.0)) # the back wall
-	_box("red", Vector3(-0.15, 0.0, 0.0), Vector3(0.0, 2.6, 3.0)) # the first room's left wall
-	_box("white", Vector3(5.1, 0.0, 0.0), Vector3(5.25, 2.6, 3.0)) # the second room's right wall
+	# The two rooms: inside y 0..2.6, z 0..3; the first x 0..2.5, the second x 2.6..5.1 (the partition x 2.5..2.6). The
+	# exterior walls and the ceiling slab 15 cm (--room_wall=<m> thickens them outwards, the insides the same: milestone
+	# 339's check of what the rooms' thin shell lets through).
+	var rw := float(args.get("room_wall", "0.15"))
+	_box("floor", Vector3(-rw, 0.0, -rw), Vector3(5.1 + rw, 0.02, 3.0 + rw)) # the floor
+	_box("white", Vector3(-rw, 2.6, -rw), Vector3(5.1 + rw, 2.6 + rw, 3.0 + rw)) # the ceiling slab
+	_box("white", Vector3(-rw, 0.0, -rw), Vector3(5.1 + rw, 2.6, 0.0)) # the back wall
+	_box("red", Vector3(-rw, 0.0, 0.0), Vector3(0.0, 2.6, 3.0)) # the first room's left wall
+	_box("white", Vector3(5.1, 0.0, 0.0), Vector3(5.1 + rw, 2.6, 3.0)) # the second room's right wall
 	# The partition, with a doorway (z 0.3..1.2, y 0..2.0) at its back.
 	_box("white", Vector3(2.5, 0.0, 0.0), Vector3(2.6, 2.6, 0.3))
 	_box("white", Vector3(2.5, 2.0, 0.3), Vector3(2.6, 2.6, 1.2))
 	_box("white", Vector3(2.5, 0.0, 1.2), Vector3(2.6, 2.6, 3.0))
 	# The front wall (z 3..3.15): the first room's window (x 0.6..1.9, y 0.9..2.1); the second room's, none.
-	_box("white", Vector3(-0.15, 0.0, 3.0), Vector3(0.6, 2.6, 3.15))
-	_box("white", Vector3(0.6, 0.0, 3.0), Vector3(1.9, 0.9, 3.15))
-	_box("white", Vector3(0.6, 2.1, 3.0), Vector3(1.9, 2.6, 3.15))
-	_box("white", Vector3(1.9, 0.0, 3.0), Vector3(5.25, 2.6, 3.15))
+	_box("white", Vector3(-rw, 0.0, 3.0), Vector3(0.6, 2.6, 3.0 + rw))
+	_box("white", Vector3(0.6, 0.0, 3.0), Vector3(1.9, 0.9, 3.0 + rw))
+	_box("white", Vector3(0.6, 2.1, 3.0), Vector3(1.9, 2.6, 3.0 + rw))
+	_box("white", Vector3(1.9, 0.0, 3.0), Vector3(5.1 + rw, 2.6, 3.0 + rw))
 
 	# The closet: inside x 8.05..9.55, y 0..2.2, z 0.05..1.55; boards 5 cm.
 	_box("white", Vector3(8.0, 2.2, 0.0), Vector3(9.6, 2.25, 1.6)) # roof
