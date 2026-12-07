@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 341 — the first bounce indoors, four ways tried (2026-12-07)
+
+- Rejected: decision 0498. Without the shell's leak GI Rooms' rooms' first bounce falls short of the path tracer's
+  (the doorway room −1.03 stops, the lit room −0.30). Tried: the direct light's shadow softness (it applies only to
+  shadowed rays: no effect), rays passing edges (none), a hit's light among the surface cells only and rays at shallow
+  angles going on within the field's bias (each a few hundredths, the sixteen bounces' error a little worse). A smaller
+  surface bias brightens the room through its 10 cm partition, not the doorway.
+
 ## Milestone 340 — a room behind thin walls, lit cell by cell (2026-12-07)
 
 - Decision 0497 (option): `sdfgi/hit_light_per_cell` — a screen gather's ray that ends in SDFGI's field is lit from
