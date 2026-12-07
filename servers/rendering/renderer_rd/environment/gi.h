@@ -699,6 +699,7 @@ public:
 		uint32_t fellow_stale = 0;
 		uint32_t fellow_frames_since_refresh = 0;
 		uint64_t fellow_voxelized_frame[SDFGI::MAX_CASCADES] = {}; // each cascade's last whole voxelization
+		uint32_t fellow_cascades_waiting = 0; // decision 0485: cascades left where they were last frame (taken first)
 		void fellow_note_changes(const AABB *p_boxes, const uint64_t *p_frames, uint32_t p_count, bool p_all);
 
 		virtual void configure(RenderSceneBuffersRD *p_render_buffers) override {}

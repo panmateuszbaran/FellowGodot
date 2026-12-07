@@ -55,7 +55,7 @@
 			After the six directions, also draws a copy of each distinct mesh and material set (and kind of instance: MultiMesh format, shadow casting, GI mode, layers, transparency) that the world's visible [MeshInstance3D], [MultiMeshInstance3D] and [FellowTerrain3D] foliage hold, 36 to a page, for [member frames_per_view] frames a page (at most 576). The copies are placed 4 km above the camera and given a visibility range of 40 m: no other camera draws them, nor their shadows. They are lit by the scene's directional lights and none of its positional lights. Hidden nodes are left out (one may not be ready to draw: its material's textures made when it is shown) unless they have the metadata [code]_fellow_shelf[/code] (a [FellowBurnable3D]'s ash heap, hidden until its first ash, has it), and skinned meshes. Off: only the six directions.
 		</member>
 		<member name="view_size" type="int" setter="set_view_size" getter="get_view_size" default="128">
-			The side of the internal viewport in pixels. The pipelines do not depend on it; a small one costs the warm-up little.
+			The side of the internal viewport in pixels. The pipelines do not depend on it; a small one costs the warm-up little. With the virtual shadow maps on ([code]rendering/fellow/shadows/virtual/enabled[/code]), which a view under 320 × 240 pixels does not use (and whose pipelines differ from those without them), the viewport is at least √(320 × 240) divided by the game's 3D scale, plus 8 pixels, a side (286 at scale 1), whatever this says.
 		</member>
 	</members>
 	<signals>

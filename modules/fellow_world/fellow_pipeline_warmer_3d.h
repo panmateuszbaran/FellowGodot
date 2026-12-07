@@ -98,6 +98,7 @@ class FellowPipelineWarmer3D : public Node3D {
 	Vector3 shelf_origin;
 
 	static int64_t _pipeline_count();
+	int _view_side(const Viewport *p_target) const; // decision 0486: large enough for the virtual shadow maps' views
 	void _setup_view(int p_view);
 	void _build_shelf(Node *p_root);
 	bool _item_state(const ShelfItem &p_item, Ref<Mesh> &r_mesh, Vector<Ref<Material>> &r_surfaces, Ref<Material> &r_override, Ref<Material> &r_overlay) const;

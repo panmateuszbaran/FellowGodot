@@ -4024,6 +4024,9 @@
 		<member name="rendering/fellow/sdfgi/trace_surface_bias" type="float" setter="" getter="" default="1.0">
 			The screen gather's rays hit a surface this many cells short of the distance SDFGI's field stores (SDFGI's own rays: 1 cell, which thickens every surface by a cell of its cascade; 0.5 puts the hits on the voxels' faces).
 		</member>
+		<member name="rendering/fellow/sdfgi/voxelized_cascades_per_frame" type="int" setter="" getter="" default="0">
+			At most this many of SDFGI's cascades are voxelized in a frame, whole or by a scroll's slabs (0: all, stock's). A camera cut or a teleport moves every cascade at once — the finest too far to scroll, the coarser by slabs — and each costs its voxelization, its distance field (a jump flood over the whole cascade) and its occlusion: in the rooftops' demo on an RTX 5070 Ti Laptop GPU one frame of 25-35 ms two frames after each cut. With 1 the cascades move one a frame: those left waiting the frame before first, then the finest; the others keep their place (their volume and their light consistent) for a frame or more and then move by the whole distance. A cascade left waiting is taken the next frame before any other, so none waits for ever while the camera moves fast. The demo: frames over 25 ms 16-27 → 5-7 a run, the 99.9th percentile 31-43 → 22-23 ms, the median unchanged; the coarser cascades' light one to three frames late after a cut. RenderingServer.fellow_get_stats() counts the cascades left for a later frame (sdfgi_cascades_deferred). Read every frame. Decision 0485.
+		</member>
 		<member name="rendering/fellow/shading/absent_features_specialized" type="int" setter="" getter="" default="63">
 			The colour passes compiled without the decal, probe, directional, omni, spot and positional shadow code the frame cannot run (bits per feature; 63: all): GPU 5-9 % faster. Exact: the same image or results as stock Godot. Decision 0057.
 		</member>

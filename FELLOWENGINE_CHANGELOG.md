@@ -9,6 +9,27 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 333 — the demo's frame pacing (2026-12-07)
+
+- `showcase/tools/demo_perf.gd`: the rooftops' demo played through at the real frame rate, every frame's GPU, render
+  CPU and wall-clock times with its shot, the pipelines compiled, the camera's cuts, the draws with the ubershader, the
+  main thread's process and physics times, video memory, and (`--passes=1`) each pass's time; per shot the median,
+  p95, p99, worst and the hitches. On the RTX at 1080p the demo's median frame was 9.6-10.2 ms, its p99.9 31-43 ms: a
+  frame of 25-35 ms two frames after each of its 17 cuts, and 144-167 ms at the reference shot's start.
+- Decision 0485 (an option, 0 by default; the showcase uses 1): `sdfgi/voxelized_cascades_per_frame` — a camera cut's
+  SDFGI cascades voxelized one a frame (whole or by slabs) instead of all in one frame. The cuts' worst GPU frame 28-29
+  → 16-17 ms, frames over 25 ms 16-27 → 5-7 a run, the p99.9 31-43 → 22-23 ms; the median unchanged, a cut's coarse
+  cascades' light one to three frames late.
+- Decision 0486 (a fix): `FellowPipelineWarmer3D`'s view large enough for the virtual shadow maps (none under 320 × 240):
+  its 128-pixel view had compiled only pipelines without them, none of the game's. The reference shot's first frames'
+  GPU time 61-78 → 17-19 ms, the establishing shot's draws with the ubershader a quarter fewer.
+- Decision 0487: the showcase without autotune — its evaluations' bursts of pipelines and the ubershader's frames after
+  them were the demo's remaining hitches past the start (frames over 33 ms 7-10 → 4-5 a run, no measurable loss).
+- Decision 0484 (rejected, reverted): SDFGI's probes four cells apart instead of eight — GI Rooms 0.80 → 0.77 stops off
+  a pixel against the path tracer, nothing in the room the change was for, the osteria's frame 9.5 → 28 ms on the RTX.
+- Found, not fixed: the reference camera's switch (270 MB allocated, the GPU 70 ms outside the frame's passes); in a
+  player's first run, pipeline compilations taking every worker thread while the physics step waits for one.
+
 ## Milestone 332 — the showcase with SDFGI's leaks closed (2026-12-06)
 
 - The owner's yes to decision 0483's three together: the showcase's project turns on `sdfgi/bounce_probe_visibility`

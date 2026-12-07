@@ -33,6 +33,8 @@
 #include "fellow_terrain_3d.h"
 
 #include "core/config/engine.h"
+#include "core/config/project_settings.h"
+#include "core/math/math_funcs.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
 #include "core/os/os.h"
@@ -61,6 +63,20 @@ int64_t FellowPipelineWarmer3D::_pipeline_count() {
 			int64_t(rs->get_rendering_info(RSE::RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION));
 }
 
+// Decision 0486: the sun's virtual shadow map (rendering/fellow/shadows/virtual/enabled) and the spot lights' are not
+// used in a view whose internal size is under 320 x 240 pixels (the editor's previews), and their pipelines differ from
+// those without them: in a smaller warm-up view the warmer compiled the pipelines the game's view does not ask for (the
+// rooftops' reference shot: 22 new pipelines, two frames drawn with the ubershader, its opaque pass 49 ms). With virtual
+// shadows on, the view is made large enough for them at the game's 3D scale.
+int FellowPipelineWarmer3D::_view_side(const Viewport *p_target) const {
+	int side = view_size;
+	if (bool(GLOBAL_GET("rendering/fellow/enabled")) && bool(GLOBAL_GET("rendering/fellow/shadows/virtual/enabled"))) {
+		const float scale = CLAMP(p_target->get_scaling_3d_scale(), 0.25f, 2.0f);
+		side = MAX(side, int(Math::ceil(Math::sqrt(320.0f * 240.0f) / scale)) + 8);
+	}
+	return side;
+}
+
 void FellowPipelineWarmer3D::start() {
 	ERR_FAIL_COND_MSG(!is_inside_tree(), "FellowPipelineWarmer3D.start(): the node is not in the tree.");
 	if (running || Engine::get_singleton()->is_editor_hint()) {
@@ -72,7 +88,7 @@ void FellowPipelineWarmer3D::start() {
 	// frame asks for (anti-aliasing and the motion vectors TAA and the upscalers need, MSAA, the shadow atlas, HDR).
 	viewport = memnew(SubViewport);
 	viewport->set_name("FellowPipelineWarmup");
-	viewport->set_size(Size2i(view_size, view_size));
+	viewport->set_size(Size2i(_view_side(target), _view_side(target)));
 	viewport->set_update_mode(SubViewport::UPDATE_ALWAYS);
 	viewport->set_use_own_world_3d(false);
 	viewport->set_world_3d(target->find_world_3d());

@@ -145,10 +145,11 @@ void Fellow::register_settings() {
 	GLOBAL_DEF_RST("rendering/fellow/sdfgi/precise", true); // decision 0440: SDFGI without what Vulkan leaves to the driver: its distance field in 16 bits (an 8-bit one filtered at 8 bits self-shadowed sunlit walls), an unlit cell's anisotropy 0 (not 0 / 0)
 	GLOBAL_DEF_RST("rendering/fellow/sdfgi/exact_probe_light", true); // decision 0441: SDFGI's probes' light at the scale of Godot's sky light (stock multiplied their spherical harmonics by 4 where pi is right: 27 % too bright)
 	GLOBAL_DEF("rendering/fellow/sdfgi/bounce_probe_visibility", false); // decision 0480: a cell's bounce light only from the probes it sees through the distance field (small rooms with thin walls)
-	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/sdfgi/bounce_probe_visibility_share", PROPERTY_HINT_RANGE, "0,1,0.01"), 0.5);
-	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/sdfgi/hit_face", PROPERTY_HINT_ENUM, "Gradient,Gradient Facing The Ray,Towards The Ray"), 0); // decision 0483: which face of the cell a ray of SDFGI's probes or of the screen gather hits lights it // decision 0480: a face seeing less than this share of its probes' weight takes that share of their light
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/sdfgi/bounce_probe_visibility_share", PROPERTY_HINT_RANGE, "0,1,0.01"), 0.5); // decision 0480: a face seeing less than this share of its probes' weight takes that share of their light
+	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/sdfgi/hit_face", PROPERTY_HINT_ENUM, "Gradient,Gradient Facing The Ray,Towards The Ray"), 0); // decision 0483: which face of the cell a ray of SDFGI's probes or of the screen gather hits lights it
 	GLOBAL_DEF_RST("rendering/fellow/sdfgi/skip_embedded_probes", true); // decision 0447: the gather weighs a probe inside a solid (a wall, a slab) as an occluded one: it sees both sides, a room lit from outside
 	GLOBAL_DEF("rendering/fellow/sdfgi/follow_changes", false); // decision 0397: cascades voxelized again where static GI geometry or its materials changed
+	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/sdfgi/voxelized_cascades_per_frame", PROPERTY_HINT_RANGE, "0,8,1"), 0); // decision 0485: at most this many cascades voxelized (whole or a scroll's slabs) a frame — a camera cut moves them all at once —, those left waiting first, then the finest (0: all at once, stock)
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/sdfgi/follow_interval", PROPERTY_HINT_RANGE, "1,120,1"), 8); // frames between two cascades' refreshes
 	GLOBAL_DEF("rendering/fellow/sdfgi/screen_gather_persistent", true); // a probe keeps its point and its history while that point stays in view in its tile (milestone 168)
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/sdfgi/screen_gather_pixel_history", PROPERTY_HINT_RANGE, "1,32,1"), 8); // frames a pixel's gathered light is averaged over where its surface point stays in view, followed by the camera's motion (1: none; milestone 191)
@@ -800,6 +801,7 @@ Dictionary Fellow::get_stats_dictionary() {
 		d["shadows_depth_fit_far_mm"] = Fellow::depth_fit_stats().last_far_mm.get();
 		d["sdfgi_follow_changes"] = Fellow::sdfgi_follow_stats().changes.get(); // decision 0397
 		d["sdfgi_follow_refreshes"] = Fellow::sdfgi_follow_stats().refreshes.get();
+		d["sdfgi_cascades_deferred"] = Fellow::sdfgi_follow_stats().cascades_deferred.get(); // decision 0485
 		d["shadows_virtual_resident_pages"] = Fellow::vsm_stats().resident.get(); // decision 0396
 		d["shadows_virtual_drawn_pages"] = Fellow::vsm_stats().drawn.get();
 		d["shadows_virtual_passes"] = Fellow::vsm_stats().passes.get();

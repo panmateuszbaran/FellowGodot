@@ -1348,6 +1348,13 @@ void GI::SDFGI::update(RID p_env, const Vector3 &p_world_position) {
 
 	int32_t drag_margin = (cascade_size / SDFGI::PROBE_DIVISOR) / 2;
 
+	// FellowEngine (decision 0485): the cascades' places before this frame's scroll, kept for those left for later.
+	const int fellow_cascades_max = Fellow::sdfgi_voxelized_cascades_per_frame();
+	Vector3i fellow_prev_position[SDFGI::MAX_CASCADES];
+	for (uint32_t i = 0; i < cascades.size(); i++) {
+		fellow_prev_position[i] = cascades[i].position;
+	}
+
 	for (SDFGI::Cascade &cascade : cascades) {
 		cascade.dirty_regions = Vector3i();
 
@@ -1392,6 +1399,46 @@ void GI::SDFGI::update(RID p_env, const Vector3 &p_world_position) {
 				//more than half the volume is dirty, make all dirty so its only rendered once
 				cascade.dirty_regions = SDFGI::Cascade::DIRTY_ALL;
 			}
+		}
+	}
+
+	// FellowEngine (decision 0485): a camera cut moves every cascade at once — the finest too far to scroll (voxelized
+	// whole), the coarser by slabs — and stock voxelizes them all in that frame (the rooftops' cuts: Render SDFGI 7-12 ms
+	// and SDFGI Occlusion 3-5 ms in one frame). At most voxelized_cascades_per_frame cascades are, those left waiting last
+	// frame first, then the finest; the others stay where they were (their volume and their light, consistent) and move
+	// in a later frame. A cascade left waiting is taken the next frame before any other, so that none waits for ever
+	// while the camera moves fast.
+	if (fellow_cascades_max > 0) {
+		uint32_t wanted = 0;
+		int wanted_count = 0;
+		for (uint32_t i = 0; i < cascades.size(); i++) {
+			if (cascades[i].dirty_regions != Vector3i()) {
+				wanted |= 1u << i;
+				wanted_count++;
+			}
+		}
+		if (wanted_count > fellow_cascades_max) {
+			uint32_t taken = 0;
+			int count = 0;
+			for (int pass = 0; pass < 2; pass++) {
+				const uint32_t candidates = pass == 0 ? (wanted & fellow_cascades_waiting) : (wanted & ~fellow_cascades_waiting);
+				for (uint32_t i = 0; i < cascades.size() && count < fellow_cascades_max; i++) {
+					if (candidates & (1u << i)) {
+						taken |= 1u << i;
+						count++;
+					}
+				}
+			}
+			for (uint32_t i = 0; i < cascades.size(); i++) {
+				if ((wanted & (1u << i)) && !(taken & (1u << i))) {
+					cascades[i].position = fellow_prev_position[i];
+					cascades[i].dirty_regions = Vector3i();
+					Fellow::sdfgi_follow_stats().cascades_deferred.increment();
+				}
+			}
+			fellow_cascades_waiting = wanted & ~taken;
+		} else {
+			fellow_cascades_waiting = 0;
 		}
 	}
 

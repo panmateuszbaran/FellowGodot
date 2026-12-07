@@ -48,9 +48,16 @@ inline int sdfgi_follow_interval() {
 	return MAX(1, (int)GLOBAL_GET_CACHED(int, "rendering/fellow/sdfgi/follow_interval"));
 }
 
+// FellowEngine (docs/decisions/0485-sdfgi-cut-spread.md): a camera cut (or a teleport) moves every cascade at once, and
+// stock voxelizes them all (whole or a scroll's slabs) in that frame. At most this many a frame (0: all).
+inline int sdfgi_voxelized_cascades_per_frame() {
+	return enabled() ? MAX(0, (int)GLOBAL_GET_CACHED(int, "rendering/fellow/sdfgi/voxelized_cascades_per_frame")) : 0;
+}
+
 struct SDFGIFollowStats {
 	SafeNumeric<uint64_t> changes; // boxes logged
 	SafeNumeric<uint64_t> refreshes; // cascades voxelized again
+	SafeNumeric<uint64_t> cascades_deferred; // decision 0485: cascades left where they were for a later frame
 };
 
 inline SDFGIFollowStats &sdfgi_follow_stats() {
