@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 338 — a frame that presents nothing draws nothing (2026-12-07)
+
+- Decision 0495 (on; presented frames exact): `frame/skip_unpresented_viewports` — a frame the main loop draws without
+  presenting it (`render_loop_enabled` false, the windows minimized, while the RenderingDevice has freed resources to
+  process) draws no viewport, simulates no GPU particles and renders no probe. Stock drew every viewport then, and a
+  UI with rounded `StyleBoxFlat`s redrawn every frame (a `ProgressBar` whose value changes: their polygons' buffers are
+  freed at each redraw) made it every frame — a minimized game kept its whole rendering cost. lavapipe, Świetliki
+  playing with the render loop disabled: 990 → 38 ms a frame. `benchmarks/tools/lavapipe/render_loop_off.gd` measures it.
+- The agent toolkit's output is UTF-8 on Windows (the MCP server failed there on an em dash); live, play and the MCP
+  server checked on Windows, headless.
+
 ## Milestone 337 — a running game an agent drives (2026-12-07)
 
 - Decision 0494 (tools): `fellow_agent.py live` — a game started once (`live start`, the project's main scene by

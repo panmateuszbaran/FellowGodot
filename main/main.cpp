@@ -5110,13 +5110,21 @@ bool Main::iteration() {
 
 	if (wants_present || has_pending_resources_for_processing) {
 		wants_present |= force_redraw_requested;
+		// FellowEngine (decision 0495): a frame that presents nothing draws no viewport.
+		auto fellow_draw = [&]() {
+			if (wants_present) {
+				RenderingServer::get_singleton()->draw(true, scaled_step); // flush visual commands
+			} else {
+				static_cast<RenderingServerDefault *>(RenderingServer::get_singleton())->fellow_draw_unpresented(scaled_step); // main.cpp makes the only RenderingServer
+			}
+		};
 		if ((!force_redraw_requested) && OS::get_singleton()->is_in_low_processor_usage_mode()) {
 			if (RenderingServer::get_singleton()->has_changed()) {
-				RenderingServer::get_singleton()->draw(wants_present, scaled_step); // flush visual commands
+				fellow_draw();
 				Engine::get_singleton()->increment_frames_drawn();
 			}
 		} else {
-			RenderingServer::get_singleton()->draw(wants_present, scaled_step); // flush visual commands
+			fellow_draw();
 			Engine::get_singleton()->increment_frames_drawn();
 			force_redraw_requested = false;
 		}

@@ -92,7 +92,7 @@ class RenderingServerDefault : public RenderingServer {
 	void _thread_exit();
 	void _thread_loop();
 
-	void _draw(bool p_swap_buffers, double frame_step);
+	void _draw(bool p_swap_buffers, double frame_step, bool p_viewports = true); // FellowEngine: p_viewports (decision 0495)
 	void _run_post_draw_steps();
 	void _init();
 	void _finish();
@@ -1215,6 +1215,9 @@ public:
 	virtual void request_frame_drawn_callback(const Callable &p_callable) override;
 
 	virtual void draw(bool p_present, double frame_step) override;
+	// FellowEngine (decision 0495): the main loop's frame that presents nothing (the render loop disabled, the windows
+	// minimized) but lets the RenderingDevice process what earlier frames freed; stock draws it as draw(false).
+	void fellow_draw_unpresented(double p_frame_step);
 	virtual void sync() override;
 	virtual bool has_changed() const override;
 	virtual void init() override;
