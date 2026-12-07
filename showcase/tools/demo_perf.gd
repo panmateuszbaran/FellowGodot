@@ -212,4 +212,9 @@ func _finalize() -> void:
 			for pname in names.slice(0, 10):
 				parts.append("%s %.2f" % [pname, sums[pname] / _pass_frames[s]])
 			print("demo_perf: passes %-14s %s" % [s, ", ".join(parts)])
+	if RenderingServer.has_method("fellow_get_stats"):
+		# Decision 0485: SDFGI's cascades left for a later frame (sdfgi/voxelized_cascades_per_frame).
+		var st: Dictionary = RenderingServer.call("fellow_get_stats")
+		summary["sdfgi_cascades_deferred"] = int(st.get("sdfgi_cascades_deferred", 0))
+		print("demo_perf: SDFGI cascades left for a later frame: %d" % summary["sdfgi_cascades_deferred"])
 	print("DEMO_PERF " + JSON.stringify(summary))
