@@ -1,17 +1,22 @@
 extends SceneTree
 ## Plays Świetliki with simulated keys: godot --path games/swietliki -s res://tests/play_test.gd [--fixed-fps 20] [-- --shots=<dir>]
 ## Prints one JSON line "PLAY_TEST {...}" with the state after each step; screenshots when a directory is given and the
-## run has a renderer.
+## run has a renderer. With --fast, frames are drawn only around the screenshots (the game runs in between undrawn).
 
 var game: Node
 var shots := ""
 var out := {}
+var fast := false
 
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shots="):
 			shots = a.substr(8)
+		elif a == "--fast":
+			fast = true
+	if fast:
+		RenderingServer.render_loop_enabled = false
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	_run.call_deferred()
@@ -42,8 +47,14 @@ func wait(seconds: float) -> void:
 func shot(name: String) -> void:
 	if shots.is_empty() or DisplayServer.get_name() == "headless":
 		return
+	if fast:
+		RenderingServer.render_loop_enabled = true
+		for i in 6: # let TAA, SDFGI and the glow settle
+			await process_frame
 	await process_frame
 	await RenderingServer.frame_post_draw
+	if fast:
+		RenderingServer.render_loop_enabled = false
 	DirAccess.make_dir_recursive_absolute(shots)
 	root.get_texture().get_image().save_png(shots.path_join(name + ".png"))
 
