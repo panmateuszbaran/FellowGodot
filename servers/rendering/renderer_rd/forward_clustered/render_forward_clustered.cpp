@@ -6503,6 +6503,9 @@ void RenderForwardClustered::_fellow_screen_gather(RenderDataRD *p_render_data, 
 		if (Fellow::enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/sdfgi/hit_light_per_cell")) {
 			params.hit_face += 4; // milestone 339 (decision 0497): the hit's light from each cell's own light and faces
 		}
+		if (Fellow::enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/sdfgi/trace_graze")) {
+			params.hit_face += 8; // milestone 341 (decision 0498): a ray at a shallow angle to a surface goes on within the bias
+		}
 		params.surface_bias = Fellow::sdfgi_trace_surface_bias();
 	}
 	params.radiance = lighting.radiance;

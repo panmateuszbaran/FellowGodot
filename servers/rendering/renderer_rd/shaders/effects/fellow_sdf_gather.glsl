@@ -252,6 +252,7 @@ vec3 cell_light_toward(int p_cascade, vec3 p_uvw, vec3 p_n) {
 }
 
 vec3 trace(vec3 p_origin, vec3 p_dir, out float r_t, out float r_cell) {
+	const bool graze = params.screen_trace.w > 7.5; // decision 0498 (the face mode + 8)
 	const float y_mult = params.sdf.z;
 	const vec3 grid = vec3(params.sdf.x);
 	const vec3 pos_to_uvw = 1.0 / grid;
@@ -277,6 +278,18 @@ vec3 trace(vec3 p_origin, vec3 p_dir, out float r_t, out float r_cell) {
 			uvw = (pos + ray_dir * advance) * pos_to_uvw;
 			float d = texture(sampler3D(sdf_cascades[j], linear_sampler), uvw).r * 255.0 - params.footprint.y;
 			if (d < 0.05) {
+				// Milestone 341 (decision 0498, sdfgi/trace_graze): the field fattens every surface to whole cells, and a
+				// ray at a shallow angle to one stopped where it came within a cell of it — a ray from a wall to the sun's
+				// patch on a floor ended on the floor in front of the patch. Within the bias a ray that is not heading into
+				// the surface (the field ahead falling by less than half a cell over a cell) goes on, down to half the
+				// bias; one heading into it (a thin wall) stops there as before.
+				if (graze && advance > 1.0 && d > 0.55 - params.footprint.y) {
+					float ahead = texture(sampler3D(sdf_cascades[j], linear_sampler), (pos + ray_dir * (advance + 1.0)) * pos_to_uvw).r * 255.0 - params.footprint.y;
+					if (ahead > d - 0.5) {
+						advance += 0.5;
+						continue;
+					}
+				}
 				hit = true;
 				break;
 			}
@@ -310,8 +323,9 @@ vec3 trace(vec3 p_origin, vec3 p_dir, out float r_t, out float r_cell) {
 			// Milestone 331 (decision 0483, sdfgi/hit_face): beside a wall thinner than a cell the field's gradient often
 			// points to the wall's far side, and the ray took the light of the face it cannot see (a corridor of 10 cm walls
 			// lit from outside).
-			const bool per_cell = params.screen_trace.w > 3.5; // decision 0497 (the face mode + 4)
-			const float face_mode = per_cell ? params.screen_trace.w - 4.0 : params.screen_trace.w;
+			const float hf = mod(params.screen_trace.w, 8.0); // (decision 0498: + 8)
+			const bool per_cell = hf > 3.5; // decision 0497 (the face mode + 4)
+			const float face_mode = per_cell ? hf - 4.0 : hf;
 			if (face_mode > 1.5) {
 				n = -ray_dir;
 			} else if (face_mode > 0.5 && dot(n, ray_dir) > 0.0) {
@@ -405,7 +419,7 @@ vec3 voxel_light_at(vec3 p_world, vec3 p_n) {
 	vec3 light = vec3(0.0);
 	for (int j = 0; j < cascade_count; j++) {
 		if (j == c) { // (the same texture for every invocation that reads one)
-			if (params.screen_trace.w > 3.5) {
+			if (mod(params.screen_trace.w, 8.0) > 3.5) {
 				light = cell_light_toward(j, uvw, ns); // decision 0497
 			} else {
 				vec3 voxel = texture(sampler3D(light_cascades[j], linear_sampler), uvw).rgb;
