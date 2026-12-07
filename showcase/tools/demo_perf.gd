@@ -7,7 +7,8 @@ extends SceneTree
 ## frame.
 ##
 ##   godot --path showcase --resolution 1920x1080 --disable-vsync -s res://tools/demo_perf.gd -- --out=<dir> \
-##       [--demo_from=<shot>] [--demo_only=<shot>] [--set=<setting>=<value>]... [--skip=60]
+##       [--demo_from=<shot>] [--demo_only=<shot>] [--set=<setting>=<value>]... [--skip=60] [--frames=<n>]
+##       [--warmer_view=<px>]
 ##
 ## (--set: a project setting for this run, as play_look.gd's. --skip: the first frames left out of the statistics, the
 ## scene's own start.)
@@ -27,13 +28,15 @@ var _skip := 60
 var _demo: Node
 var _vp: RID
 var _frames: Array = [] # [frame, shot, gpu ms, cpu ms, wall ms, pipelines compiled, camera cut, top passes, process ms,
-		# physics ms, video memory MB, ubershader draws, fallback draws]
+		# physics ms, video memory MB, ubershader draws, fallback draws, the sun's virtual shadow pages resident]
 var _uber_last := -1
 var _fallback_last := -1
 var _last_us := 0
 var _frame := 0
 var _done := false
 var _passes := false
+var _max_frames := 0 # --frames=N: quit after N frames (0: at the demo's end)
+var _warmer_view := 0 # --warmer_view=N: the scene's FellowPipelineWarmer3D's view_size (0: the scene's)
 var _pass_sum := {} # shot -> {pass name -> ms summed}
 var _pass_frames := {} # shot -> frames with timestamps
 var _compiled_last := -1
@@ -56,6 +59,10 @@ func _initialize() -> void:
 			_skip = int(a.get_slice("=", 1))
 		elif a == "--passes=1":
 			_passes = true
+		elif a.begins_with("--frames="):
+			_max_frames = int(a.get_slice("=", 1))
+		elif a.begins_with("--warmer_view="):
+			_warmer_view = int(a.get_slice("=", 1))
 		elif a.begins_with("--cut_images="):
 			for n in a.get_slice("=", 1).split(","):
 				_cut_images.append(int(n))
@@ -68,6 +75,9 @@ func _initialize() -> void:
 	if not args.has("--demo"):
 		push_error("demo_perf: pass --demo (and --demo_quit) to play the demo")
 	var sc: Node = (load("res://rooftops/rooftops.tscn") as PackedScene).instantiate()
+	var warmer := sc.get_node_or_null("PipelineWarmer")
+	if warmer and _warmer_view > 0:
+		warmer.set("view_size", _warmer_view)
 	root.add_child(sc)
 	_demo = sc.get_node_or_null("Demo")
 	_vp = root.get_viewport_rid()
@@ -133,19 +143,23 @@ func _on_frame() -> void:
 	# FellowEngine's counts of the draws made with the ubershader or another specialization's pipeline while theirs compiled.
 	var uber := 0
 	var fallback := 0
+	var vsm_pages := 0
 	if RenderingServer.has_method("fellow_get_stats"):
 		var st: Dictionary = RenderingServer.call("fellow_get_stats")
+		vsm_pages = int(st.get("shadows_virtual_resident_pages", 0))
 		var u := int(st.get("pipeline_ubershader_draws", 0))
 		var fb := int(st.get("pipeline_fallback_draws", 0))
 		uber = u - _uber_last if _uber_last >= 0 else 0
 		fallback = fb - _fallback_last if _fallback_last >= 0 else 0
 		_uber_last = u
 		_fallback_last = fb
-	_frames.append([_frame, shot_name, gpu, cpu, wall, new_pipelines, cut, top, proc, phys, vram, uber, fallback])
+	_frames.append([_frame, shot_name, gpu, cpu, wall, new_pipelines, cut, top, proc, phys, vram, uber, fallback, vsm_pages])
 	if _frame >= _skip and wall > 40.0:
 		print("demo_perf: hitch frame %d %s wall %.1f ms GPU %.1f CPU %.1f process %.1f physics %.1f VRAM %.0f MB, pipelines +%d, ubershader draws %d, fallback draws %d%s %s" % [
 				_frame, shot_name, wall, gpu, cpu, proc, phys, vram, new_pipelines, uber, fallback, ", cut" if cut else "", str(top)])
 	_frame += 1
+	if _max_frames > 0 and _frame >= _max_frames:
+		quit()
 
 
 func _pct(p_sorted: Array, p_q: float) -> float:
@@ -183,10 +197,10 @@ func _stats(p_rows: Array) -> Dictionary:
 func _finalize() -> void:
 	var f := FileAccess.open(_out.path_join("frames.csv"), FileAccess.WRITE)
 	if f:
-		f.store_line("frame,shot,gpu_ms,cpu_ms,wall_ms,pipelines,cut,process_ms,physics_ms,vram_mb,ubershader_draws,fallback_draws,top_passes")
+		f.store_line("frame,shot,gpu_ms,cpu_ms,wall_ms,pipelines,cut,process_ms,physics_ms,vram_mb,ubershader_draws,fallback_draws,vsm_pages,top_passes")
 		for r in _frames:
-			f.store_line("%d,%s,%.3f,%.3f,%.3f,%d,%d,%.3f,%.3f,%.0f,%d,%d,%s" % [r[0], r[1], r[2], r[3], r[4], r[5], 1 if r[6] else 0,
-					r[8], r[9], r[10], r[11], r[12], "|".join(PackedStringArray(r[7]))])
+			f.store_line("%d,%s,%.3f,%.3f,%.3f,%d,%d,%.3f,%.3f,%.0f,%d,%d,%d,%s" % [r[0], r[1], r[2], r[3], r[4], r[5], 1 if r[6] else 0,
+					r[8], r[9], r[10], r[11], r[12], r[13], "|".join(PackedStringArray(r[7]))])
 	var rows := _frames.slice(_skip)
 	var by_shot := {}
 	var order := []
