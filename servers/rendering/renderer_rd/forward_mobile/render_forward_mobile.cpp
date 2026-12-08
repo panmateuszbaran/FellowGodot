@@ -449,10 +449,28 @@ bool RenderForwardMobile::free(RID p_rid) {
 	return false;
 }
 
+namespace Fellow {
+extern SafeNumeric<uint64_t> pipeline_skipped_draws; // decision 0500 (fellow_settings.cpp)
+} // namespace Fellow
+
+// FellowEngine (decision 0500, Mobile since milestone 351): frame/skip_uncompiled_draws — a draw whose ubershader is not
+// compiled yet is left out of the frame, not waited for; not while Movie Maker writes or debug/wait_pipelines asks for
+// frames independent of the compile threads, nor with fewer than four worker threads (none left free for what a frame
+// waits for). As Forward+'s (render_forward_clustered.cpp).
+static bool fellow_skip_uncompiled_draws() {
+	static const bool fellow_enough_threads = WorkerThreadPool::get_singleton()->get_thread_count() >= 4;
+	return fellow_enough_threads && Fellow::enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/skip_uncompiled_draws") && !Fellow::frame_movie_wait_pipelines();
+}
+
 void RenderForwardMobile::update() {
 	RendererSceneRenderRD::update();
 	_update_global_pipeline_data_requirements_from_project();
 	_update_global_pipeline_data_requirements_from_light_storage();
+	// FellowEngine (decision 0500): the queued compilations — the draws' up to half the worker threads, the held up to the
+	// pool's low-priority threads (the rest of the pool free for what a frame waits for).
+	static const int32_t fellow_threads = WorkerThreadPool::get_singleton()->get_thread_count();
+	static const int32_t fellow_low_threads = CLAMP(int32_t(fellow_threads * float(GLOBAL_GET("threading/worker_pool/low_priority_thread_ratio"))), 1, MAX(1, fellow_threads - 1));
+	decltype(SceneShaderForwardMobile::ShaderData::pipeline_hash_map)::fellow_submit_held(MAX(1, fellow_threads / 2), fellow_low_threads);
 }
 
 /* Render functions */
@@ -2442,6 +2460,7 @@ void RenderForwardMobile::_render_list_template(RenderingDevice::DrawListID p_dr
 
 	RD::DrawListID draw_list = p_draw_list;
 	RD::FramebufferFormatID framebuffer_format = p_framebuffer_Format;
+	const bool fellow_skip_uncompiled = fellow_skip_uncompiled_draws(); // decision 0500
 
 	//global scope bindings
 	RD::get_singleton()->draw_list_bind_uniform_set(draw_list, render_base_uniform_set, SCENE_UNIFORM_SET);
@@ -2612,7 +2631,16 @@ void RenderForwardMobile::_render_list_template(RenderingDevice::DrawListID p_dr
 
 			if (shader != prev_shader || pipeline_hash != prev_pipeline_hash) {
 				RSE::PipelineSource pipeline_source = pipeline_key.ubershader ? RSE::PIPELINE_SOURCE_DRAW : RSE::PIPELINE_SOURCE_SPECIALIZATION;
-				pipeline_rd = shader->pipeline_hash_map.get_pipeline(pipeline_key, pipeline_hash, pipeline_key.ubershader == (ubershader_iterations - 1), pipeline_source);
+				// FellowEngine (decision 0500): with frame/skip_uncompiled_draws not even for the ubershader (the draw is left
+				// out); its compilation asked for at high priority, ahead of the held ones.
+				const bool fellow_skip_this = fellow_skip_uncompiled && pipeline_key.ubershader == 1;
+				if (fellow_skip_this) {
+					RID fellow_known;
+					if (!shader->pipeline_hash_map.fellow_find_pipeline(pipeline_hash, fellow_known)) {
+						shader->pipeline_hash_map.fellow_compile_soon(pipeline_key, pipeline_hash, pipeline_source);
+					}
+				}
+				pipeline_rd = shader->pipeline_hash_map.get_pipeline(pipeline_key, pipeline_hash, pipeline_key.ubershader == (ubershader_iterations - 1) && !fellow_skip_this, pipeline_source);
 
 				if (pipeline_rd.is_valid()) {
 					pipeline_valid = true;
@@ -2620,6 +2648,11 @@ void RenderForwardMobile::_render_list_template(RenderingDevice::DrawListID p_dr
 					prev_pipeline_hash = pipeline_hash;
 					break;
 				} else {
+					RID fellow_failed;
+					if (fellow_skip_this && !shader->pipeline_hash_map.fellow_find_pipeline(pipeline_hash, fellow_failed)) {
+						Fellow::pipeline_skipped_draws.increment(); // decision 0500: compiling still: left out
+						break;
+					}
 					if (pipeline_key.ubershader == 1) {
 						// If ubershader failed to compile, retry specialized shader and wait for it to finish compilation.
 						// This prevents pop-in at the cost of shader compilation stutters.
@@ -3363,6 +3396,12 @@ void RenderForwardMobile::_mesh_compile_pipeline_for_surface(SceneShaderForwardM
 	bool emulate_point_size = p_shader->uses_point_size && scene_shader.emulate_point_size;
 	r_pipeline_key.vertex_format_id = mesh_storage->mesh_surface_get_vertex_format(p_mesh_surface, input_mask, p_instanced_surface, false, emulate_point_size);
 	r_pipeline_key.ubershader = true;
+	// FellowEngine (decision 0500): with frame/skip_uncompiled_draws the ubershaders asked for as the scene is set up held
+	// and submitted a few at a time (update()); a loader that waits for its mesh's pipelines gets them as stock does.
+	if (r_pipeline_pairs == nullptr && p_source == RSE::PIPELINE_SOURCE_SURFACE && fellow_skip_uncompiled_draws()) {
+		p_shader->pipeline_hash_map.fellow_hold_pipeline(r_pipeline_key, r_pipeline_key.hash(), p_source);
+		return;
+	}
 	p_shader->pipeline_hash_map.compile_pipeline(r_pipeline_key, r_pipeline_key.hash(), p_source, r_pipeline_key.ubershader);
 
 	if (r_pipeline_pairs != nullptr) {
