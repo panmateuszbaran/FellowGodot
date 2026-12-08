@@ -17,7 +17,7 @@ python tools/fellow_agent/fellow_agent.py <command> --help
 | `compare a.png b.png [--out diff.png]` | mean and largest difference, pixels over a threshold, PSNR | Python only |
 | `import --project P` | imports the project's assets | an editor build |
 | `api ClassName` / `api --search text` | the class reference from this repository's XML | Python only |
-| `init --project P [--mcp]` | writes `AGENTS.md` into a game project (from `AGENTS.project.md`); `--mcp` also `.mcp.json` for the MCP server | Python only |
+| `init --project P [--mcp] [--proto]` | writes `AGENTS.md` into a game project (from `AGENTS.project.md`); `--mcp` also `.mcp.json` for the MCP server; `--proto` the prototyping kit in `res://proto/` (milestone 342, below) | Python only |
 | `live start --project P [--scene S] [--draft] [--headless]`, then `live eval\|key\|action\|click\|type\|wait\|shot\|tree\|get\|set\|call\|resize\|reload\|stop` | a running game an agent drives command by command (milestone 337, below) | a renderer for `shot` |
 | `play --project P --steps steps.json [--draft] [--headless]` | a scene played through a list of steps (keys, waits, evals, asserts, screenshots); a report, exit 1 when an assert fails | a renderer for screenshots |
 
@@ -78,3 +78,39 @@ python $T play --project games/swietliki --steps games/swietliki/tests/play.json
 {"mcpServers": {"fellow": {"command": "python3", "args": ["<repo>/tools/fellow_agent/fellow_mcp.py"],
                            "env": {"FELLOW_GODOT": "<an editor build>"}}}}
 ```
+
+## The prototyping kit (milestone 342: `proto/`)
+
+Decision record: `docs/decisions/0499-prototyping-kit.md`. GDScript a game written from code builds on, so that its
+script is its world and its rules: `init --proto --project P` copies it into the project's `res://proto/` (a copy: a
+game keeps working as the kit changes; `--force` updates it).
+
+| file | what |
+|---|---|
+| `proto/game.gd` | the game's frame: extend it and fill `_setup()` (once), `_reset()` (each round), `_play(dt)` (the rules), `_idle(dt)`; a title screen, play, `finish(win, heading, text)`'s end screen, restart (R), pause (Esc); the default input actions; `player` and `camera` controllable only in play, `hud` hidden on the title |
+| `proto/proto.gd` | static builders: `input`, `environment` (day, dusk, night, studio), `mat`, `glow`, `omni`, `burst`, `terrain` (a height function: mesh and collider), `water`, `box`/`cylinder`/`sphere` (solid or not), `sample`/`spaced` (scattering), `multimesh`, `solids` (colliders for a multimesh's copies; `LAYER_CAMERA` blocks only the camera), `figure`, `Group` (things to collect), `ui`, `hud` (two panels that stack on a phone), `label`, `bar`, `hearts`, `screen` |
+| `proto/character.gd` | `P.Character`: a third-person CharacterBody3D (walk, run, jump relative to the camera; `hit()` knocks back and blinks) |
+| `proto/follow_camera.gd` | `P.FollowCamera`: behind and above its target, turned with Q / E, pulled in front of walls, hills and tree crowns (a sphere cast) |
+
+```
+extends "res://proto/game.gd"
+const P = preload("res://proto/proto.gd")
+
+func _setup() -> void:
+	title = "Gems"
+	P.environment(self, "day")
+	P.terrain(self, func(x, z): return sin(x * 0.15) * 1.5, 60)
+	var pl := P.Character.new()
+	P.figure(pl.visual, Color(0.8, 0.3, 0.25))
+	add_child(pl)
+	var cam := P.FollowCamera.new()
+	cam.target = pl
+	add_child(cam)
+	pl.camera = cam
+	player = pl
+	camera = cam
+```
+
+`proto_example/` is a whole game on it (eight gems in a minute: 81 lines) with its `play` steps; `games/swietliki`
+was rewritten on it (914 lines by hand → 302, with pause and a gamepad besides). A preload, not a `class_name`: a
+project never opened in the editor has no global class cache.

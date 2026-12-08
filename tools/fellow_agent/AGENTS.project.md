@@ -39,6 +39,21 @@ and only screenshots are drawn (the first one compiles the shaders: it can take 
 after each change, write the steps as a `play` file (`{"key": "W", "hold": 1.5}`, `{"assert": "scene.got == 1"}`,
 `{"shot": "walk"}`) and keep it in the project. MCP clients get the same as tools from `.mcp.json` (`init --mcp`).
 
+## Writing a game from code: the prototyping kit
+
+If the project has `res://proto/` (`python $T init --proto --project .` puts it there), a game's main script is its
+world and its rules, and the kit does the rest — title, end and pause screens, restart, input actions (keyboard and
+gamepad), a third-person character and a camera that keeps out of walls, a HUD that fits a phone:
+
+```
+extends "res://proto/game.gd"              # _setup() once, _reset() each round, _play(dt) the rules, finish(win, ...)
+const P = preload("res://proto/proto.gd")  # P.environment, P.terrain, P.box, P.sample, P.multimesh, P.Group, P.hud ...
+```
+
+Read the head of `proto/proto.gd` for the builders and `proto/game.gd` for the hooks. Set `player` (a
+`P.Character`), `camera` (a `P.FollowCamera`) and `hud` in `_setup()`; the actions are `move_left/right/forward/back`,
+`jump`, `sprint`, `cam_left/right`, `start`, `restart`, `pause`.
+
 ## How to check a change
 
 1. `check`: no `errors` (each has `file`, `line`, `message` and, for scripts, `script_location` and

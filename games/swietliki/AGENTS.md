@@ -1,0 +1,60 @@
+# Working on this project (for AI agents)
+
+This is a game project for **FellowEngine**, a fork of Godot 4.7 with its own nodes (water, rain, snow, wind,
+lightning, weather, smoke and fire, burning objects, HLOD, world streaming, motion matching). Scenes (`.tscn`) and
+scripts (`.gd`) are text: edit them directly, then check the result yourself with the toolkit below — every command
+prints JSON and exits 0 (fine), 1 (ran, found problems) or 2 (could not run).
+
+```
+T=../../tools/fellow_agent/fellow_agent.py
+python $T import   --project .                                    # after adding or changing assets (an editor build)
+python $T check    --project .                                    # every scene and script: load, instantiate, run 5 frames
+python $T capture  --project . --scene res://main.tscn --out /tmp/shot          # the scene's camera, or a framed view
+python $T capture  --project . --scene res://level.tscn --views iso,top,front --out /tmp/views   # + sheet.png
+python $T describe --project . --scene res://level.tscn           # the node tree as data
+python $T run      --project . --scene res://main.tscn --seconds 10              # frame times, errors, the last frame
+python $T run      --project . --scene res://main.tscn --passes      # + the GPU's time by render pass
+python $T compare  before.png after.png --out diff.png            # did a change alter the picture?
+python $T api FellowWater3D                                       # a class's reference (members, methods, signals)
+python $T api --search wetness                                    # find classes and members by name
+
+python $T live start --project . [--draft]                        # the game running, stepped: it moves only on command
+python $T live key Enter ; python $T live key W --hold 1.5        # keys (Godot's names); `live action jump`, `live click x y`
+python $T live eval "scene.player.position"                       # any GDScript in the running game; `scene` is its root
+python $T live wait 2 ; python $T live shot /tmp/now.png          # game time; a screenshot (look at it)
+python $T live tree --depth 2 ; python $T live reload ; python $T live stop
+python $T play --project . --steps tests/play.json --out /tmp/play   # keys, waits, asserts, screenshots from a list
+```
+
+The engine binary comes from `--godot` or `$FELLOW_GODOT`; use an **editor build** for `import`, `check` and `run`
+(a release export template does not check scripts' errors: a call on null crashes it).
+
+## Playing the game while you build it
+
+`live` is the fastest way to see a game work: start it once, then press keys, read and change anything with `eval`
+(an expression's value, or statements with `return`), advance time with `wait`, and take screenshots. The game is
+stepped: it does not move between commands. Every answer lists the errors (file and line) and printed lines since the
+previous one. After editing scripts or scenes, `live reload`. Without a GPU, `--draft` makes pictures 2-3x faster,
+and only screenshots are drawn (the first one compiles the shaders: it can take half a minute). For a check to repeat
+after each change, write the steps as a `play` file (`{"key": "W", "hold": 1.5}`, `{"assert": "scene.got == 1"}`,
+`{"shot": "walk"}`) and keep it in the project. MCP clients get the same as tools from `.mcp.json` (`init --mcp`).
+
+## How to check a change
+
+1. `check`: no `errors` (each has `file`, `line`, `message` and, for scripts, `script_location` and
+   `script_backtrace`). Warnings are listed and do not fail.
+2. `capture` the scenes you changed and **look at the PNGs** (or `sheet.png`): `stats.blank` true means a flat image
+   (nothing rendered, a missing light or camera); `preview_lighting_added` says the toolkit lit a scene that has no
+   light of its own (a game would show it dark).
+3. For a visual change that should not alter other scenes, `capture` before and after and `compare` (captures run at a
+   fixed frame rate and are the same every run on the same machine and build).
+4. For performance, `run` and read `frame_ms` (p50, p95, p99) and `gpu_ms_mean`; when the GPU is the limit, `run
+   --passes` lists its render passes longest first (`gpu_passes`: milliseconds a frame, share of the frame).
+
+## Conventions
+
+* GDScript with static types (`var x: int`, `func f() -> void`); Godot's style (tabs, snake_case, PascalCase classes).
+* Prefer editing `.tscn` text for structure and properties; keep `uid://` references as they are.
+* FellowEngine's project settings are under `rendering/fellow/` (documented in the engine's
+  `docs/FELLOWENGINE_OPTIONS.md`); its nodes do nothing in the editor that needs a running game (the weather, the
+  simulations).

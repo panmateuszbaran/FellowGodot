@@ -11,7 +11,8 @@ errors) or 2 (it could not run).
   compare   two PNGs: mean and largest difference, pixels over a threshold, PSNR, a difference image
   import    the project's assets imported by an editor build (needed once before the others, and after new assets)
   api       FellowEngine's / Godot's class reference for a class, from the repository's XML (or --search)
-  init      write an AGENTS.md for a game project, telling agents how to use this toolkit
+  init      write an AGENTS.md for a game project, telling agents how to use this toolkit (--mcp: .mcp.json;
+            --proto: the prototyping kit in res://proto/, milestone 342)
   live      a running game an agent drives: start it, eval GDScript in it, press keys, wait, take screenshots, read
             its tree, stop it (milestone 337; stepped: the game advances only while a command asks for time)
   play      a scene played with a list of steps (keys, waits, evals, asserts, screenshots), a report
@@ -430,15 +431,39 @@ def cmd_init(a):
     if not os.path.exists(os.path.join(project, "project.godot")):
         return fail(f"no project.godot in {project}")
     target = os.path.join(project, "AGENTS.md")
-    if os.path.exists(target) and not a.force:
-        return fail(f"{target} exists (--force to replace it)")
+    written, kept = [], []
     with open(os.path.join(HERE, "AGENTS.project.md"), encoding="utf-8") as f:
         text = f.read()
     tool = os.path.relpath(os.path.join(HERE, "fellow_agent.py"), project) if not a.absolute else os.path.join(HERE, "fellow_agent.py")
     text = text.replace("{{FELLOW_AGENT}}", tool.replace("\\", "/"))
-    with open(target, "w", encoding="utf-8") as f:
-        f.write(text)
-    written = [target]
+    same = False
+    if os.path.exists(target):
+        with open(target, encoding="utf-8", errors="replace") as f:
+            same = f.read() == text
+    if os.path.exists(target) and not a.force:
+        if not (a.proto or a.mcp):
+            return fail(f"{target} exists (--force to replace it)")
+        if not same:
+            kept.append(target)
+    elif not same:
+        with open(target, "w", encoding="utf-8") as f:
+            f.write(text)
+        written.append(target)
+    if a.proto:
+        # Milestone 342: the prototyping kit copied into the project (res://proto/): a game's script extends
+        # res://proto/game.gd and preloads res://proto/proto.gd. A copy, not a link: res:// cannot reach outside the
+        # project, and the game keeps working as the kit changes. An existing copy is replaced only with --force.
+        dest = os.path.join(project, "proto")
+        os.makedirs(dest, exist_ok=True)
+        for src in sorted(glob.glob(os.path.join(HERE, "proto", "*.gd"))):
+            out = os.path.join(dest, os.path.basename(src))
+            if os.path.exists(out) and not a.force:
+                with open(src, "rb") as f1, open(out, "rb") as f2:
+                    if f1.read() != f2.read():
+                        kept.append(out)
+                continue
+            shutil.copyfile(src, out)
+            written.append(out)
     if a.mcp:
         # Milestone 337: the toolkit's MCP server for this project (Claude Code reads .mcp.json at the project's root).
         mcp = os.path.join(project, ".mcp.json")
@@ -457,7 +482,11 @@ def cmd_init(a):
         with open(mcp, "w", encoding="utf-8") as f:
             json.dump(cfg, f, indent=2)
         written.append(mcp)
-    print(json.dumps({"ok": True, "written": written}, indent=1))
+    out = {"ok": True, "written": written}
+    if kept:
+        out["kept"] = kept
+        out["note"] = "files that exist and differ were kept (--force replaces them)"
+    print(json.dumps(out, indent=1))
     return 0
 
 
@@ -534,6 +563,7 @@ def main():
     p.add_argument("--force", action="store_true")
     p.add_argument("--absolute", action="store_true", help="the toolkit's absolute path in it (default: relative)")
     p.add_argument("--mcp", action="store_true", help="also .mcp.json: the toolkit's MCP server (fellow_mcp.py) for Claude Code and other MCP clients")
+    p.add_argument("--proto", action="store_true", help="also the prototyping kit in res://proto/ (game.gd, proto.gd, character.gd, follow_camera.gd): a game written from code in a few hundred lines")
 
     def play_options(p):
         p.add_argument("--project", required=True, help="the project's directory (with project.godot)")

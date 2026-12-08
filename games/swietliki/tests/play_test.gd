@@ -66,7 +66,7 @@ func state() -> Dictionary:
 func place(x: float, z: float, yaw: float) -> void:
 	game.player.position = Vector3(x, game.height(x, z) + 0.1, z)
 	game.player.velocity = Vector3.ZERO
-	game.cam_yaw = yaw
+	game.camera.yaw = yaw
 
 
 func _run() -> void:
@@ -94,8 +94,8 @@ func _run() -> void:
 	await shot("2_walk")
 	# a firefly on the ground: two metres west of it, facing +x
 	var fly: Dictionary
-	for f in game.flies:
-		if not f.got and f.home.y - game.height(f.home.x, f.home.z) < 1.5:
+	for f in game.flies.active():
+		if f.home.y - game.height(f.home.x, f.home.z) < 1.5:
 			fly = f
 			break
 	place(fly.home.x - 2.0, fly.home.z, -PI / 2)
@@ -123,26 +123,24 @@ func _run() -> void:
 	await shot("4_platform")
 	# a wisp
 	var w: Node3D = game.wisps[0].node
-	place(w.position.x + 0.3, w.position.z, game.cam_yaw)
+	place(w.position.x + 0.3, w.position.z, game.camera.yaw)
 	await wait(0.4)
 	out.s4 = state()
 	await shot("5_hit")
 	# every firefly -> the win screen
-	for f in game.flies:
-		if f.got:
-			continue
+	for f in game.flies.active():
 		game.player.position = f.node.position - Vector3(0, 0.9, 0)
 		game.player.velocity = Vector3.ZERO
 		await wait(0.12)
 	await wait(0.3)
 	out.s5 = state()
-	out.s5.end = game.ui_end_title.text + " / " + game.ui_end_text.text
+	out.s5.end = game.end_screen.title.text + " / " + game.end_screen.text.text
 	await shot("6_win")
 	await press(KEY_R)
 	game.lamp = 0.01
 	await wait(0.3)
 	out.s6 = state()
-	out.s6.end = game.ui_end_title.text + " / " + game.ui_end_text.text
+	out.s6.end = game.end_screen.title.text + " / " + game.end_screen.text.text
 	await shot("7_lose")
 	if DisplayServer.get_name() != "headless":
 		root.size = Vector2i(390, 780)
