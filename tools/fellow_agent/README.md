@@ -19,7 +19,7 @@ python tools/fellow_agent/fellow_agent.py <command> --help
 | `api ClassName` / `api --search text` | the class reference from this repository's XML | Python only |
 | `init --project P [--mcp] [--proto]` | writes `AGENTS.md` into a game project (from `AGENTS.project.md`); `--mcp` also `.mcp.json` for the MCP server; `--proto` the prototyping kit in `res://proto/` (milestone 342, below) | Python only |
 | `live start --project P [--scene S] [--draft] [--headless]`, then `live eval\|key\|action\|click\|type\|wait\|shot\|tree\|get\|set\|call\|resize\|reload\|stop` | a running game an agent drives command by command (milestone 337, below) | a renderer for `shot` |
-| `play --project P --steps steps.json [--draft] [--headless]` | a scene played through a list of steps (keys, waits, evals, asserts, screenshots); a report, exit 1 when an assert fails | a renderer for screenshots |
+| `play --project P --steps steps.json [--draft] [--headless] [--record play.mp4 --fps 30]` | a scene played through a list of steps (keys, waits, evals, asserts, screenshots); a report, exit 1 when an assert fails; `--record`: a video of the play with its sound | a renderer for screenshots; ffmpeg for `--record` |
 
 The engine: `--godot`, `$FELLOW_GODOT`, or the newest `bin/godot.*` (editor builds first). Use an editor build for
 `check` and `run`: release templates do not check scripts' errors. A capture renders at a fixed frame rate (`--fps`,
@@ -70,6 +70,11 @@ python $T play --project games/swietliki --steps games/swietliki/tests/play.json
   `{"text": "abc"}`, `{"wait": 0.5}`, `{"frames": 10}`, `{"eval": "code", "expect": value}`, `{"assert": "expr"}`,
   `{"shot": "name"}`, `{"resize": [390, 844]}`, `{"set": [node, property, value]}`, `{"call": [node, method, args...]}`,
   `{"reload": true}`, `{"note": "..."}`.
+* `play --record play.mp4` (milestone 348): Godot's Movie Maker records every frame the steps draw and the game's
+  sound mixed for exactly that frame (a stepped game draws only while a step asks for time: waiting for the agent
+  leaves no frames); ffmpeg makes an H.264 and AAC MP4 of the window's size. `--fps 30` halves the frames to draw;
+  `--draft` and a small `--size` make it quick without a GPU (the arena's 23 s at 640 × 360 in under 2 minutes).
+  Without ffmpeg the frames and `frame.wav` are left in the output's `movie/`.
 * **MCP** (`fellow_mcp.py`, stdio): `game_start`, `game_eval`, `game_input`, `game_wait`, `game_screenshot` (an image),
   `game_tree`, `game_reload`, `game_stop`, `project_check`, `scene_capture` (images), `class_reference`. A client's
   configuration — `init --mcp` writes it into a game project as `.mcp.json`:

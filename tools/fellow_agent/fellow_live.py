@@ -73,8 +73,9 @@ def needs_xvfb():
 
 
 def start(godot, project, scene=None, name="default", stepped=True, draw=None, draft=False, size="1280x720",
-          headless=False, renderer=None, driver=None, fps=60, idle_timeout=1800, timeout=180.0):
-    """Launches a session; returns its record (port, pid, log). Raises LiveError when the game does not come up."""
+          headless=False, renderer=None, driver=None, fps=60, idle_timeout=1800, timeout=180.0, movie=None):
+    """Launches a session; returns its record (port, pid, log). Raises LiveError when the game does not come up.
+    movie: a folder where Godot's Movie Maker writes every frame drawn (PNGs) and the game's sound (frame.wav)."""
     project = os.path.abspath(project)
     if not os.path.exists(os.path.join(project, "project.godot")):
         raise LiveError(f"no project.godot in {project}")
@@ -91,6 +92,12 @@ def start(godot, project, scene=None, name="default", stepped=True, draw=None, d
         cmd += ["--resolution", size]
     if stepped:
         cmd += ["--fixed-fps", str(fps)]
+    if movie:
+        # Milestone 348: Movie Maker records each frame the game draws and its sound mixed for exactly that frame; a
+        # stepped game draws only while a step asks for time, so waits for the agent leave no frames.
+        os.makedirs(movie, exist_ok=True)
+        cmd += ["--write-movie", os.path.join(movie, "frame.png")]
+        draw = "always"
     if renderer:
         cmd += ["--rendering-method", renderer]
     if driver:
@@ -149,6 +156,62 @@ def start(godot, project, scene=None, name="default", stepped=True, draw=None, d
     return rec
 
 
+def _pid_alive(pid):
+    """Whether the process runs (not exited, not a zombie). Never os.kill(pid, 0) on Windows: that terminates it."""
+    if not pid:
+        return False
+    if WINDOWS:
+        r = subprocess.run(["tasklist", "/FI", f"PID eq {int(pid)}", "/NH"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        return str(int(pid)) in r.stdout.decode(errors="replace")
+    try:
+        with open(f"/proc/{int(pid)}/stat", encoding="utf-8") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError:
+        pass
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def encode_movie(movie, path, fps, size=None):
+    """The frames and sound Movie Maker wrote in `movie` as one video at `path` (H.264 and AAC in an MP4, or what the
+    extension says), with ffmpeg; the frames deleted after. Returns a dict for the report."""
+    frames = sorted(f for f in os.listdir(movie) if f.endswith(".png"))
+    info = {"frames": len(frames), "seconds": round(len(frames) / float(fps), 2)}
+    if not frames:
+        info["error"] = "no frames were recorded"
+        return info
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        info["error"] = "no ffmpeg: the frames and frame.wav are left in " + movie
+        return info
+    wav = os.path.join(movie, "frame.wav")
+    cmd = [ffmpeg, "-y", "-loglevel", "error", "-framerate", str(fps), "-i", os.path.join(movie, "frame%08d.png")]
+    if os.path.exists(wav):
+        cmd += ["-i", wav]
+    if size:
+        # Movie Maker writes the project's viewport size (display/window/size/viewport_*), whatever the window's: the
+        # frames back to the size they were drawn at.
+        cmd += ["-vf", "scale=%s:%s:flags=area" % tuple(size.split("x"))]
+    if path.lower().endswith(".mp4"):
+        cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
+        if os.path.exists(wav):
+            cmd += ["-c:a", "aac", "-b:a", "128k"]
+    cmd.append(path)
+    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if r.returncode != 0:
+        info["error"] = "ffmpeg: " + r.stdout.decode("utf-8", errors="replace")[-400:]
+        return info
+    for f in frames:
+        os.remove(os.path.join(movie, f))
+    info["path"] = path
+    info["bytes"] = os.path.getsize(path)
+    info["sound"] = os.path.exists(wav)
+    return info
+
+
 def _kill(pid):
     try:
         if WINDOWS:
@@ -202,7 +265,8 @@ def connect(name="default", timeout=None):
     return s, Client(s["port"], timeout)
 
 
-def stop(name="default"):
+def stop(name="default", wait=0.3):
+    """Quits the game (and kills it after `wait` seconds if it has not exited: a movie's files are finished on exit)."""
     s = load_session(name)
     if not s:
         return False
@@ -210,7 +274,9 @@ def stop(name="default"):
         c = Client(s["port"], 5.0)
         c.request(cmd="quit")
         c.close()
-        time.sleep(0.3)
+        t0 = time.time()
+        while time.time() - t0 < wait and _pid_alive(s.get("engine_pid")):
+            time.sleep(0.1)
     except LiveError:
         pass
     _kill(s["pid"])
@@ -400,6 +466,8 @@ def add_cli(sub, engine_options):
     p.add_argument("--draw", choices=["shots", "always"], default="shots", help="draw only screenshots' frames (default) or every frame")
     p.add_argument("--fps", type=int, default=60)
     p.add_argument("--keep", action="store_true", help="leave the game running afterwards (session 'play')")
+    p.add_argument("--record", metavar="VIDEO", help="a video of the play (every frame drawn, its sound): an .mp4 with "
+                   "ffmpeg (milestone 348); --fps sets its frame rate (30 makes it twice as fast to draw as 60)")
 
 
 def _print(obj):
@@ -512,9 +580,10 @@ def _run_play(a, find_godot):
     os.makedirs(out_dir, exist_ok=True)
     t0 = time.time()
     try:
+        movie = os.path.join(out_dir, "movie") if a.record and not a.headless else None
         rec = start(godot, a.project, a.scene, "play", stepped=True, draw=a.draw, draft=a.draft,
                     size=getattr(a, "size", "1280x720"), headless=a.headless, renderer=getattr(a, "renderer", None),
-                    driver=getattr(a, "driver", None), fps=a.fps, idle_timeout=600)
+                    driver=getattr(a, "driver", None), fps=a.fps, idle_timeout=600, movie=movie)
         _, client = connect("play", a.timeout)
         info = client.request(cmd="ping")
         results, problems = play(client, steps, out_dir, a.headless)
@@ -524,13 +593,21 @@ def _run_play(a, find_godot):
         if not a.keep:
             stop("play")
         return 2
-    if not a.keep:
+    video = None
+    if movie and not a.keep:
+        stop("play", wait=120.0)
+        video = encode_movie(movie, os.path.abspath(a.record), a.fps, getattr(a, "size", None))
+        if video.get("error"):
+            problems += 1
+    elif not a.keep:
         stop("play")
     shutil.copy(rec["log"], os.path.join(out_dir, "engine.log"))
     report = {"command": "play", "ok": problems == 0, "problems": problems, "steps": results,
               "shots": [r["path"] for r in results if r.get("path")], "seconds": round(time.time() - t0, 2),
               "startup_seconds": rec["startup_seconds"], "renderer": info.get("renderer"), "headless": a.headless,
               "draft": a.draft, "engine_log": os.path.join(out_dir, "engine.log")}
+    if video is not None:
+        report["video"] = video
     with open(os.path.join(out_dir, "report.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, indent=1, ensure_ascii=False)
     report["report"] = os.path.join(out_dir, "report.json")

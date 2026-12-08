@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 348 — a play recorded as a video (2026-12-08)
+
+- Decision 0505 (tools): `fellow_agent.py play --record play.mp4` records the play with Godot's Movie Maker — every
+  frame the steps draw and the game's sound mixed for exactly that frame; a stepped game draws only while a step asks
+  for time, so the agent's own time leaves no frames — and encodes an H.264 and AAC MP4 with ffmpeg at the window's
+  size. The arena's 23 s at 640 × 360 in under 2 minutes on lavapipe. `selftest.py`: 58 checks.
+
 ## Milestone 347 — the kit's sound and weight (2026-12-08)
 
 - Decision 0504 (tools): `tools/fellow_agent/proto/sfx.gd` synthesizes sound effects from code (an 8-bit oscillator,

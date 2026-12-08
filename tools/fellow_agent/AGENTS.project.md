@@ -24,6 +24,7 @@ python $T live eval "scene.player.position"                       # any GDScript
 python $T live wait 2 ; python $T live shot /tmp/now.png          # game time; a screenshot (look at it)
 python $T live tree --depth 2 ; python $T live reload ; python $T live stop
 python $T play --project . --steps tests/play.json --out /tmp/play   # keys, waits, asserts, screenshots from a list
+python $T play --project . --steps tests/play.json --draft --size 640x360 --fps 30 --record /tmp/play.mp4   # a video, sound too
 ```
 
 The engine binary comes from `--godot` or `$FELLOW_GODOT`; use an **editor build** for `import`, `check` and `run`

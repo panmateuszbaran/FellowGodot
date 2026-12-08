@@ -271,6 +271,20 @@ def main():
     rc, d = tool("play", "--project", arena, "--steps", os.path.join(arena, "tests", "play.json"), "--headless", "--quiet", "--out", os.path.join(out, "play_arena"))
     expect("the arena played: three views, mouse look, a sound, a step up, crates pushed, a guard's chase, hit, round a wall and home, win, caught", rc == 0 and d.get("ok") and d.get("problems") == 0, json.dumps(d.get("steps"))[:400])
 
+    # Milestone 348: a play recorded as a video (Movie Maker's frames and sound, encoded with ffmpeg).
+    rec_steps = os.path.join(out, "record_steps.json")
+    with open(rec_steps, "w", encoding="utf-8") as f:
+        json.dump([{"key": "Enter"}, {"key": "W", "hold": 1.0}, {"eval": "scene.sparks.restart()\nawait wait(0.3)"}], f)
+    video = os.path.join(out, "record.mp4")
+    rc, d = tool("play", "--project", example, "--steps", rec_steps, "--draft", "--size", "320x180", "--fps", "30",
+                 "--record", video, "--quiet", "--out", os.path.join(out, "play_record"))
+    v = d.get("video") or {}
+    if shutil.which("ffmpeg"):
+        made = os.path.exists(video) and os.path.getsize(video) > 1000
+        expect("play --record: a video of every frame, with its sound", rc == 0 and v.get("frames", 0) >= 40 and bool(v.get("sound")) and made, json.dumps(v)[:300])
+    else:
+        expect("play --record without ffmpeg: the frames kept, and said so", v.get("frames", 0) >= 40 and "ffmpeg" in v.get("error", ""), json.dumps(v)[:300])
+
     failed = [x for x in results if not x["ok"]]
     summary = {"checks": len(results), "failed": len(failed), "failures": failed, "out": out}
     with open(os.path.join(out, "selftest.json"), "w", encoding="utf-8") as f:
