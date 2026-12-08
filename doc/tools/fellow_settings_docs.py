@@ -383,6 +383,7 @@ D = {
     "cpu/prefetch": "Off: the list loops load instances and surfaces a few iterations ahead.",
     "cpu/batched_shadow_lists": "Shadow passes' render lists built together. " + EXACT + " Decision 0016.",
     "cpu/compact_shadow_instances": "Shadow passes' instance data compacted. " + EXACT + " Decision 0016.",
+    "cpu/shared_shadow_instance_buffer": "A frame's shadow cycles — each omni light's cube faces rendered on their own, then the cascades and the other lights — go on in one list and one mapping of its instance buffer instead of each starting them again. Starting again maps the buffer anew, which takes the next buffer of Godot's ring (the earlier cycles' draws still read theirs): a frame drawing many cube shadows at once (the first, a camera's cut, lights moved) grew the ring to a buffer a light, kept to the end. Sixteen omni lights on lavapipe: 17 buffers → 1, the buffers' memory 20.2 → 9.2 MB (Mobile 18.2 → 4.2 MB). Forward+ and Mobile. " + EXACT + " Decision 0507.",
     "cpu/verify": "Debug: stock's results computed beside every list build and compared.",
     "cpu/debug_instance_scratch": "Debug: instance data written to system memory instead of the GPU buffer (wrong images).",
     "cpu/instance_buffer_memory": "Measured and rejected: per-frame instance buffers in system memory (0 device memory, as stock). Decision 0021.",

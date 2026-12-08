@@ -9857,6 +9857,14 @@ void RenderForwardClustered::_render_shadow_begin() {
 	RD::get_singleton()->draw_command_begin_label("Shadow Setup");
 	_update_render_base_uniform_set();
 
+	// FellowEngine (cpu/shared_shadow_instance_buffer, decision 0507): a cycle after another of the same frame, nothing
+	// having used the secondary list since, goes on after its elements in the same mapping of the instance buffer.
+	// Starting again from element 0 maps the buffer anew, which takes the next buffer of Godot's ring (the earlier
+	// cycles' draws read the one before): a frame drawing many omni lights' cubes grew the ring to a buffer each, kept.
+	if (Fellow::cpu_shared_shadow_instance_buffer() && fellow_shadow_list_frame == RD::get_singleton()->get_frames_drawn() && render_list[RENDER_LIST_SECONDARY].elements.size() == fellow_shadow_list_size && fellow_shadow_list_size > 0 && scene_state.curr_gpu_ptr[RENDER_LIST_SECONDARY] != nullptr && scene_state.instance_buffer[RENDER_LIST_SECONDARY].get_curr_idx() == fellow_shadow_list_buffer) {
+		Fellow::stats().cpu_shadow_cycles_appended.increment();
+		return;
+	}
 	render_list[RENDER_LIST_SECONDARY].clear();
 	// No need to reset scene_state.curr_gpu_ptr or scene_state.instance_buffer[RENDER_LIST_SECONDARY]
 	// because _fill_instance_data will do that if it detects p_offset == 0u.
@@ -10074,6 +10082,11 @@ void RenderForwardClustered::_render_shadow_end() {
 		_fellow_multimesh_cull_params(1, RENDER_LIST_SECONDARY, shadow_pass.element_from, render_list_parameters);
 		_render_list_with_draw_list(&render_list_parameters, shadow_pass.framebuffer, shadow_pass.clear_depth ? RD::DRAW_CLEAR_DEPTH : RD::DRAW_DEFAULT_ALL, Vector<Color>(), 0.0f, 0, shadow_pass.rect);
 	}
+
+	// Decision 0507: where this cycle left the list, for the next one of the frame to go on from.
+	fellow_shadow_list_frame = RD::get_singleton()->get_frames_drawn();
+	fellow_shadow_list_size = render_list[RENDER_LIST_SECONDARY].elements.size();
+	fellow_shadow_list_buffer = scene_state.instance_buffer[RENDER_LIST_SECONDARY].get_curr_idx();
 
 	RD::get_singleton()->draw_command_end_label();
 }

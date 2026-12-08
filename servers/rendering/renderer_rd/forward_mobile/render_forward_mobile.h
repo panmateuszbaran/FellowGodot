@@ -417,6 +417,10 @@ private:
 	void _render_list_with_draw_list(RenderListParameters *p_params, RID p_framebuffer, BitField<RD::DrawFlags> p_clear_colors = RD::DRAW_DEFAULT_ALL, const Vector<Color> &p_clear_color_values = Vector<Color>(), float p_clear_depth_value = 0.0, uint32_t p_clear_stencil_value = 0, const Rect2 &p_region = Rect2());
 
 	RenderList render_list[RENDER_LIST_MAX];
+	// FellowEngine (decision 0507): where the last shadow cycle left the secondary list (frame, elements, the ring's buffer).
+	uint64_t fellow_shadow_list_frame = UINT64_MAX;
+	uint32_t fellow_shadow_list_size = 0;
+	uint32_t fellow_shadow_list_buffer = UINT32_MAX;
 
 protected:
 	/* setup */

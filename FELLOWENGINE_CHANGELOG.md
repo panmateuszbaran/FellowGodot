@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 350 — a frame's shadows in one instance buffer (2026-12-08)
+
+- Decision 0507 (on, exact): `cpu/shared_shadow_instance_buffer` — each omni light's cube shadow is a shadow cycle of
+  its own, and each cycle mapped the secondary list's instance buffer anew, which takes the next buffer of Godot's ring
+  (kept for the rest of the run): a frame drawing N cube shadows (the first, a cut, lights moving) grew it to N + 1
+  buffers — milestone 335's 20 buffers of 11 MiB at the showcase's camera switch. A cycle following another of the
+  same frame now goes on in its list and mapping. Sixteen omni lights on lavapipe: 17 buffers → 1, the buffers' memory
+  20.2 → 9.2 MB in Forward+, 18.2 → 4.2 MB in Mobile; the pictures identical. `fellow_get_stats()`:
+  `cpu_shadow_cycles_appended`.
+
 ## Milestone 349 — the prototyping kit in 2D (2026-12-08)
 
 - Decision 0506 (tools): `tools/fellow_agent/proto/proto2d.gd` — a level built from text rows (`#` ground, `=`

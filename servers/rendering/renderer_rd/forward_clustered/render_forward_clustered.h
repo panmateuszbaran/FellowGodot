@@ -831,6 +831,10 @@ private:
 	LocalVector<FellowShadowChunk> fellow_shadow_chunks;
 	LocalVector<FellowShadowItem> fellow_shadow_items;
 	bool fellow_shadow_batching = false;
+	// Decision 0507: where the last shadow cycle left the secondary list (frame, elements, the ring's buffer).
+	uint64_t fellow_shadow_list_frame = UINT64_MAX;
+	uint32_t fellow_shadow_list_size = 0;
+	uint32_t fellow_shadow_list_buffer = UINT32_MAX;
 	bool fellow_subgroup_quad_fragment = false; // shadows/pcss_quad_search can be used (decision 0042)
 	uint32_t fellow_positional_light_count = 0; // this frame's omni and spot lights in view (decision 0045)
 	int fellow_shadow_hold = 0; // > 0: appends are built at once (their counters are read right after)
