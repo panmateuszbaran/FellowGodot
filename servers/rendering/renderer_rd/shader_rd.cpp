@@ -680,6 +680,19 @@ static bool fellow_fill_stop = false;
 static ShaderRD *fellow_fill_current = nullptr;
 static WorkerThreadPool::TaskID fellow_fill_task_id = WorkerThreadPool::INVALID_TASK_ID;
 
+// FellowEngine (decision 0501, frame/lazy_shader_compile): a version whose cache missed compiles each variant from GLSL;
+// a draw needs a few of a group's (the depth and colour passes, their ubershaders), Godot waited for all of them —
+// 15 a material in Forward+ — on the thread that asked first (the render thread, setting up the surfaces).
+static bool fellow_lazy_compile() {
+	return Fellow::enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/lazy_shader_compile");
+}
+
+// FellowEngine (decision 0501): the versions with a group left compiling (claims not all done), ended once a frame by
+// fellow_end_open_groups().
+static Mutex fellow_open_mutex; // taken before a version's mutex only with try_lock() (the other order takes it blocking)
+static LocalVector<Pair<ShaderRD *, RID>> fellow_open;
+static SafeNumeric<uint32_t> fellow_open_count;
+
 void ShaderRD::_fellow_fill_enqueue(Version *p_version) {
 	if (!Fellow::frame_lazy_shader_variants_fill() || p_version->fellow_rid.is_null() || p_version->fellow_lazy_count == 0) {
 		return;
@@ -837,6 +850,23 @@ void ShaderRD::_fellow_fill_forget(ShaderRD *p_shader) {
 }
 
 void ShaderRD::fellow_finalize() {
+	{
+		// Decision 0501: the groups left compiling ended (waited for, saved to the shader cache).
+		LocalVector<Pair<ShaderRD *, RID>> open;
+		{
+			MutexLock lock(fellow_open_mutex);
+			open = fellow_open;
+			fellow_open.clear();
+			fellow_open_count.set(0);
+		}
+		for (const Pair<ShaderRD *, RID> &o : open) {
+			Version *version = o.first->version_owner.get_or_null(o.second);
+			if (version != nullptr) {
+				MutexLock version_lock(*version->mutex);
+				o.first->_compile_ensure_finished(version);
+			}
+		}
+	}
 	{
 		WorkerThreadPool::TaskID task = WorkerThreadPool::INVALID_TASK_ID;
 		{
@@ -1063,16 +1093,135 @@ void ShaderRD::_compile_version_start(Version *p_version, int p_group) {
 		claims->claimed[i].store(0, std::memory_order_relaxed);
 	}
 	p_version->fellow_claims[p_group] = claims;
+	if (fellow_lazy_compile() && claims->count > 0 && WorkerThreadPool::get_singleton()->get_thread_count() < 4) {
+		// Decision 0501: the group's variants compiled as they are asked for; with fewer than four worker threads (all of
+		// them busy, and the frame's own variants with them) its tasks launched at the next frame's start
+		// (fellow_end_open_groups()), so that a frame being set up compiles only what it draws with. With more, at once as
+		// Godot's (the variants asked for still compiled alone, the rest filling in beside them).
+		p_version->group_compilation_tasks.write[p_group] = FELLOW_GROUP_DEFERRED;
+		_fellow_open_add(p_version);
+		return;
+	}
 	WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &ShaderRD::_fellow_compile_claimed, claims, claims->count, -1, true, SNAME("ShaderCompilation"));
 	p_version->group_compilation_tasks.write[p_group] = group_task;
 }
 
 void ShaderRD::_fellow_compile_claimed(uint32_t p_index, FellowGroupClaims *p_claims) {
-	if (p_claims->claimed[p_index].exchange(1, std::memory_order_acq_rel) != 0) {
-		return; // compiled by the thread that waited for the group
+	uint8_t unclaimed = 0;
+	if (!p_claims->claimed[p_index].compare_exchange_strong(unclaimed, 1, std::memory_order_acq_rel)) {
+		return; // compiled by the thread that waited for the group (or asked for this variant, decision 0501)
 	}
 	_compile_variant(p_index, p_claims->data);
+	p_claims->claimed[p_index].store(2, std::memory_order_release); // done (decision 0501)
 	p_claims->done.increment();
+}
+
+void ShaderRD::_fellow_claim_one(ShaderRD *p_shader, FellowGroupClaims *p_claims, uint32_t p_index) {
+	uint8_t unclaimed = 0;
+	if (p_claims->claimed[p_index].compare_exchange_strong(unclaimed, 1, std::memory_order_acq_rel)) {
+		p_shader->_compile_variant(p_index, p_claims->data);
+		p_claims->claimed[p_index].store(2, std::memory_order_release);
+		p_claims->done.increment();
+		return;
+	}
+	while (p_claims->claimed[p_index].load(std::memory_order_acquire) != 2) {
+		OS::get_singleton()->delay_usec(50); // a task compiles it
+	}
+}
+
+bool ShaderRD::_fellow_compile_variant_only(Version *p_version, int p_group, int p_variant) {
+	if (!fellow_lazy_compile()) {
+		return false;
+	}
+	FellowGroupClaims *claims = uint32_t(p_group) < p_version->fellow_claims.size() ? p_version->fellow_claims[p_group] : nullptr;
+	if (claims == nullptr) {
+		return false;
+	}
+	const LocalVector<int> &map = group_to_variant_map[p_group];
+	int64_t index = -1;
+	for (uint32_t i = 0; i < map.size(); i++) {
+		if (map[i] == p_variant) {
+			index = i;
+			break;
+		}
+	}
+	if (index < 0) {
+		return false;
+	}
+	{
+		Fellow::CostScope fellow_cost(Fellow::stats().cost_shader_wait_usec, Fellow::stats().cost_shader_waits);
+		_fellow_claim_one(this, claims, uint32_t(index));
+	}
+	if (claims->done.get() >= claims->count) {
+		return false; // the group's last: the caller ends it (stock's path, nothing left to wait for)
+	}
+	_fellow_open_add(p_version);
+	return true;
+}
+
+void ShaderRD::_fellow_open_add(Version *p_version) {
+	MutexLock lock(fellow_open_mutex);
+	for (const Pair<ShaderRD *, RID> &o : fellow_open) {
+		if (o.first == this && o.second == p_version->fellow_rid) {
+			return;
+		}
+	}
+	fellow_open.push_back(Pair<ShaderRD *, RID>(this, p_version->fellow_rid));
+	fellow_open_count.increment();
+}
+
+void ShaderRD::_fellow_open_forget(ShaderRD *p_shader) {
+	MutexLock lock(fellow_open_mutex);
+	for (uint32_t i = 0; i < fellow_open.size();) {
+		if (fellow_open[i].first == p_shader) {
+			fellow_open.remove_at_unordered(i);
+			fellow_open_count.decrement();
+		} else {
+			i++;
+		}
+	}
+}
+
+void ShaderRD::fellow_end_open_groups() {
+	if (fellow_open_count.get() == 0) {
+		return;
+	}
+	MutexLock lock(fellow_open_mutex);
+	for (uint32_t i = 0; i < fellow_open.size();) {
+		ShaderRD *shader = fellow_open[i].first;
+		Version *version = shader->version_owner.get_or_null(fellow_open[i].second);
+		bool open = false;
+		if (version != nullptr) {
+			if (!version->mutex->try_lock()) {
+				i++; // in use: the next frame
+				continue;
+			}
+			for (int g = 0; g < shader->group_enabled.size(); g++) {
+				FellowGroupClaims *claims = uint32_t(g) < version->fellow_claims.size() ? version->fellow_claims[g] : nullptr;
+				if (claims == nullptr || g >= version->group_compilation_tasks.size() || version->group_compilation_tasks[g] == 0) {
+					continue;
+				}
+				if (claims->done.get() >= claims->count) {
+					shader->_compile_version_end(version, g);
+				} else {
+					if (version->group_compilation_tasks[g] == FELLOW_GROUP_DEFERRED) {
+						// The variants not asked for yet (the group's tasks claim them as the stock ones do), after the frame that
+						// set the shader up. (At the pool's low priority they were not always promoted to a thread, and the
+						// waits at exit never ended: lavapipe's two threads.)
+						version->group_compilation_tasks.write[g] = WorkerThreadPool::get_singleton()->add_template_group_task(shader, &ShaderRD::_fellow_compile_claimed, claims, claims->count, -1, true, SNAME("ShaderCompilation"));
+					}
+					open = true;
+				}
+			}
+			version->mutex->unlock();
+		}
+		if (open) {
+			i++;
+		} else {
+			fellow_open.remove_at_unordered(i);
+			fellow_open_count.decrement();
+		}
+	}
 }
 
 void ShaderRD::_fellow_reap(bool p_wait) {
@@ -1103,8 +1252,10 @@ void ShaderRD::_compile_version_end(Version *p_version, int p_group) {
 		// on their threads, which wait for nothing.
 		Fellow::CostScope fellow_cost(Fellow::stats().cost_shader_wait_usec, Fellow::stats().cost_shader_waits);
 		for (uint32_t i = 0; i < claims->count; i++) {
-			if (claims->claimed[i].exchange(1, std::memory_order_acq_rel) == 0) {
+			uint8_t unclaimed = 0;
+			if (claims->claimed[i].compare_exchange_strong(unclaimed, 1, std::memory_order_acq_rel)) {
 				_compile_variant(i, claims->data);
+				claims->claimed[i].store(2, std::memory_order_release); // done (decision 0501)
 				claims->done.increment();
 			}
 		}
@@ -1112,11 +1263,16 @@ void ShaderRD::_compile_version_end(Version *p_version, int p_group) {
 			OS::get_singleton()->delay_usec(50);
 		}
 		p_version->fellow_claims[p_group] = nullptr;
-		{
-			MutexLock lock(fellow_reap_mutex);
-			fellow_reap.push_back({ group_task, claims });
+		if (group_task == FELLOW_GROUP_DEFERRED) {
+			memdelete_arr(claims->claimed); // decision 0501: no task was launched, none holds the claims
+			memdelete(claims);
+		} else {
+			{
+				MutexLock lock(fellow_reap_mutex);
+				fellow_reap.push_back({ group_task, claims });
+			}
+			_fellow_reap(false);
 		}
-		_fellow_reap(false);
 	} else {
 		Fellow::CostScope fellow_cost(Fellow::stats().cost_shader_wait_usec, Fellow::stats().cost_shader_waits);
 		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task);
@@ -1137,6 +1293,12 @@ void ShaderRD::_compile_version_end(Version *p_version, int p_group) {
 	}
 
 	if (!all_valid) {
+		if (fellow_lazy_compile()) {
+			// FellowEngine (decision 0501): a frame may already draw with the variants compiled as they were asked for, and
+			// the version's other groups may still compile into its variants: they are kept (freed with the version, or its
+			// next code), the version left invalid.
+			return;
+		}
 		// Clear versions if they exist.
 		for (int i = 0; i < variant_defines.size(); i++) {
 			if (!variants_enabled[i] || !group_enabled[variant_defines[i].group]) {
@@ -1279,13 +1441,17 @@ uint64_t ShaderRD::fellow_version_get_vertex_input_mask(RID p_version, int p_var
 			}
 		}
 		const uint32_t group = variant_to_group[p_variant];
+		bool partial = false;
 		if (version->group_compilation_tasks[group] != 0) {
-			_compile_version_end(version, group);
+			partial = _fellow_compile_variant_only(version, group, p_variant); // decision 0501: this variant alone
+			if (!partial) {
+				_compile_version_end(version, group);
+			}
 		}
-		if (!version->valid) {
+		if (!partial && !version->valid) {
 			return 0;
 		}
-		if (version->fellow_lazy_count > 0 && version->fellow_lazy[p_variant] != 0) {
+		if (!partial && version->fellow_lazy_count > 0 && version->fellow_lazy[p_variant] != 0) {
 			bytes = version->variant_data[p_variant]; // shared, not copied
 		}
 	}
@@ -1315,6 +1481,46 @@ bool ShaderRD::version_is_valid(RID p_version) {
 				continue;
 			}
 			_compile_version_start(version, i);
+		}
+	}
+
+	if (fellow_lazy_compile() && !version->valid) {
+		// FellowEngine (decision 0501): of each compiling group the first variant compiled (an error in the shader's code
+		// shows there), its others left to the group's tasks; the version usable meanwhile, each variant compiled when
+		// first asked for (version_get_shader()).
+		bool partial = false;
+		bool failed = false;
+		for (int i = 0; i < group_enabled.size(); i++) {
+			FellowGroupClaims *claims = uint32_t(i) < version->fellow_claims.size() ? version->fellow_claims[i] : nullptr;
+			if (claims == nullptr || i >= version->group_compilation_tasks.size() || version->group_compilation_tasks[i] == 0) {
+				continue;
+			}
+			const LocalVector<int> &map = group_to_variant_map[i];
+			int64_t first = -1;
+			for (uint32_t k = 0; k < map.size(); k++) {
+				if (variants_enabled[map[k]]) {
+					first = k;
+					break;
+				}
+			}
+			if (first < 0) {
+				continue;
+			}
+			{
+				Fellow::CostScope fellow_cost(Fellow::stats().cost_shader_wait_usec, Fellow::stats().cost_shader_waits);
+				_fellow_claim_one(this, claims, uint32_t(first));
+			}
+			if (version->variants[map[first]].is_null()) {
+				failed = true;
+				break;
+			}
+			if (claims->done.get() < claims->count) {
+				partial = true;
+			}
+		}
+		if (partial && !failed) {
+			_fellow_open_add(version);
+			return true;
 		}
 	}
 
@@ -1671,6 +1877,7 @@ bool ShaderRD::shader_cache_save_debug = true;
 
 ShaderRD::~ShaderRD() {
 	_fellow_fill_forget(this);
+	_fellow_open_forget(this); // decision 0501 (its versions' groups are ended as they are freed)
 	LocalVector<RID> remaining = version_owner.get_owned_list();
 	if (remaining.size()) {
 		ERR_PRINT(itos(remaining.size()) + " shaders of type " + name + " were never freed");

@@ -508,6 +508,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/frame/parallel_shader_create", true); // decision 0061
 	GLOBAL_DEF("rendering/fellow/frame/lazy_shader_variants", true); // decision 0061
 	GLOBAL_DEF("rendering/fellow/frame/lazy_shader_variants_fill", true); // decision 0176
+	GLOBAL_DEF("rendering/fellow/frame/lazy_shader_compile", true); // decision 0501: on a shader cache miss a variant compiled when first asked for, a shader usable once its first is, not after all of its group
 	GLOBAL_DEF("rendering/fellow/frame/lazy_shader_variants_masks", true); // decision 0488: a lazy variant's vertex input mask from its bytecode, the variant made by the pipeline compilation that needs it
 	GLOBAL_DEF_RST(PropertyInfo(Variant::INT, "rendering/fellow/frame/dynamic_buffer_reserve_mb", PROPERTY_HINT_RANGE, "0,4096,64,suffix:MiB"), 0); // decision 0490: the dynamic buffers' device memory made at startup (Vulkan), not in the frame that first needs it
 	GLOBAL_DEF("rendering/fellow/frame/skip_unpresented_viewports", true); // decision 0495: a frame presenting nothing (the render loop disabled, the windows minimized) draws no viewport
