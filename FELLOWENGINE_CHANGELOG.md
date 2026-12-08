@@ -9,6 +9,21 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 343 — a first start that answers (2026-12-08)
+
+- Decision 0500 (option, off): `frame/skip_uncompiled_draws` — a 3D draw whose pipeline is not compiled yet, not even
+  its ubershader, is left out of the frame instead of waited for (the depth pre-pass leaves out what the colour pass
+  left out); the ubershaders Godot asks for as a scene is set up are held and submitted a few at a time, the draws'
+  first — those at high priority up to half the worker threads, the held at low priority — so that the physics step's
+  tasks and the 2D renderer's pipelines are not queued behind hundreds of compilations. `fellow_get_stats()`:
+  `pipelines_compiling`, `pipelines_held`, `pipeline_skipped_draws`. The exported showcase's first start on the RTX with
+  nothing cached: the first frame 93-131 → 24-42 s, frames under 100 ms from then on, nothing left out from 94-127 s;
+  the first frame's own seconds are now the render thread compiling, from GLSL, the shaders of materials made at run
+  time. A warm start's first 1-3 frames are incomplete (nothing gained): for a game with a loading screen. Forward+,
+  at least four worker threads.
+- `benchmarks/tools/lavapipe/first_frames.gd`: the draws left out and the compilations in flight and held per frame,
+  `--until_complete`, `--set`; runs from outside a project (an exported game's `--main-pack`).
+
 ## Milestone 342 — a game from code in a third of the lines; thin walls on the RTX (2026-12-08)
 
 - Decision 0499 (tools): a prototyping kit, `tools/fellow_agent/proto/` (`fellow_agent.py init --proto` copies it into a

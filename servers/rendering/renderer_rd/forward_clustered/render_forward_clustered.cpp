@@ -345,6 +345,11 @@ void RenderForwardClustered::update() {
 	RendererSceneRenderRD::update();
 	_update_global_pipeline_data_requirements_from_project();
 	_update_global_pipeline_data_requirements_from_light_storage();
+	// FellowEngine (decision 0500): the queued compilations — the draws' up to half the worker threads, the held up to the
+	// pool's low-priority threads (the rest of the pool free for what a frame waits for).
+	static const int32_t fellow_threads = WorkerThreadPool::get_singleton()->get_thread_count();
+	static const int32_t fellow_low_threads = CLAMP(int32_t(fellow_threads * float(GLOBAL_GET("threading/worker_pool/low_priority_thread_ratio"))), 1, MAX(1, fellow_threads - 1));
+	decltype(SceneShaderForwardClustered::ShaderData::pipeline_hash_map)::fellow_submit_held(MAX(1, fellow_threads / 2), fellow_low_threads);
 }
 
 /// RENDERING ///
@@ -352,6 +357,20 @@ void RenderForwardClustered::update() {
 // FellowEngine parallel recording (decision 0018): the job of the segment the calling thread records, if any
 // (a RenderForwardClustered::FellowRecordJob).
 static thread_local void *fellow_tl_record = nullptr;
+
+namespace Fellow {
+extern SafeNumeric<uint64_t> pipeline_skipped_draws; // decision 0500 (fellow_settings.cpp)
+} // namespace Fellow
+
+// Decision 0500 (frame/skip_uncompiled_draws): a draw whose ubershader is not compiled yet is left out of the frame, not
+// waited for — on a driver that has not cached the game's pipelines a scene's first frame waited for them all (93-131 s
+// in the exported showcase on the RTX). Not while Movie Maker writes or debug/wait_pipelines asks for frames that do not
+// depend on the compile threads (decision 0072), nor with fewer than four worker threads: the queue needs threads left
+// free for what a frame waits for (lavapipe's two: Świetliki's first frame 8.7 → 17.4 s).
+static bool fellow_skip_uncompiled_draws() {
+	static const bool fellow_enough_threads = WorkerThreadPool::get_singleton()->get_thread_count() >= 4;
+	return fellow_enough_threads && Fellow::enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/skip_uncompiled_draws") && !Fellow::frame_movie_wait_pipelines();
+}
 
 // Decision 0059: the specializations a draw may fall back on while its own pipeline compiles, the likeliest compiled
 // first. Each differs from the requested one only in FellowEngine bits whose other value gives the same image in any
@@ -409,6 +428,10 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 	const bool fellow_pipeline_fallback = Fellow::pipeline_fallback(); // decision 0059
 	const bool fellow_wait_pipelines = Fellow::frame_movie_wait_pipelines(); // decision 0072
 	const bool fellow_depth_keys = Fellow::depth_pipeline_keys(); // decision 0069
+	// Decision 0500: a draw whose ubershader is not compiled is left out; the depth pre-pass leaves out the surfaces the
+	// colour pass left out (their depth without their colour would be a hole in the picture).
+	const bool fellow_skip_uncompiled = fellow_skip_uncompiled_draws();
+	constexpr bool fellow_prepass = p_pass_mode == PASS_MODE_DEPTH || p_pass_mode == PASS_MODE_DEPTH_NORMAL_ROUGHNESS || p_pass_mode == PASS_MODE_DEPTH_NORMAL_ROUGHNESS_VOXEL_GI;
 	RendererRD::MeshStorage *mesh_storage = RendererRD::MeshStorage::get_singleton();
 	RendererRD::ParticlesStorage *particles_storage = RendererRD::ParticlesStorage::get_singleton();
 	RD::DrawListID draw_list = p_draw_list;
@@ -468,6 +491,13 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 
 		if (surf->owner->instance_count == 0) {
 			continue;
+		}
+
+		if constexpr (fellow_prepass) {
+			if (fellow_skip_uncompiled && surf->fellow_color_skipped) {
+				i += element_info.repeat - 1; // decision 0500: the whole run, left out of the colour pass
+				continue;
+			}
 		}
 
 		if constexpr (p_pass_mode != PASS_MODE_COLOR) {
@@ -712,7 +742,15 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 				} else {
 					// Decision 0072: while Movie Maker writes, a draw waits for its specialized pipeline instead of drawing with the
 					// ubershader (the frames do not depend on the compile threads' timing).
-					pipeline_rd = shader->pipeline_hash_map.get_pipeline(pipeline_key, pipeline_hash, pipeline_key.ubershader || fellow_wait_pipelines, pipeline_source);
+					// Decision 0500: with frame/skip_uncompiled_draws not even for the ubershader (the draw is left out); its
+					// compilation asked for at high priority, ahead of the held ones.
+					if (fellow_skip_uncompiled && pipeline_key.ubershader && !fellow_wait_pipelines) {
+						RID fellow_known;
+						if (!shader->pipeline_hash_map.fellow_find_pipeline(pipeline_hash, fellow_known)) {
+							shader->pipeline_hash_map.fellow_compile_soon(pipeline_key, pipeline_hash, pipeline_source);
+						}
+					}
+					pipeline_rd = shader->pipeline_hash_map.get_pipeline(pipeline_key, pipeline_hash, (pipeline_key.ubershader && !fellow_skip_uncompiled) || fellow_wait_pipelines, pipeline_source);
 				}
 
 				if (pipeline_rd.is_valid()) {
@@ -793,6 +831,17 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 				// The same pipeline is bound already.
 				pipeline_valid = true;
 				break;
+			}
+		}
+
+		if (fellow_skip_uncompiled) {
+			// Decision 0500: left out (its ubershader not compiled); the opaque colour pass tells the next frames' depth
+			// pre-passes whether to leave it out too.
+			if (!pipeline_valid) {
+				Fellow::pipeline_skipped_draws.increment();
+			}
+			if constexpr (p_pass_mode == PASS_MODE_COLOR && !(p_color_pass_flags & COLOR_PASS_FLAG_TRANSPARENT)) {
+				surf->fellow_color_skipped = !pipeline_valid;
 			}
 		}
 
@@ -12161,6 +12210,14 @@ void RenderForwardClustered::_mesh_compile_pipeline_for_surface(SceneShaderForwa
 	r_pipeline_key.vertex_format_id = mesh_storage->mesh_surface_get_vertex_format(p_mesh_surface, input_mask, p_instanced_surface, pipeline_motion_vectors, emulate_point_size);
 	r_pipeline_key.ubershader = p_ubershader;
 
+	// Decision 0500: with frame/skip_uncompiled_draws no draw waits for a surface's ubershader: those asked for as the scene
+	// is set up (every pass the surface could be drawn in) held and submitted a few at a time (update()), behind what a
+	// frame waits for (the 2D renderer's pipelines) and what its draws ask for. A loader that waits for its mesh's
+	// pipelines (r_pipeline_pairs) gets them as stock does.
+	if (r_pipeline_pairs == nullptr && p_source == RSE::PIPELINE_SOURCE_SURFACE && p_ubershader && fellow_skip_uncompiled_draws()) {
+		p_shader->pipeline_hash_map.fellow_hold_pipeline(r_pipeline_key, r_pipeline_key.hash(), p_source);
+		return;
+	}
 	p_shader->pipeline_hash_map.compile_pipeline(r_pipeline_key, r_pipeline_key.hash(), p_source, p_ubershader);
 
 	if (r_pipeline_pairs != nullptr) {

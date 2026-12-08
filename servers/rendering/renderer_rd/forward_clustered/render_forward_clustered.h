@@ -1144,6 +1144,9 @@ private:
 			LocalVector<uint32_t> ranges[9];
 		};
 		mutable FellowLodCache *fellow_lod_cache = nullptr;
+		// frame/skip_uncompiled_draws (decision 0500): the colour pass left this surface out (its ubershader not compiled
+		// yet), so the depth pre-pass leaves it out too until the colour pass draws it: no depth without colour (a hole).
+		mutable bool fellow_color_skipped = false;
 
 		enum {
 			FLAG_PASS_DEPTH = 1,

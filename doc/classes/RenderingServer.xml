@@ -1583,6 +1583,7 @@
 			<return type="Dictionary" />
 			<description>
 				FellowEngine: returns cumulative counters of FellowEngine rendering features (for example the directional shadow cache: cascades served from the cache, rebuilt or rendered the stock way). Only available in FellowEngine builds.
+				Some are the state now rather than totals: [code]pipelines_compiling[/code] (pipeline compilations queued or running) and [code]pipelines_held[/code] (those [member ProjectSettings.rendering/fellow/frame/skip_uncompiled_draws] holds to compile a few at a time) — together what a loading screen waits for; [code]pipeline_skipped_draws[/code] counts the draws that setting left out of frames.
 			</description>
 		</method>
 		<method name="fellow_get_texture_streaming_info" qualifiers="const">
