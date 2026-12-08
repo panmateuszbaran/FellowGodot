@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 351 — a first start that answers on the Mobile renderer (2026-12-08)
+
+- Decision 0508 (an option, off): `frame/skip_uncompiled_draws` on the Mobile renderer too — a draw whose ubershader is
+  not compiled is left out of the frame (its compilation asked for ahead of the held ones; an ubershader that failed
+  still falls back on the specialized pipeline), the surfaces' ubershaders held and fed a few at a time. Świetliki on
+  Mobile, lavapipe with four worker threads: the first frame 2.1-4.9 → 0.31-0.34 s. Decision 0507 checked on Mobile:
+  nine of the regression suite's scenes identical with it on and off.
+
 ## Milestone 350 — a frame's shadows in one instance buffer (2026-12-08)
 
 - Decision 0507 (on, exact): `cpu/shared_shadow_instance_buffer` — each omni light's cube shadow is a shadow cycle of
