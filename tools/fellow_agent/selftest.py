@@ -269,7 +269,7 @@ def main():
     rc2, d2 = tool("check", "--project", arena)
     expect("the arena example: the kit copied, every script and scene loads and runs", rc == 0 and rc2 == 0 and d2.get("summary", {}).get("scripts_failed") == 0 and d2.get("summary", {}).get("scenes_failed") == 0, json.dumps(d2.get("summary"))[:300])
     rc, d = tool("play", "--project", arena, "--steps", os.path.join(arena, "tests", "play.json"), "--headless", "--quiet", "--out", os.path.join(out, "play_arena"))
-    expect("the arena played: three views, mouse look, a guard's chase, hit and way home, win, caught", rc == 0 and d.get("ok") and d.get("problems") == 0, json.dumps(d.get("steps"))[:400])
+    expect("the arena played: three views, mouse look, a guard's chase, hit, round a wall and home, win, caught", rc == 0 and d.get("ok") and d.get("problems") == 0, json.dumps(d.get("steps"))[:400])
 
     failed = [x for x in results if not x["ok"]]
     summary = {"checks": len(results), "failed": len(failed), "failures": failed, "out": out}

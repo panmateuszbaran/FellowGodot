@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 346 — the kit's enemies round walls (2026-12-08)
+
+- Decision 0503 (tools): `P.navigation(parent)` bakes a navigation mesh from the kit's solid world (the arena's: 199
+  polygons in 9-10 ms) and `P.Enemy` follows `NavigationServer3D`'s paths round walls to the player and home; chasing,
+  it stops within reach (it gave up after a second of pushing the player), and its stuck time starts afresh with each
+  state. The arena has a wall to go round; its steps tell navigation from none.
+
 ## Milestone 345 — the prototyping kit's views and enemies (2026-12-08)
 
 - Decision 0502 (tools): `P.FirstPersonCamera` (at the target's eyes; the mouse, captured in play, and the right

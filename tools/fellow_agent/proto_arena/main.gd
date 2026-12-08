@@ -1,6 +1,7 @@
 extends "res://proto/game.gd"
 ## The prototyping kit's second example (milestone 345): ten coins in a walled arena, four guards that wander and chase
-## what they see, three hearts. V switches the view: from above, from behind, through the eyes.
+## what they see (round the walls: milestone 346's navigation mesh), three hearts. V switches the view: from above, from
+## behind, through the eyes.
 
 const P = preload("res://proto/proto.gd")
 
@@ -27,22 +28,25 @@ func _setup() -> void:
 	for i in 4:
 		var side := Vector3(sin(i * PI / 2), 0, cos(i * PI / 2))
 		P.box(self, side * 22.5 + Vector3(0, 1.25, 0), Vector3(46, 2.5, 1) if i % 2 == 0 else Vector3(1, 2.5, 46), stone)
+	P.box(self, Vector3(0, 1.25, 9), Vector3(12, 2.5, 1), stone) # a wall to go round
+	var clear := func(p: Vector3) -> bool: return absf(p.x) > 8.5 or absf(p.z - 9.0) > 3.0
 	var pillars := P.sample(14, func(so_far: Array):
 		var p := Vector3(rng.randf_range(-18, 18), 0, rng.randf_range(-18, 18))
-		return p if p.length() > 7.0 and P.spaced(so_far, p, 6.0) else null # an open square in the middle
+		return p if p.length() > 7.0 and clear.call(p) and P.spaced(so_far, p, 6.0) else null # an open square in the middle
 	)
 	for p in pillars:
 		P.box(self, p + Vector3(0, 1.5, 0), Vector3(1.8, 3, 1.8), stone)
 	var gold := P.mat(Color(1.0, 0.78, 0.25), 0.35, {"emission": Color(1.0, 0.65, 0.15), "emission_energy": 1.2})
 	var places := P.sample(10, func(so_far: Array):
 		var p := Vector3(rng.randf_range(-19, 19), 0, rng.randf_range(-19, 19))
-		return p if P.spaced(so_far, p, 6.0) and P.spaced(pillars, p, 2.5) else null
+		return p if clear.call(p) and P.spaced(so_far, p, 6.0) and P.spaced(pillars, p, 2.5) else null
 	)
 	for p in places:
 		var c := P.cylinder(self, p + Vector3(0, 0.86, 0), 0.4, 0.08, gold, false, -1.0, 20)
 		c.rotation.x = PI / 2
 		P.glow(c, Color(1.0, 0.85, 0.4), 1.3)
 		coins.add(c)
+	P.navigation(self) # the guards' way round the walls
 	sparks = P.burst(self, Color(1.0, 0.85, 0.35))
 	var pl := P.Character.new()
 	P.figure(pl.visual, Color(0.25, 0.45, 0.8))

@@ -11,7 +11,9 @@ extends CharacterBody3D
 ##     ...in _play(): if e.touches(player) and player.hit(e.global_position): hearts -= 1
 ##
 ## `state` is "wander", "chase" or "return"; the signals spotted and lost tell when it starts and stops chasing.
-## It walks with move_and_slide() (on the world's layer), so walls and rocks stop it; stuck, it picks another way.
+## It walks with move_and_slide() (on the world's layer). With a navigation mesh in its world (P.navigation(), milestone
+## 346) it follows a path round walls to where it goes; without one, straight, and walls stop it. Stuck for a second
+## either way, it picks another way.
 
 signal spotted ## began chasing the target
 signal lost ## stopped chasing (out of sight, too far, or the target no longer controllable)
@@ -28,6 +30,7 @@ signal lost ## stopped chasing (out of sight, too far, or the target no longer c
 @export var gravity := 21.0
 @export var turn_rate := 9.0 ## how fast `visual` turns (1/s)
 @export var eye_height := 1.0
+@export var use_navigation := true ## follow the world's navigation mesh when there is one
 
 var target: Node3D ## what it chases
 var visual: Node3D ## its looks, turned the way it moves ("Visual")
@@ -39,6 +42,10 @@ var facing := 0.0
 var _goal := Vector3.ZERO
 var _resting := 0.0
 var _stuck := 0.0
+var _path := PackedVector3Array()
+var _path_index := 0
+var _path_goal := Vector3.INF
+var _repath := 0.0
 
 
 func _init(radius := 0.45, height := 1.2) -> void:
@@ -66,9 +73,19 @@ func place(pos: Vector3) -> void:
 	_goal = pos
 	_resting = rng.randf_range(rest.x, rest.y)
 	velocity = Vector3.ZERO
-	if state == "chase":
+	_enter("wander")
+
+
+func _enter(s: String) -> void:
+	if s == state:
+		return
+	if s == "chase":
+		spotted.emit()
+	elif state == "chase":
 		lost.emit()
-	state = "wander"
+	state = s
+	_stuck = 0.0
+	_path.clear()
 
 
 ## True while `body` is within reach (the ground plane's distance, and their heights overlapping).
@@ -99,6 +116,32 @@ func _flat(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
+func _map() -> RID:
+	if not use_navigation:
+		return RID()
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) == 0 or NavigationServer3D.map_get_regions(map).is_empty():
+		return RID() # no navigation mesh (or not synchronized yet): straight there
+	return map
+
+
+## The point to walk to now on the way to `goal`: the next corner of a path round the walls (found again every 0.4 s, or
+## when the goal moved a metre), or the goal itself without a navigation mesh.
+func _next_point(goal: Vector3, dt: float) -> Vector3:
+	var map := _map()
+	if not map.is_valid():
+		return goal
+	_repath -= dt
+	if _path.is_empty() or _repath <= 0.0 or _path_goal.distance_to(goal) > 1.0:
+		_path = NavigationServer3D.map_get_path(map, global_position, goal, true)
+		_path_index = 0
+		_path_goal = goal
+		_repath = 0.4
+	while _path_index < _path.size() and _flat(global_position, _path[_path_index]) < 0.35:
+		_path_index += 1
+	return _path[_path_index] if _path_index < _path.size() else goal
+
+
 func _physics_process(dt: float) -> void:
 	var pos := global_position
 	var hunting := _hunting()
@@ -106,18 +149,15 @@ func _physics_process(dt: float) -> void:
 	match state:
 		"wander":
 			if hunting and to_target < sight and _flat(pos, home) < leash and _can_see():
-				state = "chase"
-				spotted.emit()
+				_enter("chase")
 		"chase":
 			if not hunting or to_target > give_up or _flat(pos, home) > leash:
-				state = "return"
-				lost.emit()
+				_enter("return")
 		"return":
 			if hunting and to_target < sight * 0.6 and _flat(pos, home) < leash * 0.5 and _can_see():
-				state = "chase"
-				spotted.emit()
+				_enter("chase")
 			elif _flat(pos, home) < 1.0:
-				state = "wander"
+				_enter("wander")
 				_goal = pos
 				_resting = rng.randf_range(rest.x, rest.y)
 	var want := Vector3.ZERO
@@ -134,12 +174,17 @@ func _physics_process(dt: float) -> void:
 			var a := rng.randf() * TAU
 			var r := sqrt(rng.randf()) * wander_radius
 			_goal = home + Vector3(sin(a) * r, 0, cos(a) * r)
+			var map := _map()
+			if map.is_valid():
+				_goal = NavigationServer3D.map_get_closest_point(map, _goal) # somewhere it can stand
 			_resting = rng.randf_range(rest.x, rest.y)
 	var d := _goal - pos
 	d.y = 0.0
-	if d.length() > (reach * 0.6 if state == "chase" else 0.5):
-		want = d.normalized() * v
-		facing = atan2(want.x, want.z)
+	if d.length() > (reach * 0.9 if state == "chase" else 0.5): # chasing, it stops within reach (not pushing)
+		d = _next_point(_goal, dt) - pos
+		d.y = 0.0
+		want = d.normalized() * v if d.length() > 0.01 else Vector3.ZERO
+		facing = atan2(want.x, want.z) if want.length() > 0.0 else facing
 	velocity.x = lerpf(velocity.x, want.x, minf(1.0, 10.0 * dt))
 	velocity.z = lerpf(velocity.z, want.z, minf(1.0, 10.0 * dt))
 	velocity.y = 0.0 if is_on_floor() else velocity.y - gravity * dt
@@ -152,10 +197,9 @@ func _physics_process(dt: float) -> void:
 	if _stuck > 1.0:
 		_stuck = 0.0
 		if state == "chase":
-			state = "return"
-			lost.emit()
+			_enter("return")
 		else:
-			state = "wander"
+			_enter("wander")
 			var a := rng.randf() * TAU
 			_goal = pos + Vector3(sin(a), 0, cos(a)) * 2.0
 			_resting = 0.0

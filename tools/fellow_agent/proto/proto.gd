@@ -31,6 +31,7 @@ extends RefCounted
 ##              P.multimesh(parent, mesh, material, transforms)   many copies in one draw
 ##              P.solids(parent, transforms, {"cylinder": [r, h], "y": 1.0})   a collider at each (scaled with it);
 ##                                                "layer": P.LAYER_CAMERA blocks the camera only (tree crowns)
+##              P.navigation(parent)              a navigation mesh baked from the solid world: enemies walk round walls
 ##   people     P.Character.new()                 a third-person CharacterBody3D (character.gd)
 ##              P.FollowCamera.new()              a camera behind it that stays out of walls (follow_camera.gd);
 ##                                                .top_down(): from high above, looking down
@@ -559,6 +560,28 @@ static func solids(parent: Node, transforms: Array, spec: Dictionary) -> Array[S
 		parent.add_child(body)
 		out.append(body)
 	return out
+
+
+## A navigation mesh baked now from the solid world under `parent` (its StaticBody3D colliders on LAYER_WORLD: terrain,
+## boxes, solids; not the characters, not LAYER_CAMERA's crowns), for walkers `radius` wide and `height` tall that climb
+## steps of `climb` m and slopes of `slope` degrees (heights in the mesh's 0.25 m cells): P.Enemy then finds its way
+## round walls (NavigationServer3D's paths). Call it once the world is built. Returns the NavigationRegion3D ("Navigation").
+static func navigation(parent: Node, radius := 0.5, height := 1.75, climb := 0.5, slope := 40.0) -> NavigationRegion3D:
+	var nm := NavigationMesh.new()
+	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	nm.geometry_collision_mask = LAYER_WORLD
+	nm.agent_radius = radius
+	nm.agent_height = height
+	nm.agent_max_climb = climb
+	nm.agent_max_slope = slope
+	var source := NavigationMeshSourceGeometryData3D.new()
+	NavigationServer3D.parse_source_geometry_data(nm, source, parent)
+	NavigationServer3D.bake_from_source_geometry_data(nm, source)
+	var region := NavigationRegion3D.new()
+	region.name = "Navigation"
+	region.navigation_mesh = nm
+	parent.add_child(region)
+	return region
 
 
 # ------------------------------------------------------------------ people

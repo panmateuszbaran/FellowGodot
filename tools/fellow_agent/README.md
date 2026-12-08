@@ -88,11 +88,11 @@ game keeps working as the kit changes; `--force` updates it).
 | file | what |
 |---|---|
 | `proto/game.gd` | the game's frame: extend it and fill `_setup()` (once), `_reset()` (each round), `_play(dt)` (the rules), `_idle(dt)`; a title screen, play, `finish(win, heading, text)`'s end screen, restart (R), pause (Esc); the default input actions; `player` and `camera` controllable only in play, `hud` hidden on the title; `use_camera(c)` switches the view |
-| `proto/proto.gd` | static builders: `input`, `environment` (day, dusk, night, studio), `mat`, `glow`, `omni`, `burst`, `terrain` (a height function: mesh and collider), `water`, `box`/`cylinder`/`sphere` (solid or not), `sample`/`spaced` (scattering), `multimesh`, `solids` (colliders for a multimesh's copies; `LAYER_CAMERA` blocks only the camera), `figure`, `Group` (things to collect), `ui`, `hud` (two panels that stack on a phone), `label`, `bar`, `hearts`, `screen` |
+| `proto/proto.gd` | static builders: `input`, `environment` (day, dusk, night, studio), `mat`, `glow`, `omni`, `burst`, `terrain` (a height function: mesh and collider), `water`, `box`/`cylinder`/`sphere` (solid or not), `sample`/`spaced` (scattering), `multimesh`, `solids` (colliders for a multimesh's copies; `LAYER_CAMERA` blocks only the camera), `navigation` (a navigation mesh baked from the solid world), `figure`, `Group` (things to collect), `ui`, `hud` (two panels that stack on a phone), `label`, `bar`, `hearts`, `screen` |
 | `proto/character.gd` | `P.Character`: a third-person CharacterBody3D (walk, run, jump relative to the camera; `hit()` knocks back and blinks) |
 | `proto/follow_camera.gd` | `P.FollowCamera`: behind and above its target, turned with Q / E, pulled in front of walls, hills and tree crowns (a sphere cast); `.top_down()`: from high above with a narrow view, over the walls |
 | `proto/first_person_camera.gd` | `P.FirstPersonCamera`: at its target's eyes, the mouse (captured in play) and the right stick; the character walks the way it looks; the target's own looks hidden from it only |
-| `proto/enemy.gd` | `P.Enemy`: wanders round its home, chases a controllable target it sees (a ray to it) within `sight`, gives up past `give_up` or `leash`, goes home; `touches(body)` for the game's `hit()`; signals `spotted`, `lost` |
+| `proto/enemy.gd` | `P.Enemy`: wanders round its home, chases a controllable target it sees (a ray to it) within `sight`, gives up past `give_up` or `leash`, goes home; round walls on the world's navigation mesh (`P.navigation(parent)` bakes it from the solid world, milestone 346); `touches(body)` for the game's `hit()`; signals `spotted`, `lost` |
 
 ```
 extends "res://proto/game.gd"
@@ -114,7 +114,7 @@ func _setup() -> void:
 ```
 
 `proto_example/` is a whole game on it (eight gems in a minute: 81 lines) with its `play` steps; `proto_arena/` another
-(106 lines: ten coins in a walled arena, four guards that chase, three hearts, V switching between the top-down, follow
-and first-person views); `games/swietliki`
+(111 lines: ten coins in a walled arena, four guards that chase round its walls, three hearts, V switching between the
+top-down, follow and first-person views); `games/swietliki`
 was rewritten on it (914 lines by hand → 302, with pause and a gamepad besides). A preload, not a `class_name`: a
 project never opened in the editor has no global class cache.

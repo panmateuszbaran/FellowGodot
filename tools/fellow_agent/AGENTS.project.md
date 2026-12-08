@@ -53,7 +53,8 @@ const P = preload("res://proto/proto.gd")  # P.environment, P.terrain, P.box, P.
 
 Read the head of `proto/proto.gd` for the builders and `proto/game.gd` for the hooks. Set `player` (a
 `P.Character`), `camera` (a `P.FollowCamera`, `.top_down()` for a view from above, or a `P.FirstPersonCamera`;
-`use_camera(c)` switches) and `hud` in `_setup()`; `P.Enemy` wanders and chases a target it sees. The actions are
+`use_camera(c)` switches) and `hud` in `_setup()`; `P.Enemy` wanders and chases a target it sees (round walls after
+`P.navigation(self)`). The actions are
 `move_left/right/forward/back`, `jump`, `sprint`, `cam_left/right/up/down`, `start`, `restart`, `pause`.
 
 ## How to check a change
