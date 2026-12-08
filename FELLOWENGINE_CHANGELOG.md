@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 345 — the prototyping kit's views and enemies (2026-12-08)
+
+- Decision 0502 (tools): `P.FirstPersonCamera` (at the target's eyes; the mouse, captured in play, and the right
+  stick; the character walks the way it looks; its own looks hidden from this camera only), `FollowCamera.top_down()`
+  (from high above with a narrow view, over the walls), `game.gd`'s `use_camera(c)` (the view switched, its yaw kept),
+  `P.Enemy` (wanders round its home, chases a controllable target it sees within `sight`, gives up past `give_up` or
+  `leash` and goes home; `touches()` for the game's `hit()`), the `cam_up` / `cam_down` actions.
+  `tools/fellow_agent/proto_arena/`: a second example, ten coins in a walled arena, four guards, three hearts and three
+  views in 107 lines; its play steps passed on their first run. `selftest.py`: 57 checks.
+
 ## Milestone 344 — a material's shader compiled as it is asked for (2026-12-08)
 
 - Decision 0501 (on, exact): `frame/lazy_shader_compile` — on a shader cache miss (a material made or changed at run

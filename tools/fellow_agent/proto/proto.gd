@@ -32,7 +32,10 @@ extends RefCounted
 ##              P.solids(parent, transforms, {"cylinder": [r, h], "y": 1.0})   a collider at each (scaled with it);
 ##                                                "layer": P.LAYER_CAMERA blocks the camera only (tree crowns)
 ##   people     P.Character.new()                 a third-person CharacterBody3D (character.gd)
-##              P.FollowCamera.new()              a camera behind it that stays out of walls (follow_camera.gd)
+##              P.FollowCamera.new()              a camera behind it that stays out of walls (follow_camera.gd);
+##                                                .top_down(): from high above, looking down
+##              P.FirstPersonCamera.new()         at its eyes, the mouse and the right stick (first_person_camera.gd)
+##              P.Enemy.new()                     wanders round its home, chases a target it sees, goes back (enemy.gd)
 ##              P.figure(parent, body_color)      a capsule person with a head (and a hood)
 ##   rules      P.Group.new()                     things to collect: add(node), touch(pos, radius), reset()
 ##              P.flat_distance(a, b)             the distance on the ground plane
@@ -44,6 +47,8 @@ extends RefCounted
 
 const Character = preload("character.gd")
 const FollowCamera = preload("follow_camera.gd")
+const FirstPersonCamera = preload("first_person_camera.gd")
+const Enemy = preload("enemy.gd")
 
 const LAYER_WORLD := 1 ## what bodies stand on and bump into
 const LAYER_CAMERA := 1 << 19 ## layer 20: blocks the follow camera only (tree crowns, foliage)
@@ -57,6 +62,8 @@ const DEFAULT_INPUT := {
 	"sprint": ["Shift", "joy:x"],
 	"cam_left": ["Q", "axis:right_x-"],
 	"cam_right": ["E", "axis:right_x+"],
+	"cam_up": ["axis:right_y-"],
+	"cam_down": ["axis:right_y+"],
 	"start": ["Enter", "Kp Enter", "joy:start"],
 	"restart": ["R", "joy:back"],
 	"pause": ["Escape", "P"],

@@ -43,7 +43,8 @@ after each change, write the steps as a `play` file (`{"key": "W", "hold": 1.5}`
 
 If the project has `res://proto/` (`python $T init --proto --project .` puts it there), a game's main script is its
 world and its rules, and the kit does the rest — title, end and pause screens, restart, input actions (keyboard and
-gamepad), a third-person character and a camera that keeps out of walls, a HUD that fits a phone:
+gamepad), a third-person character, cameras (one that keeps out of walls, a top-down one, first-person), enemies that
+chase, a HUD that fits a phone:
 
 ```
 extends "res://proto/game.gd"              # _setup() once, _reset() each round, _play(dt) the rules, finish(win, ...)
@@ -51,8 +52,9 @@ const P = preload("res://proto/proto.gd")  # P.environment, P.terrain, P.box, P.
 ```
 
 Read the head of `proto/proto.gd` for the builders and `proto/game.gd` for the hooks. Set `player` (a
-`P.Character`), `camera` (a `P.FollowCamera`) and `hud` in `_setup()`; the actions are `move_left/right/forward/back`,
-`jump`, `sprint`, `cam_left/right`, `start`, `restart`, `pause`.
+`P.Character`), `camera` (a `P.FollowCamera`, `.top_down()` for a view from above, or a `P.FirstPersonCamera`;
+`use_camera(c)` switches) and `hud` in `_setup()`; `P.Enemy` wanders and chases a target it sees. The actions are
+`move_left/right/forward/back`, `jump`, `sprint`, `cam_left/right/up/down`, `start`, `restart`, `pause`.
 
 ## How to check a change
 

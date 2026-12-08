@@ -15,8 +15,9 @@ extends Node3D
 ## start() begins a round (the title's button, the start action or jump on the title, restart during play or at the
 ## end); finish(win, heading, text) shows the end screen; pause toggles a pause screen (the scene tree paused; this
 ## node and the UI go on). `mode` is "title", "play", "paused" or "end"; `play_time` the round's seconds.
-## Set `player` (a P.Character) and `camera` (a P.FollowCamera) and it turns their control on in play and off outside
-## it, puts the camera behind the player on a reset; set `hud` and it hides it on the title.
+## Set `player` (a P.Character) and `camera` (a P.FollowCamera or P.FirstPersonCamera) and it turns their control on in
+## play and off outside it, puts the camera behind the player on a reset; set `hud` and it hides it on the title.
+## use_camera(c) switches the view (the third-person, top-down and first-person cameras of milestone 345).
 ## The default actions (P.DEFAULT_INPUT) are added before _setup().
 
 const _P = preload("proto.gd")
@@ -87,6 +88,24 @@ func finish(win: bool, heading: String, text := "", color: Variant = null) -> vo
 	won = win
 	end_screen.say(heading, text, color if color != null else accent)
 	_show("end")
+
+
+## Makes `c` the view: the current camera, the one the player walks by, controllable in play; it looks the way the
+## camera before it did (their `yaw`).
+func use_camera(c: Camera3D) -> void:
+	if camera != null and camera != c:
+		if "controllable" in camera:
+			camera.controllable = false
+		if "yaw" in camera and "yaw" in c:
+			c.yaw = camera.yaw
+	camera = c
+	c.current = true
+	if player != null and "camera" in player:
+		player.camera = c
+	if "controllable" in c:
+		c.controllable = mode == "play"
+	if c.has_method("snap"):
+		c.snap()
 
 
 func toggle_pause() -> void:

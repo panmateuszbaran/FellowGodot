@@ -37,6 +37,20 @@ func _init() -> void:
 	far = 600.0
 
 
+## A top-down view (milestone 345): from `pitch` degrees above the horizon, `dist` m from the target with a narrow field
+## of view (`view` m of ground across the window's height, walls standing nearly upright), nothing pulling it in (it
+## looks over the walls); still turned with Q / E. Returns the camera.
+##     cam = P.FollowCamera.new().top_down()
+func top_down(pitch := 60.0, dist := 34.0, view := 22.0) -> Camera3D:
+	distance = dist * cos(deg_to_rad(pitch))
+	height = dist * sin(deg_to_rad(pitch))
+	look_height = 0.6
+	collision_mask = 0
+	fov = rad_to_deg(2.0 * atan(view * 0.5 / dist))
+	idle_spin = 0.05
+	return self
+
+
 ## Straight to where it should be (after the target moved far: a reset, a teleport).
 func snap() -> void:
 	if target != null and is_inside_tree():
@@ -74,6 +88,8 @@ func _wanted() -> Vector3:
 	q.collision_mask = collision_mask
 	if target is CollisionObject3D:
 		q.exclude = [(target as CollisionObject3D).get_rid()]
+	if collision_mask == 0:
+		return want # nothing to keep out of (top_down())
 	var space := get_world_3d().direct_space_state
 	if not space.intersect_shape(q, 1).is_empty():
 		return want # the head itself in something: nothing to pull in front of

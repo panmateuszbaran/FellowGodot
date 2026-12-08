@@ -1,0 +1,161 @@
+extends CharacterBody3D
+## The prototyping kit's enemy (milestone 345): wanders round its home, chases `target` when it comes within `sight` and
+## can be seen, gives up past `give_up` (or `leash` from home) and walks back. It chases only a target that is
+## controllable (game.gd's player in play), so on the title and end screens it wanders.
+##
+##     var e := P.Enemy.new()
+##     P.sphere(e.visual, Vector3(0, 0.6, 0), 0.6, P.mat(Color.RED), false)   # what it looks like: anything under `visual`
+##     add_child(e)
+##     e.place(Vector3(10, 0, 4))          # its feet, and its home
+##     e.target = player
+##     ...in _play(): if e.touches(player) and player.hit(e.global_position): hearts -= 1
+##
+## `state` is "wander", "chase" or "return"; the signals spotted and lost tell when it starts and stops chasing.
+## It walks with move_and_slide() (on the world's layer), so walls and rocks stop it; stuck, it picks another way.
+
+signal spotted ## began chasing the target
+signal lost ## stopped chasing (out of sight, too far, or the target no longer controllable)
+
+@export var speed := 2.2 ## m/s wandering and going home
+@export var chase_speed := 4.0 ## m/s chasing (the kit's character walks 4.6, runs 7.5)
+@export var sight := 8.0 ## m: a target nearer than this, with nothing in between, is chased
+@export var give_up := 14.0 ## m: a target further than this is let go
+@export var leash := 24.0 ## m from home: it goes back from further
+@export var wander_radius := 7.0 ## m round home where it wanders
+@export var rest := Vector2(0.4, 2.0) ## seconds it stands between wanders (from, to)
+@export var reach := 1.1 ## m (on the ground plane, plus the heights' overlap): touches()
+@export var see_through_walls := false ## false: a ray from its eyes to the target's chest must be clear to spot it
+@export var gravity := 21.0
+@export var turn_rate := 9.0 ## how fast `visual` turns (1/s)
+@export var eye_height := 1.0
+
+var target: Node3D ## what it chases
+var visual: Node3D ## its looks, turned the way it moves ("Visual")
+var home := Vector3.ZERO ## where it wanders round and goes back to (place() sets it)
+var state := "wander"
+var rng := RandomNumberGenerator.new() ## its wandering (seed it for the same walks every run)
+var facing := 0.0
+
+var _goal := Vector3.ZERO
+var _resting := 0.0
+var _stuck := 0.0
+
+
+func _init(radius := 0.45, height := 1.2) -> void:
+	name = "Enemy"
+	floor_snap_length = 0.45
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = radius
+	cap.height = maxf(height, radius * 2.0)
+	cs.shape = cap
+	cs.position.y = cap.height * 0.5
+	add_child(cs)
+	visual = Node3D.new()
+	visual.name = "Visual"
+	add_child(visual)
+
+
+## Puts it at `pos` (its feet), still, wandering round it.
+func place(pos: Vector3) -> void:
+	if is_inside_tree():
+		global_position = pos
+	else:
+		position = pos
+	home = pos
+	_goal = pos
+	_resting = rng.randf_range(rest.x, rest.y)
+	velocity = Vector3.ZERO
+	if state == "chase":
+		lost.emit()
+	state = "wander"
+
+
+## True while `body` is within reach (the ground plane's distance, and their heights overlapping).
+func touches(body: Node3D, height := 1.8) -> bool:
+	var d := body.global_position - global_position
+	return Vector2(d.x, d.z).length() < reach and d.y < height and -d.y < height
+
+
+func _hunting() -> bool:
+	if target == null or not target.is_inside_tree():
+		return false
+	return not ("controllable" in target) or target.controllable
+
+
+func _can_see() -> bool:
+	if see_through_walls:
+		return true
+	var from := global_position + Vector3.UP * eye_height
+	var to := target.global_position + Vector3.UP * 1.0
+	var q := PhysicsRayQueryParameters3D.create(from, to, collision_mask)
+	q.exclude = [get_rid()]
+	if target is CollisionObject3D:
+		q.exclude.append((target as CollisionObject3D).get_rid())
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+func _physics_process(dt: float) -> void:
+	var pos := global_position
+	var hunting := _hunting()
+	var to_target := _flat(pos, target.global_position) if hunting else INF
+	match state:
+		"wander":
+			if hunting and to_target < sight and _flat(pos, home) < leash and _can_see():
+				state = "chase"
+				spotted.emit()
+		"chase":
+			if not hunting or to_target > give_up or _flat(pos, home) > leash:
+				state = "return"
+				lost.emit()
+		"return":
+			if hunting and to_target < sight * 0.6 and _flat(pos, home) < leash * 0.5 and _can_see():
+				state = "chase"
+				spotted.emit()
+			elif _flat(pos, home) < 1.0:
+				state = "wander"
+				_goal = pos
+				_resting = rng.randf_range(rest.x, rest.y)
+	var want := Vector3.ZERO
+	var v := speed
+	if state == "chase":
+		_goal = target.global_position
+		v = chase_speed
+	elif state == "return":
+		_goal = home
+	elif _flat(pos, _goal) < 0.6:
+		# Arrived: stand a while, then somewhere else round home.
+		_resting -= dt
+		if _resting <= 0.0:
+			var a := rng.randf() * TAU
+			var r := sqrt(rng.randf()) * wander_radius
+			_goal = home + Vector3(sin(a) * r, 0, cos(a) * r)
+			_resting = rng.randf_range(rest.x, rest.y)
+	var d := _goal - pos
+	d.y = 0.0
+	if d.length() > (reach * 0.6 if state == "chase" else 0.5):
+		want = d.normalized() * v
+		facing = atan2(want.x, want.z)
+	velocity.x = lerpf(velocity.x, want.x, minf(1.0, 10.0 * dt))
+	velocity.z = lerpf(velocity.z, want.z, minf(1.0, 10.0 * dt))
+	velocity.y = 0.0 if is_on_floor() else velocity.y - gravity * dt
+	move_and_slide()
+	visual.rotation.y = lerp_angle(visual.rotation.y, facing, minf(1.0, turn_rate * dt))
+	# Walking into something (a wall, a rock) for a second: wandering, somewhere else; chasing, it gives up; going home,
+	# it wanders from where it is (round its home still).
+	var moved := _flat(global_position, pos)
+	_stuck = _stuck + dt if want.length() > 0.1 and moved < want.length() * dt * 0.25 else 0.0
+	if _stuck > 1.0:
+		_stuck = 0.0
+		if state == "chase":
+			state = "return"
+			lost.emit()
+		else:
+			state = "wander"
+			var a := rng.randf() * TAU
+			_goal = pos + Vector3(sin(a), 0, cos(a)) * 2.0
+			_resting = 0.0
