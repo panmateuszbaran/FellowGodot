@@ -145,6 +145,14 @@ private:
 	static void _fellow_fill_task(void *p_userdata);
 	static void _fellow_free_shader(RID p_shader);
 	static void _fellow_fill_forget(ShaderRD *p_shader);
+	// FellowEngine (decision 0501, frame/lazy_shader_compile): on a shader cache miss, a variant asked for compiled alone
+	// (claimed, or waited for if a task has it), the group's others left to its tasks; true if so (the caller returns the
+	// variant), false when the setting is off, the group is not compiling, or this was its last (then ended).
+	bool _fellow_compile_variant_only(Version *p_version, int p_group, int p_variant);
+	static constexpr WorkerThreadPool::GroupID FELLOW_GROUP_DEFERRED = -1; // a group compiling whose tasks are not launched yet
+	static void _fellow_claim_one(ShaderRD *p_shader, FellowGroupClaims *p_claims, uint32_t p_index);
+	void _fellow_open_add(Version *p_version);
+	static void _fellow_open_forget(ShaderRD *p_shader);
 
 	void _initialize_version(Version *p_version);
 	void _clear_version(Version *p_version);
@@ -265,6 +273,9 @@ public:
 
 		uint32_t group = variant_to_group[p_variant];
 		if (version->group_compilation_tasks[group] != 0) {
+			if (_fellow_compile_variant_only(version, group, p_variant)) {
+				return version->variants[p_variant]; // FellowEngine (decision 0501): this variant alone
+			}
 			_compile_version_end(version, group);
 		}
 
@@ -310,6 +321,9 @@ public:
 
 	static void set_shader_cache_user_dir(const String &p_dir);
 	static void fellow_finalize(); // FellowEngine (decision 0061): releases the helpers of the parallel cache loads
+	// FellowEngine (decision 0501): the groups left compiling whose variants are all done ended (saved to the shader cache,
+	// their versions valid). Once a frame (RendererCompositorRD::begin_frame()), on the render thread.
+	static void fellow_end_open_groups();
 	// FellowEngine (decision 0169): starts a version's compilation (or its read from the shader cache) without waiting
 	// for it, for an effect made ahead of its first use; version_get_shader() then waits only for what is not done.
 	void fellow_version_compile_start(RID p_version);

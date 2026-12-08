@@ -132,6 +132,7 @@ void RendererCompositorRD::begin_frame(double frame_step) {
 	canvas->set_time(time);
 	scene->set_time(time, frame_step);
 	FellowPipelineRecord::process(); // decision 0171: writes newly recorded pipelines now and then
+	ShaderRD::fellow_end_open_groups(); // decision 0501: the shader groups compiled variant by variant ended
 }
 
 void RendererCompositorRD::end_frame(bool p_present) {

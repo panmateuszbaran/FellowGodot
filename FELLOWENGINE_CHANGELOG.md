@@ -9,6 +9,19 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 344 — a material's shader compiled as it is asked for (2026-12-08)
+
+- Decision 0501 (on, exact): `frame/lazy_shader_compile` — on a shader cache miss (a material made or changed at run
+  time, a first start without the shader baker) each variant is compiled when first asked for, by the thread asking,
+  and a shader is valid once the first variant of each of its groups is: the render thread setting a scene's surfaces up
+  no longer waits for all 15 variants of a Forward+ material. The rest compile on the worker threads — launched at once
+  with four threads or more, at the next frame's start with fewer — and a group is saved to the shader cache when its
+  last variant is done. Świetliki's first frame with its materials' shaders uncached on lavapipe's two threads:
+  25-30 → 13-15 s. A shader whose later variants fail keeps the ones it has (invalid) instead of freeing them under the
+  frame's pipelines.
+- `benchmarks/tools/lavapipe/first_frames.gd`: the shader compilation costs (`cost_glsl_*`, `cost_shader_*`) in its
+  statistics.
+
 ## Milestone 343 — a first start that answers (2026-12-08)
 
 - Decision 0500 (option, off): `frame/skip_uncompiled_draws` — a 3D draw whose pipeline is not compiled yet, not even

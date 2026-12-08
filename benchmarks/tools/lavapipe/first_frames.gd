@@ -58,8 +58,10 @@ func _drawn() -> void:
 	var done: bool = (args.get("until_complete", "false") == "true" and complete) or (not args.has("until_complete") and frames.size() >= int(args.get("frames", "30")))
 	if done or (now - t0) / 1e6 > float(args.get("seconds", "600")):
 		var d := {}
-		for k in ["cost_pipelines_async", "cost_pipeline_async_usec", "cost_pipelines_sync", "cost_pipeline_waits",
-				"cost_pipeline_wait_usec", "cost_shader_variants", "pipeline_ubershader_draws", "pipeline_fallback_draws",
+		for k in ["cost_pipelines_async", "cost_pipeline_async_usec", "cost_pipelines_sync", "cost_pipeline_sync_usec",
+				"cost_pipeline_waits", "cost_pipeline_wait_usec", "cost_shader_variants", "cost_shader_variant_usec",
+				"cost_glsl_compiles", "cost_glsl_compile_usec", "cost_glsl_cached", "cost_shader_waits", "cost_shader_wait_usec",
+				"cost_shader_creates", "cost_shader_create_usec", "pipeline_ubershader_draws", "pipeline_fallback_draws",
 				"pipeline_skipped_draws"]:
 			if st.has(k):
 				d[k] = st[k] - stats0.get(k, 0)
