@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 349 — the prototyping kit in 2D (2026-12-08)
+
+- Decision 0506 (tools): `tools/fellow_agent/proto/proto2d.gd` — a level built from text rows (`#` ground, `=`
+  one-way platforms, `^` spikes, `~` water, any other character a spot), a sky with parallax hills, figures, coins, a
+  flag, sparks, a smoothed camera kept in the level, a shake; `platformer.gd` (coyote time, a buffered jump, a short
+  hop when let go, squash and stretch) and `walker.gd` (turns at walls and ledges, stomped or hurting). `game.gd` now
+  serves 2D games too. `tools/fellow_agent/proto_platformer/`: Hop in 107 lines; its 30 steps pass headless in 0.6 s.
+  `selftest.py`: 60 checks.
+
 ## Milestone 348 — a play recorded as a video (2026-12-08)
 
 - Decision 0505 (tools): `fellow_agent.py play --record play.mp4` records the play with Godot's Movie Maker — every

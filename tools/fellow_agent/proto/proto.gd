@@ -688,18 +688,20 @@ class Group:
 	extends RefCounted
 	var items: Array[Dictionary] = []
 
-	## Adds a node (already in the scene) as an item: {"node", "home" (its position now), "taken": false} and `data`.
-	func add(node: Node3D, data := {}) -> Dictionary:
+	## Adds a node (already in the scene; a Node3D, or a Node2D for P2's games) as an item: {"node", "home" (its
+	## position now), "taken": false} and `data`.
+	func add(node: Node, data := {}) -> Dictionary:
 		var item := {"node": node, "home": node.position, "taken": false}
 		item.merge(data)
 		items.append(item)
 		return item
 
-	## The items not yet taken whose node is within `radius` of `pos` (globally): marked taken, hidden, returned.
-	func touch(pos: Vector3, radius: float) -> Array[Dictionary]:
+	## The items not yet taken whose node is within `radius` of `pos` (globally; a Vector3, or a Vector2 in 2D): marked
+	## taken, hidden, returned.
+	func touch(pos: Variant, radius: float) -> Array[Dictionary]:
 		var out: Array[Dictionary] = []
 		for item in items:
-			if not item.taken and (item.node as Node3D).global_position.distance_to(pos) < radius:
+			if not item.taken and item.node.global_position.distance_to(pos) < radius:
 				item.taken = true
 				item.node.visible = false
 				out.append(item)

@@ -1,0 +1,22 @@
+; The prototyping kit's 2D example (milestone 349): a platformer level drawn as text, a whole game in main.gd. Run
+;   python tools/fellow_agent/fellow_agent.py init --proto --project tools/fellow_agent/proto_platformer
+; once (it copies the kit into res://proto/), then play it, or `fellow_agent.py play --steps tests/play.json`.
+
+config_version=5
+
+[application]
+
+config/name="Hop"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+
+renderer/rendering_method="forward_plus"

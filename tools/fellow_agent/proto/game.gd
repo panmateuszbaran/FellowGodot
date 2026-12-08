@@ -1,5 +1,5 @@
-extends Node3D
-## The prototyping kit's game (milestone 342): a title screen, play, an end screen, restart and pause, so that a game's
+extends Node
+## The prototyping kit's game (milestone 342; a 2D game's too since milestone 349: the scene's root a Node2D): a title screen, play, an end screen, restart and pause, so that a game's
 ## script is its world and its rules. Extend it and fill in the hooks:
 ##
 ##     extends "res://proto/game.gd"
@@ -15,8 +15,9 @@ extends Node3D
 ## start() begins a round (the title's button, the start action or jump on the title, restart during play or at the
 ## end); finish(win, heading, text) shows the end screen; pause toggles a pause screen (the scene tree paused; this
 ## node and the UI go on). `mode` is "title", "play", "paused" or "end"; `play_time` the round's seconds.
-## Set `player` (a P.Character) and `camera` (a P.FollowCamera or P.FirstPersonCamera) and it turns their control on in
-## play and off outside it, puts the camera behind the player on a reset; set `hud` and it hides it on the title.
+## Set `player` (a P.Character, a P2.Platformer...) and `camera` (a P.FollowCamera or P.FirstPersonCamera, a Camera2D)
+## and it turns their control on in play and off outside it, puts the camera on the player at a reset (snap(), or a
+## Camera2D's reset_smoothing()); set `hud` and it hides it on the title.
 ## use_camera(c) switches the view (the third-person, top-down and first-person cameras of milestone 345).
 ## The default actions (P.DEFAULT_INPUT) are added before _setup().
 
@@ -63,8 +64,7 @@ func _ready() -> void:
 	pause_screen.name = "PauseScreen"
 	_reset()
 	_show("title")
-	if camera != null and camera.has_method("snap"):
-		camera.call_deferred("snap")
+	call_deferred("_snap_camera")
 
 
 func _pausable(n: Node) -> void:
@@ -79,8 +79,16 @@ func start() -> void:
 	play_time = 0.0
 	won = false
 	_show("play")
-	if camera != null and camera.has_method("snap"):
+	_snap_camera()
+
+
+func _snap_camera() -> void:
+	if camera == null:
+		return
+	if camera.has_method("snap"):
 		camera.snap()
+	elif camera.has_method("reset_smoothing"):
+		camera.reset_smoothing() # a Camera2D: straight to its target
 
 
 ## The round's end: the end screen with `heading` (in `color`, or the accent) and `text`.
@@ -92,14 +100,14 @@ func finish(win: bool, heading: String, text := "", color: Variant = null) -> vo
 
 ## Makes `c` the view: the current camera, the one the player walks by, controllable in play; it looks the way the
 ## camera before it did (their `yaw`).
-func use_camera(c: Camera3D) -> void:
+func use_camera(c: Node) -> void:
 	if camera != null and camera != c:
 		if "controllable" in camera:
 			camera.controllable = false
 		if "yaw" in camera and "yaw" in c:
 			c.yaw = camera.yaw
 	camera = c
-	c.current = true
+	c.make_current()
 	if player != null and "camera" in player:
 		player.camera = c
 	if "controllable" in c:
