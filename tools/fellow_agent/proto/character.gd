@@ -10,6 +10,12 @@ extends CharacterBody3D
 ##
 ## The game changes `speed_scale` (wading: 0.55), calls `hit(from)` (knocked back, then blinking and safe for a
 ## while), reads `facing`; game.gd turns `controllable` off outside play (it still falls and settles).
+## With FellowEngine's CharacterBody3D (milestone 347) it climbs steps up to `step_height` (stairs, kerbs, stones),
+## pushes rigid bodies it walks into (crates, balls) with up to `push_force` and weighs on what it stands on; the
+## signals jumped and landed(speed) are for the game's sounds.
+
+signal jumped
+signal landed(speed: float) ## the fall's speed (m/s) as it touched the ground
 
 @export var speed := 4.6 ## m/s walking
 @export var sprint_speed := 7.5 ## m/s with sprint held
@@ -18,6 +24,9 @@ extends CharacterBody3D
 @export var acceleration := 14.0 ## how fast it reaches its speed on the ground (1/s)
 @export var air_acceleration := 4.0 ## and in the air
 @export var turn_rate := 12.0 ## how fast `visual` turns (1/s)
+@export var step_height := 0.3 ## m: steps it walks up and down (FellowEngine's floor_step_height; 0: none)
+@export var push_force := 450.0 ## N: the most it pushes a rigid body with (rigid_push_force; 0: none, as a wall)
+@export var weight := 70.0 ## kg it weighs on a rigid body it stands on (rigid_standing_mass)
 
 var controllable := true ## reads the actions; false: no input (game.gd: outside play)
 var camera: Node3D ## movement relative to its `yaw` (FollowCamera) or its view; none: -Z forward
@@ -41,6 +50,13 @@ func _init(radius := 0.38, height := 1.75) -> void:
 	visual = Node3D.new()
 	visual.name = "Visual"
 	add_child(visual)
+
+
+func _ready() -> void:
+	# FellowEngine's (decisions 0311, 0312); on another engine the character walks as stock's.
+	for p in [["floor_step_height", step_height], ["rigid_push_force", push_force], ["rigid_standing_mass", weight]]:
+		if p[0] in self:
+			set(p[0], p[1])
 
 
 ## Puts it at `pos` (its feet), still.
@@ -88,11 +104,16 @@ func _physics_process(dt: float) -> void:
 	if moving.length() > 0.1:
 		facing = atan2(want.x, want.z)
 	visual.rotation.y = lerp_angle(visual.rotation.y, facing, minf(1.0, turn_rate * dt))
+	var was_on_floor := is_on_floor()
+	var fall := -velocity.y
 	if is_on_floor():
 		if controllable and Input.is_action_pressed("jump"):
 			velocity.y = jump_velocity
+			jumped.emit()
 	else:
 		velocity.y -= gravity * dt
 	move_and_slide()
+	if is_on_floor() and not was_on_floor and fall > 1.0:
+		landed.emit(fall)
 	invulnerable = maxf(0.0, invulnerable - dt)
 	visual.visible = invulnerable <= 0.0 or int(invulnerable * 10.0) % 2 == 0

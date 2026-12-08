@@ -22,6 +22,7 @@ const LAYER_SELF := 1 << 18 ## layer 19: the target's looks, which this camera d
 
 var yaw := 0.0 ## 0 looks towards -Z (the follow camera's convention: the character's forward)
 var pitch := 0.0 ## radians, up positive
+var _step := 0.0 ## a step up or down the target took, eased out (FellowEngine's get_last_step())
 
 var controllable := true:
 	set(v):
@@ -92,5 +93,8 @@ func _physics_process(dt: float) -> void:
 		yaw += (Input.get_action_strength("cam_left") - Input.get_action_strength("cam_right")) * turn_speed * dt
 		var up := Input.get_action_strength("cam_up") - Input.get_action_strength("cam_down") if InputMap.has_action("cam_up") else 0.0
 		pitch = clampf(pitch + up * turn_speed * dt, -deg_to_rad(pitch_limit), deg_to_rad(pitch_limit))
-	global_position = _eyes()
+	if target.has_method("get_last_step"):
+		_step -= target.get_last_step()
+	_step *= exp(-14.0 * dt)
+	global_position = _eyes() + Vector3.UP * _step
 	rotation = Vector3(pitch, yaw, 0.0)

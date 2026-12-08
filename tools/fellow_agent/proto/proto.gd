@@ -38,6 +38,10 @@ extends RefCounted
 ##              P.FirstPersonCamera.new()         at its eyes, the mouse and the right stick (first_person_camera.gd)
 ##              P.Enemy.new()                     wanders round its home, chases a target it sees, goes back (enemy.gd)
 ##              P.figure(parent, body_color)      a capsule person with a head (and a hood)
+##              P.crate(parent, center, size, mass)   a box that falls and is pushed (a RigidBody3D)
+##   sound      P.sound(parent, "coin")           an AudioStreamPlayer of a sound made from code (sfx.gd: coin, jump,
+##                                                hit, explosion, blip, powerup, laser, alarm, step, win, lose, or a
+##                                                spec); at: a Node3D: positional, from there
 ##   rules      P.Group.new()                     things to collect: add(node), touch(pos, radius), reset()
 ##              P.flat_distance(a, b)             the distance on the ground plane
 ##   interface  P.ui(parent)                      a CanvasLayer's root Control with the kit's theme (game.gd makes one)
@@ -50,6 +54,7 @@ const Character = preload("character.gd")
 const FollowCamera = preload("follow_camera.gd")
 const FirstPersonCamera = preload("first_person_camera.gd")
 const Enemy = preload("enemy.gd")
+const Sfx = preload("sfx.gd")
 
 const LAYER_WORLD := 1 ## what bodies stand on and bump into
 const LAYER_CAMERA := 1 << 19 ## layer 20: blocks the follow camera only (tree crowns, foliage)
@@ -582,6 +587,55 @@ static func navigation(parent: Node, radius := 0.5, height := 1.75, climb := 0.5
 	region.navigation_mesh = nm
 	parent.add_child(region)
 	return region
+
+
+## A crate: a RigidBody3D box of `mass` kg at `center` on the world's layer, which falls, tumbles and is pushed (the kit's
+## character pushes with its push_force).
+static func crate(parent: Node, center: Vector3, size := Vector3.ONE, mass := 10.0, material: Material = null) -> RigidBody3D:
+	var body := RigidBody3D.new()
+	body.name = "Crate"
+	body.mass = mass
+	body.position = center
+	var mi := MeshInstance3D.new()
+	mi.name = "Mesh"
+	var m := BoxMesh.new()
+	m.size = size
+	mi.mesh = m
+	mi.material_override = material if material != null else mat(Color(0.6, 0.42, 0.24), 0.85)
+	body.add_child(mi)
+	var cs := CollisionShape3D.new()
+	var s := BoxShape3D.new()
+	s.size = size
+	cs.shape = s
+	body.add_child(cs)
+	parent.add_child(body)
+	return body
+
+
+# ------------------------------------------------------------------ sound
+
+## An AudioStreamPlayer (or, with `at`, an AudioStreamPlayer3D under `at`) of `sound`: a preset's name or a spec of
+## sfx.gd (made from code), or any AudioStream. play() it when it happens; `polyphony` copies can sound at once.
+static func sound(parent: Node, sound: Variant, volume_db := 0.0, at: Node3D = null, polyphony := 4) -> Node:
+	var stream: AudioStream = sound if sound is AudioStream else Sfx.make(sound)
+	var p: Node
+	if at != null:
+		var p3 := AudioStreamPlayer3D.new()
+		p3.stream = stream
+		p3.volume_db = volume_db
+		p3.max_polyphony = polyphony
+		p3.unit_size = 6.0
+		at.add_child(p3)
+		p = p3
+	else:
+		var p2 := AudioStreamPlayer.new()
+		p2.stream = stream
+		p2.volume_db = volume_db
+		p2.max_polyphony = polyphony
+		parent.add_child(p2)
+		p = p2
+	p.name = "Sound" + (str(sound).capitalize().replace(" ", "") if sound is String else "")
+	return p
 
 
 # ------------------------------------------------------------------ people

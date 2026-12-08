@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 347 — the kit's sound and weight (2026-12-08)
+
+- Decision 0504 (tools): `tools/fellow_agent/proto/sfx.gd` synthesizes sound effects from code (an 8-bit oscillator,
+  pitch slides, notes, vibrato, low-pass, envelope; eleven presets — coin, jump, hit, explosion, blip, powerup, laser,
+  alarm, step, win, lose — or a game's own spec; no DC, silent at both ends; 1-16 ms each, cached); `P.sound()` plays
+  one, positional with `at`. The kit's character uses FellowEngine's step height (0.3 m), pushes (450 N) and standing
+  weight; `jumped` and `landed` signals; the first-person camera eases steps; `P.crate()`. The arena gains a dais, a
+  pile of crates and its sounds, checked through Godot's mixer with Movie Maker.
+
 ## Milestone 346 — the kit's enemies round walls (2026-12-08)
 
 - Decision 0503 (tools): `P.navigation(parent)` bakes a navigation mesh from the kit's solid world (the arena's: 199

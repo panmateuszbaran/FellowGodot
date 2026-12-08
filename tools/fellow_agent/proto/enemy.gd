@@ -31,6 +31,7 @@ signal lost ## stopped chasing (out of sight, too far, or the target no longer c
 @export var turn_rate := 9.0 ## how fast `visual` turns (1/s)
 @export var eye_height := 1.0
 @export var use_navigation := true ## follow the world's navigation mesh when there is one
+@export var step_height := 0.3 ## m: steps it walks up and down (FellowEngine's floor_step_height)
 
 var target: Node3D ## what it chases
 var visual: Node3D ## its looks, turned the way it moves ("Visual")
@@ -61,6 +62,11 @@ func _init(radius := 0.45, height := 1.2) -> void:
 	visual = Node3D.new()
 	visual.name = "Visual"
 	add_child(visual)
+
+
+func _ready() -> void:
+	if "floor_step_height" in self:
+		set("floor_step_height", step_height)
 
 
 ## Puts it at `pos` (its feet), still, wandering round it.

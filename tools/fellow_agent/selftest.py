@@ -255,7 +255,7 @@ def main():
     shutil.copytree(os.path.join(HERE, "proto_example"), example, ignore=shutil.ignore_patterns(".godot", "proto", "AGENTS.md", "*.uid"))
     rc, d = tool("init", "--project", example, "--proto")
     kit = sorted(os.path.basename(x) for x in d.get("written", []) if os.sep + "proto" + os.sep in x)
-    expect("init --proto: the kit in res://proto/", rc == 0 and kit == ["character.gd", "enemy.gd", "first_person_camera.gd", "follow_camera.gd", "game.gd", "proto.gd"], json.dumps(d)[:300])
+    expect("init --proto: the kit in res://proto/", rc == 0 and kit == ["character.gd", "enemy.gd", "first_person_camera.gd", "follow_camera.gd", "game.gd", "proto.gd", "sfx.gd"], json.dumps(d)[:300])
     rc, d = tool("init", "--project", example, "--proto")
     expect("init --proto again: the same files left alone", rc == 0 and not [x for x in d.get("written", []) if x.endswith(".gd")] and not d.get("kept"), json.dumps(d)[:300])
     rc, d = tool("check", "--project", example)
@@ -269,7 +269,7 @@ def main():
     rc2, d2 = tool("check", "--project", arena)
     expect("the arena example: the kit copied, every script and scene loads and runs", rc == 0 and rc2 == 0 and d2.get("summary", {}).get("scripts_failed") == 0 and d2.get("summary", {}).get("scenes_failed") == 0, json.dumps(d2.get("summary"))[:300])
     rc, d = tool("play", "--project", arena, "--steps", os.path.join(arena, "tests", "play.json"), "--headless", "--quiet", "--out", os.path.join(out, "play_arena"))
-    expect("the arena played: three views, mouse look, a guard's chase, hit, round a wall and home, win, caught", rc == 0 and d.get("ok") and d.get("problems") == 0, json.dumps(d.get("steps"))[:400])
+    expect("the arena played: three views, mouse look, a sound, a step up, crates pushed, a guard's chase, hit, round a wall and home, win, caught", rc == 0 and d.get("ok") and d.get("problems") == 0, json.dumps(d.get("steps"))[:400])
 
     failed = [x for x in results if not x["ok"]]
     summary = {"checks": len(results), "failed": len(failed), "failures": failed, "out": out}
