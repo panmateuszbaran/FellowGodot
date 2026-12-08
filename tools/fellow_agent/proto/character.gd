@@ -26,7 +26,7 @@ signal landed(speed: float) ## the fall's speed (m/s) as it touched the ground
 @export var turn_rate := 12.0 ## how fast `visual` turns (1/s)
 @export var step_height := 0.3 ## m: steps it walks up and down (FellowEngine's floor_step_height; 0: none)
 @export var push_force := 450.0 ## N: the most it pushes a rigid body with (rigid_push_force; 0: none, as a wall)
-@export var weight := 70.0 ## kg it weighs on a rigid body it stands on (rigid_standing_mass)
+@export var weight := 70.0 ## kg: on a rigid body it stands on, and for one coming at it (rigid_standing_mass, rigid_pushed_mass)
 
 var controllable := true ## reads the actions; false: no input (game.gd: outside play)
 var camera: Node3D ## movement relative to its `yaw` (FollowCamera) or its view; none: -Z forward
@@ -53,8 +53,9 @@ func _init(radius := 0.38, height := 1.75) -> void:
 
 
 func _ready() -> void:
-	# FellowEngine's (decisions 0311, 0312); on another engine the character walks as stock's.
-	for p in [["floor_step_height", step_height], ["rigid_push_force", push_force], ["rigid_standing_mass", weight]]:
+	# FellowEngine's (decisions 0311, 0312, 0509); on another engine the character walks as stock's.
+	for p in [["floor_step_height", step_height], ["rigid_push_force", push_force], ["rigid_standing_mass", weight],
+			["rigid_pushed_mass", weight]]:
 		if p[0] in self:
 			set(p[0], p[1])
 

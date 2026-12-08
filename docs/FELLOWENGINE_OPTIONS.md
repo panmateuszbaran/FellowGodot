@@ -1188,6 +1188,15 @@ move at the character's pace, heavy ones slowly or not at all against their fric
 body then, it is pushed. With a standing mass, the rigid body stood on gets that weight at the floor's contact (seesaws,
 boats, planks). Typical: 300-600 N, the character's mass. `run_course.py --course push` measures it.
 
+`CharacterBody3D.rigid_pushed_mass` (kg; milestone 352, decision 0509), 0 by default (stock's: to the physics step the
+body is a wall that only gets out of what overlaps it). With a mass, before each `move_and_slide()` a rigid body coming
+at the body fast enough to meet it in the tick exchanges momentum with it as two bodies meeting without a bounce: the
+body's `velocity` gains the push along the contact's normal, the rigid body loses as much (its mass and inertia at the
+contacts' middle). Only the rigid body's own approach counts, not the character walking into it; the floor stood on is
+left out. A script that sets `velocity` from the input every frame overwrites the push; one that eases it towards the
+speed wanted (the prototyping kit's `P.Character`, which sets its `weight` here too) lets it fade. Typical: the
+character's mass. `run_course.py --course pushed` measures it.
+
 ## Inertialized animation transitions (milestone 171)
 
 `FellowInertializer3D` (module `fellow_animation`; decision 0313), a `SkeletonModifier3D` under the `Skeleton3D`: let

@@ -106,6 +106,8 @@ public:
 	void set_rigid_push_force(real_t p_force);
 	real_t get_rigid_standing_mass() const;
 	void set_rigid_standing_mass(real_t p_mass);
+	real_t get_rigid_pushed_mass() const;
+	void set_rigid_pushed_mass(real_t p_mass);
 
 	real_t get_wall_min_slide_angle() const;
 	void set_wall_min_slide_angle(real_t p_radians);
@@ -166,6 +168,7 @@ private:
 	RID fellow_floor_body;
 	real_t rigid_push_force = 0.0; // FellowEngine (decision 0312): 0, stock's behaviour
 	real_t rigid_standing_mass = 0.0;
+	real_t rigid_pushed_mass = 0.0; // FellowEngine (decision 0509): 0, stock's behaviour
 	Vector3 fellow_step_failed_at = Vector3(Math::INF, Math::INF, Math::INF); // where and which way the last step up failed:
 	Vector3 fellow_step_failed_dir; // not tried there that way again, no further (a longer move may land on the step)
 	real_t fellow_step_failed_length = 0.0;
@@ -205,6 +208,7 @@ private:
 	bool _fellow_step_up(const Vector3 &p_along, Vector3 &r_motion_left);
 	bool _fellow_is_rigid(RID p_body) const;
 	void _fellow_push_rigid_bodies(double p_delta, const Vector3 &p_wanted);
+	void _fellow_pushed_by_rigid_bodies(double p_delta);
 
 protected:
 	void _notification(int p_what);

@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 352 — characters pushed by what comes at them (2026-12-08)
+
+- Decision 0509: `CharacterBody3D.rigid_pushed_mass` (kg, 0 by default: stock's). A rigid body that will meet the
+  character in the tick exchanges momentum with it before the move, as two bodies meeting without a bounce: the
+  character's `velocity` gains the push, the rigid body loses as much (its mass and inertia at the contacts). The new
+  pushed course, both engines, 80 kg: a 10 kg ball at 4.7 m/s → 0.52 m/s and the ball stopped, a 400 kg boulder at
+  3.7 m/s → 3.0 m/s, a log on a rope knocks the character aside (stock: shoved 1.5-2.8 m at no speed, the objects
+  rolling on); walking into a crate and standing on a sliding slab unchanged; +1 µs a `move_and_slide()` with nothing
+  near. `run_course.py --course pushed`; the prototyping kit's `P.Character` uses its `weight` (70 kg) here too.
+
 ## Milestone 351 — a first start that answers on the Mobile renderer (2026-12-08)
 
 - Decision 0508 (an option, off): `frame/skip_uncompiled_draws` on the Mobile renderer too — a draw whose ubershader is

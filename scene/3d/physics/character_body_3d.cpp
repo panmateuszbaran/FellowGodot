@@ -102,6 +102,11 @@ bool CharacterBody3D::move_and_slide() {
 
 	last_motion = Vector3();
 
+	// FellowEngine (decision 0509): rigid bodies coming at the body push it, before it moves.
+	if (rigid_pushed_mass > 0.0) {
+		_fellow_pushed_by_rigid_bodies(delta);
+	}
+
 	if (!current_platform_velocity.is_zero_approx()) {
 		PhysicsServer3D::MotionParameters parameters(get_global_transform(), current_platform_velocity * delta, margin);
 		parameters.recovery_as_collision = true; // Also report collisions generated only from recovery.
@@ -909,6 +914,80 @@ void CharacterBody3D::_fellow_push_rigid_bodies(double p_delta, const Vector3 &p
 	}
 }
 
+// Before the move: a rigid body about to meet the body this tick (within the reach of its own speed; not a floor
+// contact, which is the platform's) and coming at it — its velocity at the contact towards the body, less whatever of
+// the body's own velocity goes away from it (a body walking into a resting crate is decision 0312's push, not this) —
+// meets it as two bodies meeting without a bounce: the body's velocity gets the impulse over rigid_pushed_mass, the
+// rigid body the opposite at the middle of its contacts, its mass and inertia there taken into account (the normal of
+// its fastest contact). Without it the body is a wall to the physics step that recovery only gets out of what overlaps
+// it: a rolling ball or a boulder shoved it along at no speed of its own.
+void CharacterBody3D::_fellow_pushed_by_rigid_bodies(double p_delta) {
+	PhysicsServer3D *ps = PhysicsServer3D::get_singleton();
+	// Contacts within the reach a body coming at 12 m/s covers in the tick (the collisions recovery reports, nothing moved).
+	const real_t reach = MAX(margin, real_t(12.0 * p_delta));
+	PhysicsServer3D::MotionParameters parameters(get_global_transform(), Vector3(), reach);
+	parameters.recovery_as_collision = true;
+	parameters.max_collisions = 6;
+	// Not the floor stood on in the last tick: its contacts would fill the collisions and lift the recovery.
+	if (platform_rid.is_valid()) {
+		parameters.exclude_bodies.insert(platform_rid);
+	}
+	PhysicsServer3D::MotionResult result;
+	if (!ps->body_test_motion(get_rid(), parameters, &result)) {
+		return;
+	}
+	struct Hit {
+		RID body;
+		Vector3 normal;
+		Vector3 at; // the sum of the contacts' points: the impulse at their middle (a face met flat does not spin)
+		int points;
+		real_t approach;
+	};
+	LocalVector<Hit> hits;
+	for (int i = 0; i < result.collision_count; i++) {
+		const PhysicsServer3D::MotionCollision &c = result.collisions[i];
+		if (!_fellow_is_rigid(c.collider) || c.get_angle(up_direction) <= floor_max_angle + FLOOR_ANGLE_THRESHOLD) {
+			continue;
+		}
+		const real_t approach = c.collider_velocity.dot(c.normal) - MAX(velocity.dot(c.normal), real_t(0.0));
+		// Coming fast enough to close the gap in the tick. The engines report the depth after recovering the body out
+		// of the inflated shapes: the gap where the body is, the reach less the depth less the recovery along the normal.
+		const real_t gap = MAX(reach - c.depth - result.travel.dot(c.normal), real_t(0.0));
+		if (approach <= 0.05 || gap > approach * p_delta + margin * 2.0) {
+			continue;
+		}
+		bool found = false;
+		for (Hit &h : hits) {
+			if (h.body == c.collider) {
+				found = true;
+				h.at += c.position;
+				h.points++;
+				if (approach > h.approach) {
+					h.normal = c.normal;
+					h.approach = approach;
+				}
+				break;
+			}
+		}
+		if (!found) {
+			hits.push_back({ c.collider, c.normal, c.position, 1, approach });
+		}
+	}
+	for (const Hit &h : hits) {
+		PhysicsDirectBodyState3D *bs = ps->body_get_direct_state(h.body);
+		if (bs == nullptr) {
+			continue;
+		}
+		const Vector3 at = h.at / real_t(h.points) - bs->get_transform().origin;
+		const Vector3 rn = (at - bs->get_center_of_mass()).cross(h.normal);
+		const real_t inverse = bs->get_inverse_mass() + rn.dot(bs->get_inverse_inertia_tensor().xform(rn));
+		// Two bodies meeting without a bounce: J = v / (1 / m_body + 1 / m_rigid at the contact).
+		const real_t impulse = h.approach / (real_t(1.0) / rigid_pushed_mass + inverse);
+		velocity += h.normal * (impulse / rigid_pushed_mass);
+		ps->body_apply_impulse(h.body, -h.normal * impulse, at);
+	}
+}
+
 real_t CharacterBody3D::get_rigid_push_force() const {
 	return rigid_push_force;
 }
@@ -916,6 +995,15 @@ real_t CharacterBody3D::get_rigid_push_force() const {
 void CharacterBody3D::set_rigid_push_force(real_t p_force) {
 	ERR_FAIL_COND(p_force < 0);
 	rigid_push_force = p_force;
+}
+
+real_t CharacterBody3D::get_rigid_pushed_mass() const {
+	return rigid_pushed_mass;
+}
+
+void CharacterBody3D::set_rigid_pushed_mass(real_t p_mass) {
+	ERR_FAIL_COND_MSG(p_mass < 0.0, "The pushed mass can't be negative.");
+	rigid_pushed_mass = p_mass;
 }
 
 real_t CharacterBody3D::get_rigid_standing_mass() const {
@@ -1206,6 +1294,8 @@ void CharacterBody3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_rigid_push_force", "force"), &CharacterBody3D::set_rigid_push_force);
 	ClassDB::bind_method(D_METHOD("get_rigid_standing_mass"), &CharacterBody3D::get_rigid_standing_mass);
 	ClassDB::bind_method(D_METHOD("set_rigid_standing_mass", "mass"), &CharacterBody3D::set_rigid_standing_mass);
+	ClassDB::bind_method(D_METHOD("get_rigid_pushed_mass"), &CharacterBody3D::get_rigid_pushed_mass); // FellowEngine (decision 0509)
+	ClassDB::bind_method(D_METHOD("set_rigid_pushed_mass", "mass"), &CharacterBody3D::set_rigid_pushed_mass);
 	ClassDB::bind_method(D_METHOD("get_wall_min_slide_angle"), &CharacterBody3D::get_wall_min_slide_angle);
 	ClassDB::bind_method(D_METHOD("set_wall_min_slide_angle", "radians"), &CharacterBody3D::set_wall_min_slide_angle);
 	ClassDB::bind_method(D_METHOD("get_up_direction"), &CharacterBody3D::get_up_direction);
@@ -1251,6 +1341,7 @@ void CharacterBody3D::_bind_methods() {
 	ADD_GROUP("Rigid Bodies", "rigid_"); // FellowEngine (decision 0312)
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "rigid_push_force", PROPERTY_HINT_RANGE, "0,2000,1,or_greater,suffix:N"), "set_rigid_push_force", "get_rigid_push_force");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "rigid_standing_mass", PROPERTY_HINT_RANGE, "0,500,0.1,or_greater,suffix:kg"), "set_rigid_standing_mass", "get_rigid_standing_mass");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "rigid_pushed_mass", PROPERTY_HINT_RANGE, "0,500,0.1,or_greater,suffix:kg"), "set_rigid_pushed_mass", "get_rigid_pushed_mass");
 	ADD_GROUP("Moving Platform", "platform_");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "platform_on_leave", PROPERTY_HINT_ENUM, "Add Velocity,Add Upward Velocity,Do Nothing", PROPERTY_USAGE_DEFAULT), "set_platform_on_leave", "get_platform_on_leave");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "platform_floor_layers", PROPERTY_HINT_LAYERS_3D_PHYSICS), "set_platform_floor_layers", "get_platform_floor_layers");

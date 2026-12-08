@@ -65,4 +65,4 @@ KEEP as properties, 0 by default.
   of mass's height, the floor's own body) together; the ball's was the weight alone (traced), the crates' not taken
   apart.
 * **Being pushed** (a rolling boulder or a swinging door moving the character): the kinematic body does not see the
-  rigid bodies' contacts; not done.
+  rigid bodies' contacts; not done. (Done by decision 0509, milestone 352: `rigid_pushed_mass`, a query of its own.)

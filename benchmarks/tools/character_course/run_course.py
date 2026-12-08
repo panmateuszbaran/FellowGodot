@@ -4,10 +4,12 @@
     python benchmarks/tools/character_course/run_course.py --godot bin/godot.linuxbsd.editor.x86_64 \\
         --variants stock=-1,steps=0.35 [--engines godot,jolt] [--seconds 10] [--out DIR] [--extra=--radius=0.3]
     python benchmarks/tools/character_course/run_course.py --godot ... --course push --variants stock=-1:-1,push=500:80
+    python benchmarks/tools/character_course/run_course.py --godot ... --course pushed --variants stock=0,pushed=80
 
 course.gd (milestone 169, decision 0311): a variant is label=step (the bodies' floor_step_height; -1 leaves it alone:
 stock's behaviour). push_course.gd (milestone 170, decision 0312): label=force:mass (rigid_push_force,
-rigid_standing_mass). Writes DIR/<engine>_<label>.json and prints the table of each lane side by side.
+rigid_standing_mass). pushed_course.gd (milestone 352, decision 0509): label=mass (rigid_pushed_mass; 0: stock's),
+with rigid_push_force 500 N (--extra=--push=0 for none). Writes DIR/<engine>_<label>.json and prints the table of each lane side by side.
 """
 
 import argparse
@@ -24,7 +26,7 @@ ENGINES = {"godot": "GodotPhysics3D", "jolt": "Jolt Physics"}
 
 def run(godot, engine, value, seconds, out, extra, course="steps"):
     tmp = tempfile.mkdtemp(prefix="course_")
-    script = "push_course.gd" if course == "push" else "course.gd"
+    script = {"push": "push_course.gd", "pushed": "pushed_course.gd"}.get(course, "course.gd")
     try:
         for f in ("project.godot", script):
             shutil.copy(os.path.join(HERE, f), tmp)
@@ -33,6 +35,8 @@ def run(godot, engine, value, seconds, out, extra, course="steps"):
         if course == "push":
             force, mass = value.split(":")
             args = ["--push=" + force, "--mass=" + mass]
+        elif course == "pushed":
+            args = ["--pushed=%g" % float(value)]
         else:
             args = ["--step=%g" % float(value)]
         cmd = [godot, "--headless", "--path", tmp, "-s", script, "--", "--out=" + out, "--seconds=%g" % seconds] + args + extra
@@ -54,10 +58,12 @@ def main():
     ap.add_argument("--seconds", type=float, default=10.0)
     ap.add_argument("--out", default=tempfile.mkdtemp(prefix="course_out_"))
     ap.add_argument("--extra", default="")
-    ap.add_argument("--course", default="steps", choices=["steps", "push"])
+    ap.add_argument("--course", default="steps", choices=["steps", "push", "pushed"])
     a = ap.parse_args()
     if a.course == "push" and a.seconds == 10.0:
         a.seconds = 6.0
+    elif a.course == "pushed" and a.seconds == 10.0:
+        a.seconds = 4.0
     os.makedirs(a.out, exist_ok=True)
     variants = [(v.split("=")[0], v.split("=")[1]) for v in a.variants.split(",")]
     for engine in a.engines.split(","):
@@ -65,7 +71,7 @@ def main():
         for label, step in variants:
             data, errors = run(a.godot, engine, step, a.seconds, os.path.join(a.out, "%s_%s.json" % (engine, label)),
                                a.extra.split() if a.extra else [], a.course)
-            if a.course == "push":
+            if a.course in ("push", "pushed"):
                 results[label] = {(r["lane"], 0): r for r in data["rows"]}
                 if errors:
                     print("%s %s: %d engine errors, first: %s" % (engine, label, len(errors), errors[0]))
@@ -74,6 +80,14 @@ def main():
             if errors:
                 print("%s %s: %d engine errors, first: %s" % (engine, label, len(errors), errors[0]))
         print("\n%s" % ENGINES[engine])
+        if a.course == "pushed":
+            for k in results[variants[0][0]]:
+                print("%-15s | " % k[0] + " | ".join(
+                    "%s: body %5.2f top %4.2f obj %+5.2f->%+5.2f %3.0fus" % (
+                        label, r["body_moved"], r["body_max_speed"], r["object_before"], r["object_after"],
+                        r["us_per_move"])
+                    for label, r in ((l, results[l][k]) for l, _ in variants)))
+            continue
         if a.course == "push":
             for k in results[variants[0][0]]:
                 print("%-9s | " % k[0] + " | ".join(
