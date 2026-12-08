@@ -1486,6 +1486,13 @@ inline bool cpu_batched_shadow_lists() {
 	return cpu_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/cpu/batched_shadow_lists");
 }
 
+// A frame's shadow cycles (each omni light's cube faces, then the rest) append to the secondary list and its instance
+// buffer's mapping instead of each starting them again: one buffer of Godot's ring a frame instead of one a cube light
+// (the ring keeps every buffer it grew to). Same instance data and draws (decision 0507).
+inline bool cpu_shared_shadow_instance_buffer() {
+	return cpu_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/cpu/shared_shadow_instance_buffer");
+}
+
 // Batched shadow lists write, per element, only the instance data a shadow pass reads (not prev_transform and
 // lightmap_uv_scale, which only motion-vector and lit passes read): 112 of 176 bytes. Same images.
 inline bool cpu_compact_shadow_instances() {
@@ -1793,6 +1800,7 @@ struct Stats {
 	SafeNumeric<uint64_t> cpu_shadow_batches; // batched shadow list builds (decision 0016)
 	SafeNumeric<uint64_t> cpu_shadow_batch_passes; // shadow passes built in them
 	SafeNumeric<uint64_t> cpu_shadow_batch_fallbacks; // of the builds, built stock's way (instance buffer replaced mid-way)
+	SafeNumeric<uint64_t> cpu_shadow_cycles_appended; // shadow cycles that went on in the frame's list and mapping (decision 0507)
 	SafeNumeric<uint64_t> cpu_verify_checks; // lists or passes compared with stock's results (cpu/verify)
 	SafeNumeric<uint64_t> cpu_verify_mismatches; // elements or values that differed
 	SafeNumeric<uint64_t> cpu_loops; // parallel loops of the render thread (FellowParallelFor) with 2 or more chunks

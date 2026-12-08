@@ -3154,6 +3154,9 @@
 		<member name="rendering/fellow/cpu/recording_segments_per_thread" type="int" setter="" getter="" default="1">
 			Segments per thread a draw list is recorded in.
 		</member>
+		<member name="rendering/fellow/cpu/shared_shadow_instance_buffer" type="bool" setter="" getter="" default="true">
+			A frame's shadow cycles — each omni light's cube faces rendered on their own, then the cascades and the other lights — go on in one list and one mapping of its instance buffer instead of each starting them again. Starting again maps the buffer anew, which takes the next buffer of Godot's ring (the earlier cycles' draws still read theirs): a frame drawing many cube shadows at once (the first, a camera's cut, lights moved) grew the ring to a buffer a light, kept to the end. Sixteen omni lights on lavapipe: 17 buffers → 1, the buffers' memory 20.2 → 9.2 MB (Mobile 18.2 → 4.2 MB). Forward+ and Mobile. Exact: the same image or results as stock Godot. Decision 0507.
+		</member>
 		<member name="rendering/fellow/cpu/verify" type="bool" setter="" getter="" default="false">
 			Debug: stock's results computed beside every list build and compared.
 		</member>

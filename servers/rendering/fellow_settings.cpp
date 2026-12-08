@@ -489,6 +489,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/cpu/cull_ranges_per_thread", PROPERTY_HINT_RANGE, "1,16,1"), 1);
 	GLOBAL_DEF("rendering/fellow/cpu/prefetch", false);
 	GLOBAL_DEF("rendering/fellow/cpu/batched_shadow_lists", true);
+	GLOBAL_DEF("rendering/fellow/cpu/shared_shadow_instance_buffer", true);
 	GLOBAL_DEF("rendering/fellow/cpu/compact_shadow_instances", true);
 	GLOBAL_DEF("rendering/fellow/cpu/verify", false);
 	GLOBAL_DEF("rendering/fellow/cpu/debug_instance_scratch", false);
@@ -1058,6 +1059,7 @@ Dictionary Fellow::get_stats_dictionary() {
 	d["cpu_shadow_batches"] = s.cpu_shadow_batches.get();
 	d["cpu_shadow_batch_passes"] = s.cpu_shadow_batch_passes.get();
 	d["cpu_shadow_batch_fallbacks"] = s.cpu_shadow_batch_fallbacks.get();
+	d["cpu_shadow_cycles_appended"] = s.cpu_shadow_cycles_appended.get();
 	d["cpu_verify_checks"] = s.cpu_verify_checks.get();
 	d["cpu_verify_mismatches"] = s.cpu_verify_mismatches.get();
 	d["cpu_loops"] = s.cpu_loops.get();
