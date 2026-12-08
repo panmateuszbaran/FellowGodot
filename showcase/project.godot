@@ -45,6 +45,7 @@ fellow/post/bloom/enabled=true
 fellow/sdfgi/screen_gather=true
 fellow/sdfgi/bounce_probe_visibility=true
 fellow/sdfgi/hit_face=1
+fellow/sdfgi/hit_light_per_cell=true
 fellow/sdfgi/voxelized_cascades_per_frame=1
 fellow/autotune/enabled=false
 fellow/frame/dynamic_buffer_reserve_mb=512

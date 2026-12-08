@@ -9,6 +9,20 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 342 — a game from code in a third of the lines; thin walls on the RTX (2026-12-08)
+
+- Decision 0499 (tools): a prototyping kit, `tools/fellow_agent/proto/` (`fellow_agent.py init --proto` copies it into a
+  project's `res://proto/`). `game.gd`: a game extends it and fills `_setup`, `_reset`, `_play` — title, end and pause
+  screens, restart, the input actions (keyboard and gamepad). `proto.gd`: an environment preset (day, dusk, night,
+  studio), materials, glows, sparks, terrain from a height function (mesh and collider), solid shapes, scattering,
+  multimeshes with colliders (a camera-only layer for foliage), things to collect, a HUD whose panels stack on a phone's
+  window, screens. `character.gd` (a third-person character) and `follow_camera.gd` (a camera pulled in front of walls
+  by a sphere cast). Świetliki rewritten on it: 914 → 302 lines (Three.js: 445), its play steps passing;
+  `proto_example/` is an 81-line game with its play steps; `selftest.py`: 55 checks.
+- Decision 0497 on the RTX: the screen gather's hit lit cell by cell, against the path tracer at 1280 × 720 — GI Rooms'
+  doorway room +1.66 → +0.69 stops, GI Rooms 0.86 → 0.50 — for 0.02-0.05 ms of the gather's pass at 1080p (the
+  showcase's demo 0.520 → 0.553 ms); the showcase's osteria alike. The showcase turns `sdfgi/hit_light_per_cell` on.
+
 ## Milestone 341 — the first bounce indoors, four ways tried (2026-12-07)
 
 - Rejected: decision 0498. Without the shell's leak GI Rooms' rooms' first bounce falls short of the path tracer's
