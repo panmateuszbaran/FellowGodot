@@ -4,6 +4,7 @@ extends SceneTree
 ## to each of the first frames drawn and how long each took, with FellowEngine's pipeline statistics.
 ##   godot --path <project> --resolution 1280x720 -s <this file> -- [--scene=res://x.tscn] [--frames=30] [--hold=false]
 ##         [--call=<a method of the scene's root>] [--seconds=<stop after>] [--skip=true] [--until_complete=true]
+##         [--set=<project setting>=<value>]...
 ## --hold sets rendering/fellow/frame/hold_speculative_pipelines before the scene loads (decision 0496, rejected).
 ## Decision 0500: --skip sets rendering/fellow/frame/skip_uncompiled_draws (draws whose ubershader is not compiled left
 ## out, not waited for); each frame then also has the draws left out, the compilations in flight and those held, and
@@ -22,6 +23,12 @@ var skipped_last := 0
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
+		if kv[0] == "set" and kv.size() > 1:
+			# --set=<project setting>=<value>, any number of them, before the scene loads
+			var sv := kv[1].split("=", true, 1)
+			var v: String = sv[1] if sv.size() > 1 else "true"
+			ProjectSettings.set_setting(sv[0], (v == "true") if v in ["true", "false"] else (float(v) if v.is_valid_float() else v))
+			continue
 		args[kv[0]] = kv[1] if kv.size() > 1 else "true"
 	if args.has("hold"):
 		ProjectSettings.set_setting("rendering/fellow/frame/hold_speculative_pipelines", args["hold"] == "true")
