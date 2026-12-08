@@ -345,9 +345,11 @@ void RenderForwardClustered::update() {
 	RendererSceneRenderRD::update();
 	_update_global_pipeline_data_requirements_from_project();
 	_update_global_pipeline_data_requirements_from_light_storage();
-	// FellowEngine (decision 0500): the held compilations, one fewer in flight than the worker threads (one stays free for
-	// what a frame waits for).
-	decltype(SceneShaderForwardClustered::ShaderData::pipeline_hash_map)::fellow_submit_held(WorkerThreadPool::get_singleton()->get_thread_count() - 1);
+	// FellowEngine (decision 0500): the queued compilations — the draws' up to half the worker threads, the held up to the
+	// pool's low-priority threads (the rest of the pool free for what a frame waits for).
+	static const int32_t fellow_threads = WorkerThreadPool::get_singleton()->get_thread_count();
+	static const int32_t fellow_low_threads = CLAMP(int32_t(fellow_threads * float(GLOBAL_GET("threading/worker_pool/low_priority_thread_ratio"))), 1, MAX(1, fellow_threads - 1));
+	decltype(SceneShaderForwardClustered::ShaderData::pipeline_hash_map)::fellow_submit_held(MAX(1, fellow_threads / 2), fellow_low_threads);
 }
 
 /// RENDERING ///
@@ -739,7 +741,7 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 					// Decision 0072: while Movie Maker writes, a draw waits for its specialized pipeline instead of drawing with the
 					// ubershader (the frames do not depend on the compile threads' timing).
 					// Decision 0500: with frame/skip_uncompiled_draws not even for the ubershader (the draw is left out); its
-					// compilation asked for ahead of the held ones.
+					// compilation asked for at high priority, ahead of the held ones.
 					if (fellow_skip_uncompiled && pipeline_key.ubershader && !fellow_wait_pipelines) {
 						RID fellow_known;
 						if (!shader->pipeline_hash_map.fellow_find_pipeline(pipeline_hash, fellow_known)) {

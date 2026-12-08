@@ -67,11 +67,13 @@ private:
 	Mutex local_mutex;
 
 	// FellowEngine (decision 0500, frame/skip_uncompiled_draws): the ubershaders Godot asks for as a scene's surfaces are
-	// set up — every surface's in every pass it could be drawn in, hundreds at high priority — held here and submitted as
-	// many in flight as the worker threads (fellow_submit_held(): once a frame, and as each high-priority compilation of
-	// a map of this type finishes), so that what a frame waits for (the 2D renderer's pipelines) and what a draw asks for
-	// go ahead of them; one asked for while held is compiled then, and skipped when its turn comes. (Decision 0496 held
-	// them with draws that wait for their ubershaders: rejected, a frame then waited for each in turn.)
+	// set up — every surface's in every pass it could be drawn in, hundreds at high priority — held here, and those draws
+	// asked for and were left out without queued ahead of them (fellow_compile_soon()); fellow_submit_held() submits them
+	// a few at a time (once a frame, and as each finishes): a draw's at high priority, up to half the worker threads, the
+	// held at low priority, up to the pool's low-priority threads. The rest of the pool stays free for what a frame waits
+	// for: the physics step's tasks, the 2D renderer's pipelines, shader variants. One asked for again or compiled
+	// meanwhile is skipped when its turn comes. (Decision 0496 held them with draws that waited for their ubershaders:
+	// rejected, a frame then waited for each in turn.)
 	struct FellowHeld {
 		Key key;
 		uint32_t hash = 0;
@@ -80,47 +82,54 @@ private:
 	LocalVector<FellowHeld> fellow_held; // local_mutex
 	uint32_t fellow_held_next = 0; // local_mutex
 	RBSet<uint32_t> fellow_held_set; // local_mutex
-	LocalVector<FellowHeld> fellow_soon; // local_mutex: asked for by draws (fellow_compile_soon()), submitted first
+	LocalVector<FellowHeld> fellow_soon; // local_mutex: asked for by draws, submitted first
 	uint32_t fellow_soon_next = 0; // local_mutex
-	static inline SafeNumeric<int32_t> fellow_in_flight; // high-priority compilations of maps of this type, queued or running
-	static inline SafeNumeric<int32_t> fellow_max_in_flight; // the worker threads (fellow_submit_held())
-	static inline SafeNumeric<int32_t> fellow_held_count; // held in maps of this type
+	enum FellowKind {
+		FELLOW_KIND_PLAIN, // stock's compile_pipeline()
+		FELLOW_KIND_SOON, // a draw's: high priority, counted in fellow_soon_in_flight
+		FELLOW_KIND_HELD, // a held one: low priority, counted in fellow_in_flight
+	};
+	static inline SafeNumeric<int32_t> fellow_in_flight; // held ones of maps of this type submitted, not finished
+	static inline SafeNumeric<int32_t> fellow_soon_in_flight; // draws' ones submitted, not finished
+	static inline SafeNumeric<int32_t> fellow_max_in_flight; // the pool's low-priority threads (fellow_submit_held())
+	static inline SafeNumeric<int32_t> fellow_max_soon; // half the worker threads (fellow_submit_held())
+	static inline SafeNumeric<int32_t> fellow_held_count; // held or queued by draws, in maps of this type
 	static inline Mutex fellow_registry_mutex; // taken before a map's local_mutex, never after
 	static inline LocalVector<PipelineHashMapRD *> fellow_registry; // the maps holding compilations
 
-	// Submits this map's held compilations — those draws asked for first, or only those (p_soon_only) — while fewer than
-	// p_max are in flight; true once it holds none.
-	bool _fellow_submit_some(int32_t p_max, bool p_soon_only) {
-		while (fellow_in_flight.get() < p_max) {
+	// Submits this map's queued compilations — the draws' first, while fewer than p_max_soon of them are in flight, then
+	// the held, while fewer than p_max of those are; true once it holds none.
+	bool _fellow_submit_some(int32_t p_max_soon, int32_t p_max) {
+		while (true) {
 			FellowHeld h;
+			FellowKind kind = FELLOW_KIND_HELD;
 			{
 				MutexLock local_lock(local_mutex);
-				if (fellow_soon_next < fellow_soon.size()) {
+				if (fellow_soon_next < fellow_soon.size() && fellow_soon_in_flight.get() < p_max_soon) {
 					h = fellow_soon[fellow_soon_next++];
+					kind = FELLOW_KIND_SOON;
 					if (fellow_soon_next >= fellow_soon.size()) {
 						fellow_soon.clear();
 						fellow_soon_next = 0;
 					}
-				} else if (p_soon_only || fellow_held_next >= fellow_held.size()) {
+				} else if (fellow_held_next < fellow_held.size() && fellow_in_flight.get() < p_max) {
+					h = fellow_held[fellow_held_next++];
+					fellow_held_set.erase(h.hash);
+				} else {
 					if (fellow_held_next >= fellow_held.size()) {
 						fellow_held.clear();
 						fellow_held_next = 0;
 					}
-					return fellow_held.is_empty();
-				} else {
-					h = fellow_held[fellow_held_next++];
+					return fellow_held.is_empty() && fellow_soon_next >= fellow_soon.size();
 				}
-				fellow_held_set.erase(h.hash);
 				fellow_held_count.decrement();
 				Fellow::pipelines_held.decrement();
 				if (compilation_set.has(h.hash)) {
-					continue; // asked for meanwhile (or already submitted from the other queue)
+					continue; // asked for meanwhile, or submitted from the other queue
 				}
 			}
-			compile_pipeline(h.key, h.hash, h.source, true);
+			_fellow_submit(h.key, h.hash, h.source, kind == FELLOW_KIND_SOON, kind);
 		}
-		MutexLock local_lock(local_mutex);
-		return fellow_soon_next >= fellow_soon.size() && fellow_held_next >= fellow_held.size();
 	}
 
 	void _fellow_register() {
@@ -131,20 +140,86 @@ private:
 	}
 
 	// A compilation task (decision 0500): the creation function, then the counts lowered (whether or not it made a
-	// pipeline). Nothing of this map is touched after the creation function: the map may be gone once it has
-	// added its pipeline.
+	// pipeline). Nothing of this map is touched after the creation function: the map may be gone once it has added
+	// its pipeline.
 	void _fellow_compile(Key p_key) {
 		(creation_object->*creation_function)(p_key);
 		Fellow::pipelines_compiling.decrement();
 	}
 
-	void _fellow_compile_high(Key p_key) {
+	void _fellow_compile_held(Key p_key) {
 		(creation_object->*creation_function)(p_key);
 		Fellow::pipelines_compiling.decrement();
 		fellow_in_flight.decrement();
 		if (fellow_held_count.get() > 0) {
-			fellow_submit_held(fellow_max_in_flight.get()); // the next held ones, from this worker thread
+			fellow_submit_held(fellow_max_soon.get(), fellow_max_in_flight.get()); // the next, from this worker thread
 		}
+	}
+
+	void _fellow_compile_soon(Key p_key) {
+		(creation_object->*creation_function)(p_key);
+		Fellow::pipelines_compiling.decrement();
+		fellow_soon_in_flight.decrement();
+		if (fellow_held_count.get() > 0) {
+			fellow_submit_held(fellow_max_soon.get(), fellow_max_in_flight.get()); // the next, from this worker thread
+		}
+	}
+
+	// compile_pipeline() below, for one of the queued compilations (p_kind: counted in flight, chained) or stock's.
+	void _fellow_submit(const Key &p_key, uint32_t p_key_hash, RSE::PipelineSource p_source, bool p_high_priority, FellowKind p_kind) {
+		DEV_ASSERT((creation_object != nullptr) && (creation_function != nullptr) && "Creation object and function was not set before attempting to compile a pipeline.");
+
+		MutexLock local_lock(local_mutex);
+		if (compilation_set.has(p_key_hash)) {
+			// Check if the pipeline was already submitted.
+			return;
+		}
+
+		// Record the pipeline as submitted, a task can't be started for it again.
+		compilation_set.insert(p_key_hash);
+
+		if (compilations_mutex != nullptr) {
+			MutexLock compilations_lock(*compilations_mutex);
+			compilations[p_source]++;
+		}
+
+#if PRINT_PIPELINE_COMPILATION_KEYS
+		String source_name = "UNKNOWN";
+		switch (p_source) {
+			case RSE::PIPELINE_SOURCE_CANVAS:
+				source_name = "CANVAS";
+				break;
+			case RSE::PIPELINE_SOURCE_MESH:
+				source_name = "MESH";
+				break;
+			case RSE::PIPELINE_SOURCE_SURFACE:
+				source_name = "SURFACE";
+				break;
+			case RSE::PIPELINE_SOURCE_DRAW:
+				source_name = "DRAW";
+				break;
+			case RSE::PIPELINE_SOURCE_SPECIALIZATION:
+				source_name = "SPECIALIZATION";
+				break;
+		}
+
+		print_line("HASH:", p_key_hash, "SOURCE:", source_name);
+#endif
+
+		// Queue a background compilation task.
+		// FellowEngine (decision 0500): through _fellow_compile(), which counts it while it is queued or running.
+		Fellow::pipelines_compiling.increment();
+		WorkerThreadPool::TaskID task_id;
+		if (p_kind == FELLOW_KIND_HELD) {
+			fellow_in_flight.increment();
+			task_id = WorkerThreadPool::get_singleton()->add_template_task(this, &PipelineHashMapRD::_fellow_compile_held, p_key, p_high_priority, "PipelineCompilation");
+		} else if (p_kind == FELLOW_KIND_SOON) {
+			fellow_soon_in_flight.increment();
+			task_id = WorkerThreadPool::get_singleton()->add_template_task(this, &PipelineHashMapRD::_fellow_compile_soon, p_key, p_high_priority, "PipelineCompilation");
+		} else {
+			task_id = WorkerThreadPool::get_singleton()->add_template_task(this, &PipelineHashMapRD::_fellow_compile, p_key, p_high_priority, "PipelineCompilation");
+		}
+		compilation_tasks.insert(p_key_hash, task_id);
 	}
 
 	bool _add_new_pipelines_to_map() {
@@ -198,56 +273,7 @@ public:
 
 	// Start compilation of a pipeline ahead of time in the background. Returns true if the compilation was started, false if it wasn't required. Source is only used for collecting statistics.
 	void compile_pipeline(const Key &p_key, uint32_t p_key_hash, RSE::PipelineSource p_source, bool p_high_priority) {
-		DEV_ASSERT((creation_object != nullptr) && (creation_function != nullptr) && "Creation object and function was not set before attempting to compile a pipeline.");
-
-		MutexLock local_lock(local_mutex);
-		if (compilation_set.has(p_key_hash)) {
-			// Check if the pipeline was already submitted.
-			return;
-		}
-
-		// Record the pipeline as submitted, a task can't be started for it again.
-		compilation_set.insert(p_key_hash);
-
-		if (compilations_mutex != nullptr) {
-			MutexLock compilations_lock(*compilations_mutex);
-			compilations[p_source]++;
-		}
-
-#if PRINT_PIPELINE_COMPILATION_KEYS
-		String source_name = "UNKNOWN";
-		switch (p_source) {
-			case RSE::PIPELINE_SOURCE_CANVAS:
-				source_name = "CANVAS";
-				break;
-			case RSE::PIPELINE_SOURCE_MESH:
-				source_name = "MESH";
-				break;
-			case RSE::PIPELINE_SOURCE_SURFACE:
-				source_name = "SURFACE";
-				break;
-			case RSE::PIPELINE_SOURCE_DRAW:
-				source_name = "DRAW";
-				break;
-			case RSE::PIPELINE_SOURCE_SPECIALIZATION:
-				source_name = "SPECIALIZATION";
-				break;
-		}
-
-		print_line("HASH:", p_key_hash, "SOURCE:", source_name);
-#endif
-
-		// Queue a background compilation task.
-		// FellowEngine (decision 0500): through _fellow_compile(), which counts it while it is queued or running.
-		Fellow::pipelines_compiling.increment();
-		WorkerThreadPool::TaskID task_id;
-		if (p_high_priority) {
-			fellow_in_flight.increment();
-			task_id = WorkerThreadPool::get_singleton()->add_template_task(this, &PipelineHashMapRD::_fellow_compile_high, p_key, true, "PipelineCompilation");
-		} else {
-			task_id = WorkerThreadPool::get_singleton()->add_template_task(this, &PipelineHashMapRD::_fellow_compile, p_key, false, "PipelineCompilation");
-		}
-		compilation_tasks.insert(p_key_hash, task_id);
+		_fellow_submit(p_key, p_key_hash, p_source, p_high_priority, FELLOW_KIND_PLAIN);
 	}
 
 	// FellowEngine (decision 0500): a speculative compilation held, not submitted (see fellow_held).
@@ -269,9 +295,9 @@ public:
 		}
 	}
 
-	// FellowEngine (decision 0500): a pipeline a draw asked for and was left out without — submitted before every held
-	// one, within the same count in flight (a worker thread stays free for what a frame waits for: the 2D renderer's
-	// pipelines), and at once if there is room.
+	// FellowEngine (decision 0500): a pipeline a draw asked for and was left out without (held, or never asked for):
+	// queued ahead of the held ones, submitted at high priority as soon as fewer than half the worker threads compile the
+	// draws' (at once if there is room).
 	void fellow_compile_soon(const Key &p_key, uint32_t p_key_hash, RSE::PipelineSource p_source) {
 		{
 			MutexLock local_lock(local_mutex);
@@ -280,7 +306,7 @@ public:
 			}
 			for (uint32_t i = fellow_soon_next; i < fellow_soon.size(); i++) {
 				if (fellow_soon[i].hash == p_key_hash) {
-					return; // (a few at a time: a short list)
+					return;
 				}
 			}
 			fellow_soon.push_back({ p_key, p_key_hash, p_source });
@@ -288,25 +314,28 @@ public:
 			Fellow::pipelines_held.increment();
 		}
 		_fellow_register();
-		fellow_submit_held(fellow_max_in_flight.get());
+		fellow_submit_held(fellow_max_soon.get(), fellow_max_in_flight.get());
 	}
 
-	// FellowEngine (decision 0500): the held compilations of every map of this type — first those draws asked for —
-	// submitted while fewer than p_max high-priority compilations are in flight. Once a frame (the renderer's update(),
-	// p_max one fewer than the worker threads) and as each finishes.
-	static void fellow_submit_held(int32_t p_max) {
+	// FellowEngine (decision 0500): the queued compilations of every map of this type submitted — the draws' while fewer
+	// than p_max_soon of them are in flight, the held while fewer than p_max. Once a frame (the renderer's update(): half
+	// the worker threads and the pool's low-priority threads) and as each finishes.
+	static void fellow_submit_held(int32_t p_max_soon, int32_t p_max) {
+		p_max_soon = MAX(1, p_max_soon);
 		p_max = MAX(1, p_max);
+		fellow_max_soon.set(p_max_soon);
 		fellow_max_in_flight.set(p_max);
-		if (fellow_held_count.get() <= 0 || fellow_in_flight.get() >= p_max) {
+		if (fellow_held_count.get() <= 0 || (fellow_soon_in_flight.get() >= p_max_soon && fellow_in_flight.get() >= p_max)) {
 			return;
 		}
 		MutexLock reg_lock(fellow_registry_mutex);
-		for (uint32_t i = 0; i < fellow_registry.size() && fellow_in_flight.get() < p_max; i++) {
-			fellow_registry[i]->_fellow_submit_some(p_max, true);
+		// The draws' first, across the maps; then the held.
+		for (uint32_t i = 0; i < fellow_registry.size() && fellow_soon_in_flight.get() < p_max_soon; i++) {
+			fellow_registry[i]->_fellow_submit_some(p_max_soon, 0);
 		}
 		uint32_t i = 0;
-		while (i < fellow_registry.size() && fellow_in_flight.get() < p_max) {
-			if (fellow_registry[i]->_fellow_submit_some(p_max, false)) {
+		while (i < fellow_registry.size()) {
+			if (fellow_registry[i]->_fellow_submit_some(p_max_soon, p_max)) {
 				fellow_registry.remove_at_unordered(i);
 			} else {
 				i++;
