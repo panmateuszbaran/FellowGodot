@@ -18,7 +18,7 @@ drives itself instead of reading the actions, as the test's driver did: steering
 on, `lane` metres right of its middle; the throttle up to the speed the sharpest turn of the next 30 m allows at `grip`
 (7 m/s² across) and `top_speed` (90 km/h), braking 8 km/h over it. `place()` lets it find its place again.
 
-`proto_racing/` (146 lines): three rivals on the grid ahead of the player (grip 6.6, 7.0, 7.4; two side by side), the
+`proto_racing/` (152 lines): three rivals on the grid ahead of the player (grip 6.6, 7.0, 7.4; two side by side), the
 player's place in the HUD and at the end ("Finished 2nd!"; first place wins), a rival stuck or on its roof put back
 on the road where it was after 2.5 s, rivals stopping after their last lap.
 

@@ -130,7 +130,7 @@ func _setup() -> void:
 the top-down, follow and first-person views, crates to push, a dais to step up on, sounds); `proto_square/` a crowded
 market square (milestones 355-356, 153 lines: eighteen passers-by who step aside and are shoved when they do not,
 boulders rolling down a ramp that knock whoever they meet — a hard knock a heart, from the player's `pushed` signal —
-eight coins, three hearts); `proto_racing/` a car round a track (milestones 360-362, 146 lines: `P.car()` — FellowEngine's
+eight coins, three hearts); `proto_racing/` a car round a track (milestones 360-362, 152 lines: `P.car()` — FellowEngine's
 vehicle driven by the movement actions — on a road from `P.path()` and `P.road()`, tyre walls, six gates in turn, three
 laps against three rivals that drive themselves, the player's place, a camera that chases behind it); `proto_platformer/` a 2D one (107 lines: a level drawn as 15 rows of text, coins, two
 walkers to stomp, spikes, water, a pit, a flag); `games/swietliki` was rewritten on it (914 lines by hand → 302, with
