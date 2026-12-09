@@ -1586,28 +1586,10 @@ private:
 	static void _fellow_vsm_local_readback(const Vector<uint8_t> &p_data, uint64_t p_buffers, uint64_t p_frame, uint32_t p_state_id, const PackedInt32Array &p_map_ids);
 	void _fellow_depth_fit_reduce(const RenderDataRD *p_render_data);
 	static void _fellow_depth_fit_readback(const Vector<uint8_t> &p_data, uint64_t p_buffers, uint64_t p_frame, const Vector3 &p_cam_origin, const Vector3 &p_cam_forward);
-	// FellowEngine sky atmosphere (decision 0108): the tables, their wrappers for the global shader parameters, this
-	// frame's parameters (valid: the tables were updated for this render).
-	RendererRD::FellowAtmosphere *fellow_atmosphere = nullptr;
-	RID fellow_atmosphere_sky_view_texture;
-	RID fellow_atmosphere_transmittance_texture;
-	bool fellow_atmosphere_globals_set = false;
-	float fellow_atmosphere_height_set = -1.0f; // the camera height last given to the sky shader (km)
-	float fellow_atmosphere_sky_height = -1.0f; // the height the sky's radiance was last redrawn for (km)
-	float fellow_overcast_set = -1.0f; // how overcast the sky last was for the sky's shader (milestone 214)
-	bool fellow_atmosphere_valid = false;
-	RendererRD::FellowAtmosphere::Params fellow_atmosphere_params;
-	void _fellow_update_atmosphere(RenderDataRD *p_render_data);
-	// FellowEngine volumetric clouds (decision 0109).
-	RendererRD::FellowClouds *fellow_clouds = nullptr;
+	// (FellowEngine's sky atmosphere and volumetric clouds, decisions 0108 and 0109: RendererSceneRenderRD's, milestone
+	// 378.)
 	RendererRD::FellowRainbow *fellow_rainbow = nullptr; // decision 0134
-	Projection fellow_clouds_last_view_projection;
-	bool fellow_clouds_history = false;
-	uint32_t fellow_clouds_frame = 0;
-	void _fellow_process_clouds(RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers);
-	void _fellow_process_cloud_shadow(RenderDataRD *p_render_data, bool p_allowed); // decision 0133
 	void _fellow_process_rainbow(RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers); // decision 0134
-	bool fellow_cloud_shadow_frame = false; // this render's colour passes read the clouds' shadow map
 	// Decision 0161 (frame/stable_scene_bits): the scene-dependent features that have existed or been in a frame this
 	// session (bits: 1 decals, 2 reflection probes, 4 directional lights, 8 omni lights, 16 spot lights, 32 shadowed omni
 	// or spot lights, 64 omni or spot lights, 128 the clouds' shadow, 256 light tile culling); their pipelines keep the

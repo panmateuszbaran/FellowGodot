@@ -22,21 +22,7 @@ layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #endif
 
-layout(set = 0, binding = 0, std140) uniform Params {
-	mat4 inv_view_projection; // NDC (x, y, depth) to the position relative to the camera (decision 0211)
-	vec4 sun_direction; // world, towards the sun; w: the sun's disk angular radius
-	vec4 camera_position; // world (metres); w: the ground's height (metres)
-	vec4 rayleigh_scattering; // per km; w: scale height (km)
-	vec4 mie_scattering; // per km; w: scale height (km)
-	vec4 mie_absorption; // per km; w: phase g
-	vec4 ozone_absorption; // per km; w: ozone layer centre (km)
-	vec4 ground_albedo; // w: ozone layer width (km)
-	vec4 radii; // bottom radius, top radius (km), aerial max distance (km), multi-scattering factor
-	ivec4 sizes; // sky-view w, h; aerial w (= h), aerial depth
-	vec4 sun_illuminance; // rgb: the sun's colour times its energy times the intensity; w: aerial distance scale
-	ivec4 screen; // the colour buffer's size
-}
-params;
+#include "fellow_atmosphere_params_inc.glsl"
 
 #define PI 3.14159265359
 
@@ -50,8 +36,7 @@ layout(rgba16f, set = 1, binding = 0) uniform restrict writeonly image2D dest;
 layout(rgba16f, set = 1, binding = 0) uniform restrict writeonly image3D dest3d;
 #endif
 #if defined(MODE_APPLY)
-layout(set = 0, binding = 3) uniform sampler3D aerial_lut;
-layout(set = 0, binding = 4) uniform sampler2D depth_buffer;
+#include "fellow_atmosphere_apply_inc.glsl"
 layout(rgba16f, set = 1, binding = 0) uniform restrict image2D color_image;
 #endif
 
@@ -352,21 +337,13 @@ void main() {
 	if (any(greaterThanEqual(pos, params.screen.xy))) {
 		return;
 	}
-	float depth = texelFetch(depth_buffer, pos, 0).r;
-	if (depth == 0.0) {
-		return; // the sky
+	vec3 add;
+	float transmittance;
+	if (!fellow_aerial_at(pos, add, transmittance)) {
+		return;
 	}
-	vec2 uv = (vec2(pos) + 0.5) / vec2(params.screen.xy);
-	vec4 wp = params.inv_view_projection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
-	float dist_km = length(wp.xyz / wp.w) * 0.001 * params.sun_illuminance.w;
-	float slices = float(params.sizes.w);
-	float z = sqrt(max(dist_km, 0.0) / params.radii.z) * slices - 1.0;
-	float w = clamp(z + 1.0, 0.0, 1.0); // before the first slice's distance: faded in from nothing
-	vec4 ap = textureLod(aerial_lut, vec3(uv, (max(z, 0.0) + 0.5) / slices), 0.0);
-	vec3 inscatter = ap.rgb * w;
-	float transmittance = mix(1.0, ap.a, w);
 	vec4 c = imageLoad(color_image, pos);
-	c.rgb = c.rgb * transmittance + inscatter * params.sun_illuminance.rgb;
+	c.rgb = c.rgb * transmittance + add;
 	imageStore(color_image, pos, c);
 }
 #endif

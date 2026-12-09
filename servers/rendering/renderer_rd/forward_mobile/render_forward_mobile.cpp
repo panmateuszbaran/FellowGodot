@@ -32,6 +32,7 @@
 
 #include "core/config/project_settings.h"
 #include "servers/rendering/fellow_settings.h"
+#include "servers/rendering/fellow_settings_look.h"
 #include "servers/rendering/renderer_rd/effects/fellow_gas.h"
 #include "servers/rendering/renderer_rd/effects/fellow_rainbow.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
@@ -784,6 +785,10 @@ RID RenderForwardMobile::_setup_render_pass_uniform_set(RenderListType p_render_
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 31, tracks.is_valid() ? tracks : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK)));
 		const RID layers = (active && p_render_data) ? weather->get_weathering_layers_texture() : RID();
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 32, layers.is_valid() ? layers : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_2D_ARRAY_BLACK)));
+		// The clouds' shadow (milestone 379; Forward+'s binding 54), read by colour passes specialized with
+		// fellow_cloud_shadow.
+		const RID cloud_shadow = (weather && fellow_cloud_shadow_frame) ? weather->get_cloud_shadow_texture() : RID();
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 33, cloud_shadow.is_valid() ? cloud_shadow : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE)));
 	}
 
 	return UniformSetCacheRD::get_singleton()->get_cache_vec(scene_shader.default_shader_rd, RENDER_PASS_UNIFORM_SET, uniforms);
@@ -909,6 +914,10 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 
 	RENDER_TIMESTAMP("Prepare 3D Scene");
 
+	// FellowEngine cloud shadows (milestone 379; decision 0133, as Forward+'s): the clouds' shadow map and the sky's cover
+	// under them, in the weather's block written below.
+	_fellow_process_cloud_shadow(p_render_data, rb.is_valid() && rb->get_view_count() == 1 && !is_reflection_probe && is_environment(p_render_data->environment) && get_debug_draw_mode() != RSE::VIEWPORT_DEBUG_DRAW_OVERDRAW);
+
 	// FellowEngine (milestone 367): the weather's block for the wind's plants written now, before any draw list.
 	if (RendererRD::FellowWeather *weather = RendererRD::FellowWeather::get_singleton_if_exists()) {
 		if (weather->is_active()) {
@@ -962,6 +971,11 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 		RendererRD::FellowGas *gas = RendererRD::FellowGas::get_singleton_if_exists();
 		fellow_gas_wanted = gas != nullptr && gas->has_volumes();
 	}
+	// The sky atmosphere's aerial perspective and the volumetric clouds (milestone 378): drawn there too, as on Forward+
+	// (the clouds over the sky's pixels of a sky background).
+	const bool fellow_sky_view = rb_data.is_valid() && !use_msaa && rb->get_view_count() == 1 && Fellow::enabled();
+	const bool fellow_aerial_wanted = fellow_sky_view && Fellow::atmosphere_enabled() && Fellow::atmosphere_aerial_perspective();
+	const bool fellow_clouds_wanted = fellow_sky_view && Fellow::clouds_enabled() && is_environment(p_render_data->environment) && environment_get_background(p_render_data->environment) == RSE::ENV_BG_SKY;
 	// The rain's rainbows (milestone 376): drawn there too, while the rain shows one.
 	bool fellow_rainbow_wanted = false;
 	if (rb_data.is_valid() && rb->get_view_count() == 1) {
@@ -1084,8 +1098,9 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 			using_subpass_post_process = false;
 		}
 
-		// FellowEngine gas volumes (milestone 375) and rainbows (376): drawn after the opaque pass, before the transparent one.
-		if (fellow_gas_wanted || fellow_rainbow_wanted) {
+		// FellowEngine gas volumes (milestone 375), rainbows (376), aerial perspective and clouds (378): drawn after the
+		// opaque pass, before the transparent one.
+		if (fellow_gas_wanted || fellow_rainbow_wanted || fellow_aerial_wanted || fellow_clouds_wanted) {
 			merge_transparent_pass = false;
 			using_subpass_post_process = false;
 		}
@@ -1217,6 +1232,14 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 			}
 		}
 
+		// FellowEngine sky atmosphere (decision 0108; milestone 378): the tables the sky shader reads, before the sky's
+		// update and draw, and the sun's tint.
+		fellow_atmosphere_valid = false;
+		RendererRD::LightStorage::get_singleton()->fellow_sun_tint_instance = RID();
+		if (Fellow::atmosphere_enabled() && rb.is_valid() && rb->get_view_count() == 1) {
+			_fellow_update_atmosphere(p_render_data, p_render_data->scene_data->cam_projection);
+		}
+
 		// setup sky if used for ambient, reflections, or background
 		if (draw_sky || draw_sky_fog_only || (reflection_source == RSE::ENV_REFLECTION_SOURCE_BG && bg_mode == RSE::ENV_BG_SKY) || reflection_source == RSE::ENV_REFLECTION_SOURCE_SKY || ambient_source == RSE::ENV_AMBIENT_SOURCE_SKY) {
 			RENDER_TIMESTAMP("Setup Sky");
@@ -1288,6 +1311,17 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 			wet = wet || (weather && weather->fellow_wetting_node_seen() && Fellow::fluid_enabled());
 		}
 		fellow_opaque_specialization.fellow_wetness = wet;
+	}
+	// The clouds' shadow and the sky's cover under them (milestone 379): every colour pass, as on Forward+ (with stable
+	// scene bits, decision 0161, once it has been on: zero strength and a white map while off).
+	{
+		RendererRD::FellowWeather *weather = RendererRD::FellowWeather::get_singleton_if_exists();
+		if (fellow_cloud_shadow_frame) {
+			fellow_cloud_shadow_seen = true;
+		}
+		const bool cloud_shadow = fellow_cloud_shadow_frame || (Fellow::frame_stable_scene_bits() && weather && fellow_cloud_shadow_seen);
+		base_specialization.fellow_cloud_shadow = cloud_shadow;
+		fellow_opaque_specialization.fellow_cloud_shadow = cloud_shadow;
 	}
 
 	{
@@ -1437,10 +1471,21 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 				_process_compositor_effects(RSE::COMPOSITOR_EFFECT_CALLBACK_TYPE_PRE_TRANSPARENT, p_render_data);
 			}
 
-			// FellowEngine rainbows (milestone 376) and gas volumes (375): over the opaque surfaces and the sky, before the
-			// screen texture's copy, in Forward+'s order.
+			// FellowEngine's aerial perspective and clouds (milestone 378), rainbows (376) and gas volumes (375): over the
+			// opaque surfaces and the sky, before the screen texture's copy, in Forward+'s order.
+			const RID fellow_color_fb = FramebufferCacheRD::get_singleton()->get_cache(rb->get_internal_texture());
+			if (fellow_aerial_wanted && fellow_atmosphere_valid && fellow_atmosphere && fellow_atmosphere_params.aerial) {
+				RENDER_TIMESTAMP("FellowEngine Aerial Perspective");
+				fellow_atmosphere->apply(fellow_atmosphere_params, rb->get_internal_texture(), rb->get_depth_texture(), rb->get_internal_size(), fellow_color_fb, rb->get_luminance_multiplier());
+			}
+			if (fellow_clouds_wanted) {
+				RENDER_TIMESTAMP("FellowEngine Clouds");
+				_fellow_process_clouds(p_render_data, rb, p_render_data->scene_data->cam_projection, fellow_color_fb);
+			} else {
+				fellow_clouds_history = false;
+			}
 			if (fellow_rainbow_wanted) {
-				_fellow_draw_rainbow(fellow_rainbow, true, p_render_data, rb, p_render_data->scene_data->cam_projection, FramebufferCacheRD::get_singleton()->get_cache(rb->get_internal_texture()));
+				_fellow_draw_rainbow(fellow_rainbow, true, p_render_data, rb, p_render_data->scene_data->cam_projection, fellow_color_fb);
 			}
 			if (fellow_gas_wanted) {
 				_fellow_render_gas(p_render_data, rb, radiance_texture);
@@ -3804,6 +3849,7 @@ RenderForwardMobile::~RenderForwardMobile() {
 		memdelete(fellow_rainbow); // milestone 376
 		fellow_rainbow = nullptr;
 	}
+	_fellow_free_sky_effects(); // milestone 378
 
 	if (ltc.lut1_texture.is_valid()) {
 		RS::get_singleton()->free_rid(ltc.lut1_texture);
@@ -3831,6 +3877,15 @@ void RenderForwardMobile::fellow_create_versions_for_baking() {
 	if (RendererRD::FellowGas *gas = RendererRD::FellowGas::get_singleton()) {
 		gas->fellow_create_versions_for_baking();
 	}
+	// Milestone 378: the atmosphere's and the clouds' shaders, their draws into the colour attachment too.
+	if (!fellow_atmosphere) {
+		fellow_atmosphere = memnew(RendererRD::FellowAtmosphere);
+	}
+	fellow_atmosphere->make_raster_version();
+	if (!fellow_clouds) {
+		fellow_clouds = memnew(RendererRD::FellowClouds);
+	}
+	fellow_clouds->make_raster_version();
 }
 
 void RenderForwardMobile::_fellow_render_gas(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, RID p_radiance_texture) {

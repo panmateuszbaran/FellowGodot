@@ -32,7 +32,9 @@
 #pragma once
 
 #include "core/math/projection.h"
+#include "servers/rendering/renderer_rd/effects/fellow_raster_blend.h"
 #include "servers/rendering/renderer_rd/shaders/effects/fellow_clouds.glsl.gen.h"
+#include "servers/rendering/renderer_rd/shaders/effects/fellow_clouds_raster.glsl.gen.h"
 #include "servers/rendering/rendering_device.h"
 
 namespace RendererRD {
@@ -44,6 +46,10 @@ class FellowClouds {
 public:
 	struct Params {
 		RID color; // RGBA16F storage, the internal colour buffer
+		// Milestone 378: or a framebuffer of the colour buffer alone (the Mobile renderer), the clouds drawn and blended
+		// into it, their light divided by the buffer's luminance multiplier.
+		RID color_framebuffer;
+		float luminance_multiplier = 1.0f;
 		RID depth;
 		Size2i size;
 		Projection view_projection; // corrected (jittered) projection * view
@@ -138,6 +144,10 @@ private:
 	FellowCloudsShaderRD shader;
 	RID shader_version;
 	RID pipelines[MODE_MAX];
+	// Milestone 378: the composite drawn into a colour attachment (the Mobile renderer), made at its first use.
+	FellowCloudsRasterShaderRD raster_shader;
+	RID raster_version;
+	FellowRasterBlend raster_blend;
 	RID ubo;
 	RID shadow_ubo; // decision 0133: the shadow pass's own, written before the frame's colour passes
 	RID shadow_maps[2]; // R16F SHADOW_SIZE^2: written by turns
@@ -160,6 +170,7 @@ private:
 
 public:
 	void process(const Params &p_params);
+	void make_raster_version(); // milestone 378: the Mobile renderer's composite (at its first use, or for the shader baker)
 	// Writes the shadow map for this frame into one of two maps and returns the other, written by the previous call —
 	// the one the colour passes read (a map written and read in the same frame lost the device with DDGI on, decision
 	// 0133) — centred at get_shadow_origin() (m), SHADOW_EXTENT on a side.

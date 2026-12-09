@@ -83,6 +83,9 @@ FellowAtmosphere::~FellowAtmosphere() {
 		}
 	}
 	shader.version_free(shader_version);
+	if (raster_version.is_valid()) {
+		raster_shader.version_free(raster_version); // (its pipelines with it)
+	}
 }
 
 static void _fellow_atmo_store_matrix(const Projection &p_m, float *r_dst) {
@@ -183,7 +186,7 @@ bool FellowAtmosphere::update(const Params &p_params) {
 	return recomputed;
 }
 
-void FellowAtmosphere::apply(const Params &p_params, RID p_color, RID p_depth, const Size2i &p_size) {
+void FellowAtmosphere::apply(const Params &p_params, RID p_color, RID p_depth, const Size2i &p_size, RID p_color_framebuffer, float p_luminance_multiplier) {
 	UniformSetCacheRD *uniform_set_cache = UniformSetCacheRD::get_singleton();
 	ERR_FAIL_NULL(uniform_set_cache);
 	MaterialStorage *material_storage = MaterialStorage::get_singleton();
@@ -193,6 +196,18 @@ void FellowAtmosphere::apply(const Params &p_params, RID p_color, RID p_depth, c
 
 	_fill_ubo(p_params, p_size);
 	RD::get_singleton()->draw_command_begin_label("FellowEngine Aerial Perspective");
+	if (p_color_framebuffer.is_valid()) {
+		// Milestone 378: drawn into the colour attachment (the Mobile renderer), the colour times the air's
+		// transmittance plus its light.
+		make_raster_version();
+		RID raster_rd = raster_shader.version_get_shader(raster_version, 0);
+		RD::Uniform u_params(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, ubo);
+		RD::Uniform u_a(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 3, Vector<RID>({ linear, aerial }));
+		RD::Uniform u_d(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 4, Vector<RID>({ nearest, p_depth }));
+		FellowRasterBlend::draw(p_color_framebuffer, raster_blend.get_pipeline(raster_rd, p_color_framebuffer, FellowRasterBlend::BLEND_OVER), uniform_set_cache->get_cache(raster_rd, 0, u_params, u_a, u_d), p_luminance_multiplier);
+		RD::get_singleton()->draw_command_end_label();
+		return;
+	}
 	RID shader_rd = shader.version_get_shader(shader_version, MODE_APPLY);
 	RD::ComputeListID list = RD::get_singleton()->compute_list_begin();
 	RD::get_singleton()->compute_list_bind_compute_pipeline(list, pipelines[MODE_APPLY]);
@@ -207,4 +222,13 @@ void FellowAtmosphere::apply(const Params &p_params, RID p_color, RID p_depth, c
 	RD::get_singleton()->compute_list_dispatch_threads(list, p_size.x, p_size.y, 1);
 	RD::get_singleton()->compute_list_end();
 	RD::get_singleton()->draw_command_end_label();
+}
+
+void FellowAtmosphere::make_raster_version() {
+	if (raster_version.is_null()) {
+		Vector<String> modes;
+		modes.push_back("");
+		raster_shader.initialize(modes);
+		raster_version = raster_shader.version_create();
+	}
 }

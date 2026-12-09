@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 378 — the sky atmosphere, the volumetric clouds and their shadows on Mobile (2026-12-10)
+
+- Decision 0535: with `post/atmosphere/enabled` and `post/clouds/enabled` the Mobile renderer draws what Forward+ draws
+  — the clouds, their shadows on the surfaces and the greyer sky light under them, the atmosphere's warm sun and its
+  haze. The atmosphere's update, the clouds' pass and their shadow's moved to the shared renderer; the aerial
+  perspective and the clouds' composite moved into includes and are drawn into Mobile's colour attachment by raster
+  passes (`FellowRasterBlend`); Mobile's scene shader reads the clouds' map under a specialization bit (stock's free bit
+  31). The post sky scene on lavapipe against Forward+'s golden: 19.89 → 6.60 levels mean, 85 218 → 20 019 pixels more
+  than 16 levels off (the rest mostly Forward+'s bloom, light shafts and local exposure, run only where the colour
+  buffer can be a storage image). `mobile_post/sky` new; Forward+ exact.
+
 ## Milestone 377 — the kit's fires (2026-12-09)
 
 - Decision 0534 (tools): `P.fire(self, position, "campfire")` — FellowEngine's simulated flames and smoke set up for a

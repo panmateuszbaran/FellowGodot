@@ -57,6 +57,9 @@
 #include "servers/rendering/renderer_rd/effects/metal_fx.h"
 #endif
 
+#include "servers/rendering/renderer_rd/effects/fellow_atmosphere.h"
+#include "servers/rendering/renderer_rd/effects/fellow_clouds.h"
+
 namespace RendererRD {
 class FellowRainbow; // (FellowEngine, effects/fellow_rainbow.h)
 } // namespace RendererRD
@@ -141,6 +144,31 @@ protected:
 	};
 	RID _fellow_first_directional_light(const RenderDataRD *p_render_data);
 	void _fellow_rt_lighting(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, RID p_radiance_texture, FellowRTLighting &r_lighting);
+	// FellowEngine sky atmosphere (decision 0108): the tables, their wrappers for the global shader parameters, this
+	// frame's parameters (valid: the tables were updated for this render). Forward+'s until milestone 378, shared with
+	// the Mobile renderer.
+	RendererRD::FellowAtmosphere *fellow_atmosphere = nullptr;
+	RID fellow_atmosphere_sky_view_texture;
+	RID fellow_atmosphere_transmittance_texture;
+	bool fellow_atmosphere_globals_set = false;
+	float fellow_atmosphere_height_set = -1.0f; // the camera height last given to the sky shader (km)
+	float fellow_atmosphere_sky_height = -1.0f; // the height the sky's radiance was last redrawn for (km)
+	bool fellow_atmosphere_valid = false;
+	RendererRD::FellowAtmosphere::Params fellow_atmosphere_params;
+	void _fellow_update_atmosphere(RenderDataRD *p_render_data, const Projection &p_projection);
+	// FellowEngine volumetric clouds (decision 0109; milestone 378: shared), drawn into p_color_framebuffer when it is
+	// valid (the Mobile renderer), else written into the colour buffer (Forward+).
+	RendererRD::FellowClouds *fellow_clouds = nullptr;
+	Projection fellow_clouds_last_view_projection;
+	bool fellow_clouds_history = false;
+	uint32_t fellow_clouds_frame = 0;
+	void _fellow_process_clouds(RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, const Projection &p_projection, RID p_color_framebuffer = RID());
+	void _fellow_free_sky_effects(); // the atmosphere's and the clouds' (the renderers' destructors)
+	// FellowEngine cloud shadows (decision 0133; milestone 379: shared): the clouds' shadow map and the sky's cover under
+	// them for this render, in the weather's block; how overcast the sky is for the sky's shader; showers.
+	float fellow_overcast_set = -1.0f; // how overcast the sky last was for the sky's shader (milestone 214)
+	bool fellow_cloud_shadow_frame = false; // this render's colour passes read the clouds' shadow map
+	void _fellow_process_cloud_shadow(RenderDataRD *p_render_data, bool p_allowed);
 	// FellowEngine rainbows (decision 0134; milestone 376: shared): the frame's bows added to its colour buffer by
 	// r_rainbow (made here: in raster mode, drawn into p_color_framebuffer, for the Mobile renderer).
 	void _fellow_draw_rainbow(RendererRD::FellowRainbow *&r_rainbow, bool p_raster, const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, const Projection &p_projection, RID p_color_framebuffer);

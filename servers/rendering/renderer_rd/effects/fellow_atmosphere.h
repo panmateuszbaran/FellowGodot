@@ -32,7 +32,9 @@
 #pragma once
 
 #include "core/math/projection.h"
+#include "servers/rendering/renderer_rd/effects/fellow_raster_blend.h"
 #include "servers/rendering/renderer_rd/shaders/effects/fellow_atmosphere.glsl.gen.h"
+#include "servers/rendering/renderer_rd/shaders/effects/fellow_atmosphere_raster.glsl.gen.h"
 #include "servers/rendering/rendering_device.h"
 
 namespace RendererRD {
@@ -109,6 +111,10 @@ private:
 	FellowAtmosphereShaderRD shader;
 	RID shader_version;
 	RID pipelines[MODE_MAX];
+	// Milestone 378: the aerial perspective drawn into a colour attachment (the Mobile renderer), made at its first use.
+	FellowAtmosphereRasterShaderRD raster_shader;
+	RID raster_version;
+	FellowRasterBlend raster_blend;
 	RID ubo;
 	RID transmittance;
 	RID multiscatter;
@@ -124,8 +130,11 @@ private:
 public:
 	// The tables for this frame (the sky shader reads them during the sky's update and draw).
 	bool update(const Params &p_params); // true: the static tables (transmittance, multiple scattering) were recomputed
-	// Aerial perspective on p_color (RGBA16F storage) where p_depth holds a surface.
-	void apply(const Params &p_params, RID p_color, RID p_depth, const Size2i &p_size);
+	// Aerial perspective on p_color (RGBA16F storage) where p_depth holds a surface; with p_color_framebuffer (a
+	// framebuffer of the colour buffer alone: the Mobile renderer, milestone 378) drawn and blended into it, its light
+	// divided by p_luminance_multiplier.
+	void apply(const Params &p_params, RID p_color, RID p_depth, const Size2i &p_size, RID p_color_framebuffer = RID(), float p_luminance_multiplier = 1.0f);
+	void make_raster_version(); // milestone 378: the Mobile renderer's (at its first use, or for the shader baker)
 
 	RID get_sky_view() const { return sky_view; }
 	RID get_transmittance() const { return transmittance; }

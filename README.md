@@ -199,11 +199,11 @@ to −21 %. They are listed in the [options](docs/FELLOWENGINE_OPTIONS.md).
 | `post/*` | motion blur, histogram and local exposure, contact shadows, sky atmosphere with aerial perspective, volumetric clouds with their shadows on the scene (milestone 168: their edges eroded into billows, traced in fine steps inside them; 257: cumulus standing as domes carved into bulges, [decision 0398](docs/decisions/0398-clouds-domes-and-moonlight.md)), bloom with lens dirt and flare, light shafts, sharpening, white balance, lens effects | the clouds' shadows 0.17 ms (Bistro) |
 
 FellowEngine's work is in the Forward+ renderer. The Mobile and Compatibility renderers run every lab (milestone 49):
-the Mobile renderer gives stock's images in stock's labs and runs FellowEngine's nodes (its gas volumes drawn from
-milestone 375, without their shadow on the scene); with
-Compatibility the nodes that need a RenderingDevice step aside with a warning. The wind's plants — pushed aside and
-trampled — move on all three (milestones 364-368), and Mobile wets, frosts, snows on and weathers its surfaces as
-Forward+ does (milestone 373). Other GPUs are checked by simulating
+the Mobile renderer gives stock's images in stock's labs and runs FellowEngine's nodes; with Compatibility the nodes
+that need a RenderingDevice step aside with a warning. The wind's plants — pushed aside and trampled — move on all
+three (milestones 364-368). Mobile wets, frosts, snows on and weathers its surfaces as Forward+ does (milestone 373),
+and draws its smoke and fire (375, without their shadow on the scene), rainbows (376), sky atmosphere, clouds and their
+shadows (378); not its bloom, light shafts or local exposure. Other GPUs are checked by simulating
 them (`FELLOW_VULKAN_PROFILE`: Android's baselines, Intel, AMD, older NVIDIA, Apple M1), the Windows and Linux arm64
 templates by running them under Wine and qemu ([decision 0150](docs/decisions/0150-platform-checks.md)); the web
 template runs in a headless browser with threads, its image desktop OpenGL's.

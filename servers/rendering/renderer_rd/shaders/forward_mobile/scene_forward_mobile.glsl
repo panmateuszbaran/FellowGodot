@@ -1718,6 +1718,20 @@ void main() {
 		vec2 ref_uv = vec3_to_oct_with_border(ref_vec, vec2(scene_data_block.data.radiance_border_size, 1.0 - scene_data_block.data.radiance_border_size * 2.0));
 		indirect_specular_light = hvec3(textureLod(sampler2D(radiance_octmap, DEFAULT_SAMPLER_LINEAR_WITH_MIPMAPS_CLAMP), ref_uv, lod).rgb);
 #endif //USE_RADIANCE_OCTMAP_ARRAY
+#if !defined(MODE_RENDER_DEPTH)
+		if (sc_fellow_cloud_shadow() && fellow_weather.data.cloud_shadow3.y > 0.0) {
+			// FellowEngine (milestone 379; decision 0133, as Forward+'s): the sky's reflection under the clouds — where
+			// they cover it, the grey of the sky's mean brightness there (its blurriest level: no sun disc), above the
+			// horizon.
+#ifdef USE_RADIANCE_OCTMAP_ARRAY
+			vec3 fellow_sky_mean = textureLod(sampler2DArray(radiance_octmap, DEFAULT_SAMPLER_LINEAR_WITH_MIPMAPS_CLAMP), vec3(ref_uv, MAX_ROUGHNESS_LOD), 0.0).rgb;
+#else
+			vec3 fellow_sky_mean = textureLod(sampler2D(radiance_octmap, DEFAULT_SAMPLER_LINEAR_WITH_MIPMAPS_CLAMP), ref_uv, MAX_ROUGHNESS_LOD).rgb;
+#endif
+			float fellow_cover = fellow_weather.data.cloud_shadow3.y * smoothstep(-0.1, 0.15, float(ref_vec.y));
+			indirect_specular_light = hvec3(mix(vec3(indirect_specular_light), vec3(dot(fellow_sky_mean, vec3(0.2126, 0.7152, 0.0722))), fellow_cover));
+		}
+#endif
 		indirect_specular_light *= REFLECTION_MULTIPLIER;
 		indirect_specular_light *= half(scene_data.IBL_exposure_normalization);
 		indirect_specular_light *= horizon * horizon;
@@ -1744,6 +1758,12 @@ void main() {
 			vec2 ambient_uv = vec3_to_oct_with_border(ambient_dir, vec2(scene_data_block.data.radiance_border_size, 1.0 - scene_data_block.data.radiance_border_size * 2.0));
 			hvec3 octmap_ambient = hvec3(textureLod(sampler2D(radiance_octmap, DEFAULT_SAMPLER_LINEAR_WITH_MIPMAPS_CLAMP), ambient_uv, roughness_lod).rgb);
 #endif //USE_RADIANCE_OCTMAP_ARRAY
+#if !defined(MODE_RENDER_DEPTH)
+			if (sc_fellow_cloud_shadow()) {
+				// FellowEngine (milestone 379; decision 0133): the sky's light under the clouds, grey where they cover it.
+				octmap_ambient = hvec3(mix(vec3(octmap_ambient), vec3(dot(vec3(octmap_ambient), vec3(0.2126, 0.7152, 0.0722))), fellow_weather.data.cloud_shadow3.y));
+			}
+#endif
 			octmap_ambient *= REFLECTION_MULTIPLIER;
 			octmap_ambient *= half(scene_data.IBL_exposure_normalization);
 			ambient_light = mix(ambient_light, octmap_ambient * half(scene_data.ambient_light_color_energy.a), half(scene_data.ambient_color_sky_mix));
@@ -2217,6 +2237,19 @@ void main() {
 			half shadow = half(1.0);
 #ifndef SHADOWS_DISABLED
 			shadow = mix(half(1.0), shadows[i], half(directional_lights.data[i].shadow_opacity));
+			// FellowEngine cloud shadows (milestone 379; decision 0133, as Forward+'s): the sun through the clouds over
+			// this point (the map holds the ground's; a point above it is moved down along the sun to the ground).
+			if (sc_fellow_cloud_shadow() && i == uint(fellow_weather.data.cloud_shadow2.x)) {
+				mat4 fellow_inv_view = transpose(mat4(scene_data.inv_view_matrix[0], scene_data.inv_view_matrix[1], scene_data.inv_view_matrix[2], vec4(0.0, 0.0, 0.0, 1.0)));
+				vec3 fellow_wp = (fellow_inv_view * vec4(vertex, 1.0)).xyz;
+				vec2 fellow_g = fellow_wp.xz - fellow_weather.data.cloud_shadow2.yz * (fellow_wp.y - fellow_weather.data.cloud_shadow2.w);
+				vec2 fellow_uv = (fellow_g - fellow_weather.data.cloud_shadow.xy) * fellow_weather.data.cloud_shadow.z + 0.5;
+				float fellow_cloud = textureLod(sampler2D(fellow_cloud_shadow, SAMPLER_LINEAR_CLAMP), fellow_uv, 0.0).r;
+				// Towards the map's edges (8 km away) the share of clear sky instead.
+				float fellow_edge = max(abs(fellow_uv.x - 0.5), abs(fellow_uv.y - 0.5));
+				fellow_cloud = mix(fellow_cloud, fellow_weather.data.cloud_shadow3.x, smoothstep(0.4, 0.5, fellow_edge));
+				shadow *= half(mix(1.0, fellow_cloud, fellow_weather.data.cloud_shadow.w));
+			}
 #endif
 			blur_shadow(shadow);
 

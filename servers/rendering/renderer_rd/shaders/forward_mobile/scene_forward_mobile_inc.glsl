@@ -155,6 +155,13 @@ bool sc_fellow_wetness() {
 	return ((sc_packed_0() >> 19) & 1U) != 0;
 }
 
+// FellowEngine cloud shadows (milestone 379; Forward+'s sc_fellow_cloud_shadow, decision 0133): the colour passes multiply
+// the sun's shadow by the clouds' shadow map and grey the sky's light under them (bit 31 of the second word, stock's
+// padding).
+bool sc_fellow_cloud_shadow() {
+	return ((sc_packed_1() >> 31) & 1U) != 0;
+}
+
 // FellowEngine: the clustered renderer's early outs of the shared light functions (zero attenuation, back-facing
 // positional lights) are off in the mobile renderer (decision 0150): its light loop runs at most 8 lights an object, and
 // with the early returns lavapipe dropped the lights after the first skipped one (the lights lab 4x darker than stock).
@@ -456,6 +463,9 @@ layout(set = 1, binding = 29) uniform texture2D fellow_rain_occlusion;
 layout(set = 1, binding = 30) uniform texture2D fellow_rain_ripples;
 layout(set = 1, binding = 31) uniform texture2D fellow_snow_tracks;
 layout(set = 1, binding = 32) uniform texture2DArray fellow_weathering_layers;
+// FellowEngine cloud shadows (milestone 379): the sun's transmittance through the cloud layer over the ground (Forward+'s
+// binding 54; white while there is none).
+layout(set = 1, binding = 33) uniform texture2D fellow_cloud_shadow;
 
 /* Set 2 Skeleton & Instancing (can change per item) */
 

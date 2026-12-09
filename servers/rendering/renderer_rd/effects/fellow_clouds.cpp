@@ -123,6 +123,9 @@ FellowClouds::~FellowClouds() {
 		}
 	}
 	shader.version_free(shader_version);
+	if (raster_version.is_valid()) {
+		raster_shader.version_free(raster_version); // (its pipelines with it)
+	}
 }
 
 void FellowClouds::process(const Params &p_params) {
@@ -248,7 +251,14 @@ void FellowClouds::process(const Params &p_params) {
 		RD::get_singleton()->compute_list_dispatch_threads(list, ts.x, ts.y, 1);
 		RD::get_singleton()->compute_list_end();
 	}
-	{
+	if (p_params.color_framebuffer.is_valid()) {
+		// Milestone 378: drawn into the colour attachment (the Mobile renderer).
+		make_raster_version();
+		RID raster_rd = raster_shader.version_get_shader(raster_version, 0);
+		RD::Uniform u_c(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 1, Vector<RID>({ linear, hist_out }));
+		RD::Uniform u_d(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, Vector<RID>({ nearest, p_params.depth }));
+		FellowRasterBlend::draw(p_params.color_framebuffer, raster_blend.get_pipeline(raster_rd, p_params.color_framebuffer, FellowRasterBlend::BLEND_OVER), uniform_set_cache->get_cache(raster_rd, 0, u_params, u_c, u_d), p_params.luminance_multiplier);
+	} else {
 		RID shader_rd = shader.version_get_shader(shader_version, MODE_COMPOSITE);
 		RD::ComputeListID list = RD::get_singleton()->compute_list_begin();
 		RD::get_singleton()->compute_list_bind_compute_pipeline(list, pipelines[MODE_COMPOSITE]);
@@ -380,4 +390,13 @@ void FellowClouds::process_probe(const ShadowParams &p_params) {
 	RD::get_singleton()->compute_list_end();
 	RD::get_singleton()->draw_command_end_label();
 	RD::get_singleton()->buffer_get_data_async(probe_buffer, callable_mp_static(&FellowClouds::_probe_readback), 0, 16);
+}
+
+void FellowClouds::make_raster_version() {
+	if (raster_version.is_null()) {
+		Vector<String> modes;
+		modes.push_back("");
+		raster_shader.initialize(modes);
+		raster_version = raster_shader.version_create();
+	}
 }
