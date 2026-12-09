@@ -1605,7 +1605,16 @@ uint32_t RenderForwardClustered::_setup_environment(const RenderDataRD *p_render
 	return uniform_buffer_index;
 }
 
+// WIP (milestone 354, diagnostics, FELLOW_LOG_ALLOCATIONS): which pass maps the secondary list anew.
+static const char *fellow_wip_secondary_caller = "?";
+
 void RenderForwardClustered::SceneState::grow_instance_buffer(RenderListType p_render_list, uint32_t p_req_element_count, bool p_append) {
+	if (p_render_list == RENDER_LIST_SECONDARY && !p_append && p_req_element_count > 0) {
+		static const bool fellow_log = OS::get_singleton()->has_environment("FELLOW_LOG_ALLOCATIONS");
+		if (unlikely(fellow_log)) {
+			print_line(vformat("FellowEngine WIP secondary list anew: %s, %d elements, frame %d", String(fellow_wip_secondary_caller), int64_t(p_req_element_count), int64_t(RD::get_singleton()->get_frames_drawn())));
+		}
+	}
 	if (p_req_element_count > 0) {
 		if (!p_append && instance_buffer[p_render_list].fellow_set_memory((uint8_t)Fellow::cpu_instance_buffer_memory())) {
 			// FellowEngine (cpu/instance_buffer_memory, decision 0021): the buffers are created again in the other memory
@@ -9863,8 +9872,16 @@ void RenderForwardClustered::_render_shadow_begin() {
 	// cycles' draws read the one before): a frame drawing many omni lights' cubes grew the ring to a buffer each, kept.
 	if (Fellow::cpu_shared_shadow_instance_buffer() && fellow_shadow_list_frame == RD::get_singleton()->get_frames_drawn() && render_list[RENDER_LIST_SECONDARY].elements.size() == fellow_shadow_list_size && fellow_shadow_list_size > 0 && scene_state.curr_gpu_ptr[RENDER_LIST_SECONDARY] != nullptr && scene_state.instance_buffer[RENDER_LIST_SECONDARY].get_curr_idx() == fellow_shadow_list_buffer) {
 		Fellow::stats().cpu_shadow_cycles_appended.increment();
+		fellow_wip_secondary_caller = "shadow cycle (appended)";
 		return;
 	}
+	{
+		static const bool fellow_log = OS::get_singleton()->has_environment("FELLOW_LOG_ALLOCATIONS");
+		if (unlikely(fellow_log) && fellow_shadow_list_frame == RD::get_singleton()->get_frames_drawn()) {
+			print_line(vformat("FellowEngine WIP shadow cycle anew in the frame: list %d (recorded %d), mapped %d, buffer %d (recorded %d), frame %d", int64_t(render_list[RENDER_LIST_SECONDARY].elements.size()), int64_t(fellow_shadow_list_size), int(scene_state.curr_gpu_ptr[RENDER_LIST_SECONDARY] != nullptr), int64_t(scene_state.instance_buffer[RENDER_LIST_SECONDARY].get_curr_idx()), int64_t(fellow_shadow_list_buffer), int64_t(RD::get_singleton()->get_frames_drawn())));
+		}
+	}
+	fellow_wip_secondary_caller = "shadow cycle";
 	render_list[RENDER_LIST_SECONDARY].clear();
 	// No need to reset scene_state.curr_gpu_ptr or scene_state.instance_buffer[RENDER_LIST_SECONDARY]
 	// because _fill_instance_data will do that if it detects p_offset == 0u.
@@ -10125,6 +10142,7 @@ void RenderForwardClustered::_render_particle_collider_heightfield(RID p_fb, con
 
 	_fill_render_list(RENDER_LIST_SECONDARY, &render_data, pass_mode);
 	render_list[RENDER_LIST_SECONDARY].sort_by_key();
+	fellow_wip_secondary_caller = "particle heightfield";
 	_fill_instance_data(RENDER_LIST_SECONDARY);
 
 	RID rp_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_SECONDARY, nullptr, RID(), RendererRD::MaterialStorage::get_singleton()->samplers_rd_get_default(), uniform_buffer_index);
@@ -10176,6 +10194,7 @@ void RenderForwardClustered::_render_material(const Transform3D &p_cam_transform
 	PassMode pass_mode = PASS_MODE_DEPTH_MATERIAL;
 	_fill_render_list(RENDER_LIST_SECONDARY, &render_data, pass_mode);
 	render_list[RENDER_LIST_SECONDARY].sort_by_key();
+	fellow_wip_secondary_caller = "material";
 	_fill_instance_data(RENDER_LIST_SECONDARY);
 
 	RID rp_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_SECONDARY, nullptr, RID(), RendererRD::MaterialStorage::get_singleton()->samplers_rd_get_default(), uniform_buffer_index);
@@ -10232,6 +10251,7 @@ void RenderForwardClustered::_render_uv2(const PagedArray<RenderGeometryInstance
 	PassMode pass_mode = PASS_MODE_DEPTH_MATERIAL;
 	_fill_render_list(RENDER_LIST_SECONDARY, &render_data, pass_mode);
 	render_list[RENDER_LIST_SECONDARY].sort_by_key();
+	fellow_wip_secondary_caller = "uv2";
 	_fill_instance_data(RENDER_LIST_SECONDARY);
 
 	RID rp_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_SECONDARY, nullptr, RID(), RendererRD::MaterialStorage::get_singleton()->samplers_rd_get_default(), uniform_buffer_index);
@@ -10302,6 +10322,7 @@ void RenderForwardClustered::_render_sdfgi(Ref<RenderSceneBuffersRD> p_render_bu
 	PassMode pass_mode = PASS_MODE_SDF;
 	_fill_render_list(RENDER_LIST_SECONDARY, &render_data, pass_mode);
 	render_list[RENDER_LIST_SECONDARY].sort_by_key();
+	fellow_wip_secondary_caller = "sdfgi region";
 	_fill_instance_data(RENDER_LIST_SECONDARY);
 
 	Vector3 half_size = p_bounds.size * 0.5;
