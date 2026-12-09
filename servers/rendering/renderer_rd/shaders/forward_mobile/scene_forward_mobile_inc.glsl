@@ -149,6 +149,12 @@ bool sc_scene_roughness_limiter_enabled() {
 	return ((sc_packed_0() >> 18) & 1U) != 0;
 }
 
+// FellowEngine weather on surfaces (milestone 373): opaque materials wetted, frosted, snowed on and weathered (bit 19,
+// stock's padding; Forward+'s sc_fellow_wetness).
+bool sc_fellow_wetness() {
+	return ((sc_packed_0() >> 19) & 1U) != 0;
+}
+
 // FellowEngine: the clustered renderer's early outs of the shared light functions (zero attenuation, back-facing
 // positional lights) are off in the mobile renderer (decision 0150): its light loop runs at most 8 lights an object, and
 // with the early returns lavapipe dropped the lights after the first skipped one (the lights lab 4x darker than stock).
@@ -444,6 +450,12 @@ layout(set = 1, binding = 26, std140) uniform FellowWeatherBlock {
 fellow_weather;
 layout(set = 1, binding = 27) uniform texture2D fellow_wind_gusts;
 layout(set = 1, binding = 28) uniform texture2D fellow_trample;
+// FellowEngine weather on surfaces (milestone 373): the rain's heightfield (black: none; the camera's passes only), its
+// ripples and the puddles' noise, the snow's tracks, the weathering's layers (Forward+'s bindings 50, 51, 53 and 55).
+layout(set = 1, binding = 29) uniform texture2D fellow_rain_occlusion;
+layout(set = 1, binding = 30) uniform texture2D fellow_rain_ripples;
+layout(set = 1, binding = 31) uniform texture2D fellow_snow_tracks;
+layout(set = 1, binding = 32) uniform texture2DArray fellow_weathering_layers;
 
 /* Set 2 Skeleton & Instancing (can change per item) */
 

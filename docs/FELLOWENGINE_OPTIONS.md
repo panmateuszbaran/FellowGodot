@@ -390,7 +390,7 @@ The flames' heat release comes from the simulated fire (its emission, read back 
 ## Rain and wet surfaces (milestone 25)
 
 A `FellowRain3D` node (module `fellow_fluid`; one active at a time) makes it rain around the camera and wets the
-scene where the rain falls (Forward+):
+scene where the rain falls (Forward+; Mobile from milestone 373, below):
 
 * **drops**: GPU particles in a box of `area` around the camera (`max_drops`, `drop_speed`, `wind`, `drop_size`,
   `drop_color`), stopping on the scene as seen from above and splashing there (`splashes`); `rain` (0-1) scales them;
@@ -430,6 +430,13 @@ Cost (RTX 5070 Ti Laptop, 1080p, Rain Lab): 0.36 ms of GPU time raining — scre
 opaque pass), the ripples 0.04 ms, the particles 0.04 ms, the drops' drawing 0.03 ms; a FellowRain3D without rain and
 wetness costs nothing. Transparent materials are not wetted. `rendering/fellow/fluid/enabled` off turns the wetting
 off. Decision record 0124; bench Rain Lab (`--scene=rain`, `--rain=on|dry|off`, `--rain_light=day|dusk`).
+
+**The Mobile renderer** (milestone 373, decision 0530) wets, frosts, snows on (with the tracks) and weathers its opaque
+materials with Forward+'s code (`fellow_weather_surface_inc.glsl`, shared): in its colour pass only (it has no depth
+pre-pass; its puddles reflect the sky and reflection probes, there are no screen-space reflections), its pipelines
+specialized under Forward+'s conditions (stock's free bit 19 of its first constant word). The Compatibility renderer
+draws the drops alone (a configuration warning). Without a FellowRain3D or a FellowWeathering3D Mobile's frame is
+unchanged (its goldens exact).
 
 ## Wind (milestone 26)
 
@@ -510,7 +517,7 @@ pushed). `foliage_push.gd --trample=1 [--trample_time=6]`.
 
 ## Snow (milestone 28)
 
-`FellowRain3D` snows with `precipitation` = Snow (Forward+):
+`FellowRain3D` snows with `precipitation` = Snow (Forward+; Mobile from milestone 373):
 
 * **flakes** (`max_drops`, scaled by `rain`): soft camera-facing discs (`flake_size` 1.8 cm, `flake_color`) falling at
   `flake_speed` (1.1 m/s) and swinging about their paths (`flake_flutter`, 12 cm), in a box of `area` around the
@@ -1822,9 +1829,9 @@ no measurable cost against the dark glass it replaced.
 ## Weathering (milestone 190)
 
 `FellowWeathering3D` (module `fellow_fluid`; decision 0332) weathers every opaque surface of the instances in its
-`cull_mask` as it is drawn (Forward+), from the scene's shape — no textures, no painting: a patina (the albedo's tone
-over metres); streaks hanging from the nearest ledge above a wall's point (a sill, a hood, a cornice, a balcony, an
-eave), each lane its own width, length and darkness, darker under a ledge's ends where the water runs off, none under a
+`cull_mask` as it is drawn (Forward+; Mobile from milestone 373), from the scene's shape — no textures, no painting:
+a patina (the albedo's tone over metres); streaks hanging from the nearest ledge above a wall's point (a sill, a hood,
+a cornice, a balcony, an eave), each lane its own width, length and darkness, darker under a ledge's ends where the water runs off, none under a
 mass that rises on (a recess, a jetty); damp at a wall's foot up to a ragged tide line with salt above it and the
 splashes' grime below. It finds the ledges and the ground in a stack of heightfields around the camera — the scene seen
 from above in horizontal layers, each layer's highest surface — so a sill is seen under the cornice above it. Albedo

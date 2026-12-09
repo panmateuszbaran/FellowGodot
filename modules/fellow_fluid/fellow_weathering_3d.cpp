@@ -29,6 +29,8 @@
 /**************************************************************************/
 #include "fellow_weathering_3d.h"
 
+#include "fellow_node_warnings.h"
+
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
 #include "scene/3d/camera_3d.h"
@@ -194,6 +196,10 @@ PackedStringArray FellowWeathering3D::get_configuration_warnings() const {
 	}
 	if (cull_mask == 0) {
 		warnings.push_back(RTR("The cull mask has no layer: nothing is weathered."));
+	}
+	if (FellowWarnings::compatibility()) {
+		// (milestone 373: Mobile weathers as Forward+ does)
+		warnings.push_back(RTR("Weathering is drawn only with the Forward+ and Mobile renderers."));
 	}
 	return warnings;
 }

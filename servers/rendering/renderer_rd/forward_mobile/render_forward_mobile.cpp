@@ -771,6 +771,17 @@ RID RenderForwardMobile::_setup_render_pass_uniform_set(RenderListType p_render_
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 27, gusts.is_valid() ? gusts : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE)));
 		const RID trample = active ? weather->get_trample_texture() : RID();
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 28, trample.is_valid() ? trample : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK)));
+		// The weather on surfaces (milestone 373), read only by opaque passes specialized with fellow_wetness: the rain's
+		// heightfield and the weathering's layers in the camera's passes only (the secondary passes include the ones
+		// drawing into them, as on Forward+), its ripples, the snow's tracks.
+		const RID occ = (active && p_render_data) ? weather->get_occlusion_texture() : RID();
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 29, occ.is_valid() ? occ : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK)));
+		const RID ripples = active ? weather->get_ripple_texture() : RID();
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 30, ripples.is_valid() ? ripples : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK)));
+		const RID tracks = active ? weather->get_tracks_texture() : RID();
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 31, tracks.is_valid() ? tracks : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK)));
+		const RID layers = (active && p_render_data) ? weather->get_weathering_layers_texture() : RID();
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 32, layers.is_valid() ? layers : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_2D_ARRAY_BLACK)));
 	}
 
 	return UniformSetCacheRD::get_singleton()->get_cache_vec(scene_shader.default_shader_rd, RENDER_PASS_UNIFORM_SET, uniforms);
@@ -1241,6 +1252,19 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 		base_specialization.scene_roughness_limiter_enabled = p_render_data->render_buffers.is_valid() && screen_space_roughness_limiter_is_active();
 		base_specialization.luminance_multiplier = p_render_data->render_buffers.is_valid() ? p_render_data->render_buffers->get_luminance_multiplier() : 1.0;
 	}
+	// FellowEngine weather on surfaces (milestone 373): the opaque colour pass's materials wetted, frosted, snowed on and
+	// weathered, under Forward+'s conditions (decisions 0124, 0128, 0332; with stable scene bits, decision 0161, as soon as
+	// a node that can wet the scene exists: the weather's data is zero while dry and the code returns at once).
+	SceneShaderForwardMobile::ShaderSpecialization fellow_opaque_specialization = base_specialization;
+	{
+		RendererRD::FellowWeather *weather = RendererRD::FellowWeather::get_singleton_if_exists();
+		bool wet = weather && weather->get_state().enabled && (weather->get_state().wetness > 0.0f || weather->get_state().snow > 0.0f || weather->get_state().frost > 0.0f);
+		wet = wet || (weather && weather->is_weathering());
+		if (Fellow::frame_stable_scene_bits()) {
+			wet = wet || (weather && weather->fellow_wetting_node_seen() && Fellow::fluid_enabled());
+		}
+		fellow_opaque_specialization.fellow_wetness = wet;
+	}
 
 	{
 		RDD::BreadcrumbMarker breadcrumb;
@@ -1325,7 +1349,7 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 		}
 
 		if (render_list[RENDER_LIST_OPAQUE].elements.size() > 0) {
-			RenderListParameters render_list_params(render_list[RENDER_LIST_OPAQUE].elements.ptr(), render_list[RENDER_LIST_OPAQUE].element_info.ptr(), render_list[RENDER_LIST_OPAQUE].elements.size(), reverse_cull, PASS_MODE_COLOR, rp_uniform_set, base_specialization, get_debug_draw_mode() == RSE::VIEWPORT_DEBUG_DRAW_WIREFRAME, Vector2(), p_render_data->scene_data->lod_distance_multiplier, p_render_data->scene_data->screen_mesh_lod_threshold, p_render_data->scene_data->view_count);
+			RenderListParameters render_list_params(render_list[RENDER_LIST_OPAQUE].elements.ptr(), render_list[RENDER_LIST_OPAQUE].element_info.ptr(), render_list[RENDER_LIST_OPAQUE].elements.size(), reverse_cull, PASS_MODE_COLOR, rp_uniform_set, fellow_opaque_specialization, get_debug_draw_mode() == RSE::VIEWPORT_DEBUG_DRAW_WIREFRAME, Vector2(), p_render_data->scene_data->lod_distance_multiplier, p_render_data->scene_data->screen_mesh_lod_threshold, p_render_data->scene_data->view_count);
 			render_list_params.framebuffer_format = fb_format;
 			render_list_params.subpass = RD::get_singleton()->draw_list_get_current_pass(); // Should now always be 0.
 

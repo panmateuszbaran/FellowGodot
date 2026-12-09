@@ -1108,6 +1108,11 @@ layout(location = 0) out vec4 frag_color;
 
 #endif //!defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED) && !defined(USE_VERTEX_LIGHTING)
 
+#if !defined(MODE_RENDER_DEPTH) && defined(NORMAL_USED)
+// FellowEngine weather on surfaces (milestone 373): Forward+'s code, shared.
+#include "../fellow_weather_surface_inc.glsl"
+#endif
+
 #ifndef MODE_RENDER_DEPTH
 
 /*
@@ -1623,6 +1628,25 @@ void main() {
 		}
 	}
 #endif //!MODE_RENDER_DEPTH
+
+#if !defined(MODE_RENDER_DEPTH) && defined(NORMAL_USED)
+	// FellowEngine weather on surfaces (milestone 373): as on Forward+ (decisions 0124 and 0332), after the material's
+	// code and its decals — weathered (the albedo), then wetted, frosted and snowed on; in full precision.
+	if (sc_fellow_wetness()) {
+		vec3 fw_albedo = vec3(albedo);
+		float fw_roughness = float(roughness);
+		float fw_metallic = float(metallic);
+		vec3 fw_normal = vec3(normal);
+		if (fellow_weather.data.weathering.x > 0.0 && bool(uint(fellow_weather.data.weathering2.z) & instances.data[draw_call.instance_index].layer_mask)) {
+			fellow_weathering_apply(scene_data, fw_albedo, fw_metallic, vertex, normalize(normal_interp));
+		}
+		fellow_wetness_apply(scene_data, fw_albedo, fw_roughness, fw_metallic, fw_normal, vertex, normalize(normal_interp));
+		albedo = hvec3(fw_albedo);
+		roughness = half(fw_roughness);
+		metallic = half(fw_metallic);
+		normal = hvec3(fw_normal);
+	}
+#endif
 
 #if defined(FELLOW_WIND_USED) && !defined(MODE_RENDER_DEPTH)
 	// The wind's sheen (decision 0125; milestone 366): bent grass shows its lighter, glossier side.

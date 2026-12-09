@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 373 — the weather on surfaces on the Mobile renderer (2026-12-09)
+
+- Decision 0530: the Mobile renderer wets, frosts, snows on (with the snow's tracks) and weathers its opaque materials
+  with Forward+'s code, moved unchanged into a shared include (`fellow_weather_surface_inc.glsl`); its colour pass's
+  pipelines are specialized under Forward+'s conditions (stock's free bit 19), four textures bound. On lavapipe against
+  Forward+'s goldens: the rain scene 29.8 → 4.8 levels mean difference (the rest the rainbow), snow 18.9 → 0.21,
+  weathering 2.4 → 0.92. The suite passes (80 scenes; Forward+ and Mobile's earlier goldens exact); `mobile/rain`,
+  `mobile/snow`, `mobile/weathering` are new goldens. The warnings of FellowRain3D and FellowSnowTracker3D now name
+  Compatibility alone; FellowWeathering3D warns there too.
+
 ## Milestone 372 — the kit's cars leave tracks in grass (2026-12-09)
 
 - Decision 0529 (tools): `P.car()` puts a trampling `FellowFoliagePusher3D` at each rear wheel ("TrackLeft",

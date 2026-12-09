@@ -607,8 +607,8 @@ PackedStringArray FellowRain3D::get_configuration_warnings() const {
 	}
 	if (!Fellow::fluid_enabled()) {
 		warnings.push_back(RTR("FellowEngine's fluids are off in the Project Settings (Rendering > Fellow > Enabled, or Rendering > Fellow > Fluid > Enabled): only the falling drops are drawn."));
-	} else if (FellowWarnings::mobile() || FellowWarnings::compatibility()) {
-		warnings.push_back(RTR("Wet, snowy and frosted surfaces, puddles, ripples and shelter are drawn only with the Forward+ renderer: this one draws the falling drops alone."));
+	} else if (FellowWarnings::compatibility()) {
+		warnings.push_back(RTR("Wet, snowy and frosted surfaces, puddles, ripples and shelter are drawn only with the Forward+ and Mobile renderers: this one draws the falling drops alone."));
 	}
 	return warnings;
 }
