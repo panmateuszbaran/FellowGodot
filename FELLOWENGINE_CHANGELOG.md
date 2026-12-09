@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 377 — the kit's fires (2026-12-09)
+
+- Decision 0534 (tools): `P.fire(self, position, "campfire")` — FellowEngine's simulated flames and smoke set up for a
+  prototype ("torch", "bonfire", "smoke": a smouldering heap), burning from the start, lighting and heard round them;
+  drawn on Forward+ and Mobile (milestone 375). The presets were tuned by looking: the first campfire was a thin jet as
+  tall as its box. The selftest passes, 65 of 65.
+
 ## Milestone 376 — rainbows on the Mobile renderer (2026-12-09)
 
 - Decision 0533: the rain's rainbows on Mobile. The bow's arithmetic moved into `fellow_rainbow_inc.glsl`; Forward+'s

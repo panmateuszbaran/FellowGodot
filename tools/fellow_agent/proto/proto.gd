@@ -22,6 +22,8 @@ extends RefCounted
 ##              P.burst(parent, color)            one-shot sparks: P.burst_at(burst, position)
 ##              P.weather(parent, "rain")         FellowEngine's rain, "drizzle", "storm" (lightning), "snow" (it keeps
 ##                                                the people's, cars' and balls' tracks), "blizzard", "wind" (a breeze)
+##              P.fire(parent, pos, "campfire")   FellowEngine's flames and smoke, lighting and heard round them ("torch",
+##                                                "bonfire", "smoke": a smouldering heap)
 ##   world      P.terrain(parent, height_fn, size, color_fn)   a heightfield mesh and its collider, 1 m cells,
 ##                                                centred on the origin; height_fn(x, z) -> float
 ##              P.water(parent, center, radius)   a still pond's surface (a disc)
@@ -582,6 +584,48 @@ static func weather(parent: Node, preset := "rain", wind_yaw := 30.0) -> Node3D:
 		root.add_child(bolt)
 	parent.add_child(root)
 	return root
+
+
+## A fire (milestone 377): FellowEngine's flames and smoke simulated in a box standing on `position` — "campfire" (knee
+## high), "torch" (a flame for a pole's top), "bonfire" (a big one), "smoke" (a smouldering heap: smoke, no flame) — that
+## lights the scene round it (its own light, flickering with the flames) and is heard (synthesised crackle and roar).
+## Forward+ and Mobile draw it; Compatibility neither simulates nor draws it (the node's warning says so). The returned
+## FellowGasVolume3D ("Fire") has the child "Emitter" (FellowGasEmitter3D: `emitting = false` puts it out). Null without
+## FellowEngine.
+static func fire(parent: Node, position: Vector3, preset := "campfire") -> Node3D:
+	if not ClassDB.class_exists(&"FellowGasVolume3D"):
+		push_error("P.fire(): FellowEngine's FellowGasVolume3D is not in this engine.")
+		return null
+	# [the box (m), cells along its longest side, the emitter's radius (m) and height above the floor (m), fuel, smoke,
+	# temperature (K)]
+	var presets := {
+		"campfire": [Vector3(1.6, 2.5, 1.6), 32, 0.35, 0.12, 1.4, 0.4, 900.0],
+		"torch": [Vector3(0.6, 1.2, 0.6), 24, 0.09, 0.06, 1.4, 0.2, 900.0],
+		"bonfire": [Vector3(3.0, 6.0, 3.0), 48, 0.7, 0.3, 2.5, 1.0, 950.0],
+		"smoke": [Vector3(1.5, 5.0, 1.5), 32, 0.3, 0.15, 0.0, 1.5, 420.0],
+	}
+	if not presets.has(preset):
+		push_error("P.fire(): no preset '%s' (campfire, torch, bonfire, smoke): campfire" % preset)
+		preset = "campfire"
+	var f: Array = presets[preset]
+	var volume: Node3D = ClassDB.instantiate(&"FellowGasVolume3D")
+	volume.name = "Fire"
+	volume.position = position
+	volume.set("size", f[0])
+	volume.set("resolution", f[1])
+	volume.set("prewarm_steps", 60) # (burning already when the scene starts)
+	if f[4] <= 0.0:
+		volume.set("fire_light", false) # (smoke alone gives no light)
+	var e: Node3D = ClassDB.instantiate(&"FellowGasEmitter3D")
+	e.name = "Emitter"
+	e.position.y = f[3]
+	e.set("radius", f[2])
+	e.set("fuel", f[4])
+	e.set("smoke", f[5])
+	e.set("temperature", f[6])
+	volume.add_child(e)
+	parent.add_child(volume)
+	return volume
 
 
 static func foliage_pusher(body: Node3D, radius: float, y := 0.3, trample := 0.0) -> Node3D:
