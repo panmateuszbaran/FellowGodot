@@ -257,5 +257,11 @@
    ]
   }
  },
+ "renderer_known_errors_comment": "regression.py renderers (milestone 369): a renderer's own limits a scene meets — errors containing the text, reported and not failed.",
+ "renderer_known_errors": {
+  "gl_compatibility": {
+   "pos_cache": "Dual paraboloid shadow mode not supported in the Compatibility renderer"
+  }
+ },
  "scene_tolerance_comment": "A scene's own tolerance, e.g. \"rain\": {\"max_diff\": 0, \"share_over\": 0.001}: the larger of it and the run's, field by field. None needed on lavapipe: the rain scene has no splashes (stock's GPU sub-emitter particles, emitted through an atomic counter in an order that changes between runs: 20 of 147 456 pixels differed between two runs, none without them). gi_cover (milestone 295): up to 1 level — on lavapipe about one run in five draws it 1 level off in up to 1.1 % of its pixels, in both groups (12 runs of SDFGI alone: 2 with the autotune off, 3 with it on; the screen gather 3 pictures in 6 runs without covers). lavapipe on one thread draws it the same every run (10 of 10) but not as its default threads do, with covers and without: some pass's result depends on the order its invocations run (not the covers' code: the scene without them changes too). Likely stock SDFGI's voxelization, which stores a cell's albedo from whichever fragment writes it last, where the curtains share cells with their columns: with the curtains in the stone's colour 12 of 12 runs drew the same picture. The covers carry it further into SDFGI's light; the Khronos synchronization validation finds no missing barrier. Its covers taken away move 37 % of its pixels by more than 2 levels (16 % by more than 8, up to 40)."
 }

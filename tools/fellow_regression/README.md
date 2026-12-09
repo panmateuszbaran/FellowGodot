@@ -32,6 +32,18 @@ python tools/fellow_regression/regression.py far --godot bin/godot.linuxbsd.temp
     --importer bin/godot.linuxbsd.editor.x86_64 --offset 100000,0,100000 [--only base/water]
 ```
 
+`renderers` (milestone 369) draws the base group's scenes with the Mobile and Compatibility renderers (each chosen in
+the project's settings), fails on their engine errors — except the renderer's own limits that `suite.json`'s
+`renderer_known_errors` lists for a scene, which are counted and reported — and writes `renderers_sheet.png`, each
+scene's Forward+ golden beside its other renderers' pictures. It has no goldens, since the renderers draw differently:
+look at the sheet. Mobile runs in full precision unless `--half-precision` is given: lavapipe's half precision loses the
+sun in some materials (decision 0524). The 43 scenes on both renderers take about an hour on the cloud's two CPUs.
+
+```
+python tools/fellow_regression/regression.py renderers --godot bin/godot.linuxbsd.editor.x86_64 \
+    [--renderers mobile,gl_compatibility] [--only meadow,lights] [--half-precision]
+```
+
 It prints a JSON report (and writes `report.json` with the pictures in `--out`) and exits 0, 1 (a check failed) or 2
 (it could not run). With `--template` each group's copy of the project is imported by the editor build first, as a
 game's project is before it runs on a template. On the cloud's two CPUs a run takes about 4 minutes, 9 with

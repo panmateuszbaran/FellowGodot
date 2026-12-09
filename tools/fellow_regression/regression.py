@@ -27,6 +27,15 @@ far (milestone 103): each scene rendered where it is and again moved far from th
 node at --offset, its camera with it), the two pictures compared — what single precision loses far out, and what a
 double-precision build (precision=double) keeps. No goldens; with --tolerance a far picture outside it fails.
 
+    python tools/fellow_regression/regression.py renderers --godot <build> [--renderers mobile,gl_compatibility]
+        [--only scene,...] [--half-precision]
+
+renderers (milestone 369): the base group's scenes on the other renderers — each rendered with its renderer chosen in
+the project's settings, its engine errors checked (those suite.json's "renderer_known_errors" lists for the scene: the
+renderer's own limits, reported only), and renderers_sheet.png: Forward+'s golden beside each renderer's picture,
+scene by scene. No goldens: the renderers draw differently. Mobile in full precision unless --half-precision
+(rendering/fellow/debug/mobile_full_precision: lavapipe's half precision loses the sun in some materials, decision 0524).
+
 Prints one JSON report (also report.json in --out) and exits 0 (every check passed), 1 (a check failed) or 2 (it
 could not run). On Linux without a display, run it under xvfb-run.
 """
@@ -267,9 +276,98 @@ def far(args) -> int:
     return 0 if not failures else 1
 
 
+def save_png(path, w, h, rgb):
+    """An RGB PNG (filter 0) with the standard library."""
+    import struct  # noqa: PLC0415
+    import zlib  # noqa: PLC0415
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+
+    raw = b"".join(b"\x00" + bytes(rgb[y * w * 3:(y + 1) * w * 3]) for y in range(h))
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+def contact_sheet(path, rows, labels, tw=256, th=144):
+    """rows: lists of PNG paths (None: an empty cell), each picture scaled to tw x th (nearest); a row's label above it
+    with Pillow, when there is one."""
+    cols = max(len(r) for r in rows)
+    lh = 14
+    w, h = cols * tw, len(rows) * (th + lh)
+    sheet = bytearray(b"\xff" * (w * h * 3))
+    for ri, row in enumerate(rows):
+        for ci, p in enumerate(row):
+            if not p or not os.path.exists(p):
+                continue
+            pw, ph, px = load_png(p)
+            for y in range(th):
+                sy = y * ph // th
+                dst = ((ri * (th + lh) + lh + y) * w + ci * tw) * 3
+                for x in range(tw):
+                    src = (sy * pw + x * pw // tw) * 3
+                    sheet[dst + x * 3:dst + x * 3 + 3] = px[src:src + 3]
+    try:
+        from PIL import Image, ImageDraw  # noqa: PLC0415
+
+        im = Image.frombytes("RGB", (w, h), bytes(sheet))
+        d = ImageDraw.Draw(im)
+        for ri, label in enumerate(labels):
+            d.text((4, ri * (th + lh) + 1), label, fill=(0, 0, 0))
+        im.save(path)
+    except ImportError:
+        save_png(path, w, h, sheet)
+
+
+def renderers(args) -> int:
+    """The base group's scenes on other renderers: engine errors, and a sheet beside Forward+'s goldens."""
+    with open(os.path.join(HERE, "suite.json"), encoding="utf-8") as f:
+        suite = json.load(f)
+    out = os.path.abspath(args.out) if args.out else tempfile.mkdtemp(prefix="fellow_renderers_")
+    os.makedirs(out, exist_ok=True)
+    only = [o for o in args.only.split(",") if o]
+    scenes = [s for s in suite["groups"]["base"]["scenes"] if not only or s in only]
+    known = suite.get("renderer_known_errors", {})
+    godot = os.path.abspath(args.godot)
+    names = [r for r in args.renderers.split(",") if r]
+    results, failures = [], []
+    t0 = time.time()
+    pictures = {}
+    for renderer in names:
+        settings = {"rendering/renderer/rendering_method": renderer}
+        if renderer == "mobile" and not args.half_precision:
+            settings["rendering/fellow/debug/mobile_full_precision"] = True
+        project = project_copy("renderer_" + renderer, settings, out)
+        for scene in scenes:
+            d = os.path.join(out, renderer, scene)
+            os.makedirs(d, exist_ok=True)
+            t = time.time()
+            png, report = capture(godot, project, f"res://scenes/{scene}.tscn", suite, d, args.timeout)
+            errors = errors_of(report)
+            expected = known.get(renderer, {}).get(scene, "")
+            unknown = [e for e in errors if not expected or expected not in e]
+            r = {"renderer": renderer, "scene": scene, "seconds": round(time.time() - t, 1), "picture": png,
+                 "errors": unknown, "known_errors": len(errors) - len(unknown)}
+            if png is None:
+                failures.append(f"{renderer}/{scene}: no picture ({report.get('error', 'see ' + d)})")
+            elif unknown:
+                failures.append(f"{renderer}/{scene}: {len(unknown)} errors, the first: {unknown[0]}")
+            pictures[(renderer, scene)] = png
+            results.append(r)
+    sheet = os.path.join(out, "renderers_sheet.png")
+    contact_sheet(sheet, [[os.path.join(GOLDENS, "base", f"{s}.png")] + [pictures.get((r, s)) for r in names] for s in scenes],
+                  [f"{s}: forward_plus (golden) | " + " | ".join(names) for s in scenes])
+    summary = {"ok": not failures, "command": "renderers", "renderers": names, "out": out, "sheet": sheet,
+               "seconds": round(time.time() - t0, 1), "scenes": len(results), "failures": failures, "results": results}
+    with open(os.path.join(out, "report.json"), "w", encoding="utf-8") as f:
+        json.dump(summary, f, indent=1)
+    print(json.dumps(summary, indent=1))
+    return 0 if not failures else 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["run", "bless", "far"])
+    ap.add_argument("command", choices=["run", "bless", "far", "renderers"])
     ap.add_argument("--godot", required=True, help="an editor build (debug checks on): the goldens' build")
     ap.add_argument("--template", default="", help="a release template (disable_path_overrides=no) to check against the editor build")
     ap.add_argument("--only", default="", help="group/scene or group entries, comma-separated")
@@ -279,11 +377,15 @@ def main() -> int:
     ap.add_argument("--goldens", default="", help="a directory of goldens instead of the repository's (another GPU or driver: bless into it, then run against it)")
     ap.add_argument("--offset", default="100000,0,100000", help="far: where the scenes are moved (metres)")
     ap.add_argument("--importer", default="", help="far: an editor build to import the project with first (when --godot is a release template)")
+    ap.add_argument("--renderers", default="mobile,gl_compatibility", help="renderers: the renderers to draw the base scenes with")
+    ap.add_argument("--half-precision", action="store_true", help="renderers: Mobile's half-precision shaders, as a device that has them picks (lavapipe: decision 0524)")
     ap.add_argument("--sync-log", action="store_true", help="every group with rendering/fellow/debug/sync_log (milestone 146, decision 0270): the Vulkan driver checks each semaphore wait against the signals before it and each fence wait against the submissions; what it finds is printed as an error, so a scene fails on it (the pictures are the same)")
     ap.add_argument("--wait-pipelines", action="store_true", help="every group with rendering/fellow/debug/wait_pipelines: draws wait for their pipelines instead of the ubershader (milestone 136: on a GPU that compiles slowly the pictures otherwise depend on the compile threads' timing)")
     args = ap.parse_args()
     if args.command == "far":
         return far(args)
+    if args.command == "renderers":
+        return renderers(args)
 
     with open(os.path.join(HERE, "suite.json"), encoding="utf-8") as f:
         suite = json.load(f)

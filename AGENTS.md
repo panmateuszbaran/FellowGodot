@@ -45,7 +45,9 @@ Other platforms build in containers: `benchmarks/tools/platforms/platforms.sh bu
 * **Rendering changes**: FellowEngine's rule is that the frame is stock Godot's unless a setting or node says
   otherwise. Compare captures before and after (`compare`; on lavapipe, Mesa's CPU Vulkan driver, renders are
   deterministic: `benchmarks/tools/lavapipe/`), and the three renderers with
-  `benchmarks/tools/platforms/renderer_matrix.py`.
+  `benchmarks/tools/platforms/renderer_matrix.py`; a change that reaches Mobile or Compatibility (shared shaders, a
+  node's state): `tools/fellow_regression/regression.py renderers` (FellowEngine's scenes on both, their errors and a
+  sheet beside Forward+'s goldens).
 * **Before committing a change to rendering or a node**: `tools/fellow_regression/regression.py run` (under
   `xvfb-run -a` on Linux; `--template` with a release template too): FellowEngine's features rendered on lavapipe
   against their goldens, the release template against the editor build, FellowEngine off against on. Every picture is

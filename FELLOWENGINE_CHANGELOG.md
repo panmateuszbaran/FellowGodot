@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 369 — FellowEngine's scenes on Mobile and Compatibility (2026-12-09)
+
+- Decision 0526 (tools): `regression.py renderers` — the 43 base scenes drawn with Mobile and Compatibility, their engine
+  errors checked (a renderer's own limits listed in `suite.json`), a sheet beside Forward+'s goldens. Mobile: no error;
+  Compatibility: one, stock's (dual-paraboloid shadows); Mobile's half precision on lavapipe loses the sun in 19 of the
+  43 scenes.
+
 ## Milestone 368 — trampled plants on the Compatibility renderer (2026-12-09)
 
 - Decision 0525: `FellowFoliagePusher3D.trample` on Compatibility — the compute kernel's code as a fragment shader over
