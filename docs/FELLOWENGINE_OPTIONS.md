@@ -1203,7 +1203,9 @@ one asked for, at most the force over its mass, added at its own next `move_and_
 rigid body or a character) pushes what it meets with that too, so a crowd is pushed through one by the next; with
 either property at 0 a character is a wall, as in stock. After a push the pusher's velocity along it is raised back to
 the pace of what it pushes (the slide had taken it to zero), so a script that eases its velocity pushes at that pace.
-How far a pushed character goes is its script's: easing towards standing still brakes against the push. About 500 N
+How far a pushed character goes is its script's: easing towards standing still brakes against the push. The signal
+`CharacterBody3D.pushed(by, impulse, position)` (milestone 357, decision 0514) tells a game what pushed the body — a rigid
+body or a character — and the momentum it gave: a hit to count, a stagger to play. About 500 N
 moves a person who brakes at 14/s at 0.5 m/s, 1500 N shoves through a crowd. `run_course.py --course crowd` measures
 it.
 

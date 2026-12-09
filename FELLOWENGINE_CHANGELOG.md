@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 357 — a character tells what pushed it (2026-12-09)
+
+- Decision 0514: the signal `CharacterBody3D.pushed(by, impulse, position)` — emitted where decisions 0509 and 0510
+  push the body: by a rigid body before the move, by another character at the move that adds its push; the momentum it
+  gave and where. The pushed and crowd courses unchanged on both engines, the momentum as expected (a ball's first
+  exchange 41.6 kg·m/s for 80 kg × 0.52 m/s; a character pushing 8.33 kg·m/s a tick at 500 N). The kit's square counts
+  a boulder's hit from it (over 80 kg·m/s).
+
 ## Milestone 356 — the kit's crowds step aside (2026-12-09)
 
 - Decision 0513 (tools): `P.Enemy.avoidance` — an avoidance agent of its world's navigation map (NavigationServer3D's

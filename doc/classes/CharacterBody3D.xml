@@ -216,6 +216,16 @@
 			Minimum angle (in radians) where the body is allowed to slide when it encounters a wall. The default value equals 15 degrees. When [member motion_mode] is [constant MOTION_MODE_GROUNDED], it only affects movement if [member floor_block_on_wall] is [code]true[/code].
 		</member>
 	</members>
+	<signals>
+		<signal name="pushed">
+			<param index="0" name="by" type="Node3D" />
+			<param index="1" name="impulse" type="Vector3" />
+			<param index="2" name="position" type="Vector3" />
+			<description>
+				Emitted when something pushes the body (FellowEngine): a rigid body coming at it ([member rigid_pushed_mass]), during [method move_and_slide] before the move, or another [CharacterBody3D] walking into it with its [member rigid_push_force], at this body's next [method move_and_slide] that adds the push. [param by] is the rigid body or the character, [param impulse] the momentum it gave the body (kg·m/s: the change of [member velocity] times [member rigid_pushed_mass]), [param position] the contact's global position. A rigid body pressing on the body pushes it every physics tick it closes in: a game counting a hit (a lost heart, a stagger, a sound) can take the first push over a threshold, as a walk's momentum for the body's mass.
+			</description>
+		</signal>
+	</signals>
 	<constants>
 		<constant name="MOTION_MODE_GROUNDED" value="0" enum="MotionMode">
 			Apply when notions of walls, ceiling and floor are relevant. In this mode the body motion will react to slopes (acceleration/slowdown). This mode is suitable for grounded games like platformers.

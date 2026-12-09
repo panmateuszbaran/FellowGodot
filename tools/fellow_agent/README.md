@@ -127,7 +127,8 @@ func _setup() -> void:
 (about 130 lines: ten coins in a walled arena, four guards that chase round its walls, three hearts, V switching between
 the top-down, follow and first-person views, crates to push, a dais to step up on, sounds); `proto_square/` a crowded
 market square (milestones 355-356, 153 lines: eighteen passers-by who step aside and are shoved when they do not,
-boulders rolling down a ramp that knock whoever they meet, eight coins, three hearts); `proto_platformer/` a 2D one (107
-lines: a level drawn as 15 rows of text, coins, two walkers to stomp, spikes, water, a pit, a flag); `games/swietliki`
-was rewritten on it (914 lines by hand → 302, with pause and a gamepad besides). A preload, not a `class_name`: a
-project never opened in the editor has no global class cache.
+boulders rolling down a ramp that knock whoever they meet — a hard knock a heart, from the player's `pushed` signal —
+eight coins, three hearts); `proto_platformer/` a 2D one (107 lines: a level drawn as 15 rows of text, coins, two
+walkers to stomp, spikes, water, a pit, a flag); `games/swietliki` was rewritten on it (914 lines by hand → 302, with
+pause and a gamepad besides). A preload, not a `class_name`: a project never opened in the editor has no global class
+cache.

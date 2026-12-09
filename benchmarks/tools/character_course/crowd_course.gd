@@ -108,8 +108,15 @@ func _build(p_parent: Node, p_lane: String, z: float) -> void:
 			crate.position = Vector3(2.5, 0.4, z)
 			p_parent.add_child(crate)
 			bodies.append([crate, 0.0, false])
-	_lanes.append({"lane": p_lane, "bodies": bodies, "z": z, "us": 0, "moves": 0, "closest": 99.0,
-			"starts": bodies.slice(1).map(func(b): return b[0].position), "reached": -1.0, "goal": goal})
+	var lane := {"lane": p_lane, "bodies": bodies, "z": z, "us": 0, "moves": 0, "closest": 99.0,
+			"starts": bodies.slice(1).map(func(b): return b[0].position), "reached": -1.0, "goal": goal, "pushes": 0, "push_impulse": 0.0}
+	_lanes.append(lane)
+	for b in bodies: # decision 0514: the pushes the characters got from characters, counted per lane
+		if b[0] is CharacterBody3D and b[0].has_signal("pushed"):
+			b[0].connect("pushed", func(by: Node3D, impulse: Vector3, _at: Vector3):
+				if by is CharacterBody3D:
+					lane.pushes += 1
+					lane.push_impulse += impulse.length())
 
 
 func _physics_process(p_delta: float) -> bool:
@@ -165,11 +172,12 @@ func _finish() -> void:
 				"walker_z": snappedf(w.position.z - lane.z, 0.001),
 				"goal": lane.goal, "reached": snappedf(lane.reached, 0.001), "moved_most": snappedf(moved_most, 0.001),
 				"closest": snappedf(lane.closest, 0.001), "on_floor": w.is_on_floor(),
-				"us_per_move": snappedf(float(lane.us) / maxf(lane.moves, 1), 0.01)}
+				"us_per_move": snappedf(float(lane.us) / maxf(lane.moves, 1), 0.01), "pushes": lane.pushes,
+				"push_impulse": snappedf(lane.push_impulse, 0.1)}
 		rows.append(row)
-		print("%-9s walker x %6.2f z %+5.2f  %.1f m at %5.2f s  others moved %5.2f m  closest %5.3f m  floor %d  %.1f us" % [
+		print("%-9s walker x %6.2f z %+5.2f  %.1f m at %5.2f s  others moved %5.2f m  closest %5.3f m  floor %d  %.1f us  pushes %d, %.0f kg m/s" % [
 				row.lane, row.walker_x, row.walker_z, row.goal, row.reached, row.moved_most, row.closest, int(row.on_floor),
-				row.us_per_move])
+				row.us_per_move, row.pushes, row.push_impulse])
 	if _out != "":
 		var f := FileAccess.open(_out, FileAccess.WRITE)
 		f.store_string(JSON.stringify({"engine": ProjectSettings.get_setting("physics/3d/physics_engine"), "pushed": _pushed,

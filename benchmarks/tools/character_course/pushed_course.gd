@@ -138,8 +138,15 @@ func _build(p_parent: Node, p_lane: String, z: float) -> void:
 		cb.set("rigid_push_force", _push)
 	p_parent.add_child(cb)
 	_chars.append(cb)
-	_info.append({"lane": p_lane, "walk": walk, "obj": obj, "start": start, "launch": launch, "obj_start": obj.position,
-			"max_speed": 0.0, "us": 0, "moves": 0, "obj_before": 0.0, "obj_after": 0.0, "met": -1})
+	var inf := {"lane": p_lane, "walk": walk, "obj": obj, "start": start, "launch": launch, "obj_start": obj.position,
+			"max_speed": 0.0, "us": 0, "moves": 0, "obj_before": 0.0, "obj_after": 0.0, "met": -1, "pushed": 0,
+			"pushed_impulse": 0.0, "pushed_by_obj": true}
+	_info.append(inf)
+	if cb.has_signal("pushed"): # decision 0514: what pushed it and the momentum it gave
+		cb.connect("pushed", func(by: Node3D, impulse: Vector3, _at: Vector3):
+			inf.pushed += 1
+			inf.pushed_impulse += impulse.length()
+			inf.pushed_by_obj = inf.pushed_by_obj and by == obj)
 
 
 func _physics_process(p_delta: float) -> bool:
@@ -193,11 +200,13 @@ func _finish() -> void:
 				"body_moved_x": snappedf(moved.x, 0.001), "body_max_speed": snappedf(inf.max_speed, 0.001),
 				"object_moved": snappedf(obj.global_position.x - inf.obj_start.x, 0.001),
 				"object_before": snappedf(inf.obj_before, 0.001), "object_after": snappedf(inf.obj_after, 0.001),
-				"on_floor": cb.is_on_floor(), "us_per_move": snappedf(float(inf.us) / maxf(inf.moves, 1), 0.01)}
+				"on_floor": cb.is_on_floor(), "us_per_move": snappedf(float(inf.us) / maxf(inf.moves, 1), 0.01),
+				"pushed": inf.pushed, "pushed_impulse": snappedf(inf.pushed_impulse, 0.01), "pushed_by_obj": inf.pushed_by_obj}
 		rows.append(row)
-		print("%-16s body %6.2f m (x %+6.2f) top %5.2f m/s  object %6.2f m, %+5.2f -> %+5.2f m/s  floor %d  %.1f us" % [
+		print("%-16s body %6.2f m (x %+6.2f) top %5.2f m/s  object %6.2f m, %+5.2f -> %+5.2f m/s  floor %d  %.1f us  pushed %d, %.1f kg m/s%s" % [
 				row.lane, row.body_moved, row.body_moved_x, row.body_max_speed, row.object_moved, row.object_before,
-				row.object_after, int(row.on_floor), row.us_per_move])
+				row.object_after, int(row.on_floor), row.us_per_move, row.pushed, row.pushed_impulse,
+				"" if row.pushed_by_obj else " (not all by the object)"])
 	if _out != "":
 		var f := FileAccess.open(_out, FileAccess.WRITE)
 		f.store_string(JSON.stringify({"engine": ProjectSettings.get_setting("physics/3d/physics_engine"), "pushed": _pushed,

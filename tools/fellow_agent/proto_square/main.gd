@@ -1,7 +1,8 @@
 extends "res://proto/game.gd"
 ## The prototyping kit's fourth example (milestone 355): eight coins in a market square full of people, boulders rolling
 ## down a ramp across it. With FellowEngine's bodies the crowd is shoved aside as you go (decision 0510) and a boulder
-## knocks whoever it meets, you or them (decision 0509); a boulder that catches you costs a heart.
+## knocks whoever it meets, you or them (decision 0509); a boulder that knocks you hard costs a heart (its pushed
+## signal, decision 0514).
 
 const P = preload("res://proto/proto.gd")
 const BOULDER_EVERY := 3.5 ## seconds between boulders
@@ -78,6 +79,8 @@ func _setup() -> void:
 	pl.avoided = true
 	add_child(pl)
 	pl.jumped.connect(sfx.jump.play)
+	if pl.has_signal("pushed"): # FellowEngine's body tells what knocked it and how hard (decision 0514)
+		pl.pushed.connect(_knocked)
 	player = pl
 	var cam := P.FollowCamera.new()
 	cam.target = pl
@@ -144,8 +147,8 @@ func _play(dt: float) -> void:
 		if b[1] <= 0.0 or body.global_position.y < -5.0:
 			_park(b)
 			continue
-		# Caught by a rolling one: a heart (the knock is the boulder's own, through FellowEngine's body).
-		if body.linear_velocity.length() > 2.0 and body.global_position.distance_to(chest) < 1.35 and player.hit(body.global_position, 0.0, 0.0):
+		# Without FellowEngine's pushed signal: caught by a rolling one near the player's chest.
+		if not player.has_signal("pushed") and body.linear_velocity.length() > 2.0 and body.global_position.distance_to(chest) < 1.35 and player.hit(body.global_position, 0.0, 0.0):
 			hearts -= 1
 			sfx.hit.play()
 	for c in coins.touch(chest, 1.1):
@@ -160,6 +163,14 @@ func _play(dt: float) -> void:
 		finish(false, "Flattened", "%d of %d coins." % [coins.taken(), coins.items.size()], Color(1.0, 0.55, 0.45))
 		sfx.lose.play()
 	_idle(dt)
+
+
+## A boulder that knocked the player hard (more than 80 kg m/s: a walk's worth for its 70 kg) costs a heart; the knock
+## is the boulder's own.
+func _knocked(by: Node3D, impulse: Vector3, _at: Vector3) -> void:
+	if mode == "play" and by is RigidBody3D and impulse.length() > 80.0 and player.hit(by.global_position, 0.0, 0.0):
+		hearts -= 1
+		sfx.hit.play()
 
 
 func _idle(dt: float) -> void:

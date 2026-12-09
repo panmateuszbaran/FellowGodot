@@ -111,6 +111,11 @@ bool CharacterBody3D::move_and_slide() {
 	if (fellow_pushed_by_characters != Vector3()) {
 		velocity += fellow_pushed_by_characters;
 		fellow_pushed_by_characters = Vector3();
+		// Decision 0514: each character that pushed it since its last move, the momentum it gave, where.
+		for (const FellowPush &p : fellow_pushes) {
+			emit_signal(SNAME("pushed"), ObjectDB::get_instance(p.by), p.impulse, p.position);
+		}
+		fellow_pushes.clear();
 	}
 	const Vector3 fellow_pushed = velocity - fellow_before_pushes; // goes on into what it meets (decision 0510)
 
@@ -897,13 +902,14 @@ void CharacterBody3D::_fellow_push_rigid_bodies(double p_delta, const Vector3 &p
 							found = true;
 							if (amount > p.impulse.length()) {
 								p.impulse = into * amount;
+								p.at = c.position;
 								p.keep = keep;
 							}
 							break;
 						}
 					}
 					if (!found) {
-						pushes.push_back({ RID(), into * amount, Vector3(), character, keep });
+						pushes.push_back({ RID(), into * amount, c.position, character, keep }); // at: global, for the signal
 					}
 					continue;
 				}
@@ -948,6 +954,7 @@ void CharacterBody3D::_fellow_push_rigid_bodies(double p_delta, const Vector3 &p
 		for (const Push &p : pushes) {
 			if (p.character != nullptr) {
 				p.character->fellow_pushed_by_characters += p.impulse / p.character->rigid_pushed_mass;
+				p.character->fellow_pushes.push_back({ get_instance_id(), p.impulse, p.at }); // decision 0514
 			} else {
 				ps->body_apply_impulse(p.body, p.impulse, p.at);
 			}
@@ -993,6 +1000,7 @@ void CharacterBody3D::_fellow_pushed_by_rigid_bodies(double p_delta) {
 	}
 	struct Hit {
 		RID body;
+		ObjectID id; // decision 0514: for the pushed signal
 		Vector3 normal;
 		Vector3 at; // the sum of the contacts' points: the impulse at their middle (a face met flat does not spin)
 		int points;
@@ -1025,7 +1033,7 @@ void CharacterBody3D::_fellow_pushed_by_rigid_bodies(double p_delta) {
 			}
 		}
 		if (!found) {
-			hits.push_back({ c.collider, c.normal, c.position, 1, approach });
+			hits.push_back({ c.collider, c.collider_id, c.normal, c.position, 1, approach });
 		}
 	}
 	for (const Hit &h : hits) {
@@ -1040,6 +1048,8 @@ void CharacterBody3D::_fellow_pushed_by_rigid_bodies(double p_delta) {
 		const real_t impulse = h.approach / (real_t(1.0) / rigid_pushed_mass + inverse);
 		velocity += h.normal * (impulse / rigid_pushed_mass);
 		ps->body_apply_impulse(h.body, -h.normal * impulse, at);
+		// Decision 0514: what pushed it, the momentum it gave, where.
+		emit_signal(SNAME("pushed"), ObjectDB::get_instance(h.id), h.normal * impulse, h.at / real_t(h.points));
 	}
 }
 
@@ -1392,6 +1402,8 @@ void CharacterBody3D::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "floor_max_angle", PROPERTY_HINT_RANGE, "0,180,0.1,radians_as_degrees"), "set_floor_max_angle", "get_floor_max_angle");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "floor_snap_length", PROPERTY_HINT_RANGE, "0,1,0.01,or_greater,suffix:m"), "set_floor_snap_length", "get_floor_snap_length");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "floor_step_height", PROPERTY_HINT_RANGE, "0,1,0.01,or_greater,suffix:m"), "set_floor_step_height", "get_floor_step_height"); // FellowEngine (decision 0311)
+
+	ADD_SIGNAL(MethodInfo("pushed", PropertyInfo(Variant::OBJECT, "by", PROPERTY_HINT_RESOURCE_TYPE, Node3D::get_class_static()), PropertyInfo(Variant::VECTOR3, "impulse"), PropertyInfo(Variant::VECTOR3, "position"))); // FellowEngine (decision 0514)
 
 	ADD_GROUP("Rigid Bodies", "rigid_"); // FellowEngine (decision 0312)
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "rigid_push_force", PROPERTY_HINT_RANGE, "0,2000,1,or_greater,suffix:N"), "set_rigid_push_force", "get_rigid_push_force");
