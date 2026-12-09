@@ -37,6 +37,7 @@
 #include "drivers/gles3/effects/copy_effects.h"
 #include "drivers/gles3/effects/cubemap_filter.h"
 #include "drivers/gles3/effects/feed_effects.h"
+#include "drivers/gles3/effects/fellow_trample.h"
 #include "drivers/gles3/effects/post_effects.h"
 #include "drivers/gles3/rasterizer_util_gles3.h"
 #include "drivers/gles3/storage/config.h"
@@ -1288,9 +1289,19 @@ void RasterizerSceneGLES3::_fellow_wind_bind() {
 		}
 	}
 	const uint64_t version = FellowCompatibilityWind::get_version() * 2 + (gusts ? 1 : 0);
-	if (scene_state.fellow_wind_buffer == 0 || version != scene_state.fellow_wind_version) {
+	// Milestone 368: while plants lie down the block carries the renderer's clock: written every time, and once more as
+	// they have all stood up.
+	const bool trampled = _fellow_trampled();
+	if (scene_state.fellow_wind_buffer == 0 || version != scene_state.fellow_wind_version || trampled || trampled != scene_state.fellow_wind_trampled) {
 		FellowCompatibilityWind::Block block;
 		FellowCompatibilityWind::fill(block, gusts != nullptr);
+		if (trampled) {
+			block.trample[0] = 1.0f;
+			block.trample[1] = float(Math::fmod(RSG::rasterizer->get_total_time(), 4096.0));
+			block.trample[2] = fellow_trample_recovery;
+			block.trample[3] = 1.0f / fellow_trample_cell;
+		}
+		scene_state.fellow_wind_trampled = trampled;
 		if (scene_state.fellow_wind_buffer == 0) {
 			glGenBuffers(1, &scene_state.fellow_wind_buffer);
 			glBindBuffer(GL_UNIFORM_BUFFER, scene_state.fellow_wind_buffer);
@@ -1313,7 +1324,43 @@ void RasterizerSceneGLES3::_fellow_wind_bind() {
 		GLES3::Texture *white = texture_storage->get_texture(texture_storage->texture_gl_get_default(GLES3::DEFAULT_GL_TEXTURE_WHITE));
 		glBindTexture(GL_TEXTURE_2D, white ? white->tex_id : 0);
 	}
+	// Milestone 368: the trampled plants (black: none, read only while the block says they lie down).
+	glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->max_texture_image_units - 13);
+	if (trampled) {
+		glBindTexture(GL_TEXTURE_2D, fellow_trample->get_texture());
+	} else {
+		GLES3::Texture *black = texture_storage->get_texture(texture_storage->texture_gl_get_default(GLES3::DEFAULT_GL_TEXTURE_BLACK));
+		glBindTexture(GL_TEXTURE_2D, black ? black->tex_id : 0);
+	}
 	glActiveTexture(GL_TEXTURE0);
+}
+
+bool RasterizerSceneGLES3::_fellow_trampled() const {
+	return fellow_trample && fellow_trample->is_ready() && RSG::rasterizer && RSG::rasterizer->get_total_time() < fellow_trample_until;
+}
+
+// FellowEngine (milestone 368, decision 0525): the trampling pushers' stamps pressed into the trampled plants' texture, at
+// the scene's start (before its framebuffers are bound); the effect made when the first such pusher appears.
+void RasterizerSceneGLES3::_fellow_trample_update() {
+	if (!FellowCompatibilityWind::is_trample_wanted()) {
+		return;
+	}
+	if (!fellow_trample) {
+		fellow_trample = memnew(GLES3::FellowTrample);
+	}
+	LocalVector<float> stamps;
+	float recovery = 20.0f;
+	float cell = 0.25f;
+	FellowCompatibilityWind::take_trample_stamps(stamps, recovery, cell);
+	if (!fellow_trample->prepare() || stamps.is_empty() || !RSG::rasterizer) {
+		return; // (without float colour targets the plants are only pushed aside)
+	}
+	const double clock = RSG::rasterizer->get_total_time();
+	fellow_trample->stamp(stamps.ptr(), int(stamps.size() / 8), cell, float(Math::fmod(clock, 4096.0)), recovery);
+	scene_state.reset_gl_state();
+	fellow_trample_until = clock + double(recovery);
+	fellow_trample_recovery = recovery;
+	fellow_trample_cell = cell;
 }
 
 void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const RenderDataGLES3 *p_render_data, PassMode p_pass_mode, bool p_append) {
@@ -2432,6 +2479,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 	GLES3::TextureStorage *texture_storage = GLES3::TextureStorage::get_singleton();
 	GLES3::Config *config = GLES3::Config::get_singleton();
 	RENDER_TIMESTAMP("Setup 3D Scene");
+	_fellow_trample_update(); // FellowEngine (milestone 368)
 
 	bool apply_environment_effects_in_post = false;
 	bool is_reflection_probe = p_reflection_probe.is_valid();
@@ -4860,6 +4908,10 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	}
 	if (scene_state.fellow_wind_buffer != 0) { // FellowEngine (milestone 365)
 		GLES3::Utilities::get_singleton()->buffer_free_data(scene_state.fellow_wind_buffer);
+	}
+	if (fellow_trample) { // FellowEngine (milestone 368)
+		memdelete(fellow_trample);
+		fellow_trample = nullptr;
 	}
 
 	singleton = nullptr;

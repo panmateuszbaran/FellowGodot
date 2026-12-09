@@ -579,7 +579,7 @@ invariant gl_Position;
 #ifdef FELLOW_WIND_USED
 // FellowEngine wind (milestone 365, decision 0522): plants bend, sway and are pushed aside as on the RenderingDevice
 // renderers, by the same code (servers/rendering/fellow_compatibility_wind.h: the wind's and the pushers' part of their
-// block; no trampling, no sheen).
+// block; milestone 368: trampled, its texture pressed by a full-screen pass, drivers/gles3/effects/fellow_trample.h).
 struct FellowWeatherData {
 	vec4 wind;
 	vec4 wind2;
@@ -601,7 +601,8 @@ layout(std140) uniform FellowWeatherBlock { // ubo:15
 
 uniform highp sampler2D fellow_wind_gusts; // texunit:-12
 #define FELLOW_WIND_GUSTS_READ(m_uv) textureLod(fellow_wind_gusts, m_uv, 0.0)
-#define FELLOW_WIND_TRAMPLE_READ(m_cell) vec4(-1.0)
+uniform highp sampler2D fellow_trample; // texunit:-13
+#define FELLOW_WIND_TRAMPLE_READ(m_cell) texelFetch(fellow_trample, m_cell, 0)
 bool fellow_wind_prev = false; // (RENDER_MOTION_VECTORS: true in the previous frame's call)
 // The wind's sheen (decision 0125; milestone 366): how much brighter the bent plant looks (WIND_SHEEN x its bend).
 out highp float fellow_wind_sheen_interp;
@@ -769,7 +770,7 @@ void vertex_shader(vec4 vertex_angle_attrib_input,
 	vec3 wind_d = vec3(0.0);
 	vec3 wind_tilt = vec3(0.0);
 	float wind_bend_amount = 0.0;
-	if (fellow_weather.data.wind2.w > 0.0 || fellow_weather.data.wind2_prev.w > 0.0 || fellow_weather.pushers_info.x > 0.0 || fellow_weather.pushers_info.y > 0.0) {
+	if (fellow_weather.data.wind2.w > 0.0 || fellow_weather.data.wind2_prev.w > 0.0 || fellow_weather.pushers_info.x > 0.0 || fellow_weather.pushers_info.y > 0.0 || fellow_weather.trample.x > 0.0) {
 #ifdef NORMAL_USED
 #ifdef VERTEX_WORLD_COORDS_USED
 		vec3 wind_normal = normalize(normal);

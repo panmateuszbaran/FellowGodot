@@ -79,19 +79,11 @@ PackedStringArray FellowFoliagePusher3D::get_configuration_warnings() const {
 	if (FellowWarnings::fluids_off(warnings)) {
 		return warnings;
 	}
-	if (trample > 0.0f && FellowWarnings::compatibility()) {
-		// (milestone 365: the plants are pushed aside on the Compatibility renderer too; the trampling's kernel is compute)
-		warnings.push_back(RTR("Plants are trampled (trample) only with the Forward+ and Mobile renderers; with Compatibility they are pushed aside but stand up again at once."));
-	}
 	return warnings;
 }
 
 void FellowFoliagePusher3D::set_trample(float p_trample) {
-	const bool was = trample > 0.0f;
 	trample = CLAMP(p_trample, 0.0f, 1.0f);
-	if (was != (trample > 0.0f)) {
-		update_configuration_warnings();
-	}
 	if (trample > 0.0f && is_inside_tree() && !Engine::get_singleton()->is_editor_hint() && RenderingServer::get_singleton()) {
 		// The kernel made now, not at the first footprint (a pipeline compiled mid-game).
 		RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&FellowFoliagePusher3D::_rt_trample_ready));
@@ -266,15 +258,20 @@ void FellowFoliagePusher3D::_rt_set(PackedByteArray p_data) {
 	if (p_data.size() < int64_t(sizeof(float)) * (4 + (now + prev) * 8)) {
 		return;
 	}
+	const float *t = f + 2 + (now + prev) * 8;
+	const int stamp_count = CLAMP(int(t[0]), 0, TRAMPLE_MAX_STAMPS);
+	const bool stamps = stamp_count > 0 && p_data.size() >= int64_t(sizeof(float)) * (4 + (now + prev + stamp_count) * 8);
 	if (!w) {
-		// The Compatibility renderer (milestone 365, decision 0522): pushed aside, not trampled (no compute kernels).
+		// The Compatibility renderer (milestones 365 and 368, decisions 0522 and 0525): its own store; the stamps pressed
+		// by the renderer's full-screen pass.
 		FellowCompatibilityWind::set_pushers(f + 2, now, f + 2 + now * 8, prev);
+		if (stamps) {
+			FellowCompatibilityWind::add_trample_stamps(t + 2, stamp_count, t[1], TRAMPLE_CELL);
+		}
 		return;
 	}
 	w->set_foliage_pushers(f + 2, now, f + 2 + now * 8, prev);
-	const float *t = f + 2 + (now + prev) * 8;
-	const int stamp_count = CLAMP(int(t[0]), 0, TRAMPLE_MAX_STAMPS);
-	if (stamp_count > 0 && p_data.size() >= int64_t(sizeof(float)) * (4 + (now + prev + stamp_count) * 8)) {
+	if (stamps) {
 		_rt_trample(t + 2, stamp_count, t[1]);
 	}
 }
@@ -283,6 +280,7 @@ void FellowFoliagePusher3D::_rt_set(PackedByteArray p_data) {
 bool FellowFoliagePusher3D::_rt_trample_ready() {
 	RD *rd = RD::get_singleton();
 	if (!rd) {
+		FellowCompatibilityWind::request_trample(); // (milestone 368: the Compatibility renderer makes its own now)
 		return false;
 	}
 	if (rt_trample_pipeline.is_valid() && rd->compute_pipeline_is_valid(rt_trample_pipeline) && rt_trample_tex.is_valid() && rd->texture_is_valid(rt_trample_tex)) {

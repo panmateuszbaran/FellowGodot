@@ -42,6 +42,29 @@ float FellowCompatibilityWind::pushers_prev[PUSHERS_MAX * 2][4] = {};
 int FellowCompatibilityWind::pusher_count = 0;
 int FellowCompatibilityWind::pusher_prev_count = 0;
 uint64_t FellowCompatibilityWind::version = 0;
+LocalVector<float> FellowCompatibilityWind::trample_stamps;
+float FellowCompatibilityWind::trample_recovery = 20.0f;
+float FellowCompatibilityWind::trample_cell = 0.25f;
+bool FellowCompatibilityWind::trample_wanted = false;
+
+void FellowCompatibilityWind::add_trample_stamps(const float *p_stamps, int p_count, float p_recovery, float p_cell) {
+	trample_wanted = true;
+	trample_recovery = MAX(p_recovery, 0.1f);
+	trample_cell = MAX(p_cell, 0.01f);
+	// (at most 1024 waiting: a renderer not drawing does not grow the queue for ever)
+	const int room = MAX(0, 1024 - int(trample_stamps.size() / 8));
+	const int count = MIN(p_count, room);
+	for (int i = 0; i < count * 8; i++) {
+		trample_stamps.push_back(p_stamps[i]);
+	}
+}
+
+void FellowCompatibilityWind::take_trample_stamps(LocalVector<float> &r_stamps, float &r_recovery, float &r_cell) {
+	r_stamps = trample_stamps;
+	trample_stamps.clear();
+	r_recovery = trample_recovery;
+	r_cell = trample_cell;
+}
 
 void FellowCompatibilityWind::set_wind(const Wind &p_wind) {
 	version++;

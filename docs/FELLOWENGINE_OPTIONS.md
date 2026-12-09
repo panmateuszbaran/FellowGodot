@@ -448,7 +448,8 @@ the wind there, sways at a frequency of its size, its branches at their own phas
 with the bend; shadows and motion vectors follow. A `FellowRain3D` takes its drops' wind from it
 (`wind_from_scene`). Milestone 364 (decision 0521): the Mobile renderer moves them too (the same code, shared with
 Forward+: bend, sway, flutter, pushed and trampled; no motion vectors). Milestone 365 (decision 0522): the
-Compatibility renderer too (the same code again; bend, sway, flutter and pushed, not trampled). Milestone 366 (decision
+Compatibility renderer too (the same code again; bend, sway, flutter and pushed; trampled since milestone 368, decision
+0525: the stamps pressed by a full-screen pass, where the GPU draws into float textures). Milestone 366 (decision
 0523): the sheen on both. Not moved:
 SDFGI's voxelization, `skip_vertex_transform`.
 MultiMesh culling knows the wind's bound (no cull margin needed); the shadows of plants in the wind are cached from
@@ -498,7 +499,7 @@ height, the wind's sway within the same reach); behind it they stand up again al
 bends: not at all with `wind_bend` 0.1 or less (trees), wholly from 0.3 (bushes, grass). Put one under a character
 about its knees (0.3 m up) or on a rolling body. The nearest eight to the camera push; the renderer is told only when
 one moves or the plants behind one are still standing up. Works without a `FellowWind3D` (the push alone); Forward+,
-(milestone 364) Mobile and (milestone 365) Compatibility, which does not trample. The FellowEngine menu's *Add Foliage Pusher*. Nothing changes without one (the pictures byte for byte the same).
+(milestone 364) Mobile and (milestone 365) Compatibility (its trampling: milestone 368). The FellowEngine menu's *Add Foliage Pusher*. Nothing changes without one (the pictures byte for byte the same).
 Decision record 0515; `benchmarks/tools/lavapipe/foliage_push.gd`, Wind Lab `--wind_pushers=<n>`.
 
 Milestone 363 (decision 0520), **trampled plants**: with `trample` (0..1, default 0) the plants a pusher goes over lie

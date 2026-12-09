@@ -31,13 +31,14 @@
 #pragma once
 
 #include "core/math/vector2.h"
+#include "core/templates/local_vector.h"
 #include "core/templates/rid.h"
 
 // FellowEngine (milestone 365, decision 0522): the wind's plants on the Compatibility renderer. The RenderingDevice
 // renderers keep the wind and the plants' pushers in RendererRD::FellowWeather; the Compatibility renderer has none, so
 // FellowWind3D and FellowFoliagePusher3D hand them here instead (on the render thread) and RasterizerSceneGLES3 binds
-// them for the materials with the render mode fellow_wind: the same block's wind and pushers' part (the trampling is
-// left out: it is pressed by a compute kernel).
+// them for the materials with the render mode fellow_wind: the same block's wind and pushers' part. Milestone 368
+// (decision 0525): the trampling too, its stamps queued here for the renderer's full-screen pass.
 class FellowCompatibilityWind {
 public:
 	static constexpr int PUSHERS_MAX = 8; // (RendererRD::FellowWeather::FOLIAGE_PUSHERS_MAX)
@@ -65,7 +66,7 @@ public:
 		float pushers_info[4];
 		float pushers_bounds[4];
 		float pushers_bounds_prev[4];
-		float trample[4]; // (always off here)
+		float trample[4]; // on (1), the renderer's clock (s, modulo 4096), the recovery (s), 1 / the cell (1/m)
 		float pushers[PUSHERS_MAX * 6][4];
 	};
 
@@ -78,6 +79,10 @@ private:
 	static int pusher_count;
 	static int pusher_prev_count;
 	static uint64_t version;
+	static LocalVector<float> trample_stamps; // 8 floats a stamp, waiting for the renderer
+	static float trample_recovery;
+	static float trample_cell;
+	static bool trample_wanted;
 
 public:
 	// Each frame while a FellowWind3D blows (disabled: no wind, at once).
@@ -89,4 +94,12 @@ public:
 	// Changes whenever the block would (the renderer updates its buffer then).
 	static uint64_t get_version() { return version; }
 	static void fill(Block &r_block, bool p_gusts);
+
+	// Milestone 368: a trampling pusher entered the tree (the renderer makes its textures and shader now, not at the first
+	// footprint), and the stamps it gave (8 floats each, as the compute kernel's), the recovery (s) and the cell (m).
+	static void request_trample() { trample_wanted = true; }
+	static bool is_trample_wanted() { return trample_wanted || !trample_stamps.is_empty(); }
+	static void add_trample_stamps(const float *p_stamps, int p_count, float p_recovery, float p_cell);
+	// The stamps waiting (cleared), the recovery and the cell they were given with.
+	static void take_trample_stamps(LocalVector<float> &r_stamps, float &r_recovery, float &r_cell);
 };

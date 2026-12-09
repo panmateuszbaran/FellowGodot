@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 368 — trampled plants on the Compatibility renderer (2026-12-09)
+
+- Decision 0525: `FellowFoliagePusher3D.trample` on Compatibility — the compute kernel's code as a fragment shader over
+  the texture, ping-ponged between two float textures (`GLES3::FellowTrample`), the stamps queued in
+  `FellowCompatibilityWind` and pressed in at the scene's start. llvmpipe: a ball's path lies down and stands up over
+  the recovery as on Forward+; nothing changes without trampling. The wind's plants now the same on all three
+  renderers.
+
 ## Milestone 367 — the prototyping kit on Mobile and Compatibility (2026-12-09)
 
 - Decision 0524: the kit's five examples played drawn on Compatibility (a web export's renderer) and Mobile — all pass.

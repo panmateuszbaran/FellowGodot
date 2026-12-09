@@ -42,6 +42,10 @@
 #include "servers/rendering/rendering_server_enums.h"
 #include "servers/rendering/rendering_server_types.h"
 
+namespace GLES3 {
+class FellowTrample; // FellowEngine (milestone 368): drivers/gles3/effects/fellow_trample.h
+} // namespace GLES3
+
 class RenderSceneBuffersGLES3;
 
 enum RenderListType {
@@ -489,6 +493,7 @@ private:
 		// FellowEngine (milestone 365): FellowCompatibilityWind's block, and what it was last filled from.
 		GLuint fellow_wind_buffer = 0;
 		uint64_t fellow_wind_version = UINT64_MAX;
+		bool fellow_wind_trampled = false; // (the block last written with plants lying down: milestone 368)
 
 		int prev_data_state = 0; // 0 = Motion vectors not used, 1 = use data (first frame only), 2 = use previous data
 
@@ -749,6 +754,14 @@ private:
 	void _setup_environment(const RenderDataGLES3 *p_render_data, bool p_no_fog, const Size2i &p_screen_size, bool p_flip_y, const Color &p_default_bg_color, bool p_pancake_shadows, float p_shadow_bias = 0.0);
 	void _fill_render_list(RenderListType p_render_list, const RenderDataGLES3 *p_render_data, PassMode p_pass_mode, bool p_append = false);
 	void _fellow_wind_bind(); // FellowEngine (milestone 365)
+	// FellowEngine (milestone 368): the trampled plants — the effect, made when a pusher that tramples appears, and how long
+	// they lie down.
+	GLES3::FellowTrample *fellow_trample = nullptr;
+	double fellow_trample_until = -1.0;
+	float fellow_trample_recovery = 20.0f;
+	float fellow_trample_cell = 0.25f;
+	void _fellow_trample_update();
+	bool _fellow_trampled() const;
 	void _render_shadows(const RenderDataGLES3 *p_render_data, const Size2i &p_viewport_size = Size2i(1, 1));
 	void _render_shadow_pass(RID p_light, RID p_shadow_atlas, int p_pass, const PagedArray<RenderGeometryInstance *> &p_instances, float p_lod_distance_multiplier = 0, float p_screen_mesh_lod_threshold = 0.0, RenderingServerTypes::RenderInfo *p_render_info = nullptr, const Size2i &p_viewport_size = Size2i(1, 1), const Transform3D &p_main_cam_transform = Transform3D());
 	void _render_post_processing(const RenderDataGLES3 *p_render_data);
