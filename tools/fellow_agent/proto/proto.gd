@@ -785,7 +785,9 @@ static func road(parent: Node, frames: Array, width := 8.0, color := Color(0.2, 
 ## A car (milestone 360): FellowEngine's FellowVehicle3D — 1 400 kg, rear-driven, an automatic gearbox, its assists on
 ## — a box body and cabin in `color`, four wheels on their suspension, skid marks, tyre smoke and its engine's sound,
 ## driven by the actions (car.gd: move_forward the throttle, move_back the brake and reverse, move_left / move_right,
-## jump the handbrake). At `position` facing `yaw` (its -Z turned about up). Null without FellowEngine.
+## jump the handbrake). At `position` facing `yaw` (its -Z turned about up). Milestone 372: its rear wheels part
+## `P.grass` and leave two tracks lying down behind them (two FellowFoliagePusher3D, "TrackLeft" and "TrackRight").
+## Null without FellowEngine.
 static func car(parent: Node, position: Vector3, color := Color(0.78, 0.18, 0.14), yaw := 0.0) -> RigidBody3D:
 	if not ClassDB.class_exists(&"FellowVehicle3D"):
 		push_error("P.car(): FellowEngine's FellowVehicle3D is not in this engine.")
@@ -829,6 +831,14 @@ static func car(parent: Node, position: Vector3, color := Color(0.78, 0.18, 0.14
 		tm.rotation_degrees = Vector3(0, 0, 90)
 		w.add_child(tm)
 		body.add_child(w)
+		if not front:
+			# Milestone 372 (decision 0529): grass parts round the rear wheels and lies down in two tracks behind them
+			# (the front wheels run in the same tracks). Every car's tracks are pressed; the parting is the eight
+			# pushers nearest the camera's.
+			var p := foliage_pusher(body, 0.32, 0.25, 1.0)
+			if p:
+				p.name = "Track" + ("Left" if i % 2 == 0 else "Right")
+				p.position = Vector3(w.position.x, 0.25, w.position.z)
 	if ClassDB.class_exists(&"FellowVehicleEffects3D"):
 		var fx: Node = ClassDB.instantiate(&"FellowVehicleEffects3D")
 		fx.name = "Effects"

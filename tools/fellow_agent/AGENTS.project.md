@@ -58,7 +58,7 @@ Read the head of `proto/proto.gd` for the builders and `proto/game.gd` for the h
 `P.navigation(self)`); `P.sound(self, "coin")` is a sound made from code (no files), `P.crate()` a box to push, `P.ball()` a boulder to roll
 (with FellowEngine it knocks the player and enemies, who have a `weight`; an enemy with `sight = 0` and no target is a
 passer-by, shoved aside — `proto_square/`; with `avoidance` a crowd steps aside, from the player too if `player.avoided`).
-`P.grass(self, transforms)` is grass that sways in a FellowWind3D and parts round the characters, enemies and balls.
+`P.grass(self, transforms)` is grass that sways in a FellowWind3D and parts round the characters, enemies, balls and cars (balls and cars leave a path lying down).
 `P.car(self, position, color)` is a car (FellowEngine's vehicle) driven by the same actions — set it as `player`, and a
 `P.FollowCamera` with `chase = true`; `P.path(points)` and `P.road(self, frames)` lay a road (`proto_racing/`); a car with
 `route = frames` and `autopilot = true` drives itself along it (rivals, traffic), `progress()` how far round.

@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 372 — the kit's cars leave tracks in grass (2026-12-09)
+
+- Decision 0529 (tools): `P.car()` puts a trampling `FellowFoliagePusher3D` at each rear wheel ("TrackLeft",
+  "TrackRight"): `P.grass` parts round them and lies down in two tracks behind the car, on all three renderers. Every
+  car's tracks are pressed; the parting is the eight pushers nearest the camera's. The racing example (four cars) passes
+  on Forward+ and Compatibility; the selftest passes, 65 of 65.
+
 ## Milestone 371 — Mobile's and Compatibility's goldens (2026-12-09)
 
 - Decision 0528 (tools): the regression suite's `mobile` group (now in full precision) renders `lights`, `materials`,
