@@ -487,14 +487,16 @@ static func grass_mesh(height := 0.45) -> ArrayMesh:
 
 
 ## Milestone 358: a FellowFoliagePusher3D under `body`, `y` above its origin (FellowEngine's; null elsewhere): the plants
-## of grass() part round it, `radius` (m). P.Character, P.Enemy and P.ball() have one.
-static func foliage_pusher(body: Node3D, radius: float, y := 0.3) -> Node3D:
+## of grass() part round it, `radius` (m); with `trample` (0..1, milestone 363) they lie down along its path and stand up
+## over 20 s. P.Character (trample 0.6), P.Enemy and P.ball() (0.8) have one.
+static func foliage_pusher(body: Node3D, radius: float, y := 0.3, trample := 0.0) -> Node3D:
 	if not ClassDB.class_exists(&"FellowFoliagePusher3D"):
 		return null
 	var p: Node3D = ClassDB.instantiate(&"FellowFoliagePusher3D")
 	p.name = "FoliagePusher"
 	p.position.y = y
 	p.set("radius", radius)
+	p.set("trample", trample)
 	body.add_child(p)
 	return p
 
@@ -688,7 +690,7 @@ static func ball(parent: Node, center: Vector3, radius := 0.5, mass := 10.0, mat
 	s.radius = radius
 	cs.shape = s
 	body.add_child(cs)
-	foliage_pusher(body, radius + 0.1, 0.0) # (milestone 358: the grass parts round it)
+	foliage_pusher(body, radius + 0.1, 0.0, 0.8) # (milestones 358, 363: the grass parts round it, a path behind it)
 	parent.add_child(body)
 	return body
 

@@ -28,6 +28,11 @@ signal landed(speed: float) ## the fall's speed (m/s) as it touched the ground
 @export var step_height := 0.3 ## m: steps it walks up and down (FellowEngine's floor_step_height; 0: none)
 @export var push_force := 450.0 ## N: the most it pushes a rigid body with (rigid_push_force; 0: none, as a wall)
 @export var weight := 70.0 ## kg: on a rigid body it stands on, and for one coming at it (rigid_standing_mass, rigid_pushed_mass)
+@export var trample := 0.6: ## how far the grass it walks over lies down after it, standing up over 20 s (milestone 363; 0: not at all)
+	set(v):
+		trample = v
+		if get_node_or_null("FoliagePusher"):
+			$FoliagePusher.set("trample", v)
 @export var stagger := 1.0 ## how far a push tilts `visual` (FellowEngine's `pushed` signal, milestone 361; 0: never)
 
 var controllable := true ## reads the actions; false: no input (game.gd: outside play)
@@ -65,6 +70,7 @@ func _init(radius := 0.38, height := 1.75) -> void:
 		push.name = "FoliagePusher"
 		push.position.y = 0.3
 		push.set("radius", cap.radius + 0.1)
+		push.set("trample", trample) # milestone 363: a path that lasts (decision 0520)
 		add_child(push)
 
 

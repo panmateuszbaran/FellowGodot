@@ -49,11 +49,22 @@ class FellowFoliagePusher3D : public Node3D {
 	static LocalVector<float> sent_now;
 	static LocalVector<float> sent_prev;
 	static uint64_t sends;
+	// Decision 0520: the trampled plants' texture, its kernel and stamps (render thread).
+	static RID rt_trample_tex;
+	static RID rt_trample_shader;
+	static RID rt_trample_pipeline;
+	static RID rt_trample_stamps;
+	static RID rt_trample_set;
+	static uint64_t stamps_sent;
 
 	bool enabled = true;
 	float radius = 0.4f; // m
 	float trail = 0.5f; // s
 	float strength = 1.0f;
+	float trample = 0.0f; // decision 0520: how far the plants it went over lie down (0..1)
+	float trample_time = 20.0f; // s: how long they take to stand up again
+	bool trample_has_last = false;
+	Vector3 trample_last;
 
 	struct Sample {
 		double time = 0.0;
@@ -63,8 +74,11 @@ class FellowFoliagePusher3D : public Node3D {
 
 	bool _take(float r_out[8]);
 	static void _update_all(double p_delta, const Viewport *p_viewport);
-	static void _send(const LocalVector<float> &p_now, const LocalVector<float> &p_prev);
+	static void _send(const LocalVector<float> &p_now, const LocalVector<float> &p_prev, const LocalVector<float> &p_stamps = LocalVector<float>(), float p_recovery = 0.0f);
 	static void _rt_set(PackedByteArray p_data);
+	static bool _rt_trample_ready();
+	static void _rt_trample(const float *p_stamps, int p_count, float p_recovery);
+	static void _rt_free_trample();
 
 protected:
 	void _notification(int p_what);
@@ -81,7 +95,13 @@ public:
 	float get_trail() const { return trail; }
 	void set_strength(float p_strength) { strength = CLAMP(p_strength, 0.0f, 1.0f); }
 	float get_strength() const { return strength; }
+	void set_trample(float p_trample);
+	float get_trample() const { return trample; }
+	void set_trample_time(float p_seconds) { trample_time = MAX(0.1f, p_seconds); }
+	float get_trample_time() const { return trample_time; }
 
 	// (tools) how many times the pushers have been handed to the renderer.
 	static int get_send_count() { return int(sends); }
+	// (tools) how many trampling stamps have been handed to the renderer (decision 0520).
+	static int get_trample_stamp_count() { return int(stamps_sent); }
 };

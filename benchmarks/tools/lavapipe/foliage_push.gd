@@ -6,8 +6,8 @@ extends SceneTree
 ## pushers were handed to the renderer in all and after the balls stopped, and the frames' CPU times.
 ##
 ##   godot --path <project> --resolution 480x270 --fixed-fps 30 -s foliage_push.gd -- --out=<dir>
-##       [--grass=meshes|strands|both|none] [--balls=1] [--motion=roll|still] [--pushers=1] [--radius=0.45] [--trail=0.5]
-##       [--strength=1] [--wind=<m/s>] [--shots=0.4,1.2,2.0,3.0] [--views=side,top] [--clumps=60] [--frames=<n>]
+##       [--grass=meshes|strands|both|none] [--balls=1] [--motion=roll|still|circle] [--pushers=1] [--radius=0.45] [--trail=0.5]
+##       [--strength=1] [--trample=<0..1> [--trample_time=20]] [--wind=<m/s>] [--shots=0.4,1.2,2.0,3.0] [--views=side,top] [--clumps=60] [--frames=<n>]
 ##
 ## --pushers=0 (the balls without pushers) is the meadow as it was before decision 0515.
 
@@ -89,6 +89,8 @@ func _initialize() -> void:
 			p.radius = float(_args.get("radius", "0.45"))
 			p.trail = float(_args.get("trail", "0.5"))
 			p.strength = float(_args.get("strength", "1"))
+			p.trample = float(_args.get("trample", "0")) # decision 0520
+			p.trample_time = float(_args.get("trample_time", "20"))
 			b.add_child(p)
 		_balls.append(b)
 	_place_balls(0.0)
@@ -192,6 +194,13 @@ func _terrain() -> Node3D:
 
 func _place_balls(t: float) -> void:
 	var motion: String = _args.get("motion", "roll")
+	if motion == "circle":
+		# (a soak: the balls going round circles of 2-3.5 m through the meadow, for as long as it runs)
+		for i in _balls.size():
+			var r := 2.0 + 0.2 * i
+			var a := t * 1.5 / r + i * 0.8
+			_balls[i].position = Vector3(cos(a) * r, 0.35, sin(a) * r)
+		return
 	var tt := minf(t, STOP_AT)
 	for i in _balls.size():
 		var z := 0.0 if i == 0 else (0.9 * ((i + 1) / 2) * (1 if i % 2 == 1 else -1))
@@ -210,6 +219,12 @@ func _view(name: String) -> void:
 
 
 func _process(_delta: float) -> bool:
+	# (--motion=circle: a soak's samples every 10 s of the game's time: memory, objects, resources, RIDs drawn)
+	if _args.get("motion", "") == "circle" and _frame % int(FPS * 10.0) == 0:
+		if not _result.has("samples"):
+			_result["samples"] = []
+		_result.samples.append([_frame / FPS, OS.get_static_memory_usage(), Performance.get_monitor(Performance.OBJECT_COUNT),
+				Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT), Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)])
 	var now := Time.get_ticks_usec()
 	_result.frame_ms.append((now - _last_usec) / 1000.0)
 	_last_usec = now
@@ -237,6 +252,7 @@ func _process(_delta: float) -> bool:
 		if ClassDB.class_exists("FellowFoliagePusher3D"):
 			_result["sends"] = ClassDB.class_call_static("FellowFoliagePusher3D", "get_send_count")
 			_result["sends_after_stop"] = int(_result.sends) - maxi(_sends_at_stop, 0)
+			_result["trample_stamps"] = ClassDB.class_call_static("FellowFoliagePusher3D", "get_trample_stamp_count")
 		var ms: Array = _result.frame_ms.slice(10)
 		ms.sort()
 		_result["frame_ms_median"] = ms[ms.size() / 2] if not ms.is_empty() else 0.0

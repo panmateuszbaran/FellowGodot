@@ -11232,6 +11232,14 @@ RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_rend
 		u_light_function.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
 		u_light_function.append_id(light_storage->fellow_light_function_index() >= 0 ? light_storage->fellow_light_function_texture() : texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE));
 		uniforms.push_back(u_light_function);
+		// Decision 0520: the trampled plants (FellowFoliagePusher3D.trample; black while none lie down: read only then).
+		RD::Uniform u_trample;
+		u_trample.binding = 66;
+		u_trample.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+		const RendererRD::FellowWeather *trample_weather = RendererRD::FellowWeather::get_singleton_if_exists();
+		const RID fellow_trample = trample_weather ? trample_weather->get_trample_texture() : RID();
+		u_trample.append_id(fellow_trample.is_valid() ? fellow_trample : texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK));
+		uniforms.push_back(u_trample);
 		if (p_fellow_vsm_pass) {
 			// (1: the static layers, pool A; 2: the pages read, pool B; 3 + k: a spot light's map's pass k, decision 0459,
 			// into the local maps' static layers or pages read by its kind, decision 0463)

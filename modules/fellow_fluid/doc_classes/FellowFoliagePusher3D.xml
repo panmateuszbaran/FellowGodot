@@ -6,6 +6,7 @@
 	<description>
 		A sphere of [member radius] the plants of FellowEngine's wind bend out of — materials with the render mode [code]fellow_wind[/code] (a [BaseMaterial3D]'s Wind group) and a [FellowTerrain3D]'s grass blades ([member FellowTerrainFoliage.strand_range]): each plant standing in it leans away from its centre until its stem reaches the sphere's edge at the plant's heights, at most three quarters of its height, its wind's sway within the same reach. Behind it the plants stand up again over [member trail] seconds, along the way it came. How far a plant of a material gives way follows how far it bends in the wind ([member BaseMaterial3D.wind_bend]): not at all at 0.1 or less (trees), wholly from 0.3 (bushes, grass); a terrain's grass blades wholly. Put one under a character, about its knees ([code]position[/code] 0.3 m up: grass and bushes part about its legs), or on a rolling body.
 		The nearest eight to the camera push; the renderer is told only when one moves, or while the plants behind one are still standing up. Pushed plants work with the Forward+ renderer, with or without a [FellowWind3D]. Decision record [code]docs/decisions/0515-foliage-pushers.md[/code].
+		With [member trample] the plants it goes over also lie down the way it went, and stand up again over [member trample_time]: a path through a meadow that lasts (a texture anchored to the world, 64 m a side in cells of 25 cm, wrapping; not in the editor, where they are only pushed). Decision record [code]docs/decisions/0520-trampled-plants.md[/code].
 	</description>
 	<tutorials>
 	</tutorials>
@@ -14,6 +15,12 @@
 			<return type="int" />
 			<description>
 				How many times the pushers have been handed to the renderer since the program started (a tool's count: it grows only while one moves, or while plants behind one are standing up).
+			</description>
+		</method>
+		<method name="get_trample_stamp_count" qualifiers="static">
+			<return type="int" />
+			<description>
+				How many trampling stamps (one a pusher with [member trample] for every 10 cm it moves) have been handed to the renderer since the program started (a tool's count).
 			</description>
 		</method>
 	</methods>
@@ -26,6 +33,12 @@
 		</member>
 		<member name="strength" type="float" setter="set_strength" getter="get_strength" default="1.0">
 			How far the plants are pushed out of the sphere: 1 to its edge, 0 not at all.
+		</member>
+		<member name="trample" type="float" setter="set_trample" getter="get_trample" default="0.0">
+			How far the plants it goes over lie down after it (0..1, of three quarters of their height), the way it went and out from its path; 0: they only give way while it passes.
+		</member>
+		<member name="trample_time" type="float" setter="set_trample_time" getter="get_trample_time" default="20.0">
+			How long the plants it trampled take to stand up again, in seconds (the longest of the trampling pushers' counts for all).
 		</member>
 		<member name="trail" type="float" setter="set_trail" getter="get_trail" default="0.5">
 			How long the plants behind it take to stand up again, in seconds (0: at once, as it leaves them).

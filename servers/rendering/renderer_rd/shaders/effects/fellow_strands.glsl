@@ -247,9 +247,12 @@ layout(set = 0, binding = 14, std140) uniform FellowWeatherBlock {
 	vec4 pushers_info;
 	vec4 pushers_bounds;
 	vec4 pushers_bounds_prev;
+	vec4 trample; // decision 0520: on, the clock (s, modulo 4096), the recovery (s), 1 / the cell
 	vec4 pushers[48];
 }
 fellow_weather;
+// Decision 0520: the trampled plants (as the scene shader's binding 66).
+layout(set = 0, binding = 23) uniform sampler2D fellow_trample;
 layout(set = 0, binding = 15) uniform sampler2D fellow_wind_gusts;
 
 // One FellowHair3D's strands, or one FellowTerrain3D foliage cell's grass (decision 0422).
@@ -467,6 +470,18 @@ vec3 grass_push_top(StrandRef r, bool p_previous) {
 	return vec3(top.x, 0.0, top.y);
 }
 
+// Decision 0520: a trampled blade, as the scene shader's fellow_trample_top(): its tip's displacement, world.
+vec3 grass_trample_top(StrandRef r) {
+	ivec2 cell = ivec2(floor(r.root.xz * fellow_weather.trample.w));
+	vec4 v = texelFetch(fellow_trample, cell & ivec2(255), 0);
+	if (v.b != float(((cell.x >> 8) & 255) * 256 + ((cell.y >> 8) & 255))) {
+		return vec3(0.0);
+	}
+	float age = mod(fellow_weather.trample.y - v.a + 4096.0, 4096.0);
+	vec2 top = v.rg * ((1.0 - smoothstep(0.0, fellow_weather.trample.z, age)) * 0.7 * r.height);
+	return vec3(top.x, 0.0, top.y);
+}
+
 // A strand's point at t along it (0 root, 1 tip), world: this frame's or the last one's; its direction there in
 // r_tangent.
 vec3 strand_at(StrandRef r, float t, bool p_previous, out vec3 r_tangent) {
@@ -474,9 +489,15 @@ vec3 strand_at(StrandRef r, float t, bool p_previous, out vec3 r_tangent) {
 		// A blade: up, leaning quadratically, bent and swaying in the wind at its tip (as a plant's stem: the bend's
 		// square along it, the stem keeping its length).
 		vec3 wind = grass_wind_top(r, p_previous);
-		if ((p_previous ? fellow_weather.pushers_info.y : fellow_weather.pushers_info.x) > 0.0) {
-			// Decision 0515: pushed aside, with the wind's bend within the wind's own reach.
-			wind += grass_push_top(r, p_previous);
+		bool pushed = (p_previous ? fellow_weather.pushers_info.y : fellow_weather.pushers_info.x) > 0.0;
+		if (pushed || fellow_weather.trample.x > 0.0) {
+			// Decision 0515: pushed aside, with the wind's bend within the wind's own reach; 0520: trampled.
+			if (pushed) {
+				wind += grass_push_top(r, p_previous);
+			}
+			if (fellow_weather.trample.x > 0.0) {
+				wind += grass_trample_top(r);
+			}
 			float l = length(wind);
 			float most = 0.76 * r.height;
 			wind = l > most ? wind * (most / l) : wind;

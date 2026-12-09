@@ -497,6 +497,12 @@ one moves or the plants behind one are still standing up. Works without a `Fello
 only. The FellowEngine menu's *Add Foliage Pusher*. Nothing changes without one (the pictures byte for byte the same).
 Decision record 0515; `benchmarks/tools/lavapipe/foliage_push.gd`, Wind Lab `--wind_pushers=<n>`.
 
+Milestone 363 (decision 0520), **trampled plants**: with `trample` (0..1, default 0) the plants a pusher goes over lie
+down the way it went and stand up again over `trample_time` (20 s; the longest of the trampling pushers' for all) — a
+world-anchored texture of 64 m in 25 cm cells (1 MiB, wrapping), written by a compute kernel from the pushers' stamps
+(one every 10 cm moved), read at each plant's root while any lie down. Not in the editor (there the plants are only
+pushed). `foliage_push.gd --trample=1 [--trample_time=6]`.
+
 ## Snow (milestone 28)
 
 `FellowRain3D` snows with `precipitation` = Snow (Forward+):

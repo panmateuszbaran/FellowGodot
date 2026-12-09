@@ -194,6 +194,7 @@ public:
 		float pushers_info[4]; // this frame's pushers, the previous frame's
 		float pushers_bounds[4]; // what this frame's reach, together: min x, min z, max x, max z (m)
 		float pushers_bounds_prev[4];
+		float trample[4]; // decision 0520: on (1), the renderer's clock (s, modulo 4096), the recovery (s), 1 / the cell (1/m)
 		// Three a pusher: (centre, radius), (its trail's end, strength), (the centre x, z and the square of the radius of
 		// the circle its sphere and trail reach); this frame's, then the previous frame's from 3 x MAX.
 		float pushers[FOLIAGE_PUSHERS_MAX * 6][4];
@@ -213,6 +214,13 @@ private:
 	float foliage_pushers_prev[FOLIAGE_PUSHERS_MAX * 2][4] = {};
 	int foliage_pusher_count = 0;
 	int foliage_pusher_prev_count = 0;
+	// Decision 0520: the trampled plants' texture (FellowFoliagePusher3D's, rgba32f, 256 cells a side, wrapping), its
+	// cell (m), how long they take to stand up (s), and the renderer's time (s) after which none lies down any more.
+	RID trample_texture;
+	float trample_cell = 0.25f;
+	float trample_recovery = 20.0f;
+	double trample_until = -1.0;
+	bool trample_written = false; // (the block last written with them lying down)
 	// Decision 0332: the weathering's layers' depth, one layer each (the heightfields draw into it).
 	RID weathering_array;
 	uint32_t weathering_array_size = 0;
@@ -237,11 +245,17 @@ public:
 	void set_state(const State &p_state);
 	// Once per frame while a FellowWind3D is active; the previous call's state becomes the previous frame's.
 	void set_wind_state(const WindState &p_wind);
-	bool is_active() const { return state.enabled || wind.enabled || cloud_shadow.active || weathering.enabled || foliage_pusher_count > 0 || foliage_pusher_prev_count > 0; }
+	bool is_active() const { return state.enabled || wind.enabled || cloud_shadow.active || weathering.enabled || foliage_pusher_count > 0 || foliage_pusher_prev_count > 0 || is_trampled(); }
 	// Decision 0515: the plants' pushers this frame and the last (two vec4 each: centre and radius, the trail's end and
 	// strength; at most FOLIAGE_PUSHERS_MAX), whenever they change (FellowFoliagePusher3D).
 	void set_foliage_pushers(const float *p_now, int p_count, const float *p_prev, int p_prev_count);
 	int get_foliage_pusher_count() const { return foliage_pusher_count; }
+	// Decision 0520: the trampled plants' texture after a stamp into it (its owner keeps it), lying down until `p_until`
+	// (the renderer's clock, s).
+	void set_trample(RID p_texture, float p_cell, float p_recovery, double p_until);
+	// Some plants still lie down (the texture bound at 66 and the strands' 23 while so).
+	bool is_trampled() const;
+	RID get_trample_texture() const { return is_trampled() ? trample_texture : RID(); }
 	// Decision 0332: once per frame while a FellowWeathering3D is active.
 	void set_weathering_state(const WeatheringState &p_weathering);
 	const WeatheringState &get_weathering_state() const { return weathering; }

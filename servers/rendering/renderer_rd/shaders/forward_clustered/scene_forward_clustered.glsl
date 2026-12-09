@@ -283,6 +283,18 @@ vec2 fellow_push_top(vec3 p_root, float p_height, bool p_prev) {
 	return l > most ? top * (most / l) : top;
 }
 
+// Decision 0520: a trampled plant — where pushers with `trample` went it lies down the way they went (the texture's
+// cell at its root, if the cell's key is its own), standing up again over the recovery: its top's displacement.
+vec2 fellow_trample_top(vec3 p_root, float p_height) {
+	ivec2 cell = ivec2(floor(p_root.xz * fellow_weather.trample.w));
+	vec4 v = texelFetch(sampler2D(fellow_trample, SAMPLER_NEAREST_CLAMP), cell & ivec2(255), 0);
+	if (v.b != float(((cell.x >> 8) & 255) * 256 + ((cell.y >> 8) & 255))) {
+		return vec2(0.0);
+	}
+	float age = mod(fellow_weather.trample.y - v.a + 4096.0, 4096.0);
+	return v.rg * ((1.0 - smoothstep(0.0, fellow_weather.trample.z, age)) * 0.7 * p_height);
+}
+
 // The displacement in world space of a vertex at p_local (the mesh's space) of a plant placed by p_model, and the stem's
 // tilt there (world, horizontal: how far the stem leans per metre of height), which turns the normal with the bend.
 vec3 fellow_wind_offset(vec3 p_local, vec3 p_normal_world, mat4 p_model, bool p_prev, float p_height, float p_bend, float p_flutter, out vec3 r_tilt, out float r_bend) {
@@ -295,7 +307,8 @@ vec3 fellow_wind_offset(vec3 p_local, vec3 p_normal_world, mat4 p_model, bool p_
 	// Decision 0515: plants are pushed aside without a wind too.
 	bool wind_on = !(w1.w <= 0.0 || w0.z <= 0.0);
 	bool pushed = (p_prev ? fellow_weather.pushers_info.y : fellow_weather.pushers_info.x) > 0.0;
-	if (!wind_on && !pushed) {
+	bool trampled = fellow_weather.trample.x > 0.0; // decision 0520 (the same this frame and the last)
+	if (!wind_on && !pushed && !trampled) {
 		return vec3(0.0);
 	}
 	const float TWO_PI = 6.2831853;
@@ -328,10 +341,18 @@ vec3 fellow_wind_offset(vec3 p_local, vec3 p_normal_world, mat4 p_model, bool p_
 		float across = b * 0.15 * sin(TWO_PI * freq * 1.37 * p_time + phase * 1.7);
 		top = (dir * along + side * across) * height_w;
 	}
-	if (pushed) {
+	if (pushed || trampled) {
 		// Decision 0515: pushed aside as far as the plant bends (WIND_BEND: trees, 0.1 or less, not at all; bushes and
 		// grass, 0.3 or more, wholly), with the wind's bend within the wind's own reach (MultiMesh culling's bound).
-		vec2 push = fellow_push_top(origin, height_w, p_prev) * smoothstep(0.1, 0.3, p_bend);
+		// Decision 0520: trampled the same.
+		vec2 push = vec2(0.0);
+		if (pushed) {
+			push = fellow_push_top(origin, height_w, p_prev);
+		}
+		if (trampled) {
+			push += fellow_trample_top(origin, height_w);
+		}
+		push *= smoothstep(0.1, 0.3, p_bend);
 		top += push;
 		float l = length(top);
 		float most = 0.76 * height_w;

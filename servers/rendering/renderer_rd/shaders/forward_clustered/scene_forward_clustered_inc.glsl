@@ -882,6 +882,9 @@ layout(set = 1, binding = 49, std140) uniform FellowWeatherBlock {
 	vec4 pushers_info;
 	vec4 pushers_bounds;
 	vec4 pushers_bounds_prev;
+	// Decision 0520: the trampled plants (binding 66): x on, y the renderer's clock (s, modulo 4096), z how long they
+	// take to stand up (s), w 1 / the cell (1/m).
+	vec4 trample;
 	vec4 pushers[48];
 }
 fellow_weather;
@@ -981,6 +984,9 @@ fellow_vsm_local_requests;
 layout(set = 1, binding = 64) uniform texture2D fellow_contact_depth;
 // Decision 0473: a directional light's light function's texture (white without one).
 layout(set = 1, binding = 65) uniform texture2D fellow_light_function;
+// Decision 0520: the trampled plants, a texture anchored to the world and wrapping (256 cells a side): rg the direction
+// they lie times how far, b the cell's key, a when (s, modulo 4096).
+layout(set = 1, binding = 66) uniform texture2D fellow_trample;
 
 #endif
 

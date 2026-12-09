@@ -493,9 +493,14 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 	// Decision 0423: FellowEngine's wind (the weather's block and gusts), for the grass's blades.
 	RID weather_ubo;
 	RID gusts;
+	RID trample; // decision 0520
 	if (FellowWeather *weather = FellowWeather::get_singleton_if_exists()) {
 		weather_ubo = weather->get_uniform_buffer();
 		gusts = weather->get_gust_texture();
+		trample = weather->get_trample_texture();
+	}
+	if (trample.is_null()) {
+		trample = ts->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_BLACK);
 	}
 	if (weather_ubo.is_null()) {
 		if (weather_dummy.is_null()) {
@@ -521,6 +526,7 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, Vector<RID>({ nearest_sampler, p_depth })));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 14, weather_ubo));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 15, Vector<RID>({ linear_repeat_sampler, gusts })));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 23, Vector<RID>({ nearest_sampler, trample })));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 19, points));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 20, tiles));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 21, tile_list));

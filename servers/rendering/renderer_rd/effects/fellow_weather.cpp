@@ -31,6 +31,8 @@
 #include "fellow_weather.h"
 
 #include "core/os/os.h"
+#include "servers/rendering/renderer_compositor.h"
+#include "servers/rendering/rendering_server_globals.h"
 
 #include "servers/rendering/renderer_rd/storage_rd/particles_storage.h"
 
@@ -98,6 +100,18 @@ void FellowWeather::set_foliage_pushers(const float *p_now, int p_count, const f
 		memcpy(foliage_pushers_prev, p_prev, sizeof(float) * 8 * foliage_pusher_prev_count);
 	}
 	ubo_dirty = true;
+}
+
+void FellowWeather::set_trample(RID p_texture, float p_cell, float p_recovery, double p_until) {
+	trample_texture = p_texture;
+	trample_cell = MAX(p_cell, 0.01f);
+	trample_recovery = MAX(p_recovery, 0.1f);
+	trample_until = p_until;
+	ubo_dirty = true;
+}
+
+bool FellowWeather::is_trampled() const {
+	return trample_texture.is_valid() && RSG::rasterizer && RSG::rasterizer->get_total_time() < trample_until && RD::get_singleton()->texture_is_valid(trample_texture);
 }
 
 RID FellowWeather::get_gust_texture() const {
@@ -209,7 +223,12 @@ RID FellowWeather::get_uniform_buffer() {
 		ubo_dirty = true;
 	}
 	// Rewritten every frame while enabled: the heightfield's texture appears once the scene cull has drawn it.
-	if (ubo_dirty || state.enabled || wind.enabled || weathering.enabled) {
+	const bool trampled = is_trampled();
+	if (trampled != trample_written) {
+		ubo_dirty = true; // (once more as they all stand up)
+	}
+	if (ubo_dirty || state.enabled || wind.enabled || weathering.enabled || trampled) {
+		trample_written = trampled;
 		UBO u;
 		memset(&u, 0, sizeof(UBO));
 		u.params[0] = state.enabled ? CLAMP(state.wetness, 0.0f, 1.0f) : 0.0f;
@@ -340,6 +359,13 @@ RID FellowWeather::get_uniform_buffer() {
 				bounds[2] = MAX(bounds[2], cx + reach);
 				bounds[3] = MAX(bounds[3], cz + reach);
 			}
+		}
+		// Decision 0520: the trampled plants (the clock read every frame while some lie down).
+		if (trampled) {
+			u.trample[0] = 1.0f;
+			u.trample[1] = float(Math::fmod(RSG::rasterizer->get_total_time(), 4096.0));
+			u.trample[2] = trample_recovery;
+			u.trample[3] = 1.0f / trample_cell;
 		}
 		RD::get_singleton()->buffer_update(ubo, 0, sizeof(UBO), &u);
 		ubo_dirty = false;

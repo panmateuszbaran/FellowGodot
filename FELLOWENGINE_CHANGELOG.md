@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 363 — trampled plants (2026-12-09)
+
+- Decision 0520: `FellowFoliagePusher3D.trample` (0..1, default 0) and `trample_time` (20 s) — the plants a pusher goes
+  over lie down the way it went and stand up again over the recovery: stamps every 10 cm pressed by a compute kernel
+  into a world-anchored texture (64 m in 25 cm cells, wrapping), read at the plants' roots while any lie down (binding
+  66, the strands' 23). lavapipe: a ball's whole path lies down, the oldest stretch standing first, none after the
+  recovery; nothing changes without it. The kit's player (0.6) and balls (0.8) trample.
+
 ## Milestone 362 — the kit's cars drive themselves (2026-12-09)
 
 - Decision 0519 (tools): `car.gd`'s `route` (`progress()`, `laps`) and `autopilot` (aim 12 m on, `lane` right of the
