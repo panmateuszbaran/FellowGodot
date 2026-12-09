@@ -1,7 +1,14 @@
 // FellowEngine wind (decisions 0125, 0515, 0520): a plant's displacement in the wind, pushed aside and trampled — shared by
-// the Forward+ and (milestone 364) Mobile scene shaders, included where FELLOW_WIND_USED. It reads the `fellow_weather`
-// block (FellowWeatherData `data`, then the pushers' and the trampling's tail), `fellow_wind_gusts`, `fellow_trample`,
-// and the samplers SAMPLER_LINEAR_REPEAT and SAMPLER_NEAREST_CLAMP.
+// the Forward+ and (milestone 364) Mobile scene shaders, and (milestone 365) the Compatibility renderer's, included where
+// FELLOW_WIND_USED. It reads the `fellow_weather` block (FellowWeatherData `data`, or the wind's part of it, then the
+// pushers' and the trampling's tail) and the gusts' and the trampled plants' textures through the two macros below
+// (by default the RenderingDevice renderers' `fellow_wind_gusts` and `fellow_trample` with their samplers).
+#ifndef FELLOW_WIND_GUSTS_READ
+#define FELLOW_WIND_GUSTS_READ(m_uv) textureLod(sampler2D(fellow_wind_gusts, SAMPLER_LINEAR_REPEAT), m_uv, 0.0)
+#endif
+#ifndef FELLOW_WIND_TRAMPLE_READ
+#define FELLOW_WIND_TRAMPLE_READ(m_cell) texelFetch(sampler2D(fellow_trample, SAMPLER_NEAREST_CLAMP), m_cell, 0)
+#endif
 
 // FellowEngine wind (FellowWind3D, decision 0125). A plant bends with the wind's force (the square of its speed), more
 // towards its top (the bend grows with the height's square, as a cantilever's), and sways about that at a natural
@@ -63,7 +70,7 @@ vec2 fellow_push_top(vec3 p_root, float p_height, bool p_prev) {
 // cell at its root, if the cell's key is its own), standing up again over the recovery: its top's displacement.
 vec2 fellow_trample_top(vec3 p_root, float p_height) {
 	ivec2 cell = ivec2(floor(p_root.xz * fellow_weather.trample.w));
-	vec4 v = texelFetch(sampler2D(fellow_trample, SAMPLER_NEAREST_CLAMP), cell & ivec2(255), 0);
+	vec4 v = FELLOW_WIND_TRAMPLE_READ(cell & ivec2(255));
 	if (v.b != float(((cell.x >> 8) & 255) * 256 + ((cell.y >> 8) & 255))) {
 		return vec2(0.0);
 	}
@@ -103,7 +110,7 @@ vec3 fellow_wind_offset(vec3 p_local, vec3 p_normal_world, mat4 p_model, bool p_
 	if (wind_on) {
 		// The gust at the plant (cells of the gust size, twice as long along the wind).
 		vec2 guv = vec2((dot(origin.xz, dir) - w1.x) * 0.5, dot(origin.xz, side)) * (w1.y * 0.125);
-		float g = textureLod(sampler2D(fellow_wind_gusts, SAMPLER_LINEAR_REPEAT), guv, 0.0).r;
+		float g = FELLOW_WIND_GUSTS_READ(guv).r;
 		float speed = w0.z * max(0.0, 1.0 + w0.w * clamp((g - 0.5) * 3.0, -1.0, 1.0));
 		force = speed * speed * 0.01; // 1 at 10 m/s
 

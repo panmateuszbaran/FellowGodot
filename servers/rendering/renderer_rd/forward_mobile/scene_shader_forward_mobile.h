@@ -262,6 +262,7 @@ public:
 
 		bool unshaded = false;
 		bool uses_vertex = false;
+		bool fellow_wind = false; // FellowEngine (milestone 365): render_mode fellow_wind — its shadows drawn with its own shader
 		bool uses_sss = false;
 		bool uses_transmittance = false;
 		bool uses_screen_texture = false;
@@ -300,7 +301,7 @@ public:
 
 		_FORCE_INLINE_ bool uses_shared_shadow_material() const {
 			bool backface_culling = cull_mode == RSE::CULL_MODE_BACK;
-			return !uses_particle_trails && !writes_modelview_or_projection && !uses_vertex && !uses_discard && !uses_depth_prepass_alpha && !uses_alpha_clip && !uses_alpha_antialiasing && !uses_point_size && !uses_world_coordinates && !wireframe && !stencil_enabled && backface_culling;
+			return !uses_particle_trails && !writes_modelview_or_projection && !uses_vertex && !uses_discard && !uses_depth_prepass_alpha && !uses_alpha_clip && !uses_alpha_antialiasing && !uses_point_size && !uses_world_coordinates && !wireframe && !stencil_enabled && backface_culling && !fellow_wind;
 		}
 
 		virtual void set_code(const String &p_Code);

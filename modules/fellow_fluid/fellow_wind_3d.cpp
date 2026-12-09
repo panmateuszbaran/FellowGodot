@@ -37,6 +37,7 @@
 #include "core/object/class_db.h"
 #include "scene/3d/node_3d.h"
 #include "servers/audio/audio_server.h"
+#include "servers/rendering/fellow_compatibility_wind.h"
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
 #include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
@@ -152,12 +153,24 @@ void FellowWind3D::_rt_set(PackedByteArray p_state, RID p_texture) {
 	if (p_state.size() != int64_t(sizeof(RendererRD::FellowWeather::WindState))) {
 		return;
 	}
-	RendererRD::FellowWeather *w = RendererRD::FellowWeather::get_singleton();
-	if (!w) {
-		return;
-	}
 	RendererRD::FellowWeather::WindState st;
 	memcpy(&st, p_state.ptr(), sizeof(st));
+	RendererRD::FellowWeather *w = RendererRD::FellowWeather::get_singleton();
+	if (!w) {
+		// The Compatibility renderer (milestone 365, decision 0522): the same wind, its gusts the RenderingServer's texture.
+		FellowCompatibilityWind::Wind cw;
+		cw.enabled = st.enabled;
+		cw.direction = st.direction;
+		cw.speed = st.speed;
+		cw.gustiness = st.gustiness;
+		cw.offset = st.offset;
+		cw.gust_size = st.gust_size;
+		cw.flutter = st.flutter;
+		cw.time = st.time;
+		cw.gust_texture = st.enabled ? p_texture : RID();
+		FellowCompatibilityWind::set_wind(cw);
+		return;
+	}
 	st.gust_texture = RID();
 	if (st.enabled && p_texture.is_valid()) {
 		if (RendererRD::TextureStorage *ts = RendererRD::TextureStorage::get_singleton()) {

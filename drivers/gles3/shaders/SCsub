@@ -12,6 +12,8 @@ if "GLES3_GLSL" in env["BUILDERS"]:
 
     # make sure we recompile shaders if include files change
     env.Depends([f + ".gen.h" for f in glsl_files], gl_include_files + ["#gles3_builders.py"])
+    # FellowEngine (milestone 365): the scene shader includes the RenderingDevice renderers' wind.
+    env.Depends("scene.glsl.gen.h", "#servers/rendering/renderer_rd/shaders/fellow_wind_inc.glsl")
 
     # compile shaders
 

@@ -576,6 +576,36 @@ out highp vec4 prev_clip_position;
 /* clang-format on */
 invariant gl_Position;
 
+#ifdef FELLOW_WIND_USED
+// FellowEngine wind (milestone 365, decision 0522): plants bend, sway and are pushed aside as on the RenderingDevice
+// renderers, by the same code (servers/rendering/fellow_compatibility_wind.h: the wind's and the pushers' part of their
+// block; no trampling, no sheen).
+struct FellowWeatherData {
+	vec4 wind;
+	vec4 wind2;
+	vec4 wind_prev;
+	vec4 wind2_prev;
+	vec4 wind_time;
+};
+
+/* clang-format off */
+layout(std140) uniform FellowWeatherBlock { // ubo:15
+	FellowWeatherData data;
+	vec4 pushers_info;
+	vec4 pushers_bounds;
+	vec4 pushers_bounds_prev;
+	vec4 trample;
+	vec4 pushers[48];
+} fellow_weather;
+/* clang-format on */
+
+uniform highp sampler2D fellow_wind_gusts; // texunit:-12
+#define FELLOW_WIND_GUSTS_READ(m_uv) textureLod(fellow_wind_gusts, m_uv, 0.0)
+#define FELLOW_WIND_TRAMPLE_READ(m_cell) vec4(-1.0)
+bool fellow_wind_prev = false; // (RENDER_MOTION_VECTORS: true in the previous frame's call)
+#include "../../../servers/rendering/renderer_rd/shaders/fellow_wind_inc.glsl"
+#endif
+
 void vertex_shader(vec4 vertex_angle_attrib_input,
 		vec3 compressed_aabb_size_input,
 		vec3 compressed_aabb_position_input,
@@ -714,7 +744,7 @@ void vertex_shader(vec4 vertex_angle_attrib_input,
 #endif
 
 	float roughness = 1.0;
-	// FellowEngine wind's parameters (decision 0125): set by materials, unused in this renderer.
+	// FellowEngine wind's parameters (decision 0125): set by materials (used here since milestone 365).
 	float fellow_wind_height = 1.0;
 	float fellow_wind_bend = 0.3;
 	float fellow_wind_flutter = 0.0;
@@ -731,6 +761,31 @@ void vertex_shader(vec4 vertex_angle_attrib_input,
 
 	gl_PointSize = point_size;
 
+#if defined(FELLOW_WIND_USED) && !defined(SKIP_TRANSFORM_USED)
+	// FellowEngine wind (milestone 365): the displacement and the stem's tilt in world space, added after the transform
+	// below (as the other renderers add them); not computed at all while no wind blows and no pusher pushes (weak GPUs).
+	vec3 wind_d = vec3(0.0);
+	vec3 wind_tilt = vec3(0.0);
+	float wind_bend_amount = 0.0;
+	if (fellow_weather.data.wind2.w > 0.0 || fellow_weather.data.wind2_prev.w > 0.0 || fellow_weather.pushers_info.x > 0.0 || fellow_weather.pushers_info.y > 0.0) {
+#ifdef NORMAL_USED
+#ifdef VERTEX_WORLD_COORDS_USED
+		vec3 wind_normal = normalize(normal);
+#else
+		vec3 wind_normal = normalize(model_normal_matrix * normal);
+#endif
+#else
+		vec3 wind_normal = vec3(0.0, 1.0, 0.0);
+#endif
+#ifdef VERTEX_WORLD_COORDS_USED
+		vec3 wind_local = (inverse(model_matrix) * vec4(vertex, 1.0)).xyz;
+#else
+		vec3 wind_local = vertex;
+#endif
+		wind_d = fellow_wind_offset(wind_local, wind_normal, model_matrix, fellow_wind_prev, fellow_wind_height, fellow_wind_bend, fellow_wind_flutter, wind_tilt, wind_bend_amount);
+	}
+#endif
+
 	// Using local coordinates (default)
 #if !defined(SKIP_TRANSFORM_USED) && !defined(VERTEX_WORLD_COORDS_USED)
 
@@ -744,11 +799,33 @@ void vertex_shader(vec4 vertex_angle_attrib_input,
 	binormal = modelview_normal * binormal;
 	tangent = modelview_normal * tangent;
 #endif
+#ifdef FELLOW_WIND_USED
+	// (only where the wind or a pusher moves the plant: the normal is not renormalized for nothing)
+	if (wind_d != vec3(0.0) || wind_tilt != vec3(0.0)) {
+		mat3 wind_view = mat3(scene_data_input.view_matrix);
+		vertex += wind_view * wind_d;
+#ifdef NORMAL_USED
+		// The normal turned with the stem (a small rotation about up x tilt): n + t (n . up) - up (t . n).
+		vec3 wind_t = wind_view * wind_tilt;
+		vec3 wind_up = wind_view[1];
+		vec3 wind_n = normalize(normal);
+		normal = wind_n + wind_t * dot(wind_n, wind_up) - wind_up * dot(wind_t, wind_n);
+#endif
+	}
+#endif
 #endif // !defined(SKIP_TRANSFORM_USED) && !defined(VERTEX_WORLD_COORDS_USED)
 
 	// Using world coordinates
 #if !defined(SKIP_TRANSFORM_USED) && defined(VERTEX_WORLD_COORDS_USED)
 
+#ifdef FELLOW_WIND_USED
+	if (wind_d != vec3(0.0) || wind_tilt != vec3(0.0)) { // (milestone 365: as above)
+		vertex += wind_d;
+#ifdef NORMAL_USED
+		normal = normalize(normal) + wind_tilt * normalize(normal).y - vec3(0.0, 1.0, 0.0) * dot(wind_tilt, normalize(normal));
+#endif
+	}
+#endif
 	vertex = (scene_data_input.view_matrix * vec4(vertex, 1.0)).xyz;
 #ifdef NORMAL_USED
 	normal = (scene_data_input.view_matrix * vec4(normal, 0.0)).xyz;
@@ -937,6 +1014,9 @@ void main() {
 	}
 #endif
 
+#ifdef FELLOW_WIND_USED
+	fellow_wind_prev = true;
+#endif
 	vertex_shader(prev_vertex_attrib,
 			compressed_aabb_size,
 			compressed_aabb_position,
@@ -966,6 +1046,9 @@ void main() {
 #endif
 			uv_scale,
 			prev_clip_position);
+#ifdef FELLOW_WIND_USED
+	fellow_wind_prev = false;
+#endif
 #else
 	vec4 clip_position;
 #endif // defined(RENDER_MOTION_VECTORS)

@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 365 — the wind on the Compatibility renderer (2026-12-09)
+
+- Decision 0522: the wind's plants and the pushers on Compatibility (the web's renderer) — `FellowCompatibilityWind`
+  keeps the wind and the pushers where there is no `FellowWeather`, the GLES3 renderer binds them (block 15, gusts at
+  unit −12), the vertex shader includes the same `fellow_wind_inc.glsl` (no trampling, no sheen; skipped while nothing
+  blows or pushes). llvmpipe: 37 % of the meadow moves in a 6 m/s wind; a pusher parts it over the same pixels as on
+  Forward+; scenes without wind materials identical. A fix to 0521 too: on Mobile and Compatibility the shadows of
+  back-face-culled wind materials were drawn with the shared default material and stood still. A regression group
+  `compatibility` (the meadow).
+
 ## Milestone 364 — the wind on the Mobile renderer (2026-12-09)
 
 - Decision 0521: the wind's plants, the pushers and the trampling on Mobile — Forward+'s displacement moved unchanged

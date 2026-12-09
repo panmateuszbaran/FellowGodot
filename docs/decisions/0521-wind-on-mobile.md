@@ -44,6 +44,9 @@ lavapipe, `foliage_push.gd` with `--rendering-method mobile`:
 
 KEEP.
 
+Later (decision 0522): the shadows of back-face-culled wind materials (bushes, trees) were drawn with Mobile's shared
+default shadow material and stood still; the render mode now counts as writing `VERTEX` (68 pixels of the meadow).
+
 ## Not done
 
 * The sheen on Mobile (a varying more per vertex: phones' budget).

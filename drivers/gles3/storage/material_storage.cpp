@@ -1279,7 +1279,7 @@ MaterialStorage::MaterialStorage() {
 		actions.renames["INSTANCE_ID"] = "gl_InstanceID";
 		actions.renames["VERTEX_ID"] = "gl_VertexID";
 		actions.renames["Z_CLIP_SCALE"] = "z_clip_scale";
-		// FellowEngine wind (decision 0125): its parameters compile; the wind moves vertices in Forward+ only.
+		// FellowEngine wind (decision 0125): the wind moves vertices here too since milestone 365 (decision 0522).
 		actions.renames["WIND_HEIGHT"] = "fellow_wind_height";
 		actions.renames["WIND_BEND"] = "fellow_wind_bend";
 		actions.renames["WIND_FLUTTER"] = "fellow_wind_flutter";
@@ -1424,6 +1424,7 @@ MaterialStorage::MaterialStorage() {
 		actions.render_mode_defines["cull_front"] = "#define DO_SIDE_CHECK\n";
 		actions.render_mode_defines["cull_disabled"] = "#define DO_SIDE_CHECK\n";
 		actions.render_mode_defines["particle_trails"] = "#define USE_PARTICLE_TRAILS\n";
+		actions.render_mode_defines["fellow_wind"] = "#define FELLOW_WIND_USED\n"; // FellowEngine (milestone 365)
 		actions.render_mode_defines["depth_prepass_alpha"] = "#define USE_OPAQUE_PREPASS\n";
 
 		bool force_lambert = GLOBAL_GET("rendering/shading/overrides/force_lambert_over_burley");
@@ -2994,6 +2995,7 @@ void SceneShaderData::set_code(const String &p_code) {
 
 	unshaded = false;
 	uses_vertex = false;
+	fellow_wind = false;
 	uses_position = false;
 	uses_sss = false;
 	uses_transmittance = false;
@@ -3092,6 +3094,7 @@ void SceneShaderData::set_code(const String &p_code) {
 	actions.write_flag_pointers["MODELVIEW_MATRIX"] = &writes_modelview_or_projection;
 	actions.write_flag_pointers["PROJECTION_MATRIX"] = &writes_modelview_or_projection;
 	actions.write_flag_pointers["VERTEX"] = &uses_vertex;
+	actions.render_mode_flags["fellow_wind"] = &fellow_wind; // FellowEngine (milestone 365)
 	actions.write_flag_pointers["POSITION"] = &uses_position;
 	actions.write_flag_pointers["TANGENT"] = &writes_tangent;
 	actions.write_flag_pointers["BINORMAL"] = &writes_tangent;

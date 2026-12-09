@@ -39,6 +39,7 @@
 #include "core/object/class_db.h"
 #include "scene/3d/camera_3d.h"
 #include "scene/main/viewport.h"
+#include "servers/rendering/fellow_compatibility_wind.h"
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/renderer_compositor.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
@@ -78,14 +79,19 @@ PackedStringArray FellowFoliagePusher3D::get_configuration_warnings() const {
 	if (FellowWarnings::fluids_off(warnings)) {
 		return warnings;
 	}
-	if (FellowWarnings::compatibility()) {
-		warnings.push_back(RTR("Plants bend in FellowEngine's wind, and are pushed aside, only with the Forward+ and Mobile renderers."));
+	if (trample > 0.0f && FellowWarnings::compatibility()) {
+		// (milestone 365: the plants are pushed aside on the Compatibility renderer too; the trampling's kernel is compute)
+		warnings.push_back(RTR("Plants are trampled (trample) only with the Forward+ and Mobile renderers; with Compatibility they are pushed aside but stand up again at once."));
 	}
 	return warnings;
 }
 
 void FellowFoliagePusher3D::set_trample(float p_trample) {
+	const bool was = trample > 0.0f;
 	trample = CLAMP(p_trample, 0.0f, 1.0f);
+	if (was != (trample > 0.0f)) {
+		update_configuration_warnings();
+	}
 	if (trample > 0.0f && is_inside_tree() && !Engine::get_singleton()->is_editor_hint() && RenderingServer::get_singleton()) {
 		// The kernel made now, not at the first footprint (a pipeline compiled mid-game).
 		RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&FellowFoliagePusher3D::_rt_trample_ready));
@@ -251,13 +257,18 @@ void FellowFoliagePusher3D::_send(const LocalVector<float> &p_now, const LocalVe
 
 void FellowFoliagePusher3D::_rt_set(PackedByteArray p_data) {
 	RendererRD::FellowWeather *w = RendererRD::FellowWeather::get_singleton();
-	if (!w || p_data.size() < int64_t(sizeof(float)) * 2) {
+	if (p_data.size() < int64_t(sizeof(float)) * 2) {
 		return;
 	}
 	const float *f = reinterpret_cast<const float *>(p_data.ptr());
 	const int now = CLAMP(int(f[0]), 0, int(PUSHERS_MAX));
 	const int prev = CLAMP(int(f[1]), 0, int(PUSHERS_MAX));
 	if (p_data.size() < int64_t(sizeof(float)) * (4 + (now + prev) * 8)) {
+		return;
+	}
+	if (!w) {
+		// The Compatibility renderer (milestone 365, decision 0522): pushed aside, not trampled (no compute kernels).
+		FellowCompatibilityWind::set_pushers(f + 2, now, f + 2 + now * 8, prev);
 		return;
 	}
 	w->set_foliage_pushers(f + 2, now, f + 2 + now * 8, prev);

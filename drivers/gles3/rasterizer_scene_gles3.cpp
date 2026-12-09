@@ -47,6 +47,7 @@
 #include "drivers/gles3/storage/utilities.h"
 #include "servers/camera/camera_feed.h"
 #include "servers/camera/camera_server.h"
+#include "servers/rendering/fellow_compatibility_wind.h"
 #include "servers/rendering/rendering_server_default.h"
 #include "servers/rendering/rendering_server_globals.h"
 #include "servers/rendering/rendering_server_types.h"
@@ -280,7 +281,7 @@ void RasterizerSceneGLES3::_geometry_instance_add_surface_with_material(Geometry
 
 	GLES3::SceneMaterialData *material_shadow = nullptr;
 	void *surface_shadow = nullptr;
-	if (!p_material->shader_data->uses_particle_trails && !p_material->shader_data->writes_modelview_or_projection && !p_material->shader_data->uses_vertex && !p_material->shader_data->uses_discard && !p_material->shader_data->uses_depth_prepass_alpha && !p_material->shader_data->uses_alpha_clip && !p_material->shader_data->uses_world_coordinates && !p_material->shader_data->wireframe) {
+	if (!p_material->shader_data->uses_particle_trails && !p_material->shader_data->writes_modelview_or_projection && !p_material->shader_data->uses_vertex && !p_material->shader_data->uses_discard && !p_material->shader_data->uses_depth_prepass_alpha && !p_material->shader_data->uses_alpha_clip && !p_material->shader_data->uses_world_coordinates && !p_material->shader_data->wireframe && !p_material->shader_data->fellow_wind) { // (FellowEngine, milestone 365: the wind moves the shadows too)
 		flags |= GeometryInstanceSurface::FLAG_USES_SHARED_SHADOW_MATERIAL;
 		material_shadow = static_cast<GLES3::SceneMaterialData *>(GLES3::MaterialStorage::get_singleton()->material_get_data(scene_globals.default_material, RSE::SHADER_SPATIAL));
 
@@ -1274,6 +1275,47 @@ uint32_t RasterizerSceneGLES3::_indices_to_primitives(RSE::PrimitiveType p_primi
 	static const uint32_t subtractor[RSE::PRIMITIVE_MAX] = { 0, 0, 1, 0, 2 };
 	return (p_indices - subtractor[p_primitive]) / divisor[p_primitive];
 }
+// FellowEngine (milestone 365, decision 0522): the wind's plants — FellowCompatibilityWind's block (zeros without a wind
+// or pushers) at its binding and the gusts at their unit, read only by materials with the render mode fellow_wind.
+void RasterizerSceneGLES3::_fellow_wind_bind() {
+	GLES3::TextureStorage *texture_storage = GLES3::TextureStorage::get_singleton();
+	GLES3::Texture *gusts = nullptr;
+	const RID gust_rid = FellowCompatibilityWind::get_gust_texture();
+	if (gust_rid.is_valid()) {
+		gusts = texture_storage->get_texture(gust_rid);
+		if (gusts && (gusts->tex_id == 0 || gusts->target != GL_TEXTURE_2D)) {
+			gusts = nullptr;
+		}
+	}
+	const uint64_t version = FellowCompatibilityWind::get_version() * 2 + (gusts ? 1 : 0);
+	if (scene_state.fellow_wind_buffer == 0 || version != scene_state.fellow_wind_version) {
+		FellowCompatibilityWind::Block block;
+		FellowCompatibilityWind::fill(block, gusts != nullptr);
+		if (scene_state.fellow_wind_buffer == 0) {
+			glGenBuffers(1, &scene_state.fellow_wind_buffer);
+			glBindBuffer(GL_UNIFORM_BUFFER, scene_state.fellow_wind_buffer);
+			GLES3::Utilities::get_singleton()->buffer_allocate_data(GL_UNIFORM_BUFFER, scene_state.fellow_wind_buffer, sizeof(block), &block, GL_STREAM_DRAW, "FellowEngine wind UBO");
+		} else {
+			glBindBuffer(GL_UNIFORM_BUFFER, scene_state.fellow_wind_buffer);
+			glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(block), &block);
+		}
+		scene_state.fellow_wind_version = version;
+	}
+	glBindBufferBase(GL_UNIFORM_BUFFER, SCENE_FELLOW_WIND_UNIFORM_LOCATION, scene_state.fellow_wind_buffer);
+	glBindBuffer(GL_UNIFORM_BUFFER, 0);
+
+	glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->max_texture_image_units - 12);
+	if (gusts) {
+		glBindTexture(GL_TEXTURE_2D, gusts->tex_id);
+		gusts->gl_set_filter(RSE::CANVAS_ITEM_TEXTURE_FILTER_LINEAR);
+		gusts->gl_set_repeat(RSE::CANVAS_ITEM_TEXTURE_REPEAT_ENABLED);
+	} else {
+		GLES3::Texture *white = texture_storage->get_texture(texture_storage->texture_gl_get_default(GLES3::DEFAULT_GL_TEXTURE_WHITE));
+		glBindTexture(GL_TEXTURE_2D, white ? white->tex_id : 0);
+	}
+	glActiveTexture(GL_TEXTURE0);
+}
+
 void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const RenderDataGLES3 *p_render_data, PassMode p_pass_mode, bool p_append) {
 	GLES3::MeshStorage *mesh_storage = GLES3::MeshStorage::get_singleton();
 	GLES3::LightStorage *light_storage = GLES3::LightStorage::get_singleton();
@@ -2348,6 +2390,7 @@ void RasterizerSceneGLES3::_render_shadow_pass(RID p_light, RID p_shadow_atlas, 
 
 	glBindBufferBase(GL_UNIFORM_BUFFER, SCENE_GLOBALS_UNIFORM_LOCATION, global_buffer);
 	glBindBuffer(GL_UNIFORM_BUFFER, 0);
+	_fellow_wind_bind(); // FellowEngine (milestone 365): the plants' shadows sway with them.
 
 	scene_state.reset_gl_state();
 	scene_state.enable_gl_depth_test(true);
@@ -2494,6 +2537,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 
 	GLuint global_buffer = GLES3::MaterialStorage::get_singleton()->global_shader_parameters_get_uniform_buffer();
 	glBindBufferBase(GL_UNIFORM_BUFFER, SCENE_GLOBALS_UNIFORM_LOCATION, global_buffer);
+	_fellow_wind_bind(); // FellowEngine (milestone 365)
 
 	Color clear_color;
 	if (!is_reflection_probe && rb->render_target.is_valid()) {
@@ -4813,6 +4857,9 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 
 	if (scene_state.tonemap_buffer != 0) {
 		GLES3::Utilities::get_singleton()->buffer_free_data(scene_state.tonemap_buffer);
+	}
+	if (scene_state.fellow_wind_buffer != 0) { // FellowEngine (milestone 365)
+		GLES3::Utilities::get_singleton()->buffer_free_data(scene_state.fellow_wind_buffer);
 	}
 
 	singleton = nullptr;

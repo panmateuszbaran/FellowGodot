@@ -77,6 +77,7 @@ void SceneShaderForwardMobile::ShaderData::set_code(const String &p_code) {
 
 	unshaded = false;
 	uses_vertex = false;
+	fellow_wind = false;
 	uses_sss = false;
 	uses_transmittance = false;
 	uses_time = false;
@@ -150,6 +151,7 @@ void SceneShaderForwardMobile::ShaderData::set_code(const String &p_code) {
 	actions.write_flag_pointers["MODELVIEW_MATRIX"] = &writes_modelview_or_projection;
 	actions.write_flag_pointers["PROJECTION_MATRIX"] = &writes_modelview_or_projection;
 	actions.write_flag_pointers["VERTEX"] = &uses_vertex;
+	actions.render_mode_flags["fellow_wind"] = &fellow_wind; // FellowEngine (milestone 365)
 	actions.write_flag_pointers["TANGENT"] = &writes_tangent;
 	actions.write_flag_pointers["BINORMAL"] = &writes_tangent;
 
