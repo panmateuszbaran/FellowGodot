@@ -1197,6 +1197,16 @@ left out. A script that sets `velocity` from the input every frame overwrites th
 speed wanted (the prototyping kit's `P.Character`, which sets its `weight` here too) lets it fade. Typical: the
 character's mass. `run_course.py --course pushed` measures it.
 
+Characters push characters (milestone 353, decision 0510): a character with a `rigid_push_force` stopped by another
+`CharacterBody3D` that has a `rigid_pushed_mass` pushes it as a crate — its velocity along the push brought up to the
+one asked for, at most the force over its mass, added at its own next `move_and_slide()`. A character pushed on (by a
+rigid body or a character) pushes what it meets with that too, so a crowd is pushed through one by the next; with
+either property at 0 a character is a wall, as in stock. After a push the pusher's velocity along it is raised back to
+the pace of what it pushes (the slide had taken it to zero), so a script that eases its velocity pushes at that pace.
+How far a pushed character goes is its script's: easing towards standing still brakes against the push. About 500 N
+moves a person who brakes at 14/s at 0.5 m/s, 1500 N shoves through a crowd. `run_course.py --course crowd` measures
+it.
+
 ## Inertialized animation transitions (milestone 171)
 
 `FellowInertializer3D` (module `fellow_animation`; decision 0313), a `SkeletonModifier3D` under the `Skeleton3D`: let

@@ -169,6 +169,7 @@ private:
 	real_t rigid_push_force = 0.0; // FellowEngine (decision 0312): 0, stock's behaviour
 	real_t rigid_standing_mass = 0.0;
 	real_t rigid_pushed_mass = 0.0; // FellowEngine (decision 0509): 0, stock's behaviour
+	Vector3 fellow_pushed_by_characters; // decision 0510: velocity other characters gave it, added at its next move
 	Vector3 fellow_step_failed_at = Vector3(Math::INF, Math::INF, Math::INF); // where and which way the last step up failed:
 	Vector3 fellow_step_failed_dir; // not tried there that way again, no further (a longer move may land on the step)
 	real_t fellow_step_failed_length = 0.0;

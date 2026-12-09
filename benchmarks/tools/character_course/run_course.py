@@ -5,11 +5,13 @@
         --variants stock=-1,steps=0.35 [--engines godot,jolt] [--seconds 10] [--out DIR] [--extra=--radius=0.3]
     python benchmarks/tools/character_course/run_course.py --godot ... --course push --variants stock=-1:-1,push=500:80
     python benchmarks/tools/character_course/run_course.py --godot ... --course pushed --variants stock=0,pushed=80
+    python benchmarks/tools/character_course/run_course.py --godot ... --course crowd --variants stock=0,pushed=70
 
 course.gd (milestone 169, decision 0311): a variant is label=step (the bodies' floor_step_height; -1 leaves it alone:
 stock's behaviour). push_course.gd (milestone 170, decision 0312): label=force:mass (rigid_push_force,
 rigid_standing_mass). pushed_course.gd (milestone 352, decision 0509): label=mass (rigid_pushed_mass; 0: stock's),
-with rigid_push_force 500 N (--extra=--push=0 for none). Writes DIR/<engine>_<label>.json and prints the table of each lane side by side.
+with rigid_push_force 500 N (--extra=--push=0 for none). crowd_course.gd (milestone 353, decision 0510): label=mass
+(every body's rigid_pushed_mass), rigid_push_force 500 N (--extra=--push=1500 for more). Writes DIR/<engine>_<label>.json and prints the table of each lane side by side.
 """
 
 import argparse
@@ -26,7 +28,7 @@ ENGINES = {"godot": "GodotPhysics3D", "jolt": "Jolt Physics"}
 
 def run(godot, engine, value, seconds, out, extra, course="steps"):
     tmp = tempfile.mkdtemp(prefix="course_")
-    script = {"push": "push_course.gd", "pushed": "pushed_course.gd"}.get(course, "course.gd")
+    script = {"push": "push_course.gd", "pushed": "pushed_course.gd", "crowd": "crowd_course.gd"}.get(course, "course.gd")
     try:
         for f in ("project.godot", script):
             shutil.copy(os.path.join(HERE, f), tmp)
@@ -35,7 +37,7 @@ def run(godot, engine, value, seconds, out, extra, course="steps"):
         if course == "push":
             force, mass = value.split(":")
             args = ["--push=" + force, "--mass=" + mass]
-        elif course == "pushed":
+        elif course in ("pushed", "crowd"):
             args = ["--pushed=%g" % float(value)]
         else:
             args = ["--step=%g" % float(value)]
@@ -58,11 +60,11 @@ def main():
     ap.add_argument("--seconds", type=float, default=10.0)
     ap.add_argument("--out", default=tempfile.mkdtemp(prefix="course_out_"))
     ap.add_argument("--extra", default="")
-    ap.add_argument("--course", default="steps", choices=["steps", "push", "pushed"])
+    ap.add_argument("--course", default="steps", choices=["steps", "push", "pushed", "crowd"])
     a = ap.parse_args()
     if a.course == "push" and a.seconds == 10.0:
         a.seconds = 6.0
-    elif a.course == "pushed" and a.seconds == 10.0:
+    elif a.course in ("pushed", "crowd") and a.seconds == 10.0:
         a.seconds = 4.0
     os.makedirs(a.out, exist_ok=True)
     variants = [(v.split("=")[0], v.split("=")[1]) for v in a.variants.split(",")]
@@ -71,7 +73,7 @@ def main():
         for label, step in variants:
             data, errors = run(a.godot, engine, step, a.seconds, os.path.join(a.out, "%s_%s.json" % (engine, label)),
                                a.extra.split() if a.extra else [], a.course)
-            if a.course in ("push", "pushed"):
+            if a.course in ("push", "pushed", "crowd"):
                 results[label] = {(r["lane"], 0): r for r in data["rows"]}
                 if errors:
                     print("%s %s: %d engine errors, first: %s" % (engine, label, len(errors), errors[0]))
@@ -80,6 +82,13 @@ def main():
             if errors:
                 print("%s %s: %d engine errors, first: %s" % (engine, label, len(errors), errors[0]))
         print("\n%s" % ENGINES[engine])
+        if a.course == "crowd":
+            for k in results[variants[0][0]]:
+                print("%-9s | " % k[0] + " | ".join(
+                    "%s: x %5.2f goal %5.2fs others %4.2f closest %.3f %3.0fus" % (
+                        label, r["walker_x"], r["reached"], r["moved_most"], r["closest"], r["us_per_move"])
+                    for label, r in ((l, results[l][k]) for l, _ in variants)))
+            continue
         if a.course == "pushed":
             for k in results[variants[0][0]]:
                 print("%-15s | " % k[0] + " | ".join(

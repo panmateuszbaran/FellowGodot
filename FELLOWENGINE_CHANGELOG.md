@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 353 — characters push characters (2026-12-09)
+
+- Decision 0510: a character with a `rigid_push_force` pushes another `CharacterBody3D` that has a `rigid_pushed_mass`
+  as it pushes a crate (stock: a wall) — the velocity given at the other's next `move_and_slide()`; a pushed character
+  pushes the next, so a crowd is pushed through; and a pusher keeps the pace of what it pushes (the slide had zeroed
+  its velocity: a script easing its velocity pushed a 20 kg crate 3.5-5.3 m in 4 s, now 15.3-15.5 m). The new crowd
+  course, both engines: 500 N moves a person braking at 14/s at 0.5 m/s, 1500 N takes the walker through sixteen
+  people in 2.6 s; two coming at each other still stop; 0312's and 0509's courses identical.
+  `run_course.py --course crowd`.
+
 ## Milestone 352 — characters pushed by what comes at them (2026-12-08)
 
 - Decision 0509: `CharacterBody3D.rigid_pushed_mass` (kg, 0 by default: stock's). A rigid body that will meet the

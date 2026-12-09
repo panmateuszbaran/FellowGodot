@@ -103,9 +103,16 @@ bool CharacterBody3D::move_and_slide() {
 	last_motion = Vector3();
 
 	// FellowEngine (decision 0509): rigid bodies coming at the body push it, before it moves.
+	const Vector3 fellow_before_pushes = velocity;
 	if (rigid_pushed_mass > 0.0) {
 		_fellow_pushed_by_rigid_bodies(delta);
 	}
+	// FellowEngine (decision 0510): what the characters that walked into it since its last move gave it.
+	if (fellow_pushed_by_characters != Vector3()) {
+		velocity += fellow_pushed_by_characters;
+		fellow_pushed_by_characters = Vector3();
+	}
+	const Vector3 fellow_pushed = velocity - fellow_before_pushes; // goes on into what it meets (decision 0510)
 
 	if (!current_platform_velocity.is_zero_approx()) {
 		PhysicsServer3D::MotionParameters parameters(get_global_transform(), current_platform_velocity * delta, margin);
@@ -133,7 +140,7 @@ bool CharacterBody3D::move_and_slide() {
 
 	// FellowEngine (decision 0312): the rigid bodies the moves were stopped by pushed, the one stood on weighed down.
 	if (rigid_push_force > 0.0 || rigid_standing_mass > 0.0) {
-		_fellow_push_rigid_bodies(delta, fellow_wanted);
+		_fellow_push_rigid_bodies(delta, fellow_wanted + fellow_pushed);
 	}
 
 	// Compute real velocity.
@@ -845,14 +852,24 @@ void CharacterBody3D::_fellow_push_rigid_bodies(double p_delta, const Vector3 &p
 			RID body;
 			Vector3 impulse;
 			Vector3 at;
+			CharacterBody3D *character; // decision 0510: another character, given velocity instead of an impulse
+			real_t keep; // decision 0510: the speed along the push the body keeps (what it pushes goes on at it)
 		};
 		LocalVector<Push> pushes;
 		const real_t most = rigid_push_force * p_delta;
 		for (const PhysicsServer3D::MotionResult &result : motion_results) {
 			for (int i = 0; i < result.collision_count; i++) {
 				const PhysicsServer3D::MotionCollision &c = result.collisions[i];
-				if (c.get_angle(up_direction) <= floor_max_angle + FLOOR_ANGLE_THRESHOLD || !_fellow_is_rigid(c.collider)) {
+				if (c.get_angle(up_direction) <= floor_max_angle + FLOOR_ANGLE_THRESHOLD) {
 					continue;
+				}
+				CharacterBody3D *character = nullptr;
+				if (!_fellow_is_rigid(c.collider)) {
+					// Decision 0510: another character with a mass to be pushed (rigid_pushed_mass) takes the push as velocity.
+					character = Object::cast_to<CharacterBody3D>(ObjectDB::get_instance(c.collider_id));
+					if (character == nullptr || character == this || character->rigid_pushed_mass <= 0.0) {
+						continue;
+					}
 				}
 				// Along the ground: a push down into a light body pressed it into the floor under it (on GodotPhysics3D a ball
 				// shot back off it at 28 m/s).
@@ -863,6 +880,31 @@ void CharacterBody3D::_fellow_push_rigid_bodies(double p_delta, const Vector3 &p
 				into.normalize();
 				const real_t wanted = p_wanted.dot(into);
 				if (wanted <= 0.0) {
+					continue;
+				}
+				if (character != nullptr) {
+					// Its velocity along the push, with what it was given and has not moved by yet, brought up to the
+					// velocity asked for: the impulse over its mass, at most the force.
+					const real_t has = (character->velocity + character->fellow_pushed_by_characters).dot(into);
+					if (has >= wanted) {
+						continue;
+					}
+					const real_t amount = MIN((wanted - has) * character->rigid_pushed_mass, most);
+					const real_t keep = MIN(wanted, has + amount / character->rigid_pushed_mass);
+					bool found = false;
+					for (Push &p : pushes) {
+						if (p.character == character) {
+							found = true;
+							if (amount > p.impulse.length()) {
+								p.impulse = into * amount;
+								p.keep = keep;
+							}
+							break;
+						}
+					}
+					if (!found) {
+						pushes.push_back({ RID(), into * amount, Vector3(), character, keep });
+					}
 					continue;
 				}
 				PhysicsDirectBodyState3D *bs = ps->body_get_direct_state(c.collider);
@@ -885,24 +927,37 @@ void CharacterBody3D::_fellow_push_rigid_bodies(double p_delta, const Vector3 &p
 					continue;
 				}
 				const real_t amount = MIN((wanted - has) / inverse, most);
+				const real_t keep = MIN(wanted, has + amount * inverse);
 				bool found = false;
 				for (Push &p : pushes) {
-					if (p.body == c.collider) {
+					if (p.character == nullptr && p.body == c.collider) {
 						found = true;
 						if (amount > p.impulse.length()) {
 							p.impulse = into * amount;
 							p.at = at;
+							p.keep = keep;
 						}
 						break;
 					}
 				}
 				if (!found) {
-					pushes.push_back({ c.collider, into * amount, at });
+					pushes.push_back({ c.collider, into * amount, at, nullptr, keep });
 				}
 			}
 		}
 		for (const Push &p : pushes) {
-			ps->body_apply_impulse(p.body, p.impulse, p.at);
+			if (p.character != nullptr) {
+				p.character->fellow_pushed_by_characters += p.impulse / p.character->rigid_pushed_mass;
+			} else {
+				ps->body_apply_impulse(p.body, p.impulse, p.at);
+			}
+			// What is pushed away is not a wall: the slide took the body's velocity into it; it keeps the speed the pushed
+			// goes on at (at most its own), so a script easing its velocity pushes on at that pace, not from nothing.
+			const Vector3 dir = p.impulse.normalized();
+			const real_t now = velocity.dot(dir);
+			if (now < p.keep) {
+				velocity += dir * (p.keep - now);
+			}
 		}
 	}
 	// The floor's own body (the platform may be a wall's: a ball pushed beside the floor took the weight and flew off).
