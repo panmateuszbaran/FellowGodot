@@ -1614,6 +1614,17 @@ void RenderForwardMobile::_render_shadow_pass(RID p_light, RID p_shadow_atlas, i
 	}
 }
 
+// Decisions 0507, 0511: an earlier pass of this frame left the secondary list mapped, nothing having used it since.
+bool RenderForwardMobile::_fellow_secondary_can_go_on() const {
+	return fellow_shadow_list_frame == RD::get_singleton()->get_frames_drawn() && render_list[RENDER_LIST_SECONDARY].elements.size() == fellow_shadow_list_size && fellow_shadow_list_size > 0 && scene_state.curr_gpu_ptr[RENDER_LIST_SECONDARY] != nullptr && scene_state.instance_buffer[RENDER_LIST_SECONDARY].get_curr_idx() == fellow_shadow_list_buffer;
+}
+
+void RenderForwardMobile::_fellow_secondary_record() {
+	fellow_shadow_list_frame = RD::get_singleton()->get_frames_drawn();
+	fellow_shadow_list_size = render_list[RENDER_LIST_SECONDARY].elements.size();
+	fellow_shadow_list_buffer = scene_state.instance_buffer[RENDER_LIST_SECONDARY].get_curr_idx();
+}
+
 void RenderForwardMobile::_render_shadow_begin() {
 	scene_state.shadow_passes.clear();
 	RD::get_singleton()->draw_command_begin_label("Shadow Setup");
@@ -1622,7 +1633,7 @@ void RenderForwardMobile::_render_shadow_begin() {
 	// FellowEngine (cpu/shared_shadow_instance_buffer, decision 0507): a cycle after another of the same frame, nothing
 	// having used the secondary list since, goes on after its elements in the same mapping of the instance buffer (not
 	// the next buffer of Godot's ring, one a cube light).
-	if (Fellow::cpu_shared_shadow_instance_buffer() && fellow_shadow_list_frame == RD::get_singleton()->get_frames_drawn() && render_list[RENDER_LIST_SECONDARY].elements.size() == fellow_shadow_list_size && fellow_shadow_list_size > 0 && scene_state.curr_gpu_ptr[RENDER_LIST_SECONDARY] != nullptr && scene_state.instance_buffer[RENDER_LIST_SECONDARY].get_curr_idx() == fellow_shadow_list_buffer) {
+	if (Fellow::cpu_shared_shadow_instance_buffer() && _fellow_secondary_can_go_on()) {
 		Fellow::stats().cpu_shadow_cycles_appended.increment();
 		return;
 	}
@@ -1727,9 +1738,7 @@ void RenderForwardMobile::_render_shadow_end() {
 	}
 
 	// Decision 0507: where this cycle left the list, for the next one of the frame to go on from.
-	fellow_shadow_list_frame = RD::get_singleton()->get_frames_drawn();
-	fellow_shadow_list_size = render_list[RENDER_LIST_SECONDARY].elements.size();
-	fellow_shadow_list_buffer = scene_state.instance_buffer[RENDER_LIST_SECONDARY].get_curr_idx();
+	_fellow_secondary_record();
 
 	RD::get_singleton()->draw_command_end_label();
 }
@@ -1901,9 +1910,26 @@ void RenderForwardMobile::_render_particle_collider_heightfield(RID p_fb, const 
 
 	PassMode pass_mode = PASS_MODE_SHADOW;
 
-	_fill_render_list(RENDER_LIST_SECONDARY, &render_data, pass_mode);
-	render_list[RENDER_LIST_SECONDARY].sort_by_key();
-	_fill_instance_data(RENDER_LIST_SECONDARY);
+	// FellowEngine (cpu/shared_pass_instance_buffer, decision 0511): after another secondary pass of this frame, the
+	// heightfield goes on after its elements in the list and its mapping (a cut updating many heightfields grew Godot's
+	// ring by a buffer each); otherwise stock's, from element 0.
+	RenderList &rl = render_list[RENDER_LIST_SECONDARY];
+	uint32_t from = 0;
+	if (Fellow::cpu_shared_pass_instance_buffer() && _fellow_secondary_can_go_on()) {
+		from = rl.elements.size();
+		_fill_render_list(RENDER_LIST_SECONDARY, &render_data, pass_mode, true);
+		rl.sort_by_key_range(from, rl.elements.size() - from);
+		_fill_instance_data(RENDER_LIST_SECONDARY, from, rl.elements.size() - from);
+		Fellow::stats().cpu_passes_appended.increment();
+	} else {
+		_fill_render_list(RENDER_LIST_SECONDARY, &render_data, pass_mode);
+		rl.sort_by_key();
+		_fill_instance_data(RENDER_LIST_SECONDARY);
+	}
+	if (Fellow::cpu_shared_pass_instance_buffer()) {
+		_fellow_secondary_record();
+	}
+	const uint32_t count = rl.elements.size() - from;
 
 	RID rp_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_SECONDARY, nullptr, RID(), RendererRD::MaterialStorage::get_singleton()->samplers_rd_get_default());
 
@@ -1911,7 +1937,7 @@ void RenderForwardMobile::_render_particle_collider_heightfield(RID p_fb, const 
 
 	{
 		//regular forward for now
-		RenderListParameters render_list_params(render_list[RENDER_LIST_SECONDARY].elements.ptr(), render_list[RENDER_LIST_SECONDARY].element_info.ptr(), render_list[RENDER_LIST_SECONDARY].elements.size(), false, pass_mode, rp_uniform_set, scene_shader.default_specialization);
+		RenderListParameters render_list_params(rl.elements.ptr() + from, rl.element_info.ptr() + from, count, false, pass_mode, rp_uniform_set, scene_shader.default_specialization, false, Vector2(), 0.0, 0.0, 1, from);
 		_render_list_with_draw_list(&render_list_params, p_fb);
 	}
 	RD::get_singleton()->draw_command_end_label();

@@ -1484,6 +1484,20 @@ bool ShaderRD::version_is_valid(RID p_version) {
 		}
 	}
 
+	static const bool fellow_wip_no_late = OS::get_singleton()->has_environment("FELLOW_WIP_NO_LATE"); // WIP (job m354e): the old path
+	if (fellow_lazy_compile() && version->valid && !fellow_wip_no_late) {
+		// FellowEngine (decision 0511): a group enabled after the version was valid (Forward+'s advanced group, when a
+		// scene first draws with SDFGI, VoxelGI or motion vectors) is not waited for here: its variants are compiled as
+		// they are asked for (version_get_shader()) and by its tasks, the group ended once a frame when they are done.
+		// Ending it here compiled every variant its tasks had not started on the thread asking, the render thread.
+		for (int i = 0; i < group_enabled.size(); i++) {
+			if (uint32_t(i) < version->fellow_claims.size() && version->fellow_claims[i] != nullptr && i < version->group_compilation_tasks.size() && version->group_compilation_tasks[i] != 0) {
+				_fellow_open_add(version);
+				return true;
+			}
+		}
+	}
+
 	if (fellow_lazy_compile() && !version->valid) {
 		// FellowEngine (decision 0501): of each compiling group the first variant compiled (an error in the shader's code
 		// shows there), its others left to the group's tasks; the version usable meanwhile, each variant compiled when
