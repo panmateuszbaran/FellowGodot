@@ -9,6 +9,21 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 354 — on the RTX: the reference switch's hitch found and gone (2026-12-09)
+
+- Decision 0511 (on): `cpu/shared_pass_instance_buffer` — the particle colliders' heightfields and SDFGI's regions go
+  on in the frame's secondary list and its mapping after the shadow cycles and each other, as decision 0507's cycles
+  do; each had started the list again, taking the next buffer of Godot's ring. On the RTX decision 0507 had not changed
+  the rooftops' reference switch (121-176 ms without decision 0490's reserve); a diagnostic build found sixteen
+  heightfields updated at the cut, a new buffer each. Now, without the reserve: the switch 148-153 → 27 ms, the ring 27
+  buffers → 1; lavapipe 21 → 1 (Mobile 17 → 1), the same pictures. The showcase drops its 512 MiB reserve (the same
+  frames without it, 480 MiB less device memory, a shorter first frame).
+- Decisions 0501 and 0507 measured on the RTX: the lazy compile 0.1-0.9 s (1-2 %) of the baked showcase's 42-43 s cold
+  first frame — the render thread still compiles the people's materials' late-enabled SDFGI group, then (trying that)
+  the same variants for the pipelines' vertex input masks; the shared shadow buffer no difference in the demo or Lights
+  Lab. Decisions 0509 and 0510's courses on Windows with the release template: the same results as Linux, lane for
+  lane.
+
 ## Milestone 353 — characters push characters (2026-12-09)
 
 - Decision 0510: a character with a `rigid_push_force` pushes another `CharacterBody3D` that has a `rigid_pushed_mass`

@@ -1493,6 +1493,13 @@ inline bool cpu_shared_shadow_instance_buffer() {
 	return cpu_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/cpu/shared_shadow_instance_buffer");
 }
 
+// The other passes that draw from the secondary list — each particle collider's heightfield, each SDFGI region — go on
+// after the frame's earlier secondary passes in the list and its mapping, as the shadow cycles (decision 0507): a camera's
+// cut that updated sixteen heightfields grew Godot's ring by a buffer each in that frame (decision 0511).
+inline bool cpu_shared_pass_instance_buffer() {
+	return cpu_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/cpu/shared_pass_instance_buffer");
+}
+
 // Batched shadow lists write, per element, only the instance data a shadow pass reads (not prev_transform and
 // lightmap_uv_scale, which only motion-vector and lit passes read): 112 of 176 bytes. Same images.
 inline bool cpu_compact_shadow_instances() {
@@ -1801,6 +1808,7 @@ struct Stats {
 	SafeNumeric<uint64_t> cpu_shadow_batch_passes; // shadow passes built in them
 	SafeNumeric<uint64_t> cpu_shadow_batch_fallbacks; // of the builds, built stock's way (instance buffer replaced mid-way)
 	SafeNumeric<uint64_t> cpu_shadow_cycles_appended; // shadow cycles that went on in the frame's list and mapping (decision 0507)
+	SafeNumeric<uint64_t> cpu_passes_appended; // heightfield and SDFGI region passes that went on in the frame's list and mapping (decision 0511)
 	SafeNumeric<uint64_t> cpu_verify_checks; // lists or passes compared with stock's results (cpu/verify)
 	SafeNumeric<uint64_t> cpu_verify_mismatches; // elements or values that differed
 	SafeNumeric<uint64_t> cpu_loops; // parallel loops of the render thread (FellowParallelFor) with 2 or more chunks

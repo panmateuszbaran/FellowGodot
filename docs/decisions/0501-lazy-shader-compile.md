@@ -82,6 +82,35 @@ KEEP, on: the same shaders and the same pictures, the first frame with uncached 
 * Each variant compiled only when asked for and never in the background: a pass first used late (a reflection probe, a
   light switched on) would compile on the render thread then.
 
+## On the RTX (milestone 354)
+
+The baked showcase (milestone 343's export) run by the release template, every start cold (a new APPDATA and NVIDIA
+driver cache folder), decision 0500's skip on, the first frame from loading the rooftops (jobs m354b, m354c, m354e):
+
+| | the first frame |
+|---|---|
+| off | 24.71, 42.90, 43.27 (sampler), 43.37, 43.33 s |
+| on | 43.04, 42.60, 43.20 (sampler), 42.48, 42.40 s |
+
+* 1327 shader variants compiled either way: with 24 worker threads every group's tasks start at once and compile the
+  rest; the setting changes only which thread compiles a group's first variants. 0.1-0.9 s sooner on (1-2 %), within
+  the runs' spread. (The first run after the build, 24.7 s, was as fast as m343d's 23.7 s: a cooler laptop.)
+* Without the skip, one run each: 147.5 s on, 136.9 s off (stock's first frame waits for the pipelines; m343: 93-131 s).
+* Why so little, with the hitch sampler (job m354c, the setting on): 44 % of the first frame's 33.7 s step is the render
+  thread in `version_is_valid()` → `_compile_version_end()` → `_compile_variant()`, under `_render_sdfgi()`. The people's
+  materials' shaders were valid with the base group when SDFGI's first draw enabled the advanced group; this decision's
+  path is for versions not yet valid, so a valid version ended the new group as stock does, compiling its unstarted
+  variants on the render thread.
+* Not waiting for such a group (job m354e, a wip build): the render thread then compiled the same variants for the
+  pipelines' vertex input masks (`_mesh_generate_all_pipelines_for_surface_cache()` → `fellow_version_get_vertex_input_mask()`
+  → `_fellow_compile_variant_only()`, 32 % of a 32.4 s step), the pipelines of every pass made for each new surface at
+  its first frame: first frames 42.40 (sampler), 42.93, 42.25 s against 43.20, 42.35 s — nothing. Not kept.
+
+KEEP stays: nothing lost, a little gained. The showcase's first frame is the pipelines made for every pass of each new
+surface at once, their variants compiled to read their vertex input masks.
+
 ## Next
 
-* The RTX: the showcase's first start (its people's materials) with and without the setting, a pool of 24 threads.
+* The pipelines of passes a surface's first frame does not draw (the SDF and GI passes' for a surface out of SDFGI's
+  cascades, the motion pass's for a static one) made later, or their masks from the shader's reflection without its
+  variant compiled.

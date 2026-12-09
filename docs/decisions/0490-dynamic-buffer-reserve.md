@@ -1,6 +1,6 @@
 # 0490 — The dynamic buffers' device memory made at startup: no frame holds up for a new block
 
-Status: **KEEP (option; the showcase 512 MiB)** (`rendering/fellow/frame/dynamic_buffer_reserve_mb`, 0: stock; the same
+Status: **KEEP (option; the showcase 512 MiB until milestone 354, when decision 0511 removed the switch's hitch without it)** (`rendering/fellow/frame/dynamic_buffer_reserve_mb`, 0: stock; the same
 frames) · Branch `fellow/geometry` · Code: `drivers/vulkan/rendering_device_driver_vulkan.{h,cpp}`
 (`_fellow_dynamic_pool()`, `buffer_create()`), `servers/rendering/fellow_settings.{h,cpp}` · Check: the rooftops'
 demo on the RTX with the allocation log (jobs m335a-m335d, m336a); the regression suite

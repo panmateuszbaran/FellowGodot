@@ -9850,6 +9850,18 @@ void RenderForwardClustered::_fellow_shadow_flush() {
 	}
 }
 
+// Decisions 0507, 0511: an earlier pass of this frame left the secondary list mapped, nothing having used it since (its
+// size and Godot's ring index as that pass left them): a pass can go on after its elements in the same mapping.
+bool RenderForwardClustered::_fellow_secondary_can_go_on() const {
+	return fellow_shadow_list_frame == RD::get_singleton()->get_frames_drawn() && render_list[RENDER_LIST_SECONDARY].elements.size() == fellow_shadow_list_size && fellow_shadow_list_size > 0 && scene_state.curr_gpu_ptr[RENDER_LIST_SECONDARY] != nullptr && scene_state.instance_buffer[RENDER_LIST_SECONDARY].get_curr_idx() == fellow_shadow_list_buffer;
+}
+
+void RenderForwardClustered::_fellow_secondary_record() {
+	fellow_shadow_list_frame = RD::get_singleton()->get_frames_drawn();
+	fellow_shadow_list_size = render_list[RENDER_LIST_SECONDARY].elements.size();
+	fellow_shadow_list_buffer = scene_state.instance_buffer[RENDER_LIST_SECONDARY].get_curr_idx();
+}
+
 void RenderForwardClustered::_render_shadow_begin() {
 	scene_state.shadow_passes.clear();
 	fellow_shadow_entry_count = 0;
@@ -9861,7 +9873,7 @@ void RenderForwardClustered::_render_shadow_begin() {
 	// having used the secondary list since, goes on after its elements in the same mapping of the instance buffer.
 	// Starting again from element 0 maps the buffer anew, which takes the next buffer of Godot's ring (the earlier
 	// cycles' draws read the one before): a frame drawing many omni lights' cubes grew the ring to a buffer each, kept.
-	if (Fellow::cpu_shared_shadow_instance_buffer() && fellow_shadow_list_frame == RD::get_singleton()->get_frames_drawn() && render_list[RENDER_LIST_SECONDARY].elements.size() == fellow_shadow_list_size && fellow_shadow_list_size > 0 && scene_state.curr_gpu_ptr[RENDER_LIST_SECONDARY] != nullptr && scene_state.instance_buffer[RENDER_LIST_SECONDARY].get_curr_idx() == fellow_shadow_list_buffer) {
+	if (Fellow::cpu_shared_shadow_instance_buffer() && _fellow_secondary_can_go_on()) {
 		Fellow::stats().cpu_shadow_cycles_appended.increment();
 		return;
 	}
@@ -10084,11 +10096,40 @@ void RenderForwardClustered::_render_shadow_end() {
 	}
 
 	// Decision 0507: where this cycle left the list, for the next one of the frame to go on from.
-	fellow_shadow_list_frame = RD::get_singleton()->get_frames_drawn();
-	fellow_shadow_list_size = render_list[RENDER_LIST_SECONDARY].elements.size();
-	fellow_shadow_list_buffer = scene_state.instance_buffer[RENDER_LIST_SECONDARY].get_curr_idx();
+	_fellow_secondary_record();
 
 	RD::get_singleton()->draw_command_end_label();
+}
+
+// FellowEngine (cpu/shared_pass_instance_buffer, decision 0511): a particle collider's heightfield or an SDFGI region
+// after another secondary pass of this frame (a shadow cycle, another heightfield or region) goes on after its elements
+// in the list and its mapping of the instance buffer, its draws from its own first element; otherwise stock's: the list
+// from element 0, which maps the buffer anew — the next buffer of Godot's ring, added to it if the earlier passes' draws
+// read all it has (a camera's cut that updated sixteen heightfields added sixteen buffers, kept). Returns the pass's
+// first element.
+uint32_t RenderForwardClustered::_fellow_secondary_fill(const RenderDataRD *p_render_data, PassMode p_pass_mode) {
+	RenderList &rl = render_list[RENDER_LIST_SECONDARY];
+	uint32_t from = 0;
+	if (Fellow::cpu_shared_pass_instance_buffer() && _fellow_secondary_can_go_on()) {
+		from = rl.elements.size();
+		_fill_render_list(RENDER_LIST_SECONDARY, p_render_data, p_pass_mode, false, false, false, true);
+		const uint32_t size = rl.elements.size() - from;
+		if (Fellow::cpu_compact_list_sort()) {
+			_fellow_sort_by_key(RENDER_LIST_SECONDARY, from, size);
+		} else {
+			rl.sort_by_key_range(from, size);
+		}
+		_fill_instance_data(RENDER_LIST_SECONDARY, nullptr, from, size);
+		Fellow::stats().cpu_passes_appended.increment();
+	} else {
+		_fill_render_list(RENDER_LIST_SECONDARY, p_render_data, p_pass_mode);
+		rl.sort_by_key();
+		_fill_instance_data(RENDER_LIST_SECONDARY);
+	}
+	if (Fellow::cpu_shared_pass_instance_buffer()) {
+		_fellow_secondary_record(); // off: as before, a shadow cycle after this pass starts the list again
+	}
+	return from;
 }
 
 void RenderForwardClustered::_render_particle_collider_heightfield(RID p_fb, const Transform3D &p_cam_transform, const Projection &p_cam_projection, const PagedArray<RenderGeometryInstance *> &p_instances) {
@@ -10123,9 +10164,8 @@ void RenderForwardClustered::_render_particle_collider_heightfield(RID p_fb, con
 
 	PassMode pass_mode = PASS_MODE_SHADOW;
 
-	_fill_render_list(RENDER_LIST_SECONDARY, &render_data, pass_mode);
-	render_list[RENDER_LIST_SECONDARY].sort_by_key();
-	_fill_instance_data(RENDER_LIST_SECONDARY);
+	const uint32_t from = _fellow_secondary_fill(&render_data, pass_mode); // decision 0511
+	const uint32_t count = render_list[RENDER_LIST_SECONDARY].elements.size() - from;
 
 	RID rp_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_SECONDARY, nullptr, RID(), RendererRD::MaterialStorage::get_singleton()->samplers_rd_get_default(), uniform_buffer_index);
 
@@ -10133,7 +10173,7 @@ void RenderForwardClustered::_render_particle_collider_heightfield(RID p_fb, con
 
 	{
 		//regular forward for now
-		RenderListParameters render_list_params(render_list[RENDER_LIST_SECONDARY].elements.ptr(), render_list[RENDER_LIST_SECONDARY].element_info.ptr(), render_list[RENDER_LIST_SECONDARY].elements.size(), false, pass_mode, 0, true, false, rp_uniform_set);
+		RenderListParameters render_list_params(render_list[RENDER_LIST_SECONDARY].elements.ptr() + from, render_list[RENDER_LIST_SECONDARY].element_info.ptr() + from, count, false, pass_mode, 0, true, false, rp_uniform_set, false, Vector2(), 0.0, 0.0, 1, from);
 		_render_list_with_draw_list(&render_list_params, p_fb, RD::DRAW_CLEAR_ALL);
 	}
 	RD::get_singleton()->draw_command_end_label();
@@ -10300,9 +10340,8 @@ void RenderForwardClustered::_render_sdfgi(Ref<RenderSceneBuffersRD> p_render_bu
 	global_pipeline_data_required.use_sdfgi = true;
 
 	PassMode pass_mode = PASS_MODE_SDF;
-	_fill_render_list(RENDER_LIST_SECONDARY, &render_data, pass_mode);
-	render_list[RENDER_LIST_SECONDARY].sort_by_key();
-	_fill_instance_data(RENDER_LIST_SECONDARY);
+	const uint32_t from = _fellow_secondary_fill(&render_data, pass_mode); // decision 0511
+	const uint32_t count = render_list[RENDER_LIST_SECONDARY].elements.size() - from;
 
 	Vector3 half_size = p_bounds.size * 0.5;
 	Vector3 center = p_bounds.position + half_size;
@@ -10356,7 +10395,7 @@ void RenderForwardClustered::_render_sdfgi(Ref<RenderSceneBuffersRD> p_render_bu
 			E = sdfgi_framebuffer_size_cache.insert(fb_size, fb);
 		}
 
-		RenderListParameters render_list_params(render_list[RENDER_LIST_SECONDARY].elements.ptr(), render_list[RENDER_LIST_SECONDARY].element_info.ptr(), render_list[RENDER_LIST_SECONDARY].elements.size(), true, pass_mode, 0, true, false, rp_uniform_set, false);
+		RenderListParameters render_list_params(render_list[RENDER_LIST_SECONDARY].elements.ptr() + from, render_list[RENDER_LIST_SECONDARY].element_info.ptr() + from, count, true, pass_mode, 0, true, false, rp_uniform_set, false, Vector2(), 0.0, 0.0, 1, from);
 		_render_list_with_draw_list(&render_list_params, E->value);
 	}
 

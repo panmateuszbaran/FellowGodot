@@ -56,6 +56,19 @@ the first frame and again in the fourth (the lights moved); `FELLOW_LOG_ALLOCATI
 * The first and the fifth frames in all eight runs: identical, pixel for pixel, with and without (the omni lights'
   shadows dominant: the sun at 0.15).
 
+## On the RTX (milestone 354)
+
+The RTX 5070 Ti laptop, release template (jobs m354b, m354d):
+
+* The rooftops' demo with the showcase's reserve (512 MiB), off, on, on, off: GPU median 8.86, 9.42, 9.51, 9.73 ms and
+  the render thread's 3.29, 3.48, 3.53, 3.69 ms — a drift run after run (the laptop heating), the ABBA means 9.30 against
+  9.47 ms and 3.49 against 3.51 ms: no difference.
+* Without the reserve: the reference switch 128.4 and 170.8 ms off, 121.3 and 175.7 ms on, sixteen new buffers of the
+  ring in its frame either way. A diagnostic build (job m354d) found them made by the particle colliders' heightfields,
+  not the shadow cycles (milestone 335's guess): decision 0511.
+* Lights Lab at 1080p, three runs each interleaved: the frame 2.677 ± 0.063 against 2.655 ± 0.035 ms, the GPU 2.605
+  against 2.583 ms, the render thread 0.264 against 0.270 ms.
+
 ## Checks
 
 * The image regression suite with the editor build and the release template (the setting on): 71 of 71 as their

@@ -835,6 +835,9 @@ private:
 	uint64_t fellow_shadow_list_frame = UINT64_MAX;
 	uint32_t fellow_shadow_list_size = 0;
 	uint32_t fellow_shadow_list_buffer = UINT32_MAX;
+	bool _fellow_secondary_can_go_on() const; // decision 0511: a pass of this frame left the secondary list mapped where it is
+	void _fellow_secondary_record(); // decision 0511: where a pass left the secondary list
+	uint32_t _fellow_secondary_fill(const RenderDataRD *p_render_data, PassMode p_pass_mode); // decision 0511
 	bool fellow_subgroup_quad_fragment = false; // shadows/pcss_quad_search can be used (decision 0042)
 	uint32_t fellow_positional_light_count = 0; // this frame's omni and spot lights in view (decision 0045)
 	int fellow_shadow_hold = 0; // > 0: appends are built at once (their counters are read right after)

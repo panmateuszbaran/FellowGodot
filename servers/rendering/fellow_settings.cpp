@@ -490,6 +490,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/cpu/prefetch", false);
 	GLOBAL_DEF("rendering/fellow/cpu/batched_shadow_lists", true);
 	GLOBAL_DEF("rendering/fellow/cpu/shared_shadow_instance_buffer", true);
+	GLOBAL_DEF("rendering/fellow/cpu/shared_pass_instance_buffer", true); // decision 0511: the particle colliders' heightfields and SDFGI's regions go on in the frame's secondary list and its mapping, as the shadow cycles (0507)
 	GLOBAL_DEF("rendering/fellow/cpu/compact_shadow_instances", true);
 	GLOBAL_DEF("rendering/fellow/cpu/verify", false);
 	GLOBAL_DEF("rendering/fellow/cpu/debug_instance_scratch", false);
@@ -1060,6 +1061,7 @@ Dictionary Fellow::get_stats_dictionary() {
 	d["cpu_shadow_batch_passes"] = s.cpu_shadow_batch_passes.get();
 	d["cpu_shadow_batch_fallbacks"] = s.cpu_shadow_batch_fallbacks.get();
 	d["cpu_shadow_cycles_appended"] = s.cpu_shadow_cycles_appended.get();
+	d["cpu_passes_appended"] = s.cpu_passes_appended.get(); // decision 0511
 	d["cpu_verify_checks"] = s.cpu_verify_checks.get();
 	d["cpu_verify_mismatches"] = s.cpu_verify_mismatches.get();
 	d["cpu_loops"] = s.cpu_loops.get();
