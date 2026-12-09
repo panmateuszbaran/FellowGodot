@@ -239,21 +239,28 @@
    ]
   },
   "mobile": {
-   "comment": "Decision 0521: the Mobile renderer — the wind's plants bending, swaying, pushed aside and trampled as on Forward+ (no motion vectors, no sheen).",
+   "comment": "Decision 0521: the Mobile renderer — the wind's plants bending, swaying, pushed aside and trampled as on Forward+. Milestone 371 (decision 0528): the shared scene code's other features too (lights, materials, the water, a sun's light function), in full precision (lavapipe's half precision loses the sun in some materials: decision 0524).",
    "settings": {
-    "rendering/renderer/rendering_method": "mobile"
+    "rendering/renderer/rendering_method": "mobile",
+    "rendering/fellow/debug/mobile_full_precision": true
    },
    "scenes": [
-    "meadow"
+    "meadow",
+    "lights",
+    "materials",
+    "water",
+    "light_function"
    ]
   },
   "compatibility": {
-   "comment": "Decision 0522: the Compatibility renderer (OpenGL, llvmpipe under xvfb) — the wind's plants bending, swaying and pushed aside by the same code (no trampling, no sheen).",
+   "comment": "Decision 0522: the Compatibility renderer (OpenGL, llvmpipe under xvfb) — the wind's plants bending, swaying, pushed aside and (decision 0525) trampled by the same code; milestone 371 (decision 0528): lights and materials too.",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility"
    },
    "scenes": [
-    "meadow"
+    "meadow",
+    "lights",
+    "materials"
    ]
   }
  },

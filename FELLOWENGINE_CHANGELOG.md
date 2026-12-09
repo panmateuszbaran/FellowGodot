@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 371 — Mobile's and Compatibility's goldens (2026-12-09)
+
+- Decision 0528 (tools): the regression suite's `mobile` group (now in full precision) renders `lights`, `materials`,
+  `water` and `light_function` beside the meadow, `compatibility` `lights` and `materials`: exact checks of the shared
+  scene code on the other renderers (+49 s). The editor check after milestones 364-370: one error, the audio driver's,
+  as before.
+
 ## Milestone 370 — a game's play steps on several renderers (2026-12-09)
 
 - Decision 0527 (tools): `fellow_agent.py play --renderers forward_plus,mobile,gl_compatibility` — the same steps once
