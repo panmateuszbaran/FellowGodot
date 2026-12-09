@@ -87,7 +87,7 @@ python $T play --project games/swietliki --steps games/swietliki/tests/play.json
 ## The prototyping kit (milestone 342: `proto/`)
 
 Decision records: `docs/decisions/0499-prototyping-kit.md`, `0502-kit-views-and-enemies.md` (milestone 345),
-`0503-kit-navigation.md` (346), `0504-kit-sound-and-weight.md` (347), `0506-kit-2d.md` (349), `0512-kit-crowds-and-boulders.md` (355), `0513-kit-avoidance.md` (356), `0515-foliage-pushers.md` (358), `0517-kit-cars.md` (360), `0518-kit-stagger.md` (361). GDScript a game written from code builds on, so that its
+`0503-kit-navigation.md` (346), `0504-kit-sound-and-weight.md` (347), `0506-kit-2d.md` (349), `0512-kit-crowds-and-boulders.md` (355), `0513-kit-avoidance.md` (356), `0515-foliage-pushers.md` (358), `0517-kit-cars.md` (360), `0518-kit-stagger.md` (361), `0519-kit-rivals.md` (362). GDScript a game written from code builds on, so that its
 script is its world and its rules: `init --proto --project P` copies it into the project's `res://proto/` (a copy: a
 game keeps working as the kit changes; `--force` updates it).
 
@@ -101,7 +101,7 @@ game keeps working as the kit changes; `--force` updates it).
 | `proto/walker.gd` | `P2.Walker`: an enemy walking to and fro, turning at walls and ledges; `meet(player)` is "stomp" (it is squashed) or "hurt" |
 | `proto/sfx.gd` | `Sfx.make("coin")`: sound effects synthesized from code into an AudioStreamWAV (coin, jump, hit, explosion, blip, powerup, laser, alarm, step, win, lose, or a spec: wave, pitch slide, notes, vibrato, low-pass, envelope), cached |
 | `proto/follow_camera.gd` | `P.FollowCamera`: behind and above its target, turned with Q / E, pulled in front of walls, hills and tree crowns (a sphere cast); `.top_down()`: from high above with a narrow view, over the walls; `chase`: it swings round behind the target's back (a car) |
-| `proto/car.gd` | the script `P.car()` puts on its FellowVehicle3D: move_forward the throttle, move_back the brake (held at a standstill: reverse), move_left / move_right the steering, jump the handbrake; braked outside play; `place(pos, yaw)`, `speed_kmh()`, `upright()`, `heading()` |
+| `proto/car.gd` | the script `P.car()` puts on its FellowVehicle3D: move_forward the throttle, move_back the brake (held at a standstill: reverse), move_left / move_right the steering, jump the handbrake; braked outside play; `place(pos, yaw)`, `speed_kmh()`, `upright()`, `heading()`; milestone 362: a `route` (a `P.path()`'s frames) for `progress()` and `laps`, and with `autopilot` it drives itself along it (`lane`, `grip`, `top_speed`, `look_ahead`): opponents, traffic |
 | `proto/first_person_camera.gd` | `P.FirstPersonCamera`: at its target's eyes, the mouse (captured in play) and the right stick; the character walks the way it looks; the target's own looks hidden from it only |
 | `proto/enemy.gd` | `P.Enemy`: wanders round its home, chases a controllable target it sees (a ray to it) within `sight`, gives up past `give_up` or `leash`, goes home; round walls on the world's navigation mesh (`P.navigation(parent)` bakes it from the solid world, milestone 346); `touches(body)` for the game's `hit()`; signals `spotted`, `lost`; a `weight` (70 kg, milestone 355): with FellowEngine's body a boulder knocks it and the player shoves it — `sight = 0` and no target makes a passer-by for a crowd; `avoidance` (milestone 356): it steps aside from the others that avoid and from a character with `avoided`, before they touch (NavigationServer3D's agents); a push tilts its looks (`stagger`, milestone 361) |
 | `proto/lean.gd` | the stagger of the character's and enemies' looks: each push FellowEngine's `pushed` signal tells of tilts `visual` about the feet the way it went, sprung back upright; `lean.degrees()`, `lean.most` |
@@ -130,9 +130,9 @@ func _setup() -> void:
 the top-down, follow and first-person views, crates to push, a dais to step up on, sounds); `proto_square/` a crowded
 market square (milestones 355-356, 153 lines: eighteen passers-by who step aside and are shoved when they do not,
 boulders rolling down a ramp that knock whoever they meet — a hard knock a heart, from the player's `pushed` signal —
-eight coins, three hearts); `proto_racing/` a car round a track (milestone 360, 109 lines: `P.car()` — FellowEngine's
+eight coins, three hearts); `proto_racing/` a car round a track (milestones 360-362, 146 lines: `P.car()` — FellowEngine's
 vehicle driven by the movement actions — on a road from `P.path()` and `P.road()`, tyre walls, six gates in turn, three
-laps against the clock, a camera that chases behind it); `proto_platformer/` a 2D one (107 lines: a level drawn as 15 rows of text, coins, two
+laps against three rivals that drive themselves, the player's place, a camera that chases behind it); `proto_platformer/` a 2D one (107 lines: a level drawn as 15 rows of text, coins, two
 walkers to stomp, spikes, water, a pit, a flag); `games/swietliki` was rewritten on it (914 lines by hand → 302, with
 pause and a gamepad besides). A preload, not a `class_name`: a project never opened in the editor has no global class
 cache.

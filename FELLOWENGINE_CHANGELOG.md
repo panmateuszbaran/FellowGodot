@@ -9,6 +9,12 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 362 — the kit's cars drive themselves (2026-12-09)
+
+- Decision 0519 (tools): `car.gd`'s `route` (`progress()`, `laps`) and `autopilot` (aim 12 m on, `lane` right of the
+  middle, the speed the bend ahead allows at `grip` up to `top_speed`). The racing example races three rivals: a lap
+  each in 30.2-32.5 s, three laps in 85.7-93.7 s; the player's place shown.
+
 ## Milestone 361 — the kit's people stagger (2026-12-09)
 
 - Decision 0518 (tools): `lean.gd` — each push FellowEngine's `pushed` signal tells of tilts the kit's character's and

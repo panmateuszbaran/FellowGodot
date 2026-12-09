@@ -60,7 +60,8 @@ Read the head of `proto/proto.gd` for the builders and `proto/game.gd` for the h
 passer-by, shoved aside — `proto_square/`; with `avoidance` a crowd steps aside, from the player too if `player.avoided`).
 `P.grass(self, transforms)` is grass that sways in a FellowWind3D and parts round the characters, enemies and balls.
 `P.car(self, position, color)` is a car (FellowEngine's vehicle) driven by the same actions — set it as `player`, and a
-`P.FollowCamera` with `chase = true`; `P.path(points)` and `P.road(self, frames)` lay a road (`proto_racing/`).
+`P.FollowCamera` with `chase = true`; `P.path(points)` and `P.road(self, frames)` lay a road (`proto_racing/`); a car with
+`route = frames` and `autopilot = true` drives itself along it (rivals, traffic), `progress()` how far round.
 A 2D game: the scene's root a Node2D, the same `game.gd`, and `const P2 = preload("res://proto/proto2d.gd")` — a level
 from text rows (`P2.level(self, ["  o  ", "P ===", "#####"])`), `P2.Platformer`, `P2.Walker`, `P2.camera()`; see
 `proto/proto2d.gd`'s head. The actions are
