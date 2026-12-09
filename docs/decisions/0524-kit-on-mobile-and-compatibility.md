@@ -70,6 +70,7 @@ KEEP.
 ## Not done
 
 * Compatibility's remaining brightness (its direct light alone is about a quarter brighter than Forward+'s on these
-  scenes: a renderer difference, not the kit's).
+  scenes: a renderer difference, not the kit's — Forward+ with FellowEngine off draws the racing and square examples as
+  bright as with it on, 95 and 116 against 94 and 117, so the difference is stock's renderers').
 * The half-precision finding on a real GPU (the RTX's Mobile renderer; a phone).
 * The web export itself (Emscripten).

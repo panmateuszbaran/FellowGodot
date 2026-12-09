@@ -25,7 +25,7 @@ on lavapipe, llvmpipe and the CPU; there was no RTX session.
 | area | m355 | now | why |
 |---|---|---|---|
 | vegetation near the camera | not worked on | **small-medium** | plants part round what moves through them and lie trampled behind it, sway in gusts with a sheen — on all three renderers. Not yet: the cost on the RTX (Wind Lab's pushers) or a phone; the terrain's grass blades bend only on Forward+ (FellowStrands are compute) |
-| the three renderers alike | (not scored) | **medium** | the wind, pushers, trampling and sheen are the same everywhere. But Compatibility draws 23-31 % brighter than Forward+ in the kit's scenes (its direct light; stock's renderer difference, not measured against stock). On lavapipe Mobile's half-precision shaders lose the sun in some materials; the diagnostic `debug/mobile_full_precision` turns that off. It is unknown whether a GPU does the same. |
+| the three renderers alike | (not scored) | **medium** | the wind, pushers, trampling and sheen are the same everywhere. But Compatibility draws 23-31 % brighter than Forward+ in the kit's scenes (its direct light; Forward+ with FellowEngine off is as bright as with it on, so the difference is between stock's renderers). On lavapipe Mobile's half-precision shaders lose the sun in some materials; the diagnostic `debug/mobile_full_precision` turns that off. It is unknown whether a GPU does the same. |
 | tools for agents and prototyping | medium | **small-medium** | the kit's games play on the web's renderer and phones' (checked drawn); cars, crowds, people who stagger. Not yet: a web export to share (Emscripten not available here) |
 | a player's first start | medium-large | medium-large | not worked on (it needs the RTX) |
 | characters | medium | medium | `pushed` and the stagger give them weight; hair and textures as before |
@@ -51,6 +51,6 @@ on lavapipe, llvmpipe and the CPU; there was no RTX session.
 
 1. On the RTX: the first start on a fresh driver (m355's next, still open); Mobile's half precision (does the sun go
    missing?); the pushers' and trampling's cost (Wind Lab `--wind_pushers`).
-2. In the cloud: why Compatibility is brighter (a stock comparison needs a stock build); the terrain's grass blades on
-   Mobile; MultiMesh culling by the wind's reach on Mobile and Compatibility.
+2. In the cloud: the terrain's grass blades on Mobile (FellowStrands: a compute rasterizer over Forward+'s buffers, a
+   port of its own); MultiMesh culling by the wind's reach on Mobile and Compatibility.
 3. Areas not worked on since m293: groomed hair, the look of many shadowed lights.
