@@ -16,6 +16,7 @@ var sparks: GPUParticles3D
 var info: Label
 var life: Label
 var sfx := {}
+var blips := 0 # the view switches' sounds played (for a play step: `playing` ends with the sound)
 var crates: Array = []
 
 
@@ -106,6 +107,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		view = (view + 1) % views.size()
 		use_camera(views[view])
 		sfx.blip.play()
+		blips += 1
 
 
 func _play(dt: float) -> void:

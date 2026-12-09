@@ -21,7 +21,7 @@
  {"assert": "(scene.player.position - scene.get_meta('from')).normalized().dot(Vector3(-sin(scene.camera.yaw), 0, -cos(scene.camera.yaw))) > 0.95 and (scene.player.position - scene.get_meta('from')).length() > 1.5"},
  {"shot": "4_eyes"},
  {"key": "V"},
- {"assert": "scene.camera == scene.views[0] and scene.sfx.blip.playing and scene.sfx.blip.stream.get_length() > 0.05"},
+ {"assert": "scene.camera == scene.views[0] and scene.blips == 3 and scene.sfx.blip.stream.get_length() > 0.05"},
  {"eval": "scene.player.place(Vector3(-1.5, 0.1, -8.0))\nscene.camera.yaw = PI / 2"},
  {"key": "W", "hold": 1.0},
  {"assert": "scene.player.position.y > 0.2 and scene.player.position.x < -3.5 and scene.player.is_on_floor()"},

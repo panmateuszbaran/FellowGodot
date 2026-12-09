@@ -3226,6 +3226,9 @@
 		<member name="rendering/fellow/debug/late_fence_report_s" type="float" setter="" getter="" default="2.0">
 			Diagnostics: a frame's fence the GPU has not signalled after this many seconds is reported once it is late, and then waited for as before: the frame slots, the present and submit thread's jobs, the transfer workers, the Vulkan driver's swap chain semaphores and, with [code]debug/sync_log[/code], the submission that signals the fence, what that submission waits on and where each of those signals came from. The first four late fences in a run; FellowEngine's statistics count them all ([code]late_fences[/code]). 0: no report. Changes no frame. Decision 0270.
 		</member>
+		<member name="rendering/fellow/debug/mobile_full_precision" type="bool" setter="" getter="" default="false">
+			Testing (read at start-up): the Mobile renderer's scene shaders in full precision even where the device has half-precision arithmetic (stock picks the half-precision variants then). On lavapipe the half-precision variants lose the sun's light in materials with Burley diffuse, GGX specular and the sky's ambient light together (the surface lit by the ambient light alone); the full-precision ones match Forward+. Whether a GPU's half precision does the same is not known. For checking the Mobile renderer on lavapipe. Decision 0524.
+		</member>
 		<member name="rendering/fellow/debug/multimesh_stats" type="bool" setter="" getter="" default="false">
 			Diagnostics: MultiMesh culling's instance counts read back (a readback per frame).
 		</member>

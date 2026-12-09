@@ -411,6 +411,9 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/debug/occlusion_stats", false);
 	GLOBAL_DEF("rendering/fellow/debug/wait_pipelines", false); // milestone 136
 	GLOBAL_DEF("rendering/fellow/debug/cloud_shadow_same_frame", false); // milestone 142: decision 0133's single map (diagnostics)
+	// Milestone 367 (decision 0524): the Mobile renderer's scene shaders in full precision where the device has half
+	// (lavapipe's half-precision variants drop the sun's light in some materials). Start-up.
+	GLOBAL_DEF_RST("rendering/fellow/debug/mobile_full_precision", false);
 	// Decision 0270: a frame's fence not signalled within this many seconds is reported (what its submission waits on,
 	// the present thread's and transfer workers' state, the Vulkan driver's record of the queue operations) and then waited
 	// for as before (0: no report). The Vulkan driver's record of every queue operation, each semaphore wait matched with

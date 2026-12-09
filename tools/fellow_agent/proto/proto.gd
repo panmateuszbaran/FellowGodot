@@ -149,7 +149,7 @@ static func _event(spec: String) -> InputEvent:
 
 ## A WorldEnvironment for a preset — "day" (a high sun, blue sky), "dusk" (a low warm sun), "night" (a moon, stars,
 ## blue fog) or "studio" (a grey background and a sun, for looking at things) — with SDFGI, SSAO and glow as the preset
-## wants them. Its light is the child "Sun" (a DirectionalLight3D with shadows): `env.get_node("Sun")`, its
+## wants them (on Mobile and Compatibility, which have no SDFGI, a dim fill of the sky's colour instead: milestone 367). Its light is the child "Sun" (a DirectionalLight3D with shadows): `env.get_node("Sun")`, its
 ## Environment `env.environment`.
 static func environment(parent: Node, preset := "day") -> WorldEnvironment:
 	var env := Environment.new()
@@ -237,6 +237,17 @@ static func environment(parent: Node, preset := "day") -> WorldEnvironment:
 			env.tonemap_exposure = 0.95
 			sun.light_color = Color(1.0, 0.96, 0.9)
 			sun.light_energy = 1.3
+	# Milestone 367: the presets with SDFGI take their ambient light from it on Forward+. Mobile and Compatibility (the
+	# web's renderer) have none, and the whole sky lit every surface unoccluded (Compatibility's examples washed out):
+	# there a dim fill of the sky's horizon colour instead.
+	if env.sdfgi_enabled and env.ambient_light_source != Environment.AMBIENT_SOURCE_COLOR \
+			and RenderingServer.get_current_rendering_method() != "forward_plus":
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		var horizon := Color(0.68, 0.78, 0.88)
+		if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
+			horizon = (env.sky.sky_material as ProceduralSkyMaterial).sky_horizon_color
+		env.ambient_light_color = horizon
+		env.ambient_light_energy = 0.25
 	sun.rotation_degrees = Vector3(-elevation, azimuth, 0.0)
 	var we := _world_environment(env, sun)
 	parent.add_child(we)

@@ -582,7 +582,8 @@ void SceneShaderForwardMobile::init(const String p_defines) {
 	RendererRD::MaterialStorage *material_storage = RendererRD::MaterialStorage::get_singleton();
 
 	// Store whether the shader will prefer using the FP16 variant.
-	use_fp16 = RD::get_singleton()->has_feature(RD::SUPPORTS_HALF_FLOAT);
+	// (FellowEngine, milestone 367: rendering/fellow/debug/mobile_full_precision, a check's switch — decision 0524)
+	use_fp16 = RD::get_singleton()->has_feature(RD::SUPPORTS_HALF_FLOAT) && !GLOBAL_GET("rendering/fellow/debug/mobile_full_precision");
 
 	emulate_point_size = !RD::get_singleton()->has_feature(RD::SUPPORTS_POINT_SIZE);
 

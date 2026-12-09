@@ -760,7 +760,12 @@ RID RenderForwardMobile::_setup_render_pass_uniform_set(RenderListType p_render_
 			fellow_weather_default_ubo = RD::get_singleton()->uniform_buffer_create(sizeof(none), Span<uint8_t>((uint8_t *)&none, sizeof(none)));
 		}
 		const bool active = weather && weather->is_active();
-		RD::Uniform u_ubo(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 26, active ? weather->get_uniform_buffer() : fellow_weather_default_ubo);
+		// (milestone 367: the block written at the scene's start, _render_scene(): writing it here, as the alpha pass's
+		// set is made inside the opaque pass's draw list, was "Updating buffers is forbidden during creation of a draw list")
+		if (active && fellow_weather_frame_ubo.is_null()) {
+			fellow_weather_frame_ubo = weather->get_uniform_buffer();
+		}
+		RD::Uniform u_ubo(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 26, active ? fellow_weather_frame_ubo : fellow_weather_default_ubo);
 		uniforms.push_back(u_ubo);
 		const RID gusts = active ? weather->get_gust_texture() : RID();
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 27, gusts.is_valid() ? gusts : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE)));
@@ -890,6 +895,13 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	bool is_reflection_probe = p_render_data->reflection_probe.is_valid();
 
 	RENDER_TIMESTAMP("Prepare 3D Scene");
+
+	// FellowEngine (milestone 367): the weather's block for the wind's plants written now, before any draw list.
+	if (RendererRD::FellowWeather *weather = RendererRD::FellowWeather::get_singleton_if_exists()) {
+		if (weather->is_active()) {
+			fellow_weather_frame_ubo = weather->get_uniform_buffer();
+		}
+	}
 
 	_update_vrs(rb);
 

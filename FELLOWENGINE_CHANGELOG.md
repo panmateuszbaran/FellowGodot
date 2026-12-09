@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 367 — the prototyping kit on Mobile and Compatibility (2026-12-09)
+
+- Decision 0524: the kit's five examples played drawn on Compatibility (a web export's renderer) and Mobile — all pass.
+  `P.environment()` lights the SDFGI presets with a dim fill of the sky's colour where there is no SDFGI (Compatibility
+  washed out: 5-7 % darker, its blue cast gone; Mobile within 4 % of Forward+). A fix to 0521: Mobile wrote the
+  weather's block inside a draw list ("Updating buffers is forbidden during creation of a draw list", three examples).
+  `rendering/fellow/debug/mobile_full_precision`: on lavapipe Mobile's half-precision shaders lose the sun in Burley +
+  GGX + sky-lit materials. The arena's sound assert independent of wall time.
+
 ## Milestone 366 — the wind's sheen on Mobile and Compatibility (2026-12-09)
 
 - Decision 0523: `wind_sheen` lightens bent plants on Mobile (a varying at the free location 10) and Compatibility as

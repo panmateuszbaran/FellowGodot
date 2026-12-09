@@ -1633,6 +1633,11 @@ data, a project's scenes and scripts checked, frame times measured, two renders 
 printed, an `AGENTS.md` written for a game project. No engine setting; `AGENTS.md` at the root for agents working on
 the engine. Decision 0152; `tools/fellow_agent/README.md`.
 
+For checking the Mobile renderer on lavapipe: `rendering/fellow/debug/mobile_full_precision` (milestone 367, decision
+0524, off, start-up) — its scene shaders in full precision where the device has half precision. lavapipe's
+half-precision variants lose the sun's light in materials with Burley diffuse, GGX specular and the sky's ambient light
+together; the full-precision ones match Forward+'s look. Whether a GPU's half precision does the same is not known.
+
 ## Terrain (milestone 57)
 
 A `FellowTerrain3D` node (module `fellow_world`) draws `heightmap` (an `Image` of heights in metres, `FORMAT_RF`, one

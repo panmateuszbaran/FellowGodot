@@ -78,6 +78,8 @@ from text rows (`P2.level(self, ["  o  ", "P ===", "#####"])`), `P2.Platformer`,
    fixed frame rate and are the same every run on the same machine and build).
 4. For performance, `run` and read `frame_ms` (p50, p95, p99) and `gpu_ms_mean`; when the GPU is the limit, `run
    --passes` lists its render passes longest first (`gpu_passes`: milliseconds a frame, share of the frame).
+5. For a game meant for the web or phones, `play` it with `--renderer gl_compatibility` (the web's renderer) or
+   `--renderer mobile` too and look at its screenshots: no SDFGI, SSAO, SSR or volumetric fog there.
 
 ## Conventions
 
