@@ -66,6 +66,7 @@ func _setup() -> void:
 		v.speed = rng.randf_range(0.8, 1.4)
 		v.wander_radius = 5.0
 		v.rest = Vector2(0.5, 3.0)
+		v.avoidance = true # passers-by step aside from each other and from the player (milestone 356)
 		P.figure(v.visual, colors[i % colors.size()], Color(0.9, 0.75, 0.6), i % 3 == 0, rng.randf_range(1.6, 1.85))
 		add_child(v)
 		v.rng.seed = 100 + i
@@ -74,6 +75,7 @@ func _setup() -> void:
 		boulders.append([P.ball(self, Vector3(i * 3.0, -20, 0), 0.75, 300.0), 0.0])
 	var pl := P.Character.new()
 	P.figure(pl.visual, Color(0.25, 0.45, 0.8))
+	pl.avoided = true
 	add_child(pl)
 	pl.jumped.connect(sfx.jump.play)
 	player = pl

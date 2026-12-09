@@ -14,7 +14,8 @@ extends CharacterBody3D
 ## It walks with move_and_slide() (on the world's layer). With a navigation mesh in its world (P.navigation(), milestone
 ## 346) it follows a path round walls to where it goes; without one, straight, and walls stop it. Stuck for a second
 ## either way, it picks another way. With FellowEngine's bodies it has a `weight` (milestone 355): a boulder knocks it,
-## the kit's character shoves it. `sight = 0` and no target: a passer-by in a crowd.
+## the kit's character shoves it. `sight = 0` and no target: a passer-by in a crowd; with `avoidance` (milestone 356)
+## it steps aside from the others that avoid, before they touch (NavigationServer3D's agents on its world's map).
 
 signal spotted ## began chasing the target
 signal lost ## stopped chasing (out of sight, too far, or the target no longer controllable)
@@ -34,6 +35,11 @@ signal lost ## stopped chasing (out of sight, too far, or the target no longer c
 @export var use_navigation := true ## follow the world's navigation mesh when there is one
 @export var step_height := 0.3 ## m: steps it walks up and down (FellowEngine's floor_step_height)
 @export var weight := 70.0 ## kg: what a rolling boulder or a character walking into it has to move (rigid_pushed_mass; 0: a wall)
+@export var avoidance := false: ## steps aside from the others that avoid (and the kit's character with `avoided`), as a crowd does
+	set(v):
+		avoidance = v
+		if is_inside_tree():
+			_agent_update()
 
 var target: Node3D ## what it chases
 var visual: Node3D ## its looks, turned the way it moves ("Visual")
@@ -49,6 +55,10 @@ var _path := PackedVector3Array()
 var _path_index := 0
 var _path_goal := Vector3.INF
 var _repath := 0.0
+var _agent := RID() # milestone 356: its NavigationServer3D avoidance agent while `avoidance` is on
+var _safe := Vector3.ZERO
+var _safe_tick := -10
+var _tick := 0
 
 
 func _init(radius := 0.45, height := 1.2) -> void:
@@ -71,6 +81,36 @@ func _ready() -> void:
 	for p in [["floor_step_height", step_height], ["rigid_pushed_mass", weight]]:
 		if p[0] in self:
 			set(p[0], p[1])
+	_agent_update()
+
+
+func _exit_tree() -> void:
+	if _agent.is_valid():
+		NavigationServer3D.free_rid(_agent)
+		_agent = RID()
+
+
+# Milestone 356: an avoidance agent of the world's navigation map (RVO on the ground plane): the velocity it wants each
+# tick in, the velocity that keeps clear of the others out (the next tick's).
+func _agent_update() -> void:
+	if avoidance and not _agent.is_valid():
+		var cap := (get_child(0) as CollisionShape3D).shape as CapsuleShape3D
+		_agent = NavigationServer3D.agent_create()
+		NavigationServer3D.agent_set_map(_agent, get_world_3d().navigation_map)
+		NavigationServer3D.agent_set_radius(_agent, cap.radius + 0.12)
+		NavigationServer3D.agent_set_max_speed(_agent, maxf(speed, chase_speed))
+		NavigationServer3D.agent_set_neighbor_distance(_agent, 3.0)
+		NavigationServer3D.agent_set_max_neighbors(_agent, 10)
+		NavigationServer3D.agent_set_time_horizon_agents(_agent, 1.2)
+		NavigationServer3D.agent_set_avoidance_priority(_agent, 0.5)
+		NavigationServer3D.agent_set_position(_agent, global_position)
+		NavigationServer3D.agent_set_avoidance_callback(_agent, func(v: Vector3):
+			_safe = v
+			_safe_tick = _tick)
+		NavigationServer3D.agent_set_avoidance_enabled(_agent, true)
+	elif not avoidance and _agent.is_valid():
+		NavigationServer3D.free_rid(_agent)
+		_agent = RID()
 
 
 ## Puts it at `pos` (its feet), still, wandering round it.
@@ -195,6 +235,14 @@ func _physics_process(dt: float) -> void:
 		d.y = 0.0
 		want = d.normalized() * v if d.length() > 0.01 else Vector3.ZERO
 		facing = atan2(want.x, want.z) if want.length() > 0.0 else facing
+	_tick += 1
+	if _agent.is_valid():
+		# The velocity the avoidance worked out from last tick's (a tick late), then this tick's wish for the next.
+		var wanted := want
+		if _tick - _safe_tick <= 2 and (want.length() > 0.05 or _safe.length() > 0.05):
+			want = Vector3(_safe.x, 0.0, _safe.z)
+		NavigationServer3D.agent_set_position(_agent, global_position)
+		NavigationServer3D.agent_set_velocity(_agent, wanted)
 	velocity.x = lerpf(velocity.x, want.x, minf(1.0, 10.0 * dt))
 	velocity.z = lerpf(velocity.z, want.z, minf(1.0, 10.0 * dt))
 	velocity.y = 0.0 if is_on_floor() else velocity.y - gravity * dt

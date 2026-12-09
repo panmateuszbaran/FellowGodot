@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 356 — the kit's crowds step aside (2026-12-09)
+
+- Decision 0513 (tools): `P.Enemy.avoidance` — an avoidance agent of its world's navigation map (NavigationServer3D's
+  RVO), the velocity it wants in, the one that keeps clear out a tick later; off by default (a guard does not step
+  aside from its prey) — and `P.Character.avoided` (the crowd yields to the player). The square's passers-by avoid:
+  touching pairs 0.10-0.13 per sample → 0, the player walked through the crowd touching none; its play steps 34, the
+  selftest 62 of 62.
+
 ## Milestone 355 — the kit's crowds and boulders (2026-12-09)
 
 - Decision 0512 (tools): the prototyping kit uses decisions 0509-0510 — `P.ball()` a rigid ball (a boulder),

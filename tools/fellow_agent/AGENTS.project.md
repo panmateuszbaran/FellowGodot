@@ -57,7 +57,7 @@ Read the head of `proto/proto.gd` for the builders and `proto/game.gd` for the h
 `use_camera(c)` switches) and `hud` in `_setup()`; `P.Enemy` wanders and chases a target it sees (round walls after
 `P.navigation(self)`); `P.sound(self, "coin")` is a sound made from code (no files), `P.crate()` a box to push, `P.ball()` a boulder to roll
 (with FellowEngine it knocks the player and enemies, who have a `weight`; an enemy with `sight = 0` and no target is a
-passer-by, shoved aside — `proto_square/`).
+passer-by, shoved aside — `proto_square/`; with `avoidance` a crowd steps aside, from the player too if `player.avoided`).
 A 2D game: the scene's root a Node2D, the same `game.gd`, and `const P2 = preload("res://proto/proto2d.gd")` — a level
 from text rows (`P2.level(self, ["  o  ", "P ===", "#####"])`), `P2.Platformer`, `P2.Walker`, `P2.camera()`; see
 `proto/proto2d.gd`'s head. The actions are

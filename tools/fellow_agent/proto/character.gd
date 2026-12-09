@@ -36,6 +36,12 @@ var speed_scale := 1.0 ## the game's slowing (water, mud) or haste
 var invulnerable := 0.0 ## seconds left after hit(): `visual` blinks, hit() does nothing
 var facing := 0.0 ## the way it last moved (a yaw: atan2(x, z))
 var moving := Vector2.ZERO ## the input this frame (x right, y forward), for the game's animation
+var avoided := false: ## the kit's enemies with `avoidance` (a crowd) step aside from it (milestone 356); its own way unchanged
+	set(v):
+		avoided = v
+		if is_inside_tree():
+			_agent_update()
+var _agent := RID()
 
 
 func _init(radius := 0.38, height := 1.75) -> void:
@@ -59,6 +65,29 @@ func _ready() -> void:
 			["rigid_pushed_mass", weight]]:
 		if p[0] in self:
 			set(p[0], p[1])
+	_agent_update()
+
+
+func _exit_tree() -> void:
+	if _agent.is_valid():
+		NavigationServer3D.free_rid(_agent)
+		_agent = RID()
+
+
+# Milestone 356: an avoidance agent the crowd yields to (the highest priority: it is not turned aside itself).
+func _agent_update() -> void:
+	if avoided and not _agent.is_valid():
+		var cap := (get_child(0) as CollisionShape3D).shape as CapsuleShape3D
+		_agent = NavigationServer3D.agent_create()
+		NavigationServer3D.agent_set_map(_agent, get_world_3d().navigation_map)
+		NavigationServer3D.agent_set_radius(_agent, cap.radius + 0.12)
+		NavigationServer3D.agent_set_max_speed(_agent, sprint_speed)
+		NavigationServer3D.agent_set_avoidance_priority(_agent, 1.0)
+		NavigationServer3D.agent_set_position(_agent, global_position)
+		NavigationServer3D.agent_set_avoidance_enabled(_agent, true)
+	elif not avoided and _agent.is_valid():
+		NavigationServer3D.free_rid(_agent)
+		_agent = RID()
 
 
 ## Puts it at `pos` (its feet), still.
@@ -118,6 +147,9 @@ func _physics_process(dt: float) -> void:
 	else:
 		velocity.y -= gravity * dt
 	move_and_slide()
+	if _agent.is_valid():
+		NavigationServer3D.agent_set_position(_agent, global_position)
+		NavigationServer3D.agent_set_velocity(_agent, Vector3(velocity.x, 0.0, velocity.z))
 	if is_on_floor() and not was_on_floor and fall > 1.0:
 		landed.emit(fall)
 	invulnerable = maxf(0.0, invulnerable - dt)
