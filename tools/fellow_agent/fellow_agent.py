@@ -252,6 +252,43 @@ def write_png(path, w, h, rgb):
                 + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
 
 
+def contact_sheet(path, rows, labels, tw=320, th=180):
+    """Milestone 370: PNGs side by side — rows of paths (None: an empty cell), each scaled to tw x th, a row's label above
+    it (with Pillow, when installed; the standard library's PNG reader and writer otherwise, unlabelled)."""
+    cols = max(len(r) for r in rows) if rows else 1
+    lh = 16
+    w, h = cols * tw, max(1, len(rows)) * (th + lh)
+    try:
+        if os.environ.get("FELLOW_AGENT_PURE"):
+            raise ImportError
+        from PIL import Image, ImageDraw  # noqa: PLC0415
+
+        sheet = Image.new("RGB", (w, h), (255, 255, 255))
+        d = ImageDraw.Draw(sheet)
+        for ri, row in enumerate(rows):
+            for ci, p in enumerate(row):
+                if p and os.path.exists(p):
+                    sheet.paste(Image.open(p).convert("RGB").resize((tw, th)), (ci * tw, ri * (th + lh) + lh))
+            d.text((4, ri * (th + lh) + 2), labels[ri] if ri < len(labels) else "", fill=(0, 0, 0))
+        sheet.save(path)
+        return
+    except ImportError:
+        pass
+    sheet = bytearray(b"\xff" * (w * h * 3))
+    for ri, row in enumerate(rows):
+        for ci, p in enumerate(row):
+            if not p or not os.path.exists(p):
+                continue
+            pw, ph, px = read_png(p)
+            for y in range(th):
+                sy = y * ph // th
+                dst = ((ri * (th + lh) + lh + y) * w + ci * tw) * 3
+                for x in range(tw):
+                    src = (sy * pw + x * pw // tw) * 3
+                    sheet[dst + x * 3:dst + x * 3 + 3] = px[src:src + 3]
+    write_png(path, w, h, sheet)
+
+
 def compare_fast(a):
     # With Pillow and NumPy (when installed) the same numbers, faster ($FELLOW_AGENT_PURE=1: the standard library's).
     if os.environ.get("FELLOW_AGENT_PURE"):
@@ -605,7 +642,7 @@ def main():
     if a.command == "init":
         return cmd_init(a)
     if a.command in ("live", "play"):
-        return fellow_live.run_cli(a, find_godot)
+        return fellow_live.run_cli(a, find_godot, contact_sheet)
     return 2
 
 

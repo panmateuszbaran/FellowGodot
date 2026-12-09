@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 370 — a game's play steps on several renderers (2026-12-09)
+
+- Decision 0527 (tools): `fellow_agent.py play --renderers forward_plus,mobile,gl_compatibility` — the same steps once
+  with each renderer, one report, `renderers_sheet.png` (one row a screenshot, one column a renderer);
+  `--mobile-full-precision` for lavapipe. The racing example on three renderers in 115 s; the selftest 65 of 65.
+  Decision 0525's soak: three minutes of trampling on Compatibility, no error, memory flat.
+
 ## Milestone 369 — FellowEngine's scenes on Mobile and Compatibility (2026-12-09)
 
 - Decision 0526 (tools): `regression.py renderers` — the 43 base scenes drawn with Mobile and Compatibility, their engine

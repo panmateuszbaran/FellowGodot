@@ -312,6 +312,12 @@ def main():
     else:
         expect("play --record without ffmpeg: the frames kept, and said so", v.get("frames", 0) >= 40 and "ffmpeg" in v.get("error", ""), json.dumps(v)[:300])
 
+    # Milestone 370: the same steps on two renderers, their screenshots side by side.
+    rc, d = tool("play", "--project", project, "--scene", "res://scenes/counter.tscn", "--steps", os.path.join(out, "steps.json"),
+                 "--renderers", "forward_plus,gl_compatibility", "--draft", "--size", "320x180", "--quiet", "--out", os.path.join(out, "play_renderers"))
+    expect("play --renderers: the steps pass on Forward+ and Compatibility, the sheet written",
+           rc == 0 and d.get("ok") and d.get("problems") == {"forward_plus": 0, "gl_compatibility": 0} and d.get("sheet") and os.path.exists(d["sheet"]), json.dumps(d)[:300])
+
     failed = [x for x in results if not x["ok"]]
     summary = {"checks": len(results), "failed": len(failed), "failures": failed, "out": out}
     with open(os.path.join(out, "selftest.json"), "w", encoding="utf-8") as f:

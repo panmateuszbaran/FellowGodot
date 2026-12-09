@@ -37,6 +37,10 @@ the same run without trampling (columns where more than five pixels differ by ov
 | 6.0 s | the oldest stretch stood up: 102-291 | 89-292 |
 | 10.0 s | none (identical to the run without) | none |
 
+A soak (`--motion=circle`): eight balls trampling circles through the meadow in a 4 m/s wind for 3 minutes of game
+time at 30 fps, 14 392 stamps pressed in. There were no errors. Objects (1 607) and video memory stayed flat. Process
+memory grew 0.12 MiB from 10 s to 170 s, which is the check's own growing list of frame times.
+
 Without trampling the pictures are identical to milestone 367's build. The regression suite's `meadow` identical on
 the three renderers. The kit's example and square play through on Compatibility (the player tramples). The frame's
 time on llvmpipe with trampling 355 against 341 ms (the stamping and the reads; noise of that order).

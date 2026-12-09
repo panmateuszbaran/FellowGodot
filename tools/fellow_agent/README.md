@@ -19,7 +19,7 @@ python tools/fellow_agent/fellow_agent.py <command> --help
 | `api ClassName` / `api --search text` | the class reference from this repository's XML | Python only |
 | `init --project P [--mcp] [--proto]` | writes `AGENTS.md` into a game project (from `AGENTS.project.md`); `--mcp` also `.mcp.json` for the MCP server; `--proto` the prototyping kit in `res://proto/` (milestone 342, below) | Python only |
 | `live start --project P [--scene S] [--draft] [--headless]`, then `live eval\|key\|action\|click\|type\|wait\|shot\|tree\|get\|set\|call\|resize\|reload\|stop` | a running game an agent drives command by command (milestone 337, below) | a renderer for `shot` |
-| `play --project P --steps steps.json [--draft] [--headless] [--record play.mp4 --fps 30]` | a scene played through a list of steps (keys, waits, evals, asserts, screenshots); a report, exit 1 when an assert fails; `--record`: a video of the play with its sound | a renderer for screenshots; ffmpeg for `--record` |
+| `play --project P --steps steps.json [--draft] [--headless] [--record play.mp4 --fps 30] [--renderers forward_plus,mobile,gl_compatibility [--mobile-full-precision]]` | a scene played through a list of steps (keys, waits, evals, asserts, screenshots); a report, exit 1 when an assert fails; `--record`: a video of the play with its sound; `--renderers` (milestone 370): the steps once with each renderer and `renderers_sheet.png`, the screenshots side by side | a renderer for screenshots; ffmpeg for `--record` |
 
 The engine: `--godot`, `$FELLOW_GODOT`, or the newest `bin/godot.*` (editor builds first). Use an editor build for
 `check` and `run`: release templates do not check scripts' errors. A capture renders at a fixed frame rate (`--fps`,

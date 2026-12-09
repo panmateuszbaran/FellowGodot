@@ -468,14 +468,22 @@ def add_cli(sub, engine_options):
     p.add_argument("--keep", action="store_true", help="leave the game running afterwards (session 'play')")
     p.add_argument("--record", metavar="VIDEO", help="a video of the play (every frame drawn, its sound): an .mp4 with "
                    "ffmpeg (milestone 348); --fps sets its frame rate (30 makes it twice as fast to draw as 60)")
+    p.add_argument("--renderers", help="milestone 370: play once with each of these renderers (forward_plus,mobile,"
+                   "gl_compatibility), each in <out>/<renderer>/, and renderers_sheet.png: the screenshots side by side, "
+                   "one row a shot (Compatibility: the web's renderer)")
+    p.add_argument("--mobile-full-precision", action="store_true", help="Mobile's shaders in full precision "
+                   "(rendering/fellow/debug/mobile_full_precision through a temporary override.cfg): for lavapipe, whose "
+                   "half precision loses the sun in some materials (decision 0524)")
 
 
 def _print(obj):
     print(json.dumps(obj, indent=1, ensure_ascii=False))
 
 
-def run_cli(a, find_godot):
+def run_cli(a, find_godot, contact_sheet=None):
     if a.command == "play":
+        if getattr(a, "renderers", None):
+            return _run_play_renderers(a, find_godot, contact_sheet)
         return _run_play(a, find_godot)
     name = a.name
     try:
@@ -562,6 +570,67 @@ def _cli_request(a):
     if act == "send":
         return json.loads(a.json)
     return {"cmd": act}
+
+
+def _run_play_renderers(a, find_godot, contact_sheet):
+    """Milestone 370: the same steps played with each renderer, and their screenshots side by side."""
+    import contextlib  # noqa: PLC0415
+    import copy  # noqa: PLC0415
+    import io  # noqa: PLC0415
+
+    names = [r.strip() for r in a.renderers.split(",") if r.strip()]
+    bad = [r for r in names if r not in ("forward_plus", "mobile", "gl_compatibility")]
+    if bad or a.headless or a.keep or a.record:
+        _print({"ok": False, "error": f"--renderers: unknown {bad}" if bad else "--renderers plays drawn, each once: not with --headless, --keep or --record"})
+        return 2
+    out_dir = os.path.abspath(a.out) if a.out else tempfile.mkdtemp(prefix="fellow_play_")
+    os.makedirs(out_dir, exist_ok=True)
+    override = os.path.join(os.path.abspath(a.project), "override.cfg")
+    t0 = time.time()
+    reports = {}
+    for r in names:
+        b = copy.copy(a)
+        b.renderer = r
+        b.driver = "opengl3" if r == "gl_compatibility" else (a.driver if a.driver and a.driver != "opengl3" else None)
+        b.out = os.path.join(out_dir, r)
+        wrote = False
+        if r == "mobile" and a.mobile_full_precision:
+            if os.path.exists(override):
+                _print({"ok": False, "error": "--mobile-full-precision: the project has an override.cfg of its own"})
+                return 2
+            with open(override, "w", encoding="utf-8") as f:
+                f.write("[rendering]\n\nfellow/debug/mobile_full_precision=true\n")
+            wrote = True
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf):
+                _run_play(b, find_godot)
+        finally:
+            if wrote:
+                os.remove(override)
+        try:
+            reports[r] = json.loads(buf.getvalue())
+        except ValueError:
+            reports[r] = {"ok": False, "error": buf.getvalue()[-500:]}
+    # One row a shot (by its step's name), one column a renderer.
+    shots = []
+    for r in names:
+        for p in reports[r].get("shots", []):
+            n = os.path.basename(p)
+            if n not in shots:
+                shots.append(n)
+    sheet = None
+    if contact_sheet and shots:
+        sheet = os.path.join(out_dir, "renderers_sheet.png")
+        contact_sheet(sheet, [[os.path.join(out_dir, r, n) for r in names] for n in shots], [f"{n}: " + " | ".join(names) for n in shots])
+    summary = {"command": "play", "ok": all(reports[r].get("ok") for r in names), "renderers": names,
+               "problems": {r: reports[r].get("problems", reports[r].get("error")) for r in names},
+               "failed_steps": {r: [s for s in reports[r].get("steps", []) if not s.get("ok", True) or s.get("errors")] for r in names},
+               "sheet": sheet, "out": out_dir, "seconds": round(time.time() - t0, 2)}
+    with open(os.path.join(out_dir, "report.json"), "w", encoding="utf-8") as f:
+        json.dump(summary, f, indent=1, ensure_ascii=False)
+    _print(summary)
+    return 0 if summary["ok"] else 1
 
 
 def _run_play(a, find_godot):
