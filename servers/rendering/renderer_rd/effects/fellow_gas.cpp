@@ -213,6 +213,9 @@ FellowGas::~FellowGas() {
 		}
 	}
 	render_shader.version_free(render_version);
+	if (composite_ready) {
+		composite_shader.version_free(composite_version); // (its pipelines with it)
+	}
 	for (int p = 0; p < 2; p++) {
 		if (sim_ready[p]) {
 			sim_shader[p].version_free(sim_version[p]);
@@ -1294,7 +1297,41 @@ void FellowGas::apply_shadow(RID p_mask, bool p_multiply, RID p_depth) {
 	RD::get_singleton()->draw_command_end_label();
 }
 
-void FellowGas::render(RID p_color, RID p_depth, RID p_trace, RID p_trace_depth) {
+void FellowGas::_ensure_composite() {
+	if (!composite_ready) {
+		Vector<String> modes;
+		modes.push_back("");
+		composite_shader.initialize(modes);
+		composite_version = composite_shader.version_create();
+		composite_ready = true;
+	}
+}
+
+RID FellowGas::_composite_pipeline(RID p_framebuffer) {
+	_ensure_composite();
+	const int64_t format = RD::get_singleton()->framebuffer_get_format(p_framebuffer);
+	if (RID *p = composite_pipelines.getptr(format)) {
+		if (RD::get_singleton()->render_pipeline_is_valid(*p)) {
+			return *p;
+		}
+	}
+	// The colour buffer times the smoke's transmittance (the source's alpha), plus its light; the buffer's alpha kept.
+	RD::PipelineColorBlendState blend;
+	RD::PipelineColorBlendState::Attachment a;
+	a.enable_blend = true;
+	a.src_color_blend_factor = RD::BLEND_FACTOR_ONE;
+	a.dst_color_blend_factor = RD::BLEND_FACTOR_SRC_ALPHA;
+	a.color_blend_op = RD::BLEND_OP_ADD;
+	a.src_alpha_blend_factor = RD::BLEND_FACTOR_ZERO;
+	a.dst_alpha_blend_factor = RD::BLEND_FACTOR_ONE;
+	a.alpha_blend_op = RD::BLEND_OP_ADD;
+	blend.attachments.push_back(a);
+	RID pipeline = RD::get_singleton()->render_pipeline_create(composite_shader.version_get_shader(composite_version, 0), format, RD::INVALID_ID, RD::RENDER_PRIMITIVE_TRIANGLES, RD::PipelineRasterizationState(), RD::PipelineMultisampleState(), RD::PipelineDepthStencilState(), blend, 0);
+	composite_pipelines[format] = pipeline;
+	return pipeline;
+}
+
+void FellowGas::render(RID p_color, RID p_depth, RID p_trace, RID p_trace_depth, RID p_color_framebuffer, float p_luminance_multiplier) {
 	if (!frame_active || frame_rect.size.x <= 0 || frame_rect.size.y <= 0) {
 		return;
 	}
@@ -1361,7 +1398,24 @@ void FellowGas::render(RID p_color, RID p_depth, RID p_trace, RID p_trace_depth)
 	RD::get_singleton()->draw_command_end_label();
 	RENDER_TIMESTAMP("FellowEngine Gas Composite");
 	RD::get_singleton()->draw_command_begin_label("FellowEngine Gas Composite");
-	{
+	if (p_color_framebuffer.is_valid()) {
+		// Milestone 375: drawn into the colour attachment over the traced rectangle (the Mobile renderer).
+		RID pipeline = _composite_pipeline(p_color_framebuffer);
+		RID cshader = composite_shader.version_get_shader(composite_version, 0);
+		LocalVector<RD::Uniform> uniforms;
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, render_ubo));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 1, Vector<RID>({ nearest_sampler, trace_tex })));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, Vector<RID>({ nearest_sampler, trace_depth_tex })));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 4, Vector<RID>({ nearest_sampler, p_depth })));
+		RID set = UniformSetCacheRD::get_singleton()->get_cache_vec(cshader, 0, uniforms);
+		float push[4] = { 1.0f / MAX(p_luminance_multiplier, 1e-4f), 0.0f, 0.0f, 0.0f };
+		RD::DrawListID list = RD::get_singleton()->draw_list_begin(p_color_framebuffer, RD::DRAW_DEFAULT_ALL, Vector<Color>(), 1.0f, 0, Rect2(frame_rect));
+		RD::get_singleton()->draw_list_bind_render_pipeline(list, pipeline);
+		RD::get_singleton()->draw_list_bind_uniform_set(list, set, 0);
+		RD::get_singleton()->draw_list_set_push_constant(list, push, sizeof(push));
+		RD::get_singleton()->draw_list_draw(list, false, 1, 3);
+		RD::get_singleton()->draw_list_end();
+	} else {
 		RID cshader = render_shader.version_get_shader(render_version, RENDER_COMPOSITE);
 		LocalVector<RD::Uniform> uniforms;
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, render_ubo));

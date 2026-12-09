@@ -115,6 +115,12 @@ cylinder) emit smoke, fuel and heat, the physics bodies inside it are obstacles 
 the node places at the fire lights the scene. Without such a node nothing of it runs. Decision records 0117
 (simulation) and 0118 (rendering); bench scene Fire Lab (`--scene=fire`).
 
+**The Mobile renderer** (milestone 375, decision 0532) draws the volumes too: the same trace (a compute pass), its
+composite drawn into the colour attachment (Mobile's colour buffer is not a storage image) after the opaque pass and the
+sky, before the transparent pass — a frame with volumes ends the opaque pass there instead of merging the transparent
+pass into it. Not on Mobile: the smoke's shadow on the scene (Forward+ puts it in the depth pre-pass's shadow mask;
+Mobile has none). Compatibility neither simulates nor draws gas (a configuration warning).
+
 | property (node) | what it does |
 |---|---|
 | `size`, `resolution` (64), `high_precision`, `space` (local) | the box (its floor at the node), the cells along its longest side; RGBA32F state instead of RGBA16F; world: the gas stays in the world, the box follows the node by whole cells (a carried torch) |

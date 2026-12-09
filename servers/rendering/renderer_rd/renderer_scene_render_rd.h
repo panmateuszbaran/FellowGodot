@@ -117,6 +117,26 @@ protected:
 	void _render_buffers_ensure_screen_texture(const RenderDataRD *p_render_data);
 	// FellowEngine (decision 0123): false when no material drawn this frame samples the screen texture's mips.
 	bool fellow_screen_copy_mipmaps = true;
+
+	// How FellowEngine's effects light what they draw (decisions 0083, 0084; shared with the Mobile renderer's gas,
+	// milestone 375): the sun and the environment's ambient light in the scene shader's units, the sky's radiance.
+	struct FellowRTLighting {
+		Vector3 sun_direction;
+		Color sun_color;
+		bool has_sun = false;
+		bool sun_shadow = false;
+		Color ambient_color; // a: the sky contribution
+		bool use_ambient = false;
+		bool use_sky = false;
+		float sky_factor = 1.0;
+		Basis sky_xform;
+		RID radiance;
+		bool radiance_array = false;
+		float radiance_border[2] = { 0.0, 1.0 };
+		float radiance_level = 0.0;
+	};
+	RID _fellow_first_directional_light(const RenderDataRD *p_render_data);
+	void _fellow_rt_lighting(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, RID p_radiance_texture, FellowRTLighting &r_lighting);
 	void _render_buffers_copy_screen_texture(const RenderDataRD *p_render_data);
 	void _render_buffers_ensure_depth_texture(const RenderDataRD *p_render_data);
 	void _render_buffers_copy_depth_texture(const RenderDataRD *p_render_data, bool p_use_msaa = false);

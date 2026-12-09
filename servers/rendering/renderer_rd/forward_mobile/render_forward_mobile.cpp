@@ -32,6 +32,7 @@
 
 #include "core/config/project_settings.h"
 #include "servers/rendering/fellow_settings.h"
+#include "servers/rendering/renderer_rd/effects/fellow_gas.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
 #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
@@ -954,6 +955,12 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	RSE::ViewportMSAA msaa = rb->get_msaa_3d();
 	bool use_msaa = msaa != RSE::VIEWPORT_MSAA_DISABLED;
 	bool resolve_depth_buffer = (use_msaa && has_depth_texture_override); // We'll check more conditions later.
+	// FellowEngine gas volumes (milestone 375): as Forward+ draws them (one view, no MSAA, not a reflection probe).
+	bool fellow_gas_wanted = false;
+	if (RendererRD::FellowGas::rendering_enabled() && rb_data.is_valid() && !use_msaa && rb->get_view_count() == 1) {
+		RendererRD::FellowGas *gas = RendererRD::FellowGas::get_singleton_if_exists();
+		fellow_gas_wanted = gas != nullptr && gas->has_volumes();
+	}
 
 	bool ce_has_post_opaque = _has_compositor_effect(RSE::COMPOSITOR_EFFECT_CALLBACK_TYPE_POST_OPAQUE, p_render_data);
 	bool ce_has_pre_transparent = _has_compositor_effect(RSE::COMPOSITOR_EFFECT_CALLBACK_TYPE_PRE_TRANSPARENT, p_render_data);
@@ -1062,6 +1069,12 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 
 		if (scene_state.used_screen_texture || scene_state.used_depth_texture) {
 			// can't use our last two subpasses because we're reading from screen texture or depth texture
+			merge_transparent_pass = false;
+			using_subpass_post_process = false;
+		}
+
+		// FellowEngine gas volumes (milestone 375): traced and drawn after the opaque pass, before the transparent one.
+		if (fellow_gas_wanted) {
 			merge_transparent_pass = false;
 			using_subpass_post_process = false;
 		}
@@ -1411,6 +1424,11 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 			// rendering effects
 			if (ce_has_pre_transparent) {
 				_process_compositor_effects(RSE::COMPOSITOR_EFFECT_CALLBACK_TYPE_PRE_TRANSPARENT, p_render_data);
+			}
+
+			// FellowEngine gas volumes (milestone 375): over the opaque surfaces and the sky, before the screen texture's copy.
+			if (fellow_gas_wanted) {
+				_fellow_render_gas(p_render_data, rb, radiance_texture);
 			}
 
 			if (scene_state.used_screen_texture || global_surface_data.screen_texture_used) {
@@ -3787,4 +3805,66 @@ RenderForwardMobile::~RenderForwardMobile() {
 	if (fellow_weather_default_ubo.is_valid()) {
 		RD::get_singleton()->free_rid(fellow_weather_default_ubo);
 	}
+}
+
+void RenderForwardMobile::fellow_create_versions_for_baking() {
+	RendererSceneRenderRD::fellow_create_versions_for_baking();
+	if (RendererRD::FellowGas *gas = RendererRD::FellowGas::get_singleton()) {
+		gas->fellow_create_versions_for_baking();
+	}
+}
+
+void RenderForwardMobile::_fellow_render_gas(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, RID p_radiance_texture) {
+	RendererRD::FellowGas *gas = RendererRD::FellowGas::get_singleton_if_exists();
+	if (!gas) {
+		return;
+	}
+	// Forward+'s frame parameters (RenderForwardClustered::_fellow_begin_gas): no jitter (no TAA here), no virtual shadow
+	// map, no shadow of the smoke on the scene (there is no depth pre-pass to put it in).
+	FellowRTLighting lighting;
+	_fellow_rt_lighting(p_render_data, p_render_buffers, p_radiance_texture, lighting);
+	RendererRD::FellowGas::FrameParams fp;
+	Projection correction;
+	correction.set_depth_correction(true, true, false);
+	fp.view_projection = correction * p_render_data->scene_data->cam_projection * Projection(p_render_data->scene_data->cam_transform.affine_inverse());
+	fp.camera_position = p_render_data->scene_data->cam_transform.origin;
+	fp.has_sun = lighting.has_sun;
+	fp.sun_direction = lighting.sun_direction;
+	fp.sun_illuminance = Color(lighting.sun_color.r * Math::PI, lighting.sun_color.g * Math::PI, lighting.sun_color.b * Math::PI);
+	fp.ambient_color = lighting.ambient_color;
+	fp.use_ambient = lighting.use_ambient;
+	fp.use_sky = lighting.use_sky;
+	fp.sky_factor = lighting.sky_factor;
+	fp.sky_xform = lighting.sky_xform;
+	fp.radiance = lighting.radiance;
+	fp.radiance_border[0] = lighting.radiance_border[0];
+	fp.radiance_border[1] = lighting.radiance_border[1];
+	fp.radiance_level = lighting.radiance_level;
+	fp.exposure = p_render_data->camera_attributes.is_valid() ? RSG::camera_attributes->camera_attributes_get_exposure_normalization_factor(p_render_data->camera_attributes) : 1.0f;
+	fp.size = p_render_buffers->get_internal_size();
+	fp.frame = uint32_t(RSG::rasterizer->get_frame_number());
+	fp.view = p_render_data->scene_data->cam_transform.affine_inverse();
+	fp.sun_shadow = lighting.has_sun && lighting.sun_shadow && Fellow::enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/fluid/gas_scene_shadows");
+	fp.directional_lights = RendererRD::LightStorage::get_singleton()->get_directional_light_buffer();
+	fp.shadow_atlas = RendererRD::LightStorage::get_singleton()->directional_shadow_get_texture();
+	if (!gas->begin_frame(fp)) {
+		return;
+	}
+	RENDER_TIMESTAMP("FellowEngine Gas");
+	RD::get_singleton()->draw_command_begin_label("FellowEngine Gas");
+	const Size2i ts = gas->get_trace_size();
+	const StringName scope = SNAME("fellow_gas");
+	Ref<RenderSceneBuffersRD> rb = p_render_buffers;
+	if (rb->has_texture(scope, SNAME("trace")) && rb->get_texture_format(scope, SNAME("trace")).width != uint32_t(ts.x)) {
+		rb->clear_context(scope);
+	}
+	if (!rb->has_texture(scope, SNAME("trace"))) {
+		rb->create_texture(scope, SNAME("trace"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT, RD::TEXTURE_SAMPLES_1, ts);
+		rb->create_texture(scope, SNAME("trace_depth"), RD::DATA_FORMAT_R32_SFLOAT, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT, RD::TEXTURE_SAMPLES_1, ts);
+	}
+	const RID color = rb->get_internal_texture();
+	const RID fb = FramebufferCacheRD::get_singleton()->get_cache(color);
+	gas->render(color, rb->get_depth_texture(), rb->get_texture(scope, SNAME("trace")), rb->get_texture(scope, SNAME("trace_depth")), fb, rb->get_luminance_multiplier());
+	gas->end_frame();
+	RD::get_singleton()->draw_command_end_label();
 }

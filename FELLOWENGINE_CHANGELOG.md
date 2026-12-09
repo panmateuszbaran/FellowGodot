@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 375 — gas volumes drawn on the Mobile renderer (2026-12-09)
+
+- Decision 0532: the Mobile renderer draws `FellowGasVolume3D`'s smoke and fire (and so `FellowBurnable3D`'s flames):
+  Forward+'s trace unchanged, its composite as a fragment shader blended into the colour attachment
+  (`fellow_gas_composite.glsl`; Mobile's colour buffer is not a storage image), between the opaque and the transparent
+  pass — a frame with volumes does not merge them. The effects' lighting (`_fellow_rt_lighting()`) moved to the shared
+  renderer. On lavapipe the fire scene against Forward+'s golden: 2 067 → 380 pixels more than 16 levels off (the rest
+  the plume's shadow on the ground, which needs Forward+'s depth pre-pass); a burning log as on Forward+. The suite
+  passes (84 scenes; `mobile/fire` new). Not measured: the cost on a phone.
+
 ## Milestone 374 — the kit's weather: rain, snow and the tracks in it (2026-12-09)
 
 - Decision 0531 (tools): `P.weather(self, "rain")` — FellowEngine's rain or snow, wind and lightning in one line (rain,

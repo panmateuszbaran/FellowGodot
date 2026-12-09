@@ -37,6 +37,7 @@
 #include "core/templates/local_vector.h"
 #include "core/variant/callable.h"
 #include "servers/rendering/renderer_rd/shaders/effects/fellow_burn_sim.glsl.gen.h"
+#include "servers/rendering/renderer_rd/shaders/effects/fellow_gas_composite.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/effects/fellow_gas_render.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/effects/fellow_gas_sim.glsl.gen.h"
 #include "servers/rendering/rendering_device.h"
@@ -179,7 +180,7 @@ public:
 		Vector3 sun_direction; // towards the sun
 		Color sun_illuminance;
 		bool has_sun = false;
-		// The environment's ambient light (RenderForwardClustered::FellowRTLighting's).
+		// The environment's ambient light (RendererSceneRenderRD::FellowRTLighting's).
 		Color ambient_color; // a: the sky's contribution
 		bool use_ambient = false;
 		bool use_sky = false;
@@ -457,6 +458,14 @@ private:
 	FellowGasRenderShaderRD render_shader;
 	RID render_version;
 	RID render_pipelines[RENDER_MAX];
+	// Milestone 375: the composite drawn into a colour attachment (the Mobile renderer), made at its first use; a
+	// pipeline per framebuffer format.
+	FellowGasCompositeShaderRD composite_shader;
+	RID composite_version;
+	bool composite_ready = false;
+	HashMap<int64_t, RID> composite_pipelines;
+	void _ensure_composite();
+	RID _composite_pipeline(RID p_framebuffer);
 	RID render_ubo;
 	RID dummy_3d;
 	RID linear_sampler; // clamped in u, v and w
@@ -524,6 +533,7 @@ public:
 		_ensure_sim(0);
 		_ensure_sim(1);
 		_ensure_burn();
+		_ensure_composite(); // milestone 375: the Mobile renderer's composite
 	}
 	static FellowGas *get_singleton_if_exists() { return singleton; }
 	static bool rendering_enabled(); // rendering/fellow/fluid/gas_rendering (and FellowEngine on)
@@ -571,7 +581,10 @@ public:
 	bool frame_has_shadows() const;
 	void apply_shadow(RID p_mask, bool p_multiply, RID p_depth);
 	// p_trace (RGBA16F) and p_trace_depth (R32F): the viewport's half-resolution targets (trace_size()).
-	void render(RID p_color, RID p_depth, RID p_trace, RID p_trace_depth);
+	// The frame's volumes traced and composited over p_color (a storage image: Forward+). With p_color_framebuffer (a
+	// framebuffer of p_color alone: the Mobile renderer, milestone 375) the composite is drawn into it, the light divided
+	// by p_luminance_multiplier.
+	void render(RID p_color, RID p_depth, RID p_trace, RID p_trace_depth, RID p_color_framebuffer = RID(), float p_luminance_multiplier = 1.0f);
 	Size2i get_trace_size() const { return trace_size; }
 	void end_frame() { frame_active = false; }
 

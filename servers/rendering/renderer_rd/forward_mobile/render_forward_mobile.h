@@ -425,6 +425,8 @@ private:
 	void _fellow_secondary_record(); // decision 0511: where a pass left the secondary list
 	RID fellow_weather_default_ubo; // milestone 364: the weather's block without a weather (zeros)
 	RID fellow_weather_frame_ubo; // milestone 367: the weather's block, written before the frame's first draw list
+	// Milestone 375: FellowGasVolume3D's smoke and fire traced and drawn over the opaque pass, before the transparent one.
+	void _fellow_render_gas(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, RID p_radiance_texture);
 
 protected:
 	/* setup */
@@ -645,6 +647,9 @@ public:
 	static RenderForwardMobile *get_singleton() { return singleton; }
 
 	virtual RID reflection_probe_create_framebuffer(RID p_color, RID p_depth) override;
+
+	// FellowEngine (milestone 375): the gas volumes' shaders made for Godot's shader baker, as on Forward+.
+	virtual void fellow_create_versions_for_baking() override;
 
 	/* SDFGI UPDATE */
 

@@ -1642,24 +1642,7 @@ private:
 	RendererRD::FellowRTAlbedo *fellow_rt_albedo = nullptr;
 	bool fellow_rt_reflections_on = false; // this render traces reflections (SSR off)
 	RID fellow_rt_reflection_texture; // this render's traced reflections for the opaque colour passes
-	// How ray-traced effects light their hits (decisions 0083, 0084): the sun and the environment's ambient light in
-	// the scene shader's units, the sky's radiance.
-	struct FellowRTLighting {
-		Vector3 sun_direction;
-		Color sun_color;
-		bool has_sun = false;
-		bool sun_shadow = false;
-		Color ambient_color; // a: the sky contribution
-		bool use_ambient = false;
-		bool use_sky = false;
-		float sky_factor = 1.0;
-		Basis sky_xform;
-		RID radiance;
-		bool radiance_array = false;
-		float radiance_border[2] = { 0.0, 1.0 };
-		float radiance_level = 0.0;
-	};
-	void _fellow_rt_lighting(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, RID p_radiance_texture, FellowRTLighting &r_lighting);
+	// (FellowRTLighting and _fellow_rt_lighting(): RendererSceneRenderRD's, milestone 375.)
 	RID _fellow_process_rt_reflections(RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, const Ref<RenderBufferDataForwardClustered> &p_rb_data, RID p_normal_roughness, RID p_radiance_texture);
 	// The ray tracing scene's per-instance surface data (FellowRTInstance in fellow_ddgi.glsl: linear albedo and
 	// double-sidedness, emission in the scene's units), indexed by the instances' custom index (decision 0083).
@@ -1702,7 +1685,6 @@ private:
 	RID fellow_ddgi_screen; // the screen pass's irradiance for the opaque colour passes (RID(): they look the probes up)
 	const FellowRTMaterial &_fellow_rt_material(RID p_material, uint64_t p_frame);
 	static Projection _fellow_jittered_projection(const RenderDataRD *p_render_data);
-	RID _fellow_first_directional_light(const RenderDataRD *p_render_data);
 	void _fellow_process_ddgi(RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, const Ref<RenderBufferDataForwardClustered> &p_rb_data, RID p_radiance_texture, RID p_normal_roughness);
 	void _fellow_screen_gather(RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, const Ref<RenderBufferDataForwardClustered> &p_rb_data, RID p_radiance_texture, RID p_normal_roughness, bool p_rt);
 	RID fellow_rt_shadow_mask; // this render's traced sun shadow (RID(): the shadow map), read by the opaque colour passes

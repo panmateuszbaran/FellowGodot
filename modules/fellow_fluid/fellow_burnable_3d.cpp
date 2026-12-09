@@ -2210,9 +2210,7 @@ PackedStringArray FellowBurnable3D::get_configuration_warnings() const {
 		return warnings;
 	}
 	if (FellowWarnings::compatibility()) {
-		warnings.push_back(RTR("The Compatibility renderer does not burn objects: use Forward+."));
-	} else if (FellowWarnings::mobile()) {
-		warnings.push_back(RTR("The Mobile renderer does not draw the flames and smoke (a gas volume's): use Forward+."));
+		warnings.push_back(RTR("The Compatibility renderer does not burn objects: use Forward+ or Mobile."));
 	}
 	const MeshInstance3D *target = _get_target();
 	if (!target) {
