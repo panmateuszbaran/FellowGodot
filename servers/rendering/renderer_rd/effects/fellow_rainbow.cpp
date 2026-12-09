@@ -121,14 +121,21 @@ void FellowRainbow::_build_table() {
 	table = RD::get_singleton()->texture_create(tf, RD::TextureView(), layers);
 }
 
-FellowRainbow::FellowRainbow() {
+FellowRainbow::FellowRainbow(bool p_raster) {
+	raster = p_raster;
 	Vector<String> modes;
 	modes.push_back("\n");
-	shader.initialize(modes);
-	shader_version = shader.version_create();
 	// Compiled on the worker threads (decision 0169): the renderer makes the rainbow when a rain node that can show one is
 	// active, before its first bow; the pipeline is made at the first.
-	shader.fellow_version_compile_start(shader_version);
+	if (raster) {
+		raster_shader.initialize(modes);
+		shader_version = raster_shader.version_create();
+		raster_shader.fellow_version_compile_start(shader_version);
+	} else {
+		shader.initialize(modes);
+		shader_version = shader.version_create();
+		shader.fellow_version_compile_start(shader_version);
+	}
 	Vector<uint8_t> zeros;
 	zeros.resize(sizeof(UBO));
 	zeros.fill(0);
@@ -150,7 +157,11 @@ FellowRainbow::~FellowRainbow() {
 			RD::get_singleton()->free_rid(r);
 		}
 	}
-	shader.version_free(shader_version);
+	if (raster) {
+		raster_shader.version_free(shader_version); // (its pipelines with it)
+	} else {
+		shader.version_free(shader_version);
+	}
 }
 
 void FellowRainbow::process(const Params &p_params) {
@@ -194,6 +205,43 @@ void FellowRainbow::process(const Params &p_params) {
 	u.size[1] = p_params.size.y;
 	RD::get_singleton()->buffer_update(ubo, 0, sizeof(UBO), &u);
 
+	RD::Uniform u_params(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, ubo);
+	RD::Uniform u_depth(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 1, Vector<RID>({ nearest, p_params.depth }));
+	RD::Uniform u_table(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, Vector<RID>({ linear, table }));
+	RD::Uniform u_shadow(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 3, Vector<RID>({ linear, shadow ? p_params.cloud_shadow : white }));
+	if (raster) {
+		// Milestone 376: drawn into the colour attachment, added by the blend (its alpha kept).
+		ERR_FAIL_COND(p_params.color_framebuffer.is_null());
+		RID raster_rd = raster_shader.version_get_shader(shader_version, 0);
+		ERR_FAIL_COND(raster_rd.is_null());
+		const int64_t format = RD::get_singleton()->framebuffer_get_format(p_params.color_framebuffer);
+		RID *found = raster_pipelines.getptr(format);
+		RID raster_pipeline = found ? *found : RID();
+		if (raster_pipeline.is_null() || !RD::get_singleton()->render_pipeline_is_valid(raster_pipeline)) {
+			RD::PipelineColorBlendState blend;
+			RD::PipelineColorBlendState::Attachment a;
+			a.enable_blend = true;
+			a.src_color_blend_factor = RD::BLEND_FACTOR_ONE;
+			a.dst_color_blend_factor = RD::BLEND_FACTOR_ONE;
+			a.color_blend_op = RD::BLEND_OP_ADD;
+			a.src_alpha_blend_factor = RD::BLEND_FACTOR_ZERO;
+			a.dst_alpha_blend_factor = RD::BLEND_FACTOR_ONE;
+			a.alpha_blend_op = RD::BLEND_OP_ADD;
+			blend.attachments.push_back(a);
+			raster_pipeline = RD::get_singleton()->render_pipeline_create(raster_rd, format, RD::INVALID_ID, RD::RENDER_PRIMITIVE_TRIANGLES, RD::PipelineRasterizationState(), RD::PipelineMultisampleState(), RD::PipelineDepthStencilState(), blend, 0);
+			raster_pipelines[format] = raster_pipeline;
+		}
+		float push[4] = { 1.0f / MAX(p_params.luminance_multiplier, 1e-4f), 0.0f, 0.0f, 0.0f };
+		RD::get_singleton()->draw_command_begin_label("FellowEngine Rainbow");
+		RD::DrawListID dl = RD::get_singleton()->draw_list_begin(p_params.color_framebuffer, RD::DRAW_DEFAULT_ALL);
+		RD::get_singleton()->draw_list_bind_render_pipeline(dl, raster_pipeline);
+		RD::get_singleton()->draw_list_bind_uniform_set(dl, uniform_set_cache->get_cache(raster_rd, 0, u_params, u_depth, u_table, u_shadow), 0);
+		RD::get_singleton()->draw_list_set_push_constant(dl, push, sizeof(push));
+		RD::get_singleton()->draw_list_draw(dl, false, 1, 3);
+		RD::get_singleton()->draw_list_end();
+		RD::get_singleton()->draw_command_end_label();
+		return;
+	}
 	RID shader_rd = shader.version_get_shader(shader_version, 0);
 	ERR_FAIL_COND(shader_rd.is_null());
 	if (pipeline.is_null()) {
@@ -202,10 +250,6 @@ void FellowRainbow::process(const Params &p_params) {
 	RD::get_singleton()->draw_command_begin_label("FellowEngine Rainbow");
 	RD::ComputeListID list = RD::get_singleton()->compute_list_begin();
 	RD::get_singleton()->compute_list_bind_compute_pipeline(list, pipeline);
-	RD::Uniform u_params(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, ubo);
-	RD::Uniform u_depth(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 1, Vector<RID>({ nearest, p_params.depth }));
-	RD::Uniform u_table(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, Vector<RID>({ linear, table }));
-	RD::Uniform u_shadow(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 3, Vector<RID>({ linear, shadow ? p_params.cloud_shadow : white }));
 	RD::get_singleton()->compute_list_bind_uniform_set(list, uniform_set_cache->get_cache(shader_rd, 0, u_params, u_depth, u_table, u_shadow), 0);
 	RD::Uniform u_dest(RD::UNIFORM_TYPE_IMAGE, 0, p_params.color);
 	RD::get_singleton()->compute_list_bind_uniform_set(list, uniform_set_cache->get_cache(shader_rd, 1, u_dest), 1);

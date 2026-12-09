@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 376 — rainbows on the Mobile renderer (2026-12-09)
+
+- Decision 0533: the rain's rainbows on Mobile. The bow's arithmetic moved into `fellow_rainbow_inc.glsl`; Forward+'s
+  compute pass calls it, a raster pass draws it into Mobile's colour attachment (blended, its light divided by the
+  buffer's luminance multiplier). The pass itself moved to the shared renderer (`_fellow_draw_rainbow()`). Mobile's rain
+  scene against Forward+'s golden: 4.78 → 1.04 levels mean, 7 789 → 0 pixels more than 16 levels off; the suite passes
+  (84 scenes, Forward+ exact; `mobile/rain` re-blessed).
+
 ## Milestone 375 — gas volumes drawn on the Mobile renderer (2026-12-09)
 
 - Decision 0532: the Mobile renderer draws `FellowGasVolume3D`'s smoke and fire (and so `FellowBurnable3D`'s flames):

@@ -31,7 +31,9 @@
 #pragma once
 
 #include "core/math/projection.h"
+#include "core/templates/hash_map.h"
 #include "servers/rendering/renderer_rd/shaders/effects/fellow_rainbow.glsl.gen.h"
+#include "servers/rendering/renderer_rd/shaders/effects/fellow_rainbow_raster.glsl.gen.h"
 #include "servers/rendering/rendering_device.h"
 
 namespace RendererRD {
@@ -44,6 +46,10 @@ class FellowRainbow {
 public:
 	struct Params {
 		RID color; // RGBA16F storage, the internal colour buffer
+		// Milestone 376: or a framebuffer of the colour buffer alone (the Mobile renderer), the bows drawn and blended into
+		// it, their light divided by the buffer's luminance multiplier.
+		RID color_framebuffer;
+		float luminance_multiplier = 1.0f;
 		RID depth;
 		Size2i size;
 		Projection view_projection; // corrected (jittered) projection * view
@@ -77,6 +83,9 @@ private:
 	FellowRainbowShaderRD shader;
 	RID shader_version;
 	RID pipeline;
+	bool raster = false; // milestone 376: drawn (the Mobile renderer), not dispatched
+	FellowRainbowRasterShaderRD raster_shader;
+	HashMap<int64_t, RID> raster_pipelines; // per framebuffer format
 	RID ubo;
 	RID table; // RGBA16F TABLE_SIZE x 1: the bows' colour by angle
 	RID white;
@@ -86,7 +95,7 @@ private:
 public:
 	void process(const Params &p_params);
 
-	FellowRainbow();
+	FellowRainbow(bool p_raster = false);
 	~FellowRainbow();
 };
 

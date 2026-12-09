@@ -33,6 +33,7 @@
 #include "core/config/project_settings.h"
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/renderer_rd/effects/fellow_gas.h"
+#include "servers/rendering/renderer_rd/effects/fellow_rainbow.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
 #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
@@ -961,6 +962,16 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 		RendererRD::FellowGas *gas = RendererRD::FellowGas::get_singleton_if_exists();
 		fellow_gas_wanted = gas != nullptr && gas->has_volumes();
 	}
+	// The rain's rainbows (milestone 376): drawn there too, while the rain shows one.
+	bool fellow_rainbow_wanted = false;
+	if (rb_data.is_valid() && rb->get_view_count() == 1) {
+		RendererRD::FellowWeather *weather = RendererRD::FellowWeather::get_singleton_if_exists();
+		if (weather && weather->get_state().rainbow_enabled && !fellow_rainbow) {
+			// (made while a rain node that can show one is active, its shader compiled on the worker threads: decision 0169)
+			fellow_rainbow = memnew(RendererRD::FellowRainbow(true));
+		}
+		fellow_rainbow_wanted = weather != nullptr && weather->get_state().rainbow > 0.0f;
+	}
 
 	bool ce_has_post_opaque = _has_compositor_effect(RSE::COMPOSITOR_EFFECT_CALLBACK_TYPE_POST_OPAQUE, p_render_data);
 	bool ce_has_pre_transparent = _has_compositor_effect(RSE::COMPOSITOR_EFFECT_CALLBACK_TYPE_PRE_TRANSPARENT, p_render_data);
@@ -1073,8 +1084,8 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 			using_subpass_post_process = false;
 		}
 
-		// FellowEngine gas volumes (milestone 375): traced and drawn after the opaque pass, before the transparent one.
-		if (fellow_gas_wanted) {
+		// FellowEngine gas volumes (milestone 375) and rainbows (376): drawn after the opaque pass, before the transparent one.
+		if (fellow_gas_wanted || fellow_rainbow_wanted) {
 			merge_transparent_pass = false;
 			using_subpass_post_process = false;
 		}
@@ -1426,7 +1437,11 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 				_process_compositor_effects(RSE::COMPOSITOR_EFFECT_CALLBACK_TYPE_PRE_TRANSPARENT, p_render_data);
 			}
 
-			// FellowEngine gas volumes (milestone 375): over the opaque surfaces and the sky, before the screen texture's copy.
+			// FellowEngine rainbows (milestone 376) and gas volumes (375): over the opaque surfaces and the sky, before the
+			// screen texture's copy, in Forward+'s order.
+			if (fellow_rainbow_wanted) {
+				_fellow_draw_rainbow(fellow_rainbow, true, p_render_data, rb, p_render_data->scene_data->cam_projection, FramebufferCacheRD::get_singleton()->get_cache(rb->get_internal_texture()));
+			}
 			if (fellow_gas_wanted) {
 				_fellow_render_gas(p_render_data, rb, radiance_texture);
 			}
@@ -3785,6 +3800,10 @@ RenderForwardMobile::RenderForwardMobile() {
 
 RenderForwardMobile::~RenderForwardMobile() {
 	RSG::light_storage->directional_shadow_atlas_set_size(0);
+	if (fellow_rainbow) {
+		memdelete(fellow_rainbow); // milestone 376
+		fellow_rainbow = nullptr;
+	}
 
 	if (ltc.lut1_texture.is_valid()) {
 		RS::get_singleton()->free_rid(ltc.lut1_texture);

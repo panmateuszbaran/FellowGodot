@@ -427,6 +427,7 @@ private:
 	RID fellow_weather_frame_ubo; // milestone 367: the weather's block, written before the frame's first draw list
 	// Milestone 375: FellowGasVolume3D's smoke and fire traced and drawn over the opaque pass, before the transparent one.
 	void _fellow_render_gas(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, RID p_radiance_texture);
+	RendererRD::FellowRainbow *fellow_rainbow = nullptr; // milestone 376: drawn (raster), decision 0134's bows
 
 protected:
 	/* setup */

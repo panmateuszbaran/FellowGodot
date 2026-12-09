@@ -57,6 +57,10 @@
 #include "servers/rendering/renderer_rd/effects/metal_fx.h"
 #endif
 
+namespace RendererRD {
+class FellowRainbow; // (FellowEngine, effects/fellow_rainbow.h)
+} // namespace RendererRD
+
 class RendererSceneRenderRD : public RendererSceneRender, public RenderingShaderLibrary {
 	friend RendererRD::SkyRD;
 	friend RendererRD::GI;
@@ -137,6 +141,9 @@ protected:
 	};
 	RID _fellow_first_directional_light(const RenderDataRD *p_render_data);
 	void _fellow_rt_lighting(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, RID p_radiance_texture, FellowRTLighting &r_lighting);
+	// FellowEngine rainbows (decision 0134; milestone 376: shared): the frame's bows added to its colour buffer by
+	// r_rainbow (made here: in raster mode, drawn into p_color_framebuffer, for the Mobile renderer).
+	void _fellow_draw_rainbow(RendererRD::FellowRainbow *&r_rainbow, bool p_raster, const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, const Projection &p_projection, RID p_color_framebuffer);
 	void _render_buffers_copy_screen_texture(const RenderDataRD *p_render_data);
 	void _render_buffers_ensure_depth_texture(const RenderDataRD *p_render_data);
 	void _render_buffers_copy_depth_texture(const RenderDataRD *p_render_data, bool p_use_msaa = false);

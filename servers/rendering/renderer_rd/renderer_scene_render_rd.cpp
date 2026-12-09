@@ -36,6 +36,7 @@
 #include "servers/rendering/fellow_settings_look.h"
 #include "servers/rendering/renderer_rd/effects/fellow_gas.h"
 #include "servers/rendering/renderer_rd/effects/fellow_gi_cover.h"
+#include "servers/rendering/renderer_rd/effects/fellow_rainbow.h"
 #include "servers/rendering/renderer_rd/effects/fellow_strands.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
 #include "servers/rendering/renderer_rd/environment/fog.h"
@@ -2336,4 +2337,82 @@ void RendererSceneRenderRD::_fellow_rt_lighting(const RenderDataRD *p_render_dat
 	r_lighting.radiance_border[0] = p_render_data->scene_data->radiance_border_size;
 	r_lighting.radiance_border[1] = 1.0f - p_render_data->scene_data->radiance_border_size * 2.0f;
 	r_lighting.radiance_level = float(MAX(0, sky.roughness_layers - 1));
+}
+
+// FellowEngine rainbows (decision 0134; Forward+'s until milestone 376, shared with the Mobile renderer).
+void RendererSceneRenderRD::_fellow_draw_rainbow(RendererRD::FellowRainbow *&r_rainbow, bool p_raster, const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, const Projection &p_projection, RID p_color_framebuffer) {
+	RendererRD::FellowWeather *weather = RendererRD::FellowWeather::get_singleton_if_exists();
+	if (!weather) {
+		return;
+	}
+	if (!r_rainbow && weather->get_state().rainbow_enabled) {
+		// Made (its shader compiled on the worker threads) while the rain node that may show it is active, not at the
+		// first bow: f364's first rain of a build waited 77 ms for the shader on the RTX (decision 0169).
+		r_rainbow = memnew(RendererRD::FellowRainbow(p_raster));
+	}
+	if (weather->get_state().rainbow <= 0.0f || !p_render_data->lights) {
+		return;
+	}
+	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
+	RID light_instance;
+	for (uint32_t i = 0; i < (uint32_t)p_render_data->lights->size(); i++) {
+		RID li = (*p_render_data->lights)[i];
+		RID base = light_storage->light_instance_get_base_light(li);
+		if (light_storage->light_get_type(base) != RSE::LIGHT_DIRECTIONAL || light_storage->light_directional_get_sky_mode(base) == RSE::LIGHT_DIRECTIONAL_SKY_MODE_LIGHT_ONLY) {
+			continue;
+		}
+		light_instance = li;
+		break;
+	}
+	if (light_instance.is_null()) {
+		return;
+	}
+	RID light = light_storage->light_instance_get_base_light(light_instance);
+	const Vector3 sun = light_storage->light_instance_get_base_transform(light_instance).basis.get_column(Vector3::AXIS_Z).normalized();
+	if (sun.y < -0.01f) {
+		return; // the sun below the horizon
+	}
+	float energy = light_storage->light_get_param(light, RSE::LIGHT_PARAM_ENERGY);
+	if (is_using_physical_light_units()) {
+		energy *= light_storage->light_get_param(light, RSE::LIGHT_PARAM_INTENSITY);
+	} else {
+		energy *= Math::PI; // as the colour passes' directional light (light_storage.cpp)
+	}
+	if (p_render_data->camera_attributes.is_valid()) {
+		energy *= RSG::camera_attributes->camera_attributes_get_exposure_normalization_factor(p_render_data->camera_attributes);
+	}
+	const RendererRD::FellowWeather::SkyState &sky_state = weather->get_sky_state();
+	const bool shadowing = weather->is_cloud_shadowing();
+	if (!shadowing && sky_state.sun_light.is_valid() && sky_state.sun_light == light) {
+		energy *= sky_state.sun_factor; // decision 0132
+	}
+	// The bow's peak a few hundredths of the sunlit white's brightness (E / pi): a fine bow against the sky, bright
+	// against a dark rain cloud.
+	const float k = 0.12f * MIN(weather->get_state().rainbow, 4.0f);
+	if (!r_rainbow) {
+		r_rainbow = memnew(RendererRD::FellowRainbow(p_raster));
+	}
+	RendererRD::FellowRainbow::Params params;
+	params.color = p_render_buffers->get_internal_texture();
+	params.depth = p_render_buffers->get_depth_texture();
+	params.size = p_render_buffers->get_internal_size();
+	Projection correction;
+	correction.set_depth_correction(true, true, false);
+	params.view_projection = correction * p_projection * Projection(p_render_data->scene_data->cam_transform.affine_inverse());
+	params.color_framebuffer = p_color_framebuffer; // milestone 376: the Mobile renderer's (drawn, not dispatched)
+	params.luminance_multiplier = p_render_buffers->get_luminance_multiplier();
+	params.camera_position = p_render_data->scene_data->cam_transform.origin;
+	params.sun_direction = sun;
+	params.light = light_storage->light_get_color(light).srgb_to_linear() * (energy * k);
+	if (shadowing) {
+		const RendererRD::FellowWeather::CloudShadowState &cs = weather->get_cloud_shadow();
+		const float sy = MAX(cs.sun_direction.y, 0.01f);
+		params.cloud_shadow = cs.texture;
+		params.cloud_shadow_origin = cs.origin;
+		params.cloud_shadow_inv_extent = 1.0f / MAX(cs.extent, 1.0f);
+		params.cloud_shadow_slope = Vector2(cs.sun_direction.x / sy, cs.sun_direction.z / sy);
+		params.cloud_shadow_strength = cs.strength;
+	}
+	RENDER_TIMESTAMP("FellowEngine Rainbow");
+	r_rainbow->process(params);
 }

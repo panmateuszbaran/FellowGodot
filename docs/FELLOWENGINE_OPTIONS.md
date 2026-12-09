@@ -413,7 +413,8 @@ scene where the rain falls (Forward+; Mobile from milestone 373, below):
 * a `FellowWater3D` shows the ripples too;
 * **rainbows** (milestone 34, decision 0134): while it rains or lately rained (fading over 90 s once it stops; none
   once it snows) and the sun shines on the rain, the primary and secondary bows around the point opposite the sun,
-  over the sky and over what stands behind the rain (`rainbow` scales them, 0: none);
+  over the sky and over what stands behind the rain (`rainbow` scales them, 0: none); on Mobile too from milestone
+  376 (decision 0533: drawn and blended into the colour attachment between the opaque and transparent passes);
 * **rain shafts** (milestone 35, decision 0135): with the volumetric clouds on, grey curtains of rain below their dense
   parts, from 2 km to 40 km away (`shafts` scales them, 0: none);
 * **ice and hoarfrost** (milestone 36, decision 0136): `freeze` (0-1) freezes the water on the ground — no ripples, the
