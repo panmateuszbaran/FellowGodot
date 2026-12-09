@@ -600,7 +600,7 @@ def main():
     p.add_argument("--force", action="store_true")
     p.add_argument("--absolute", action="store_true", help="the toolkit's absolute path in it (default: relative)")
     p.add_argument("--mcp", action="store_true", help="also .mcp.json: the toolkit's MCP server (fellow_mcp.py) for Claude Code and other MCP clients")
-    p.add_argument("--proto", action="store_true", help="also the prototyping kit in res://proto/ (game.gd, proto.gd, character.gd, follow_camera.gd, first_person_camera.gd, enemy.gd, lean.gd, car.gd, sfx.gd; 2D: proto2d.gd, platformer.gd, walker.gd): a game written from code in a few hundred lines")
+    p.add_argument("--proto", action="store_true", help="also the prototyping kit in res://proto/ (game.gd, proto.gd, character.gd, follow_camera.gd, first_person_camera.gd, enemy.gd, lean.gd, feet.gd, car.gd, sfx.gd; 2D: proto2d.gd, platformer.gd, walker.gd): a game written from code in a few hundred lines")
 
     def play_options(p):
         p.add_argument("--project", required=True, help="the project's directory (with project.godot)")

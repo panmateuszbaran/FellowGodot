@@ -83,6 +83,8 @@ func _init(radius := 0.45, height := 1.2) -> void:
 		push.position.y = 0.3
 		push.set("radius", cap.radius + 0.1)
 		add_child(push)
+	# Milestone 374: footprints in FellowEngine's snow (P.weather), its meshes not taken for roofs by the shelter.
+	add_child(preload("feet.gd").new())
 
 
 func _ready() -> void:

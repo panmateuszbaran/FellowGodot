@@ -72,6 +72,8 @@ func _init(radius := 0.38, height := 1.75) -> void:
 		push.set("radius", cap.radius + 0.1)
 		push.set("trample", trample) # milestone 363: a path that lasts (decision 0520)
 		add_child(push)
+	# Milestone 374: footprints in FellowEngine's snow (P.weather), its meshes not taken for roofs by the shelter.
+	add_child(preload("feet.gd").new())
 
 
 func _ready() -> void:

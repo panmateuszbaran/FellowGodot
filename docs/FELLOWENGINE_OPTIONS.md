@@ -400,7 +400,10 @@ scene where the rain falls (Forward+; Mobile from milestone 373, below):
   `wetness_follows_rain` with `wetting_time` / `drying_time` to wet and dry over time;
 * **shelter**: a heightfield of the scene seen from above following the camera (`occlusion_size`,
   `occlusion_height`, `occlusion_resolution`; `occlusion_always_update` for moving roofs; `get_occlusion()` for its
-  `heightfield_mask`) keeps the drops off and the ground dry under roofs;
+  `heightfield_mask`) keeps the drops off and the ground dry under roofs. It draws what stands there when it is drawn:
+  a car or a boulder (anything over about 70 cm across; people and wires are eroded away) leaves a dry, bare patch
+  where it stood until the next draw — put vehicles and large moving things on a render layer the mask leaves out
+  (the prototyping kit's `P.RENDER_MOVING`, milestone 374);
 * a `FellowWater3D` shows the ripples too;
 * **rainbows** (milestone 34, decision 0134): while it rains or lately rained (fading over 90 s once it stops; none
   once it snows) and the sun shines on the rain, the primary and secondary bows around the point opposite the sun,

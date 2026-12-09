@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 374 — the kit's weather: rain, snow and the tracks in it (2026-12-09)
+
+- Decision 0531 (tools): `P.weather(self, "rain")` — FellowEngine's rain or snow, wind and lightning in one line (rain,
+  drizzle, storm, snow, blizzard, wind) — and `P.environment(self, "overcast")`. The kit's people leave footprints in
+  the snow (`proto/feet.gd`: two FellowSnowTracker3D put down in turn), its cars and balls grooves. Its moving things
+  are drawn on render layer 20 (`P.RENDER_MOVING`), which the weather's shelter leaves out: without it, a car under the
+  shelter's draw left a bare, dry patch where it stood (1 827 pixels). The option and class docs tell games outside
+  the kit to mask their vehicles the same way. The selftest passes, 65 of 65.
+
 ## Milestone 373 — the weather on surfaces on the Mobile renderer (2026-12-09)
 
 - Decision 0530: the Mobile renderer wets, frosts, snows on (with the snow's tracks) and weathers its opaque materials

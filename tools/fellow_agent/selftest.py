@@ -255,7 +255,7 @@ def main():
     shutil.copytree(os.path.join(HERE, "proto_example"), example, ignore=shutil.ignore_patterns(".godot", "proto", "AGENTS.md", "*.uid"))
     rc, d = tool("init", "--project", example, "--proto")
     kit = sorted(os.path.basename(x) for x in d.get("written", []) if os.sep + "proto" + os.sep in x)
-    expect("init --proto: the kit in res://proto/", rc == 0 and kit == ["car.gd", "character.gd", "enemy.gd", "first_person_camera.gd", "follow_camera.gd", "game.gd", "lean.gd", "platformer.gd", "proto.gd", "proto2d.gd", "sfx.gd", "walker.gd"], json.dumps(d)[:300])
+    expect("init --proto: the kit in res://proto/", rc == 0 and kit == ["car.gd", "character.gd", "enemy.gd", "feet.gd", "first_person_camera.gd", "follow_camera.gd", "game.gd", "lean.gd", "platformer.gd", "proto.gd", "proto2d.gd", "sfx.gd", "walker.gd"], json.dumps(d)[:300])
     rc, d = tool("init", "--project", example, "--proto")
     expect("init --proto again: the same files left alone", rc == 0 and not [x for x in d.get("written", []) if x.endswith(".gd")] and not d.get("kept"), json.dumps(d)[:300])
     rc, d = tool("check", "--project", example)

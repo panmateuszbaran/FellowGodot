@@ -20,6 +20,8 @@ extends RefCounted
 ##              P.glow(parent, color, size)       an additive billboard (a halo, a spark, a wisp)
 ##              P.omni(parent, pos, color, energy, range)
 ##              P.burst(parent, color)            one-shot sparks: P.burst_at(burst, position)
+##              P.weather(parent, "rain")         FellowEngine's rain, "drizzle", "storm" (lightning), "snow" (it keeps
+##                                                the people's, cars' and balls' tracks), "blizzard", "wind" (a breeze)
 ##   world      P.terrain(parent, height_fn, size, color_fn)   a heightfield mesh and its collider, 1 m cells,
 ##                                                centred on the origin; height_fn(x, z) -> float
 ##              P.water(parent, center, radius)   a still pond's surface (a disc)
@@ -63,6 +65,11 @@ const Sfx = preload("sfx.gd")
 
 const LAYER_WORLD := 1 ## what bodies stand on and bump into
 const LAYER_CAMERA := 1 << 19 ## layer 20: blocks the follow camera only (tree crowns, foliage)
+## Render layer 20 (milestone 374): what the kit's moving things (people, enemies, cars, balls) are drawn on, alone —
+## P.weather's rain and snow do not take them for roofs (its shelter's heightfield leaves the layer out, and the first-
+## person camera's layer 19).
+const RENDER_MOVING := 1 << 19
+const Feet = preload("feet.gd")
 
 const DEFAULT_INPUT := {
 	"move_left": ["A", "Left", "axis:left_x-"],
@@ -148,7 +155,8 @@ static func _event(spec: String) -> InputEvent:
 # ------------------------------------------------------------------ look
 
 ## A WorldEnvironment for a preset — "day" (a high sun, blue sky), "dusk" (a low warm sun), "night" (a moon, stars,
-## blue fog) or "studio" (a grey background and a sun, for looking at things) — with SDFGI, SSAO and glow as the preset
+## blue fog), "overcast" (a grey sky, soft light: for P.weather's rain and snow, milestone 374) or "studio" (a grey
+## background and a sun, for looking at things) — with SDFGI, SSAO and glow as the preset
 ## wants them (on Mobile and Compatibility, which have no SDFGI, a dim fill of the sky's colour instead: milestone 367). Its light is the child "Sun" (a DirectionalLight3D with shadows): `env.get_node("Sun")`, its
 ## Environment `env.environment`.
 static func environment(parent: Node, preset := "day") -> WorldEnvironment:
@@ -211,6 +219,27 @@ static func environment(parent: Node, preset := "day") -> WorldEnvironment:
 			sun.light_energy = 1.1
 			elevation = 10.0
 			azimuth = -60.0
+		"overcast":
+			# (milestone 374: a grey sky for P.weather's rain and snow; soft light, the horizon in haze)
+			env.background_mode = Environment.BG_SKY
+			env.sky = Sky.new()
+			var sky := ProceduralSkyMaterial.new()
+			sky.sky_top_color = Color(0.52, 0.56, 0.6)
+			sky.sky_horizon_color = Color(0.72, 0.74, 0.76)
+			sky.ground_horizon_color = Color(0.6, 0.62, 0.62)
+			sky.ground_bottom_color = Color(0.3, 0.32, 0.32)
+			sky.sun_angle_max = 0.0 # (no sun disc through the cloud)
+			env.sky.sky_material = sky
+			env.fog_enabled = true
+			env.fog_light_color = Color(0.68, 0.7, 0.73)
+			env.fog_density = 0.008
+			env.fog_sky_affect = 0.4
+			env.sdfgi_enabled = true
+			env.tonemap_exposure = 1.1
+			sun.light_color = Color(0.86, 0.9, 0.96)
+			sun.light_energy = 0.55
+			sun.shadow_blur = 3.0
+			elevation = 62.0
 		"studio":
 			env.background_mode = Environment.BG_COLOR
 			env.background_color = Color(0.35, 0.37, 0.42)
@@ -220,7 +249,7 @@ static func environment(parent: Node, preset := "day") -> WorldEnvironment:
 			elevation = 45.0
 		_:
 			if preset != "day":
-				push_error("proto: no environment preset '%s' (day, dusk, night, studio): day" % preset)
+				push_error("proto: no environment preset '%s' (day, dusk, night, overcast, studio): day" % preset)
 			env.background_mode = Environment.BG_SKY
 			env.sky = Sky.new()
 			var sky := ProceduralSkyMaterial.new()
@@ -500,6 +529,61 @@ static func grass_mesh(height := 0.45) -> ArrayMesh:
 ## Milestone 358: a FellowFoliagePusher3D under `body`, `y` above its origin (FellowEngine's; null elsewhere): the plants
 ## of grass() part round it, `radius` (m); with `trample` (0..1, milestone 363) they lie down along its path and stand up
 ## over 20 s. P.Character (trample 0.6), P.Enemy and P.ball() (0.8) have one.
+## The weather (milestone 374): FellowEngine's rain or snow round the camera, its wind and, in a storm, lightning, under
+## a Node3D "Weather" — "rain", "drizzle", "storm" (heavy rain, a gale, lightning), "snow" (8 cm of it, keeping the tracks
+## of the kit's people, cars and balls), "blizzard" (snow in a gale) or "wind" (a breeze alone), the wind from `wind_yaw`
+## degrees. Wet streets, puddles and the snow's cover on Forward+ and Mobile; the drops, the flakes and the wind on every
+## renderer. Change it through its children: "Rain" (FellowRain3D: .rain, .wetness, .snow), "Wind" (FellowWind3D:
+## .speed), "Lightning" (FellowLightning3D: .strike()). With P.environment(self, "overcast"). Null without FellowEngine.
+static func weather(parent: Node, preset := "rain", wind_yaw := 30.0) -> Node3D:
+	if not ClassDB.class_exists(&"FellowRain3D"):
+		push_error("P.weather(): FellowEngine's FellowRain3D is not in this engine.")
+		return null
+	# [falling: rain (0) or snow (1), how hard, wetness, puddles, snow cover; the wind (m/s), lightning]
+	var presets := {
+		"rain": [0, 0.7, 1.0, 0.5, 0.0, 4.0, false],
+		"drizzle": [0, 0.25, 0.6, 0.15, 0.0, 2.0, false],
+		"storm": [0, 1.0, 1.0, 0.8, 0.0, 11.0, true],
+		"snow": [1, 0.6, 0.0, 0.0, 1.0, 1.5, false],
+		"blizzard": [1, 1.0, 0.0, 0.0, 1.0, 12.0, false],
+		"wind": [-1, 0.0, 0.0, 0.0, 0.0, 7.0, false],
+	}
+	if not presets.has(preset):
+		push_error("P.weather(): no preset '%s' (rain, drizzle, storm, snow, blizzard, wind): rain" % preset)
+		preset = "rain"
+	var w: Array = presets[preset]
+	var root := Node3D.new()
+	root.name = "Weather"
+	if w[0] >= 0:
+		var rain: Node3D = ClassDB.instantiate(&"FellowRain3D")
+		rain.name = "Rain"
+		rain.set("precipitation", w[0])
+		rain.set("rain", w[1])
+		rain.set("wetness", w[2])
+		rain.set("puddles", w[3])
+		rain.set("snow", w[4])
+		root.add_child(rain)
+		# (the kit's moving things are not roofs: the shelter's heightfield, made as the rain enters the tree, leaves out
+		# their render layer)
+		var shelter := func() -> void:
+			var occ: Node = rain.call("get_occlusion")
+			if occ:
+				occ.set("heightfield_mask", 0xFFFFF & ~RENDER_MOVING & ~FirstPersonCamera.LAYER_SELF)
+		rain.tree_entered.connect(shelter)
+	var wind: Node3D = ClassDB.instantiate(&"FellowWind3D")
+	wind.name = "Wind"
+	wind.set("speed", w[5])
+	wind.rotation_degrees.y = wind_yaw
+	root.add_child(wind)
+	if w[6] and ClassDB.class_exists(&"FellowLightning3D"):
+		var bolt: Node3D = ClassDB.instantiate(&"FellowLightning3D")
+		bolt.name = "Lightning"
+		bolt.set("strikes_per_minute", 6.0)
+		root.add_child(bolt)
+	parent.add_child(root)
+	return root
+
+
 static func foliage_pusher(body: Node3D, radius: float, y := 0.3, trample := 0.0) -> Node3D:
 	if not ClassDB.class_exists(&"FellowFoliagePusher3D"):
 		return null
@@ -702,6 +786,14 @@ static func ball(parent: Node, center: Vector3, radius := 0.5, mass := 10.0, mat
 	cs.shape = s
 	body.add_child(cs)
 	foliage_pusher(body, radius + 0.1, 0.0, 0.8) # (milestones 358, 363: the grass parts round it, a path behind it)
+	if ClassDB.class_exists(&"FellowSnowTracker3D"):
+		# Milestone 374: a groove in the snow (P.weather), pressed from its centre while it touches the ground.
+		var t: Node3D = ClassDB.instantiate(&"FellowSnowTracker3D")
+		t.name = "SnowTracker"
+		t.set("radius", radius * 0.6)
+		t.set("contact_height", radius + 0.15)
+		body.add_child(t)
+	Feet.draw_as_moving(body)
 	parent.add_child(body)
 	return body
 
@@ -839,10 +931,19 @@ static func car(parent: Node, position: Vector3, color := Color(0.78, 0.18, 0.14
 			if p:
 				p.name = "Track" + ("Left" if i % 2 == 0 else "Right")
 				p.position = Vector3(w.position.x, 0.25, w.position.z)
+		if ClassDB.class_exists(&"FellowSnowTracker3D"):
+			# Milestone 374: each wheel's groove in the snow (P.weather).
+			var t: Node3D = ClassDB.instantiate(&"FellowSnowTracker3D")
+			t.name = "Snow" + w.name
+			t.set("radius", 0.12)
+			t.set("contact_height", 0.3)
+			t.position = Vector3(w.position.x, 0.0, w.position.z)
+			body.add_child(t)
 	if ClassDB.class_exists(&"FellowVehicleEffects3D"):
 		var fx: Node = ClassDB.instantiate(&"FellowVehicleEffects3D")
 		fx.name = "Effects"
 		body.add_child(fx)
+	Feet.draw_as_moving(body) # (milestone 374: not a roof to the rain's shelter)
 	parent.add_child(body)
 	return body
 

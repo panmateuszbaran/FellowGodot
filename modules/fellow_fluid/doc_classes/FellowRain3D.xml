@@ -31,7 +31,7 @@
 		<method name="get_occlusion" qualifiers="const">
 			<return type="GPUParticlesCollisionHeightField3D" />
 			<description>
-				The internal heightfield of the scene seen from above: the drops collide with it and surfaces below its top stay dry. Its [member GPUParticlesCollisionHeightField3D.heightfield_mask] picks the layers that shelter.
+				The internal heightfield of the scene seen from above: the drops collide with it and surfaces below its top stay dry. Its [member GPUParticlesCollisionHeightField3D.heightfield_mask] picks the layers that shelter. It is drawn with what stands there at the time: a vehicle or a large moving thing (more than about 70 cm across) leaves a dry, bare patch where it stood until the next draw, so put those on a render layer the mask leaves out (people and wires are thin enough to be ignored).
 			</description>
 		</method>
 		<method name="get_rain_here" qualifiers="const">
