@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 364 — the wind on the Mobile renderer (2026-12-09)
+
+- Decision 0521: the wind's plants, the pushers and the trampling on Mobile — Forward+'s displacement moved unchanged
+  into shared includes (`fellow_wind_inc.glsl`, `fellow_weather_data_inc.glsl`), Mobile's vertex shader adds it for the
+  `fellow_wind` render mode (this frame's only: no motion vectors, no sheen), its pass binds the weather (26-28).
+  lavapipe: nothing changes without a wind; the same bend, ring and trail as Forward+'s; Forward+'s nine wind, weather
+  and strand regression scenes identical. A regression group `mobile` (the meadow).
+
 ## Milestone 363 — trampled plants (2026-12-09)
 
 - Decision 0520: `FellowFoliagePusher3D.trample` (0..1, default 0) and `trample_time` (20 s) — the plants a pusher goes

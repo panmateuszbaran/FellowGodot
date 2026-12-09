@@ -206,6 +206,12 @@ uint multimesh_stride() {
 	return stride;
 }
 
+#ifdef FELLOW_WIND_USED
+// FellowEngine wind (milestone 364, decision 0521): plants bend, sway and are pushed aside as on Forward+ (no motion
+// vectors here: this frame's only; no sheen).
+#include "../fellow_wind_inc.glsl"
+#endif
+
 void _unpack_vertex_attributes(vec4 p_vertex_in, vec3 p_compressed_aabb_position, vec3 p_compressed_aabb_size,
 #if defined(NORMAL_USED) || defined(TANGENT_USED)
 		vec4 p_normal_in,
@@ -437,7 +443,7 @@ void vertex_shader(in vec3 vertex,
 #endif
 
 	float roughness_highp = 1.0;
-	// FellowEngine wind's parameters (decision 0125): set by materials, unused in this renderer.
+	// FellowEngine wind's parameters (decision 0125): set by materials (used here since milestone 364).
 	float fellow_wind_height = 1.0;
 	float fellow_wind_bend = 0.3;
 	float fellow_wind_flutter = 0.0;
@@ -480,6 +486,31 @@ void vertex_shader(in vec3 vertex,
 #CODE : VERTEX
 	}
 
+#if defined(FELLOW_WIND_USED) && !defined(SKIP_TRANSFORM_USED)
+	// FellowEngine wind (milestone 364): the displacement and the stem's tilt in world space, added after the transform
+	// below (as Forward+ adds them).
+	vec3 wind_d;
+	vec3 wind_tilt;
+	float wind_bend_amount;
+	{
+#ifdef NORMAL_USED
+#ifdef VERTEX_WORLD_COORDS_USED
+		vec3 wind_normal = normalize(normal_highp);
+#else
+		vec3 wind_normal = normalize(model_normal_matrix * normal_highp);
+#endif
+#else
+		vec3 wind_normal = vec3(0.0, 1.0, 0.0);
+#endif
+#ifdef VERTEX_WORLD_COORDS_USED
+		vec3 wind_local = (inverse(read_model_matrix) * vec4(vertex, 1.0)).xyz;
+#else
+		vec3 wind_local = vertex;
+#endif
+		wind_d = fellow_wind_offset(wind_local, wind_normal, read_model_matrix, false, fellow_wind_height, fellow_wind_bend, fellow_wind_flutter, wind_tilt, wind_bend_amount);
+	}
+#endif
+
 #if defined(COLOR_USED)
 	color_interp = hvec4(color_highp);
 #endif
@@ -500,11 +531,29 @@ void vertex_shader(in vec3 vertex,
 	binormal_highp = modelview_normal * binormal_highp;
 	tangent_highp = modelview_normal * tangent_highp;
 #endif
+#ifdef FELLOW_WIND_USED
+	{
+		mat3 wind_view = mat3(read_view_matrix);
+		vertex += wind_view * wind_d;
+#ifdef NORMAL_USED
+		// The normal turned with the stem (a small rotation about up x tilt): n + t (n . up) - up (t . n).
+		vec3 wind_t = wind_view * wind_tilt;
+		vec3 wind_up = wind_view[1];
+		normal_highp = normalize(normal_highp) + wind_t * dot(normalize(normal_highp), wind_up) - wind_up * dot(wind_t, normalize(normal_highp));
+#endif
+	}
+#endif
 #endif // !defined(SKIP_TRANSFORM_USED) && !defined(VERTEX_WORLD_COORDS_USED)
 
 //using world coordinates
 #if !defined(SKIP_TRANSFORM_USED) && defined(VERTEX_WORLD_COORDS_USED)
 
+#ifdef FELLOW_WIND_USED
+	vertex += wind_d; // (milestone 364)
+#ifdef NORMAL_USED
+	normal_highp = normalize(normal_highp) + wind_tilt * normalize(normal_highp).y - vec3(0.0, 1.0, 0.0) * dot(wind_tilt, normalize(normal_highp));
+#endif
+#endif
 	vertex = (read_view_matrix * vec4(vertex, 1.0)).xyz;
 #ifdef NORMAL_USED
 	normal_highp = (read_view_matrix * vec4(normal_highp, 0.0)).xyz;

@@ -810,6 +810,7 @@ void SceneShaderForwardMobile::init(const String p_defines) {
 		actions.usage_defines["POINT_COORD"] = "#define POINT_COORD_USED\n";
 
 		actions.render_mode_defines["skip_vertex_transform"] = "#define SKIP_TRANSFORM_USED\n";
+		actions.render_mode_defines["fellow_wind"] = "#define FELLOW_WIND_USED\n"; // FellowEngine (milestone 364, decision 0521)
 		actions.render_mode_defines["world_vertex_coords"] = "#define VERTEX_WORLD_COORDS_USED\n";
 		actions.render_mode_defines["ensure_correct_normals"] = "#define ENSURE_CORRECT_NORMALS\n";
 		actions.render_mode_defines["cull_front"] = "#define DO_SIDE_CHECK\n";

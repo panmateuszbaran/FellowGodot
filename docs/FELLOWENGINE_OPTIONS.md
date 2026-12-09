@@ -446,7 +446,9 @@ with it in the vertex shader (Forward+):
 Each mesh instance (a MultiMesh's instance or a node) is one plant standing at its origin: it bends with the force of
 the wind there, sways at a frequency of its size, its branches at their own phases, its leaves flutter; normals turn
 with the bend; shadows and motion vectors follow. A `FellowRain3D` takes its drops' wind from it
-(`wind_from_scene`). Not moved: the Mobile and Compatibility renderers, SDFGI's voxelization, `skip_vertex_transform`.
+(`wind_from_scene`). Milestone 364 (decision 0521): the Mobile renderer moves them too (the same code, shared with
+Forward+: bend, sway, flutter, pushed and trampled; no motion vectors, no sheen). Not moved: the Compatibility renderer,
+SDFGI's voxelization, `skip_vertex_transform`.
 MultiMesh culling knows the wind's bound (no cull margin needed); the shadows of plants in the wind are cached from
 directional cascade `shadows/wind_cached_from_cascade` on (2; -1: never — every cascade redrawn every frame), where
 they keep the pose of the cache's last build (RTX, Wind Lab: −0.32 ms from the third cascade; from the second
@@ -494,7 +496,7 @@ height, the wind's sway within the same reach); behind it they stand up again al
 bends: not at all with `wind_bend` 0.1 or less (trees), wholly from 0.3 (bushes, grass). Put one under a character
 about its knees (0.3 m up) or on a rolling body. The nearest eight to the camera push; the renderer is told only when
 one moves or the plants behind one are still standing up. Works without a `FellowWind3D` (the push alone); Forward+
-only. The FellowEngine menu's *Add Foliage Pusher*. Nothing changes without one (the pictures byte for byte the same).
+and (milestone 364) Mobile. The FellowEngine menu's *Add Foliage Pusher*. Nothing changes without one (the pictures byte for byte the same).
 Decision record 0515; `benchmarks/tools/lavapipe/foliage_push.gd`, Wind Lab `--wind_pushers=<n>`.
 
 Milestone 363 (decision 0520), **trampled plants**: with `trample` (0..1, default 0) the plants a pusher goes over lie

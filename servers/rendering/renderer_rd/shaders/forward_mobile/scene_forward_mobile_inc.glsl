@@ -430,6 +430,20 @@ layout(set = 1, binding = 13 + 11) uniform sampler SAMPLER_LINEAR_WITH_MIPMAPS_A
 // FellowEngine (milestone 327, decision 0479): a directional light's light function (FellowLightFunction3D), repeated;
 // its plane in DirectionalLightData's fellow_lf_* (white without one).
 layout(set = 1, binding = 25) uniform texture2D fellow_light_function;
+// FellowEngine wind on this renderer (milestone 364, decision 0521): the weather's block as Forward+ has it (binding
+// 49 there; its pushers' and trampling's tail, decisions 0515 and 0520), the wind's gusts and the trampled plants.
+#include "../fellow_weather_data_inc.glsl"
+layout(set = 1, binding = 26, std140) uniform FellowWeatherBlock {
+	FellowWeatherData data;
+	vec4 pushers_info;
+	vec4 pushers_bounds;
+	vec4 pushers_bounds_prev;
+	vec4 trample;
+	vec4 pushers[48];
+}
+fellow_weather;
+layout(set = 1, binding = 27) uniform texture2D fellow_wind_gusts;
+layout(set = 1, binding = 28) uniform texture2D fellow_trample;
 
 /* Set 2 Skeleton & Instancing (can change per item) */
 

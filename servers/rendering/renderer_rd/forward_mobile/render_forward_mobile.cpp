@@ -32,6 +32,7 @@
 
 #include "core/config/project_settings.h"
 #include "servers/rendering/fellow_settings.h"
+#include "servers/rendering/renderer_rd/effects/fellow_weather.h"
 #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
 #include "servers/rendering/renderer_rd/storage_rd/mesh_storage.h"
@@ -747,6 +748,24 @@ RID RenderForwardMobile::_setup_render_pass_uniform_set(RenderListType p_render_
 		u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
 		u.append_id(light_storage->fellow_light_function_index() >= 0 ? light_storage->fellow_light_function_texture() : RendererRD::TextureStorage::get_singleton()->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE));
 		uniforms.push_back(u);
+	}
+	{
+		// FellowEngine wind on this renderer (milestone 364, decision 0521): the weather's block (zeros without a
+		// weather), the wind's gusts, the trampled plants; read only by materials with the render mode fellow_wind.
+		RendererRD::FellowWeather *weather = RendererRD::FellowWeather::get_singleton_if_exists();
+		RendererRD::TextureStorage *ts = RendererRD::TextureStorage::get_singleton();
+		if (fellow_weather_default_ubo.is_null()) {
+			RendererRD::FellowWeather::UBO none;
+			memset(&none, 0, sizeof(none));
+			fellow_weather_default_ubo = RD::get_singleton()->uniform_buffer_create(sizeof(none), Span<uint8_t>((uint8_t *)&none, sizeof(none)));
+		}
+		const bool active = weather && weather->is_active();
+		RD::Uniform u_ubo(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 26, active ? weather->get_uniform_buffer() : fellow_weather_default_ubo);
+		uniforms.push_back(u_ubo);
+		const RID gusts = active ? weather->get_gust_texture() : RID();
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 27, gusts.is_valid() ? gusts : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE)));
+		const RID trample = active ? weather->get_trample_texture() : RID();
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 28, trample.is_valid() ? trample : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK)));
 	}
 
 	return UniformSetCacheRD::get_singleton()->get_cache_vec(scene_shader.default_shader_rd, RENDER_PASS_UNIFORM_SET, uniforms);
@@ -3728,5 +3747,8 @@ RenderForwardMobile::~RenderForwardMobile() {
 		RD::get_singleton()->free_rid(scene_state.lightmap_buffer);
 		RD::get_singleton()->free_rid(scene_state.lightmap_capture_buffer);
 		memdelete_arr(scene_state.lightmap_captures);
+	}
+	if (fellow_weather_default_ubo.is_valid()) {
+		RD::get_singleton()->free_rid(fellow_weather_default_ubo);
 	}
 }

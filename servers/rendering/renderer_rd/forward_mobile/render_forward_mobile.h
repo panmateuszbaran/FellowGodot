@@ -423,6 +423,7 @@ private:
 	uint32_t fellow_shadow_list_buffer = UINT32_MAX;
 	bool _fellow_secondary_can_go_on() const; // decision 0511: a pass of this frame left the secondary list mapped where it is
 	void _fellow_secondary_record(); // decision 0511: where a pass left the secondary list
+	RID fellow_weather_default_ubo; // milestone 364: the weather's block without a weather (zeros)
 
 protected:
 	/* setup */

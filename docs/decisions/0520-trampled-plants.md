@@ -49,6 +49,10 @@ clumps seen from above against the same run without trampling):
 The frame's CPU time on lavapipe with trampled grass in view: 403 → 425 ms (meadow), 457 → 472 ms (blades), the
 stamping and the texture's reads together.
 
+A soak (`--motion=circle`, milestone 364): eight balls trampling circles through the meadow for three minutes of game
+time at 30 fps — 14 472 stamps, 5 429 hand-overs; no error; objects (1 609), resources and video memory flat; the
+process's memory +0.25 MiB, the check's own list of frame times growing a value a frame.
+
 Nothing changes without trampling: the meadow and the blades in a wind without pushers byte for byte milestone 357's;
 the regression suite's `meadow`, `hair_strands`, `terrain`, `materials`, `instances`, `lights` identical.
 

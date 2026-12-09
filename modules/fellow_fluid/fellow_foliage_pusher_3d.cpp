@@ -78,8 +78,8 @@ PackedStringArray FellowFoliagePusher3D::get_configuration_warnings() const {
 	if (FellowWarnings::fluids_off(warnings)) {
 		return warnings;
 	}
-	if (FellowWarnings::mobile() || FellowWarnings::compatibility()) {
-		warnings.push_back(RTR("Plants bend in FellowEngine's wind, and are pushed aside, only with the Forward+ renderer."));
+	if (FellowWarnings::compatibility()) {
+		warnings.push_back(RTR("Plants bend in FellowEngine's wind, and are pushed aside, only with the Forward+ and Mobile renderers."));
 	}
 	return warnings;
 }
