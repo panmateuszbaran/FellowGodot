@@ -24,6 +24,8 @@ const LAYER_CAMERA := 1 << 19
 @export var smoothing := 6.0 ## how fast it follows (1/s)
 @export var radius := 0.3 ## the camera's sphere in the cast
 @export_flags_3d_physics var collision_mask := LAYER_WORLD | LAYER_CAMERA
+@export var chase := false ## swings round behind the target's back (its +Z: a car, milestone 360); Q / E still turn it
+@export var chase_rate := 2.5 ## how fast it swings behind (1/s)
 
 var yaw := 0.6 ## where it stands round the target: 0 is +Z of it (it looks towards -Z)
 var controllable := true
@@ -54,6 +56,9 @@ func top_down(pitch := 60.0, dist := 34.0, view := 22.0) -> Camera3D:
 ## Straight to where it should be (after the target moved far: a reset, a teleport).
 func snap() -> void:
 	if target != null and is_inside_tree():
+		if chase:
+			var back := target.global_basis.z
+			yaw = atan2(back.x, back.z)
 		global_position = _wanted()
 		_look()
 
@@ -63,6 +68,10 @@ func _physics_process(dt: float) -> void:
 		return
 	if controllable:
 		yaw += (Input.get_action_strength("cam_left") - Input.get_action_strength("cam_right")) * turn_speed * dt
+		if chase:
+			var back := target.global_basis.z
+			if Vector2(back.x, back.z).length() > 0.1:
+				yaw = lerp_angle(yaw, atan2(back.x, back.z), 1.0 - exp(-dt * chase_rate))
 	else:
 		yaw += idle_spin * dt
 	var want := _wanted()

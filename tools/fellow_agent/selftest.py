@@ -255,7 +255,7 @@ def main():
     shutil.copytree(os.path.join(HERE, "proto_example"), example, ignore=shutil.ignore_patterns(".godot", "proto", "AGENTS.md", "*.uid"))
     rc, d = tool("init", "--project", example, "--proto")
     kit = sorted(os.path.basename(x) for x in d.get("written", []) if os.sep + "proto" + os.sep in x)
-    expect("init --proto: the kit in res://proto/", rc == 0 and kit == ["character.gd", "enemy.gd", "first_person_camera.gd", "follow_camera.gd", "game.gd", "platformer.gd", "proto.gd", "proto2d.gd", "sfx.gd", "walker.gd"], json.dumps(d)[:300])
+    expect("init --proto: the kit in res://proto/", rc == 0 and kit == ["car.gd", "character.gd", "enemy.gd", "first_person_camera.gd", "follow_camera.gd", "game.gd", "lean.gd", "platformer.gd", "proto.gd", "proto2d.gd", "sfx.gd", "walker.gd"], json.dumps(d)[:300])
     rc, d = tool("init", "--project", example, "--proto")
     expect("init --proto again: the same files left alone", rc == 0 and not [x for x in d.get("written", []) if x.endswith(".gd")] and not d.get("kept"), json.dumps(d)[:300])
     rc, d = tool("check", "--project", example)
@@ -279,6 +279,15 @@ def main():
     expect("the square example: every script and scene loads and runs", rc == 0 and rc2 == 0 and d2.get("summary", {}).get("scripts_failed") == 0 and d2.get("summary", {}).get("scenes_failed") == 0, json.dumps(d2.get("summary"))[:300])
     rc, d = tool("play", "--project", square, "--steps", os.path.join(square, "tests", "play.json"), "--headless", "--quiet", "--out", os.path.join(out, "play_square"))
     expect("the square played: boulders down the ramp, a passer-by shoved, one knocked by a boulder, the player knocked and hurt, win, flattened", rc == 0 and d.get("ok") and d.get("problems") == 0, json.dumps(d.get("steps"))[:400])
+
+    # Milestone 360: the racing example (P.car: FellowEngine's vehicle; P.path, P.road; a chasing camera).
+    race = os.path.join(out, "proto_racing")
+    shutil.copytree(os.path.join(HERE, "proto_racing"), race, ignore=shutil.ignore_patterns(".godot", "proto", "AGENTS.md", "*.uid"))
+    rc, d = tool("init", "--project", race, "--proto")
+    rc2, d2 = tool("check", "--project", race)
+    expect("the racing example: every script and scene loads and runs", rc == 0 and rc2 == 0 and d2.get("summary", {}).get("scripts_failed") == 0 and d2.get("summary", {}).get("scenes_failed") == 0, json.dumps(d2.get("summary"))[:300])
+    rc, d = tool("play", "--project", race, "--steps", os.path.join(race, "tests", "play.json"), "--headless", "--quiet", "--out", os.path.join(out, "play_racing"))
+    expect("the racing example played: off the line past 25 km/h, three laps through the gates, win, restart, put back on its wheels", rc == 0 and d.get("ok") and d.get("problems") == 0, json.dumps(d.get("steps"))[:400])
 
     # Milestone 349: the 2D example (a platformer level from text, its character and walkers).
     hop = os.path.join(out, "proto_platformer")

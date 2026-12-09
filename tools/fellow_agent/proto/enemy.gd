@@ -35,6 +35,7 @@ signal lost ## stopped chasing (out of sight, too far, or the target no longer c
 @export var use_navigation := true ## follow the world's navigation mesh when there is one
 @export var step_height := 0.3 ## m: steps it walks up and down (FellowEngine's floor_step_height)
 @export var weight := 70.0 ## kg: what a rolling boulder or a character walking into it has to move (rigid_pushed_mass; 0: a wall)
+@export var stagger := 1.0 ## how far a push tilts `visual` (FellowEngine's `pushed` signal, milestone 361; 0: never)
 @export var avoidance := false: ## steps aside from the others that avoid (and the kit's character with `avoided`), as a crowd does
 	set(v):
 		avoidance = v
@@ -56,6 +57,7 @@ var _path_index := 0
 var _path_goal := Vector3.INF
 var _repath := 0.0
 var _agent := RID() # milestone 356: its NavigationServer3D avoidance agent while `avoidance` is on
+var lean = preload("lean.gd").new() ## `visual`'s tilt by pushes (lean.gd): lean.degrees()
 var _safe := Vector3.ZERO
 var _safe_tick := -10
 var _tick := 0
@@ -89,6 +91,8 @@ func _ready() -> void:
 		if p[0] in self:
 			set(p[0], p[1])
 	_agent_update()
+	if has_signal(&"pushed"): # milestone 361: FellowEngine's CharacterBody3D (decision 0514)
+		connect(&"pushed", func(_by, impulse: Vector3, _at): lean.push(impulse, weight, stagger))
 
 
 func _exit_tree() -> void:
@@ -255,6 +259,7 @@ func _physics_process(dt: float) -> void:
 	velocity.y = 0.0 if is_on_floor() else velocity.y - gravity * dt
 	move_and_slide()
 	visual.rotation.y = lerp_angle(visual.rotation.y, facing, minf(1.0, turn_rate * dt))
+	lean.step(dt, visual)
 	# Walking into something (a wall, a rock) for a second: wandering, somewhere else; chasing, it gives up; going home,
 	# it wanders from where it is (round its home still).
 	var moved := _flat(global_position, pos)

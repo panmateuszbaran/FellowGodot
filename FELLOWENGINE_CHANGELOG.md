@@ -9,6 +9,20 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 361 — the kit's people stagger (2026-12-09)
+
+- Decision 0518 (tools): `lean.gd` — each push FellowEngine's `pushed` signal tells of tilts the kit's character's and
+  enemies' looks about the feet the way it went, sprung back upright (1.5 Hz, half damped, at most 35°); `stagger`,
+  `lean.degrees()`, `lean.most`. The square: a shoved passer-by leans 4.1°, the player knocked by a boulder 24.7°,
+  upright 1.5 s later.
+
+## Milestone 360 — the kit drives (2026-12-09)
+
+- Decision 0517 (tools): `P.car()` (FellowEngine's vehicle driven by the movement actions: `car.gd`), `P.path()` (a
+  smooth loop, a frame every few metres), `P.road()`, `P.FollowCamera.chase`; `proto_racing/` (109 lines: three laps
+  through six gates on a 390 m loop between tyre walls). A lap driven by the actions in the example's `play` steps:
+  31.7 s, never 5 m off the road.
+
 ## Milestone 359 — a light function freed with its light (2026-12-09)
 
 - Decision 0516 (a fix): a sun freed together with its `FellowLightFunction3D` and the texture left the next frame's

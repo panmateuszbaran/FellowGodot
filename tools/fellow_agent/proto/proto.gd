@@ -29,6 +29,8 @@ extends RefCounted
 ##                                                non-null results
 ##              P.spaced(points, p, distance)     p at least `distance` from every point (on the ground plane)
 ##              P.multimesh(parent, mesh, material, transforms)   many copies in one draw
+##              P.path(points, step)              a smooth loop through points: a frame every `step` m along it
+##              P.road(parent, frames, width)     a road strip along a path (P.path)
 ##              P.grass(parent, transforms)       clumps of blades that sway in a FellowWind3D and part round the
 ##                                                characters (each P.Character and P.Enemy pushes them aside)
 ##              P.solids(parent, transforms, {"cylinder": [r, h], "y": 1.0})   a collider at each (scaled with it);
@@ -41,6 +43,7 @@ extends RefCounted
 ##              P.Enemy.new()                     wanders round its home, chases a target it sees, goes back (enemy.gd)
 ##              P.figure(parent, body_color)      a capsule person with a head (and a hood)
 ##              P.crate(parent, center, size, mass)   a box that falls and is pushed (a RigidBody3D)
+##              P.car(parent, position, color)    a car driven by the movement actions (FellowEngine's vehicle: car.gd)
 ##   sound      P.sound(parent, "coin")           an AudioStreamPlayer of a sound made from code (sfx.gd: coin, jump,
 ##                                                hit, explosion, blip, powerup, laser, alarm, step, win, lose, or a
 ##                                                spec); at: a Node3D: positional, from there
@@ -686,6 +689,137 @@ static func ball(parent: Node, center: Vector3, radius := 0.5, mass := 10.0, mat
 	cs.shape = s
 	body.add_child(cs)
 	foliage_pusher(body, radius + 0.1, 0.0) # (milestone 358: the grass parts round it)
+	parent.add_child(body)
+	return body
+
+
+## A smooth path through `points` (Vector3s on the ground; a loop when `closed`): a Catmull-Rom curve with a frame every
+## `step` metres along it — its origin on the path, its -Z along it, its X to the right (milestone 360). For P.road(),
+## a track's barriers (each frame's origin moved along its X) and its checkpoints.
+static func path(points: Array, step := 2.0, closed := true) -> Array[Transform3D]:
+	var n := points.size()
+	var dense: Array[Vector3] = []
+	var segs := n if closed else n - 1
+	for i in segs:
+		var p0: Vector3 = points[(i - 1 + n) % n] if (closed or i > 0) else points[i]
+		var p1: Vector3 = points[i]
+		var p2: Vector3 = points[(i + 1) % n]
+		var p3: Vector3 = points[(i + 2) % n] if (closed or i + 2 < n) else p2
+		var k := maxi(2, int(ceil(p1.distance_to(p2) / (step * 0.25))))
+		for j in k:
+			var t := float(j) / k
+			var t2 := t * t
+			var t3 := t2 * t
+			dense.append(0.5 * (2.0 * p1 + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t3))
+	if not closed:
+		dense.append(points[n - 1])
+	# Evenly spaced along the dense polyline.
+	var out: Array[Transform3D] = []
+	var along := 0.0
+	var next := 0.0
+	var m := dense.size()
+	for i in (m if closed else m - 1):
+		var a := dense[i]
+		var b := dense[(i + 1) % m]
+		var l := a.distance_to(b)
+		while next <= along + l and l > 1e-6:
+			var p := a.lerp(b, (next - along) / l)
+			var f := Vector3(b.x - a.x, 0.0, b.z - a.z).normalized()
+			out.append(Transform3D(Basis(f.cross(Vector3.UP), Vector3.UP, -f), p))
+			next += step
+		along += l
+	return out
+
+
+## A road along a path's frames (P.path()): a flat strip `width` wide just above the ground, its centre line dashed;
+## no collider (it lies on the ground's). Returns its MeshInstance3D.
+static func road(parent: Node, frames: Array, width := 8.0, color := Color(0.2, 0.2, 0.22)) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := frames.size()
+	var closed := n > 2 and (frames[0] as Transform3D).origin.distance_to((frames[n - 1] as Transform3D).origin) < 3.0 * (frames[0] as Transform3D).origin.distance_to((frames[1] as Transform3D).origin)
+	for i in (n if closed else n - 1):
+		var a: Transform3D = frames[i]
+		var b: Transform3D = frames[(i + 1) % n]
+		for side in [[-0.5 * width, -0.08], [0.08, 0.5 * width]]:
+			var al: Vector3 = a.origin + a.basis.x * side[0] + Vector3.UP * 0.03
+			var ar: Vector3 = a.origin + a.basis.x * side[1] + Vector3.UP * 0.03
+			var bl: Vector3 = b.origin + b.basis.x * side[0] + Vector3.UP * 0.03
+			var br: Vector3 = b.origin + b.basis.x * side[1] + Vector3.UP * 0.03
+			for v in [al, bl, br, al, br, ar]:
+				st.set_normal(Vector3.UP)
+				st.set_color(color)
+				st.add_vertex(v)
+		# The centre line: a dash every other frame.
+		var c := color.lightened(0.75) if i % 2 == 0 else color
+		var a0 := a.origin - a.basis.x * 0.08 + Vector3.UP * 0.03
+		var a1 := a.origin + a.basis.x * 0.08 + Vector3.UP * 0.03
+		var b0 := b.origin - b.basis.x * 0.08 + Vector3.UP * 0.03
+		var b1 := b.origin + b.basis.x * 0.08 + Vector3.UP * 0.03
+		for v in [a0, b0, b1, a0, b1, a1]:
+			st.set_normal(Vector3.UP)
+			st.set_color(c)
+			st.add_vertex(v)
+	var mi := MeshInstance3D.new()
+	mi.name = "Road"
+	mi.mesh = st.commit()
+	mi.material_override = mat(Color.WHITE, 0.8, {"vertex_color": true, "vertex_color_is_srgb": true})
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+## A car (milestone 360): FellowEngine's FellowVehicle3D — 1 400 kg, rear-driven, an automatic gearbox, its assists on
+## — a box body and cabin in `color`, four wheels on their suspension, skid marks, tyre smoke and its engine's sound,
+## driven by the actions (car.gd: move_forward the throttle, move_back the brake and reverse, move_left / move_right,
+## jump the handbrake). At `position` facing `yaw` (its -Z turned about up). Null without FellowEngine.
+static func car(parent: Node, position: Vector3, color := Color(0.78, 0.18, 0.14), yaw := 0.0) -> RigidBody3D:
+	if not ClassDB.class_exists(&"FellowVehicle3D"):
+		push_error("P.car(): FellowEngine's FellowVehicle3D is not in this engine.")
+		return null
+	var body: RigidBody3D = ClassDB.instantiate(&"FellowVehicle3D")
+	body.name = "Car"
+	body.set_script(preload("car.gd"))
+	body.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	body.center_of_mass = Vector3(0, 0.45, 0.1)
+	body.transform = Transform3D(Basis(Vector3.UP, yaw), position)
+	var paint := mat(color, 0.4, {"metallic": 0.3})
+	var dark := mat(Color(0.08, 0.08, 0.09), 0.9)
+	var glass := mat(Color(0.15, 0.2, 0.26), 0.15, {"metallic": 0.5})
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.8, 0.55, 4.2)
+	cs.shape = shape
+	cs.position = Vector3(0, 0.62, 0)
+	body.add_child(cs)
+	for part in [[Vector3(1.8, 0.55, 4.2), Vector3(0, 0.62, 0), paint], [Vector3(1.5, 0.45, 2.0), Vector3(0, 1.12, 0.2), glass],
+			[Vector3(1.86, 0.22, 0.14), Vector3(0, 0.48, -2.08), dark], [Vector3(1.86, 0.22, 0.14), Vector3(0, 0.48, 2.08), dark]]:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = part[0]
+		mi.mesh = bm
+		mi.position = part[1]
+		mi.material_override = part[2]
+		body.add_child(mi)
+	var tyre := cylinder_mesh(0.34, 0.24, -1.0, 16, 1)
+	for i in 4:
+		var front := i < 2
+		var w: Node3D = ClassDB.instantiate(&"FellowWheel3D")
+		w.name = ["FrontLeft", "FrontRight", "RearLeft", "RearRight"][i]
+		w.position = Vector3(-0.82 if i % 2 == 0 else 0.82, 0.34, -1.35 if front else 1.35)
+		w.set("steering", front)
+		w.set("driven", not front)
+		w.set("handbrake", not front)
+		var tm := MeshInstance3D.new()
+		tm.mesh = tyre
+		tm.material_override = dark
+		tm.rotation_degrees = Vector3(0, 0, 90)
+		w.add_child(tm)
+		body.add_child(w)
+	if ClassDB.class_exists(&"FellowVehicleEffects3D"):
+		var fx: Node = ClassDB.instantiate(&"FellowVehicleEffects3D")
+		fx.name = "Effects"
+		body.add_child(fx)
 	parent.add_child(body)
 	return body
 

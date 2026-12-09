@@ -28,6 +28,7 @@ signal landed(speed: float) ## the fall's speed (m/s) as it touched the ground
 @export var step_height := 0.3 ## m: steps it walks up and down (FellowEngine's floor_step_height; 0: none)
 @export var push_force := 450.0 ## N: the most it pushes a rigid body with (rigid_push_force; 0: none, as a wall)
 @export var weight := 70.0 ## kg: on a rigid body it stands on, and for one coming at it (rigid_standing_mass, rigid_pushed_mass)
+@export var stagger := 1.0 ## how far a push tilts `visual` (FellowEngine's `pushed` signal, milestone 361; 0: never)
 
 var controllable := true ## reads the actions; false: no input (game.gd: outside play)
 var camera: Node3D ## movement relative to its `yaw` (FollowCamera) or its view; none: -Z forward
@@ -42,6 +43,7 @@ var avoided := false: ## the kit's enemies with `avoidance` (a crowd) step aside
 		if is_inside_tree():
 			_agent_update()
 var _agent := RID()
+var lean = preload("lean.gd").new() ## `visual`'s tilt by pushes (lean.gd): lean.degrees()
 
 
 func _init(radius := 0.38, height := 1.75) -> void:
@@ -73,6 +75,8 @@ func _ready() -> void:
 		if p[0] in self:
 			set(p[0], p[1])
 	_agent_update()
+	if has_signal(&"pushed"): # milestone 361: FellowEngine's CharacterBody3D (decision 0514)
+		connect(&"pushed", func(_by, impulse: Vector3, _at): lean.push(impulse, weight, stagger))
 
 
 func _exit_tree() -> void:
@@ -145,6 +149,7 @@ func _physics_process(dt: float) -> void:
 	if moving.length() > 0.1:
 		facing = atan2(want.x, want.z)
 	visual.rotation.y = lerp_angle(visual.rotation.y, facing, minf(1.0, turn_rate * dt))
+	lean.step(dt, visual)
 	var was_on_floor := is_on_floor()
 	var fall := -velocity.y
 	if is_on_floor():
