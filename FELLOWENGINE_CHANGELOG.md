@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 355 — the kit's crowds and boulders (2026-12-09)
+
+- Decision 0512 (tools): the prototyping kit uses decisions 0509-0510 — `P.ball()` a rigid ball (a boulder),
+  `P.Enemy.weight` (70 kg: a boulder knocks an enemy, the player shoves it; `sight = 0` and no target make a
+  passer-by), `P.Character.hit(from, 0, 0)` counting a hit without overriding the knock. A new example,
+  `proto_square/` (151 lines): a crowded market square, boulders rolling down a ramp across it; its 31 `play` steps
+  pass headless and drawn; the selftest 62 of 62.
+
 ## Milestone 354 — on the RTX: the reference switch's hitch found and gone (2026-12-09)
 
 - Decision 0511 (on): `cpu/shared_pass_instance_buffer` — the particle colliders' heightfields and SDFGI's regions go

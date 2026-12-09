@@ -87,22 +87,22 @@ python $T play --project games/swietliki --steps games/swietliki/tests/play.json
 ## The prototyping kit (milestone 342: `proto/`)
 
 Decision records: `docs/decisions/0499-prototyping-kit.md`, `0502-kit-views-and-enemies.md` (milestone 345),
-`0503-kit-navigation.md` (346), `0504-kit-sound-and-weight.md` (347), `0506-kit-2d.md` (349). GDScript a game written from code builds on, so that its
+`0503-kit-navigation.md` (346), `0504-kit-sound-and-weight.md` (347), `0506-kit-2d.md` (349), `0512-kit-crowds-and-boulders.md` (355). GDScript a game written from code builds on, so that its
 script is its world and its rules: `init --proto --project P` copies it into the project's `res://proto/` (a copy: a
 game keeps working as the kit changes; `--force` updates it).
 
 | file | what |
 |---|---|
 | `proto/game.gd` | the game's frame: extend it and fill `_setup()` (once), `_reset()` (each round), `_play(dt)` (the rules), `_idle(dt)`; a title screen, play, `finish(win, heading, text)`'s end screen, restart (R), pause (Esc); the default input actions; `player` and `camera` controllable only in play, `hud` hidden on the title; `use_camera(c)` switches the view |
-| `proto/proto.gd` | static builders: `input`, `environment` (day, dusk, night, studio), `mat`, `glow`, `omni`, `burst`, `terrain` (a height function: mesh and collider), `water`, `box`/`cylinder`/`sphere` (solid or not), `sample`/`spaced` (scattering), `multimesh`, `solids` (colliders for a multimesh's copies; `LAYER_CAMERA` blocks only the camera), `navigation` (a navigation mesh baked from the solid world), `crate` (a rigid box), `sound` (a player of a sound made from code), `figure`, `Group` (things to collect), `ui`, `hud` (two panels that stack on a phone), `label`, `bar`, `hearts`, `screen` |
-| `proto/character.gd` | `P.Character`: a third-person CharacterBody3D (walk, run, jump relative to the camera; `hit()` knocks back and blinks); with FellowEngine's body it climbs steps up to 0.3 m, pushes crates and balls and weighs on what it stands on; signals `jumped`, `landed` |
+| `proto/proto.gd` | static builders: `input`, `environment` (day, dusk, night, studio), `mat`, `glow`, `omni`, `burst`, `terrain` (a height function: mesh and collider), `water`, `box`/`cylinder`/`sphere` (solid or not), `sample`/`spaced` (scattering), `multimesh`, `solids` (colliders for a multimesh's copies; `LAYER_CAMERA` blocks only the camera), `navigation` (a navigation mesh baked from the solid world), `crate` (a rigid box), `ball` (a rigid ball: a boulder to roll, milestone 355), `sound` (a player of a sound made from code), `figure`, `Group` (things to collect), `ui`, `hud` (two panels that stack on a phone), `label`, `bar`, `hearts`, `screen` |
+| `proto/character.gd` | `P.Character`: a third-person CharacterBody3D (walk, run, jump relative to the camera; `hit()` knocks back and blinks); with FellowEngine's body it climbs steps up to 0.3 m, pushes crates and balls and weighs on what it stands on, is knocked by rolling boulders and shoves people (its `weight`, milestone 355; `hit(from, 0, 0)` a hit that leaves the knock to what hit it); signals `jumped`, `landed` |
 | `proto/proto2d.gd` | `P2`, for 2D games (milestone 349; the scene's root a Node2D, the same `game.gd`, HUD, screens and sounds): `level(self, rows)` a level from text rows (`#` ground with grass, `=` a platform jumped up through, `^` spikes, `~` water, any other character a spot: P, o, E, G...), `sky`, `figure`, `coin`, `flag`, `burst`, `camera` (a smoothed Camera2D kept in the level), `shake` |
 | `proto/platformer.gd` | `P2.Platformer`: run, jump with coyote time, a buffered press and a short hop when let go early; `hit(from)`, `bounce()`; signals `jumped`, `landed` |
 | `proto/walker.gd` | `P2.Walker`: an enemy walking to and fro, turning at walls and ledges; `meet(player)` is "stomp" (it is squashed) or "hurt" |
 | `proto/sfx.gd` | `Sfx.make("coin")`: sound effects synthesized from code into an AudioStreamWAV (coin, jump, hit, explosion, blip, powerup, laser, alarm, step, win, lose, or a spec: wave, pitch slide, notes, vibrato, low-pass, envelope), cached |
 | `proto/follow_camera.gd` | `P.FollowCamera`: behind and above its target, turned with Q / E, pulled in front of walls, hills and tree crowns (a sphere cast); `.top_down()`: from high above with a narrow view, over the walls |
 | `proto/first_person_camera.gd` | `P.FirstPersonCamera`: at its target's eyes, the mouse (captured in play) and the right stick; the character walks the way it looks; the target's own looks hidden from it only |
-| `proto/enemy.gd` | `P.Enemy`: wanders round its home, chases a controllable target it sees (a ray to it) within `sight`, gives up past `give_up` or `leash`, goes home; round walls on the world's navigation mesh (`P.navigation(parent)` bakes it from the solid world, milestone 346); `touches(body)` for the game's `hit()`; signals `spotted`, `lost` |
+| `proto/enemy.gd` | `P.Enemy`: wanders round its home, chases a controllable target it sees (a ray to it) within `sight`, gives up past `give_up` or `leash`, goes home; round walls on the world's navigation mesh (`P.navigation(parent)` bakes it from the solid world, milestone 346); `touches(body)` for the game's `hit()`; signals `spotted`, `lost`; a `weight` (70 kg, milestone 355): with FellowEngine's body a boulder knocks it and the player shoves it — `sight = 0` and no target makes a passer-by for a crowd |
 
 ```
 extends "res://proto/game.gd"
@@ -125,7 +125,9 @@ func _setup() -> void:
 
 `proto_example/` is a whole game on it (eight gems in a minute: 81 lines) with its `play` steps; `proto_arena/` another
 (about 130 lines: ten coins in a walled arena, four guards that chase round its walls, three hearts, V switching between
-the top-down, follow and first-person views, crates to push, a dais to step up on, sounds); `proto_platformer/` a 2D one
-(107 lines: a level drawn as 15 rows of text, coins, two walkers to stomp, spikes, water, a pit, a flag); `games/swietliki`
-was rewritten on it (914 lines by hand → 302, with pause and a gamepad besides). A preload, not a `class_name`: a
-project never opened in the editor has no global class cache.
+the top-down, follow and first-person views, crates to push, a dais to step up on, sounds); `proto_square/` a crowded
+market square (milestone 355, 151 lines: eighteen passers-by shoved aside as you go, boulders rolling down a ramp that
+knock whoever they meet, eight coins, three hearts); `proto_platformer/` a 2D one (107 lines: a level drawn as 15 rows
+of text, coins, two walkers to stomp, spikes, water, a pit, a flag); `games/swietliki` was rewritten on it (914 lines by
+hand → 302, with pause and a gamepad besides). A preload, not a `class_name`: a project never opened in the editor has
+no global class cache.

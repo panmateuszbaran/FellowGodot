@@ -12,7 +12,8 @@ extends CharacterBody3D
 ## while), reads `facing`; game.gd turns `controllable` off outside play (it still falls and settles).
 ## With FellowEngine's CharacterBody3D (milestone 347) it climbs steps up to `step_height` (stairs, kerbs, stones),
 ## pushes rigid bodies it walks into (crates, balls) with up to `push_force` and weighs on what it stands on; the
-## signals jumped and landed(speed) are for the game's sounds.
+## signals jumped and landed(speed) are for the game's sounds. Milestone 355: rigid bodies coming at it knock it and
+## characters with a weight (the kit's enemies) are shoved, both by its `weight` (decisions 0509, 0510).
 
 signal jumped
 signal landed(speed: float) ## the fall's speed (m/s) as it touched the ground
@@ -70,11 +71,14 @@ func place(pos: Vector3) -> void:
 	invulnerable = 0.0
 
 
-## Knocked away from `from` (and up), then safe for `seconds`. False (nothing happens) while still safe.
+## Knocked away from `from` (and up), then safe for `seconds`. False (nothing happens) while still safe. `strength` and
+## `lift` 0: the velocity left alone — what hit it knocked it already (a boulder, with FellowEngine's bodies).
 func hit(from: Vector3, strength := 9.0, lift := 5.0, seconds := 2.0) -> bool:
 	if invulnerable > 0.0:
 		return false
 	invulnerable = seconds
+	if strength <= 0.0 and lift <= 0.0:
+		return true
 	var away := global_position - from
 	away.y = 0.0
 	away = away.normalized() if away.length() > 0.001 else Vector3.BACK

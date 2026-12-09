@@ -612,6 +612,30 @@ static func crate(parent: Node, center: Vector3, size := Vector3.ONE, mass := 10
 	return body
 
 
+
+## A rigid ball (milestone 355): a boulder to roll, a ball to kick. With FellowEngine's bodies it knocks the kit's
+## characters and enemies it comes at (their `weight`, rigid_pushed_mass), and they push it. `rough` (0-1): a flat-shaded
+## rock with fewer sides; 0 a smooth ball.
+static func ball(parent: Node, center: Vector3, radius := 0.5, mass := 10.0, material: Material = null, rough := 0.6) -> RigidBody3D:
+	var body := RigidBody3D.new()
+	body.name = "Ball"
+	body.mass = mass
+	body.position = center
+	var mi := MeshInstance3D.new()
+	mi.name = "Mesh"
+	var segments := int(lerpf(24.0, 7.0, clampf(rough, 0.0, 1.0)))
+	mi.mesh = sphere_mesh(radius, segments, maxi(4, segments / 2))
+	mi.material_override = material if material != null else mat(Color(0.5, 0.48, 0.44), 0.9, {"flat": rough > 0.3})
+	body.add_child(mi)
+	var cs := CollisionShape3D.new()
+	var s := SphereShape3D.new()
+	s.radius = radius
+	cs.shape = s
+	body.add_child(cs)
+	parent.add_child(body)
+	return body
+
+
 # ------------------------------------------------------------------ sound
 
 ## An AudioStreamPlayer (or, with `at`, an AudioStreamPlayer3D under `at`) of `sound`: a preset's name or a spec of

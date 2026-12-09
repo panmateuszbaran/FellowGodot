@@ -13,7 +13,8 @@ extends CharacterBody3D
 ## `state` is "wander", "chase" or "return"; the signals spotted and lost tell when it starts and stops chasing.
 ## It walks with move_and_slide() (on the world's layer). With a navigation mesh in its world (P.navigation(), milestone
 ## 346) it follows a path round walls to where it goes; without one, straight, and walls stop it. Stuck for a second
-## either way, it picks another way.
+## either way, it picks another way. With FellowEngine's bodies it has a `weight` (milestone 355): a boulder knocks it,
+## the kit's character shoves it. `sight = 0` and no target: a passer-by in a crowd.
 
 signal spotted ## began chasing the target
 signal lost ## stopped chasing (out of sight, too far, or the target no longer controllable)
@@ -32,6 +33,7 @@ signal lost ## stopped chasing (out of sight, too far, or the target no longer c
 @export var eye_height := 1.0
 @export var use_navigation := true ## follow the world's navigation mesh when there is one
 @export var step_height := 0.3 ## m: steps it walks up and down (FellowEngine's floor_step_height)
+@export var weight := 70.0 ## kg: what a rolling boulder or a character walking into it has to move (rigid_pushed_mass; 0: a wall)
 
 var target: Node3D ## what it chases
 var visual: Node3D ## its looks, turned the way it moves ("Visual")
@@ -65,8 +67,10 @@ func _init(radius := 0.45, height := 1.2) -> void:
 
 
 func _ready() -> void:
-	if "floor_step_height" in self:
-		set("floor_step_height", step_height)
+	# FellowEngine's (decisions 0311, 0509, 0510); on another engine it walks as stock's, a wall to what comes at it.
+	for p in [["floor_step_height", step_height], ["rigid_pushed_mass", weight]]:
+		if p[0] in self:
+			set(p[0], p[1])
 
 
 ## Puts it at `pos` (its feet), still, wandering round it.

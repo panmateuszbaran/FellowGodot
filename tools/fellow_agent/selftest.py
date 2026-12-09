@@ -271,6 +271,15 @@ def main():
     rc, d = tool("play", "--project", arena, "--steps", os.path.join(arena, "tests", "play.json"), "--headless", "--quiet", "--out", os.path.join(out, "play_arena"))
     expect("the arena played: three views, mouse look, a sound, a step up, crates pushed, a guard's chase, hit, round a wall and home, win, caught", rc == 0 and d.get("ok") and d.get("problems") == 0, json.dumps(d.get("steps"))[:400])
 
+    # Milestone 355: the square (a crowd shoved aside, boulders knocking whoever they meet: FellowEngine's bodies).
+    square = os.path.join(out, "proto_square")
+    shutil.copytree(os.path.join(HERE, "proto_square"), square, ignore=shutil.ignore_patterns(".godot", "proto", "AGENTS.md", "*.uid"))
+    rc, d = tool("init", "--project", square, "--proto")
+    rc2, d2 = tool("check", "--project", square)
+    expect("the square example: every script and scene loads and runs", rc == 0 and rc2 == 0 and d2.get("summary", {}).get("scripts_failed") == 0 and d2.get("summary", {}).get("scenes_failed") == 0, json.dumps(d2.get("summary"))[:300])
+    rc, d = tool("play", "--project", square, "--steps", os.path.join(square, "tests", "play.json"), "--headless", "--quiet", "--out", os.path.join(out, "play_square"))
+    expect("the square played: boulders down the ramp, a passer-by shoved, one knocked by a boulder, the player knocked and hurt, win, flattened", rc == 0 and d.get("ok") and d.get("problems") == 0, json.dumps(d.get("steps"))[:400])
+
     # Milestone 349: the 2D example (a platformer level from text, its character and walkers).
     hop = os.path.join(out, "proto_platformer")
     shutil.copytree(os.path.join(HERE, "proto_platformer"), hop, ignore=shutil.ignore_patterns(".godot", "proto", "AGENTS.md", "*.uid"))
