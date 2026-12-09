@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 358 — plants pushed aside (2026-12-09)
+
+- Decision 0515: `FellowFoliagePusher3D` — a sphere (`radius`) that the plants of the wind's materials and a terrain's
+  grass blades bend out of, to its edge at the plant's heights (at most 0.75 of its height, the wind's sway within the
+  same reach), standing up again along its `trail` behind it; trees (`wind_bend` 0.1 or less) not pushed, bushes and
+  grass wholly. The nearest eight to the camera; the renderer told only when one moves; a plant beyond their reach left
+  at once. Nothing changes without one (byte for byte, wind and blades included); lavapipe, eight still balls through
+  a meadow of 777 600 vertices: +5-7 % of the frame's CPU time (+29-35 % before the reach test), blades 0 to +4 %. A
+  gizmo, a handle, *Add Foliage Pusher*; the regression suite's `meadow`; Wind Lab `--wind_pushers`. The kit: `P.grass()`,
+  and every `P.Character`, `P.Enemy` and `P.ball()` pushes; the example's meadow has grass.
+
 ## Milestone 357 — a character tells what pushed it (2026-12-09)
 
 - Decision 0514: the signal `CharacterBody3D.pushed(by, impulse, position)` — emitted where decisions 0509 and 0510

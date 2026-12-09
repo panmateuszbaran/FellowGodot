@@ -484,6 +484,19 @@ Particles that drift need a visibility box reaching as far as they drift (downwi
 +0.04 to +0.15 ms (of 0.5 ms), its frame +0.09 ms. Decision record 0127; FellowBench `--weather_wind=<m/s>` in any scene, `--wind_leaves=<n>` falling
 leaves in Wind Lab.
 
+### Plants pushed aside (milestone 358)
+
+A `FellowFoliagePusher3D` node (module `fellow_fluid`) is a sphere the plants of the wind bend out of — materials with
+the Wind group (`fellow_wind`) and a terrain's grass blades (`FellowTerrainFoliage.strand_range`): each plant standing
+in it leans away from its centre until its stem reaches the sphere's edge at the plant's heights (at most 0.75 of its
+height, the wind's sway within the same reach); behind it they stand up again along the way it came. `radius` (0.4 m),
+`trail` (0.5 s: how long they take to stand up), `strength` (1), `enabled`. A material's plant gives way as far as it
+bends: not at all with `wind_bend` 0.1 or less (trees), wholly from 0.3 (bushes, grass). Put one under a character
+about its knees (0.3 m up) or on a rolling body. The nearest eight to the camera push; the renderer is told only when
+one moves or the plants behind one are still standing up. Works without a `FellowWind3D` (the push alone); Forward+
+only. The FellowEngine menu's *Add Foliage Pusher*. Nothing changes without one (the pictures byte for byte the same).
+Decision record 0515; `benchmarks/tools/lavapipe/foliage_push.gd`, Wind Lab `--wind_pushers=<n>`.
+
 ## Snow (milestone 28)
 
 `FellowRain3D` snows with `precipitation` = Snow (Forward+):

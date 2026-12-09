@@ -240,6 +240,49 @@ float fellow_wind_hash(vec2 p_p) {
 	return fract((p3.x + p3.y) * p3.z);
 }
 
+// Decision 0515: a plant pushed aside by FellowFoliagePusher3D spheres — each with its trail, where it was a moment
+// ago, along which the plants stand up again: the horizontal displacement of the top of a plant rooted at p_root (world)
+// p_height tall out of every sphere it stands in (to the sphere's edge at the plant's heights; its strength, the trail's
+// share), at most 0.75 of its height. Its own direction under a sphere's centre (from its place).
+vec2 fellow_push_top(vec3 p_root, float p_height, bool p_prev) {
+	int count = int(p_prev ? fellow_weather.pushers_info.y : fellow_weather.pushers_info.x);
+	int base = p_prev ? 24 : 0;
+	vec2 top = vec2(0.0);
+	// (beyond what they reach together, at once)
+	vec4 bounds = p_prev ? fellow_weather.pushers_bounds_prev : fellow_weather.pushers_bounds;
+	if (any(lessThan(p_root.xz, bounds.xy)) || any(greaterThan(p_root.xz, bounds.zw))) {
+		return top;
+	}
+	float jitter = fellow_wind_hash(p_root.xz * 3.1) * 6.2831853;
+	vec2 own = vec2(cos(jitter), sin(jitter));
+	for (int i = 0; i < count; i++) {
+		vec4 reach = fellow_weather.pushers[base + i * 3 + 2];
+		vec2 off = p_root.xz - reach.xy;
+		if (dot(off, off) > reach.z) {
+			continue;
+		}
+		vec4 a = fellow_weather.pushers[base + i * 3]; // where it is: centre, radius
+		vec4 b = fellow_weather.pushers[base + i * 3 + 1]; // where it was: the trail's end, strength
+		vec2 seg = a.xz - b.xz;
+		float len2 = dot(seg, seg);
+		float u = len2 > 1e-8 ? clamp(dot(p_root.xz - b.xz, seg) / len2, 0.0, 1.0) : 1.0;
+		vec3 c = mix(b.xyz, a.xyz, u);
+		// The sphere's widest across the plant's height.
+		float dy = max(max(p_root.y - c.y, c.y - (p_root.y + p_height)), 0.0);
+		float r2 = a.w * a.w - dy * dy;
+		vec2 away = p_root.xz - c.xz;
+		float d2 = dot(away, away);
+		if (r2 <= d2) {
+			continue;
+		}
+		vec2 v = away + own * (0.05 * a.w);
+		top += v * inversesqrt(max(dot(v, v), 1e-12)) * ((sqrt(r2) - sqrt(d2)) * b.w * u);
+	}
+	float l = length(top);
+	float most = 0.75 * p_height;
+	return l > most ? top * (most / l) : top;
+}
+
 // The displacement in world space of a vertex at p_local (the mesh's space) of a plant placed by p_model, and the stem's
 // tilt there (world, horizontal: how far the stem leans per metre of height), which turns the normal with the bend.
 vec3 fellow_wind_offset(vec3 p_local, vec3 p_normal_world, mat4 p_model, bool p_prev, float p_height, float p_bend, float p_flutter, out vec3 r_tilt, out float r_bend) {
@@ -249,7 +292,10 @@ vec3 fellow_wind_offset(vec3 p_local, vec3 p_normal_world, mat4 p_model, bool p_
 	vec4 w1 = p_prev ? fellow_weather.data.wind2_prev : fellow_weather.data.wind2;
 	// The wind's own clock (FellowWind3D.time): deterministic, and the previous frame's for the motion vectors.
 	float p_time = p_prev ? fellow_weather.data.wind_time.y : fellow_weather.data.wind_time.x;
-	if (w1.w <= 0.0 || w0.z <= 0.0) {
+	// Decision 0515: plants are pushed aside without a wind too.
+	bool wind_on = !(w1.w <= 0.0 || w0.z <= 0.0);
+	bool pushed = (p_prev ? fellow_weather.pushers_info.y : fellow_weather.pushers_info.x) > 0.0;
+	if (!wind_on && !pushed) {
 		return vec3(0.0);
 	}
 	const float TWO_PI = 6.2831853;
@@ -260,24 +306,44 @@ vec3 fellow_wind_offset(vec3 p_local, vec3 p_normal_world, mat4 p_model, bool p_
 	float height_w = height * length(p_model[1].xyz);
 	float h = clamp(p_local.y / height, 0.0, 1.0);
 
-	// The gust at the plant (cells of the gust size, twice as long along the wind).
-	vec2 guv = vec2((dot(origin.xz, dir) - w1.x) * 0.5, dot(origin.xz, side)) * (w1.y * 0.125);
-	float g = textureLod(sampler2D(fellow_wind_gusts, SAMPLER_LINEAR_REPEAT), guv, 0.0).r;
-	float speed = w0.z * max(0.0, 1.0 + w0.w * clamp((g - 0.5) * 3.0, -1.0, 1.0));
-	float force = speed * speed * 0.01; // 1 at 10 m/s
+	vec2 top = vec2(0.0);
+	float force = 0.0;
+	float phase = 0.0;
+	float freq = 0.0;
+	float along = 0.0;
+	if (wind_on) {
+		// The gust at the plant (cells of the gust size, twice as long along the wind).
+		vec2 guv = vec2((dot(origin.xz, dir) - w1.x) * 0.5, dot(origin.xz, side)) * (w1.y * 0.125);
+		float g = textureLod(sampler2D(fellow_wind_gusts, SAMPLER_LINEAR_REPEAT), guv, 0.0).r;
+		float speed = w0.z * max(0.0, 1.0 + w0.w * clamp((g - 0.5) * 3.0, -1.0, 1.0));
+		force = speed * speed * 0.01; // 1 at 10 m/s
 
-	// The bend at the top, a fraction of the height: steady with the force, softly limited.
-	float b = p_bend * force;
-	b = 0.75 * b / (0.75 + b);
-	float phase = fellow_wind_hash(origin.xz) * TWO_PI;
-	float freq = clamp(1.0 / sqrt(height_w), 0.15, 3.0); // Hz: a tall tree slower than a blade of grass
-	float along = b * (0.75 + 0.25 * sin(TWO_PI * freq * p_time + phase));
-	r_bend = along * h / 0.75; // 0..1: how far this part of the plant is bent
-	float across = b * 0.15 * sin(TWO_PI * freq * 1.37 * p_time + phase * 1.7);
-	vec2 top = (dir * along + side * across) * height_w;
+		// The bend at the top, a fraction of the height: steady with the force, softly limited.
+		float b = p_bend * force;
+		b = 0.75 * b / (0.75 + b);
+		phase = fellow_wind_hash(origin.xz) * TWO_PI;
+		freq = clamp(1.0 / sqrt(height_w), 0.15, 3.0); // Hz: a tall tree slower than a blade of grass
+		along = b * (0.75 + 0.25 * sin(TWO_PI * freq * p_time + phase));
+		r_bend = along * h / 0.75; // 0..1: how far this part of the plant is bent
+		float across = b * 0.15 * sin(TWO_PI * freq * 1.37 * p_time + phase * 1.7);
+		top = (dir * along + side * across) * height_w;
+	}
+	if (pushed) {
+		// Decision 0515: pushed aside as far as the plant bends (WIND_BEND: trees, 0.1 or less, not at all; bushes and
+		// grass, 0.3 or more, wholly), with the wind's bend within the wind's own reach (MultiMesh culling's bound).
+		vec2 push = fellow_push_top(origin, height_w, p_prev) * smoothstep(0.1, 0.3, p_bend);
+		top += push;
+		float l = length(top);
+		float most = 0.76 * height_w;
+		top = l > most ? top * (most / l) : top;
+		r_bend = min(along + length(push) / height_w, 0.75) * h / 0.75;
+	}
 	vec3 d = vec3(top.x, 0.0, top.y) * (h * h);
 	r_tilt = vec3(top.x, 0.0, top.y) * (2.0 * h / height_w);
 	d.y = -0.5 * dot(d.xz, d.xz) / max(h * height_w, 0.01); // the stem keeps its length
+	if (!wind_on) {
+		return d;
+	}
 
 	// Branches: away from the stem, swaying at their own phases (coherent over a branch).
 	float r = min(length(p_local.xz) / height, 1.0);

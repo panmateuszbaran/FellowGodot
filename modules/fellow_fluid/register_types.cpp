@@ -34,6 +34,7 @@
 #include "fellow_burnable_3d.h"
 #include "fellow_cloth_3d.h"
 #include "fellow_contact_sound_3d.h"
+#include "fellow_foliage_pusher_3d.h" // milestone 358
 #include "fellow_footsteps_3d.h"
 #include "fellow_gas_emitter_3d.h"
 #include "fellow_gas_volume_3d.h"
@@ -86,6 +87,7 @@ void initialize_fellow_fluid_module(ModuleInitializationLevel p_level) {
 		GDREGISTER_CLASS(FellowWeathering3D); // milestone 190
 		GDREGISTER_CLASS(FellowLightning3D);
 		GDREGISTER_CLASS(FellowSnowTracker3D);
+		GDREGISTER_CLASS(FellowFoliagePusher3D); // milestone 358 (decision 0515)
 		GDREGISTER_CLASS(FellowWeather3D);
 		GDREGISTER_CLASS(FellowGasVolume3D);
 		GDREGISTER_CLASS(FellowGasEmitter3D);

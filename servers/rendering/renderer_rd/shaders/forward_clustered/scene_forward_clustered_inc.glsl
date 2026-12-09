@@ -875,6 +875,14 @@ struct FellowWeatherData {
 };
 layout(set = 1, binding = 49, std140) uniform FellowWeatherBlock {
 	FellowWeatherData data;
+	// Decision 0515: the plants' pushers (FellowFoliagePusher3D): x this frame's count, y the previous frame's; what
+	// they reach together (min x, min z, max x, max z), this frame's and the last; three vec4 a pusher — its centre
+	// (world) and radius (m), its trail's end (where it was a moment ago) and its strength, the circle it reaches (centre
+	// x, z, radius²) — this frame's from 0, the previous frame's from 24.
+	vec4 pushers_info;
+	vec4 pushers_bounds;
+	vec4 pushers_bounds_prev;
+	vec4 pushers[48];
 }
 fellow_weather;
 layout(set = 1, binding = 50) uniform texture2D fellow_rain_occlusion;

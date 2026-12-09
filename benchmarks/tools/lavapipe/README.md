@@ -13,6 +13,9 @@ runs on a GPU — memory no pass wrote, racing stores — has to be made visible
 * `tsan_summary.py` — groups ThreadSanitizer reports (a `use_tsan=yes` build, `TSAN_OPTIONS=log_path=...`) by the
   engine frames of the two accesses; reports inside the driver (lavapipe, LLVM) are counted apart.
 * `cmp.py` — the comparison the scripts print.
+* `foliage_push.gd` — decision 0515: a meadow of wind plants and/or a terrain's grass blades, balls rolling through
+  them with (or, `--pushers=0`, without) a `FellowFoliagePusher3D`; PNGs at given times from the side and above, and
+  how often the pushers reached the renderer (`-s` with any Forward+ project).
 
 For exactness checks use `$DEMOTE` (`debug/scene_shader_experiments` 4194304: `discard` as demote, derivatives defined)
 and a settle long enough that no draw uses the ubershader in the captured frame. Scenes with external assets (Sponza,

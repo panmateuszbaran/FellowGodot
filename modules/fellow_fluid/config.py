@@ -22,6 +22,7 @@ def get_doc_classes():
         "FellowBurnable3D",
         "FellowLightning3D",
         "FellowSnowTracker3D",
+        "FellowFoliagePusher3D",
         "FellowWeather3D",
         "FellowCloth3D",
         "FellowHair3D",

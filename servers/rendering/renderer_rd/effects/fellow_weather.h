@@ -136,6 +136,8 @@ public:
 	// in layers: a stack of heightfields `layer_height` tall each, so that a sill under a cornice is seen in its own
 	// layer (one heightfield sees only the highest surface over each point).
 	static constexpr int WEATHERING_MAX_LAYERS = 16;
+	// Decision 0515: the most FellowFoliagePusher3D spheres the plants are pushed aside by (the nearest the camera).
+	static constexpr int FOLIAGE_PUSHERS_MAX = 8;
 	struct WeatheringState {
 		bool enabled = false;
 		float strength = 1.0f; // 0..1
@@ -187,6 +189,14 @@ public:
 		float weathering_occ[4]; // the layers' 1 / width x, 1 / width z
 		float weathering_occ2[4]; // their base (m), a layer's height (m), the layers' count, texels per metre
 		float weathering_centers[8][4]; // each layer's centre (x, z): two a vec4
+		// Decision 0515: the plants' pushers (FellowFoliagePusher3D) — outside the shader's FellowWeatherData, after it in
+		// the block (the passes that copy that struct do not copy these).
+		float pushers_info[4]; // this frame's pushers, the previous frame's
+		float pushers_bounds[4]; // what this frame's reach, together: min x, min z, max x, max z (m)
+		float pushers_bounds_prev[4];
+		// Three a pusher: (centre, radius), (its trail's end, strength), (the centre x, z and the square of the radius of
+		// the circle its sphere and trail reach); this frame's, then the previous frame's from 3 x MAX.
+		float pushers[FOLIAGE_PUSHERS_MAX * 6][4];
 	};
 
 private:
@@ -198,6 +208,11 @@ private:
 	SkyState sky;
 	CloudShadowState cloud_shadow;
 	WeatheringState weathering;
+	// Decision 0515: each pusher's (centre, radius) and (its trail's end, strength), this frame's and the last one's.
+	float foliage_pushers[FOLIAGE_PUSHERS_MAX * 2][4] = {};
+	float foliage_pushers_prev[FOLIAGE_PUSHERS_MAX * 2][4] = {};
+	int foliage_pusher_count = 0;
+	int foliage_pusher_prev_count = 0;
 	// Decision 0332: the weathering's layers' depth, one layer each (the heightfields draw into it).
 	RID weathering_array;
 	uint32_t weathering_array_size = 0;
@@ -222,7 +237,11 @@ public:
 	void set_state(const State &p_state);
 	// Once per frame while a FellowWind3D is active; the previous call's state becomes the previous frame's.
 	void set_wind_state(const WindState &p_wind);
-	bool is_active() const { return state.enabled || wind.enabled || cloud_shadow.active || weathering.enabled; }
+	bool is_active() const { return state.enabled || wind.enabled || cloud_shadow.active || weathering.enabled || foliage_pusher_count > 0 || foliage_pusher_prev_count > 0; }
+	// Decision 0515: the plants' pushers this frame and the last (two vec4 each: centre and radius, the trail's end and
+	// strength; at most FOLIAGE_PUSHERS_MAX), whenever they change (FellowFoliagePusher3D).
+	void set_foliage_pushers(const float *p_now, int p_count, const float *p_prev, int p_prev_count);
+	int get_foliage_pusher_count() const { return foliage_pusher_count; }
 	// Decision 0332: once per frame while a FellowWeathering3D is active.
 	void set_weathering_state(const WeatheringState &p_weathering);
 	const WeatheringState &get_weathering_state() const { return weathering; }

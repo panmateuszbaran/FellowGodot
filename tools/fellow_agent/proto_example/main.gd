@@ -1,6 +1,7 @@
 extends "res://proto/game.gd"
-## The prototyping kit's example (milestone 342): eight gems on a hilly meadow, a minute to collect them. The title,
-## end and pause screens, restart, the walking and jumping, the camera and the HUD's look come from the kit.
+## The prototyping kit's example (milestone 342): eight gems on a hilly meadow, a minute to collect them; the grass parts
+## round the player (milestone 358). The title, end and pause screens, restart, the walking and jumping, the camera and
+## the HUD's look come from the kit.
 
 const P = preload("res://proto/proto.gd")
 const SECONDS := 60.0
@@ -41,6 +42,11 @@ func _setup() -> void:
 		var g := P.sphere(self, p, 0.35, gem, false, 6)
 		P.glow(g, Color(0.4, 0.8, 1.0), 1.6)
 		gems.add(g)
+	P.grass(self, P.sample(12000, func():
+		var x := rng.randf_range(-29, 29)
+		var z := rng.randf_range(-29, 29)
+		return Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.2)), Vector3(x, ground(x, z), z)) if ground(x, z) < 2.4 and P.spaced(rocks, Vector3(x, 0, z), 0.8) else null
+	))
 	sparks = P.burst(self, Color(0.5, 0.9, 1.0))
 	var pl := P.Character.new()
 	P.figure(pl.visual, Color(0.8, 0.3, 0.25))

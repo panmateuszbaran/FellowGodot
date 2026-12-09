@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="FellowFoliagePusher3D" inherits="Node3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Pushes plants aside: a character's legs, a rolling boulder, a wheel (FellowEngine).
+	</brief_description>
+	<description>
+		A sphere of [member radius] the plants of FellowEngine's wind bend out of — materials with the render mode [code]fellow_wind[/code] (a [BaseMaterial3D]'s Wind group) and a [FellowTerrain3D]'s grass blades ([member FellowTerrainFoliage.strand_range]): each plant standing in it leans away from its centre until its stem reaches the sphere's edge at the plant's heights, at most three quarters of its height, its wind's sway within the same reach. Behind it the plants stand up again over [member trail] seconds, along the way it came. How far a plant of a material gives way follows how far it bends in the wind ([member BaseMaterial3D.wind_bend]): not at all at 0.1 or less (trees), wholly from 0.3 (bushes, grass); a terrain's grass blades wholly. Put one under a character, about its knees ([code]position[/code] 0.3 m up: grass and bushes part about its legs), or on a rolling body.
+		The nearest eight to the camera push; the renderer is told only when one moves, or while the plants behind one are still standing up. Pushed plants work with the Forward+ renderer, with or without a [FellowWind3D]. Decision record [code]docs/decisions/0515-foliage-pushers.md[/code].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_send_count" qualifiers="static">
+			<return type="int" />
+			<description>
+				How many times the pushers have been handed to the renderer since the program started (a tool's count: it grows only while one moves, or while plants behind one are standing up).
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="enabled" type="bool" setter="set_enabled" getter="is_enabled" default="true">
+			If [code]false[/code], it pushes nothing (the plants stand up at once).
+		</member>
+		<member name="radius" type="float" setter="set_radius" getter="get_radius" default="0.4">
+			The sphere's radius, in metres (the node's largest scale applied).
+		</member>
+		<member name="strength" type="float" setter="set_strength" getter="get_strength" default="1.0">
+			How far the plants are pushed out of the sphere: 1 to its edge, 0 not at all.
+		</member>
+		<member name="trail" type="float" setter="set_trail" getter="get_trail" default="0.5">
+			How long the plants behind it take to stand up again, in seconds (0: at once, as it leaves them).
+		</member>
+	</members>
+</class>

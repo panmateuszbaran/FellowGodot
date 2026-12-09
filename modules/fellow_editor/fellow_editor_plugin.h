@@ -172,6 +172,7 @@ public:
 		PRESET_IES_DOWNLIGHT, // milestone 318: an omni light shaped by an IES profile (FellowIESTexture)
 		PRESET_IES_SPOT, // milestone 318: a spot light pointing down shaped by an IES profile
 		PRESET_LIGHT_FUNCTION, // milestone 321: a sun with a light function (FellowLightFunction3D)
+		PRESET_FOLIAGE_PUSHER, // milestone 358: plants pushed aside (FellowFoliagePusher3D), for a character's feet
 	};
 	// The setup's nodes, not in the tree yet (nullptr for an unknown preset); p_root is the edited scene, where it looks
 	// for what the setup can share (the rain, wind and lightning: one of each works at a time).

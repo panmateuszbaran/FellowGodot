@@ -14,7 +14,7 @@ const ICON_CLASSES := ["FellowBurnable3D", "FellowGasEmitter3D", "FellowGasVolum
 	"FellowPipelineWarmer3D", "FellowTraversal3D", "FellowTraversalPose3D", "FellowCloth3D",
 	"FellowDestructible3D", "FellowLadder3D", "FellowVehicle3D", "FellowWheel3D", "FellowAcoustics3D",
 	"FellowVehicleEffects3D", "FellowAudioDirector", "FellowSoundEvent", "FellowMixSnapshot", "FellowFaceAnimator",
-	"FellowAcousticPortal3D", "FellowHeadMotion3D", "FellowVehicleDamage3D", "FellowGICover3D"]
+	"FellowAcousticPortal3D", "FellowHeadMotion3D", "FellowVehicleDamage3D", "FellowGICover3D", "FellowFoliagePusher3D"]
 const MONITORS := ["FellowEngine/Texture streaming resident", "FellowEngine/Texture streaming wanted",
 	"FellowEngine/Texture streaming pending", "FellowEngine/World cells loaded", "FellowEngine/World cells loading",
 	"FellowEngine/Motion matching time", "FellowEngine/Motion matching updates", "FellowEngine/Traversal time", "FellowEngine/Cloth time",
@@ -267,6 +267,8 @@ func _check_warnings() -> void:
 	_expect_warning("snow tracker", tracker, "")
 	rain_b.set("tracks", false)
 	_expect_warning("snow tracker, tracks off", tracker, "Tracks are off")
+	# Milestone 358: a foliage pusher (Forward+: nothing to say).
+	_expect_warning("foliage pusher", mk.call("FellowFoliagePusher3D", box), "")
 	var wind_a: Node = mk.call("FellowWind3D", box)
 	mk.call("FellowWind3D", box)
 	_expect_warning("the first of two winds", wind_a, "Another FellowWind3D")
@@ -535,6 +537,8 @@ func _check_handles() -> void:
 		["ShallowWater", Vector3(0, 0, 0.5), Vector3(0, 0, 0.75), "domain_size", Vector2(1.0, 1.5)],
 		["Cell", Vector3(0.4, 0.4, 0), Vector3(0.8, 0.4, 0), "bounds", AABB(Vector3(-0.4, 0, -0.4), Vector3(1.2, 0.8, 0.8))],
 		["SnowTracker", Vector3(0.2, 0, 0), Vector3(0.5, 0, 0), "radius", 0.5],
+		# milestone 358: a foliage pusher's sphere
+		["FoliagePusher", Vector3(0.25, 0, 0), Vector3(0.45, 0, 0), "radius", 0.45],
 		# milestone 54: the gas volume's box has its floor on the node; the height's handle on its top
 		["GasVolume", Vector3(0, 1, 0), Vector3(0, 1.5, 0), "size", Vector3(1, 1.5, 1)],
 		# milestone 99: an opening's width, centred on the node

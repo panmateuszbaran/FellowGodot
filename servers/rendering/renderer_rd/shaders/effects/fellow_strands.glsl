@@ -226,6 +226,28 @@ layout(set = 0, binding = 14, std140) uniform FellowWeatherBlock {
 	vec4 wind_prev;
 	vec4 wind2_prev;
 	vec4 wind_time; // this frame's and the last frame's time of the wind (s)
+	// (the rest of the scene shader's FellowWeatherData, not read here)
+	vec4 snow;
+	vec4 tracks;
+	vec4 cloud_shadow;
+	vec4 cloud_shadow2;
+	vec4 cloud_shadow3;
+	vec4 frost;
+	vec4 slant;
+	vec4 weathering;
+	vec4 weathering2;
+	vec4 weathering3;
+	vec4 weathering4;
+	vec4 weathering_occ;
+	vec4 weathering_occ2;
+	vec4 weathering_centers[8];
+	// Decision 0515: the plants' pushers (FellowFoliagePusher3D), as the scene shader has them: x this frame's count, y
+	// the previous frame's; what they reach together, this frame's and the last; three vec4 a pusher (its centre and
+	// radius, its trail's end and strength, the circle it reaches), the previous frame's from 24.
+	vec4 pushers_info;
+	vec4 pushers_bounds;
+	vec4 pushers_bounds_prev;
+	vec4 pushers[48];
 }
 fellow_weather;
 layout(set = 0, binding = 15) uniform sampler2D fellow_wind_gusts;
@@ -404,13 +426,62 @@ vec3 grass_wind_top(StrandRef r, bool p_previous) {
 	return vec3(top.x, 0.0, top.y);
 }
 
+// Decision 0515: a blade pushed aside by FellowFoliagePusher3D spheres, as the scene shader's fellow_push_top() pushes a
+// plant (each blade a plant of its own: its root, its height): its tip's horizontal displacement, world.
+vec3 grass_push_top(StrandRef r, bool p_previous) {
+	int count = int(p_previous ? fellow_weather.pushers_info.y : fellow_weather.pushers_info.x);
+	int base = p_previous ? 24 : 0;
+	vec2 top = vec2(0.0);
+	// (beyond what they reach together, at once)
+	vec4 bounds = p_previous ? fellow_weather.pushers_bounds_prev : fellow_weather.pushers_bounds;
+	if (any(lessThan(r.root.xz, bounds.xy)) || any(greaterThan(r.root.xz, bounds.zw))) {
+		return vec3(0.0);
+	}
+	float jitter = fellow_wind_hash(r.root.xz * 3.1) * 6.2831853;
+	vec2 own = vec2(cos(jitter), sin(jitter));
+	for (int i = 0; i < count; i++) {
+		vec4 reach = fellow_weather.pushers[base + i * 3 + 2];
+		vec2 off = r.root.xz - reach.xy;
+		if (dot(off, off) > reach.z) {
+			continue;
+		}
+		vec4 a = fellow_weather.pushers[base + i * 3];
+		vec4 b = fellow_weather.pushers[base + i * 3 + 1];
+		vec2 seg = a.xz - b.xz;
+		float len2 = dot(seg, seg);
+		float u = len2 > 1e-8 ? clamp(dot(r.root.xz - b.xz, seg) / len2, 0.0, 1.0) : 1.0;
+		vec3 c = mix(b.xyz, a.xyz, u);
+		float dy = max(max(r.root.y - c.y, c.y - (r.root.y + r.height)), 0.0);
+		float r2 = a.w * a.w - dy * dy;
+		vec2 away = r.root.xz - c.xz;
+		float d2 = dot(away, away);
+		if (r2 <= d2) {
+			continue;
+		}
+		vec2 v = away + own * (0.05 * a.w);
+		top += v * inversesqrt(max(dot(v, v), 1e-12)) * ((sqrt(r2) - sqrt(d2)) * b.w * u);
+	}
+	float l = length(top);
+	float most = 0.75 * r.height;
+	top = l > most ? top * (most / l) : top;
+	return vec3(top.x, 0.0, top.y);
+}
+
 // A strand's point at t along it (0 root, 1 tip), world: this frame's or the last one's; its direction there in
 // r_tangent.
 vec3 strand_at(StrandRef r, float t, bool p_previous, out vec3 r_tangent) {
 	if (r.grass) {
 		// A blade: up, leaning quadratically, bent and swaying in the wind at its tip (as a plant's stem: the bend's
 		// square along it, the stem keeping its length).
-		vec3 bend = r.lean * r.height + grass_wind_top(r, p_previous);
+		vec3 wind = grass_wind_top(r, p_previous);
+		if ((p_previous ? fellow_weather.pushers_info.y : fellow_weather.pushers_info.x) > 0.0) {
+			// Decision 0515: pushed aside, with the wind's bend within the wind's own reach.
+			wind += grass_push_top(r, p_previous);
+			float l = length(wind);
+			float most = 0.76 * r.height;
+			wind = l > most ? wind * (most / l) : wind;
+		}
+		vec3 bend = r.lean * r.height + wind;
 		vec3 tw = r.up * r.height + 2.0 * bend * t;
 		r_tangent = normalize(tw);
 		vec3 d = bend * (t * t);

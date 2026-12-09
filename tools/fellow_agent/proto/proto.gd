@@ -29,6 +29,8 @@ extends RefCounted
 ##                                                non-null results
 ##              P.spaced(points, p, distance)     p at least `distance` from every point (on the ground plane)
 ##              P.multimesh(parent, mesh, material, transforms)   many copies in one draw
+##              P.grass(parent, transforms)       clumps of blades that sway in a FellowWind3D and part round the
+##                                                characters (each P.Character and P.Enemy pushes them aside)
 ##              P.solids(parent, transforms, {"cylinder": [r, h], "y": 1.0})   a collider at each (scaled with it);
 ##                                                "layer": P.LAYER_CAMERA blocks the camera only (tree crowns)
 ##              P.navigation(parent)              a navigation mesh baked from the solid world: enemies walk round walls
@@ -443,6 +445,57 @@ static func sphere_mesh(radius: float, segments := 16, rings := 8) -> SphereMesh
 	return m
 
 
+## Grass (milestone 358): a clump of thin blades at each transform (P.sample() places them on the ground), bending in a
+## FellowWind3D's wind and pushed aside by the kit's characters (P.Character and P.Enemy carry a FellowFoliagePusher3D:
+## decision 0515); no collider, no shadow. `height` the blades' tallest (m).
+static func grass(parent: Node, transforms: Array, color := Color(0.32, 0.55, 0.2), height := 0.45) -> MultiMeshInstance3D:
+	var m := mat(color, 0.9, {"cull_mode": BaseMaterial3D.CULL_DISABLED, "wind": true, "wind_height": height,
+			"wind_bend": 1.0, "wind_sheen": 0.5})
+	return multimesh(parent, grass_mesh(height), m, transforms, false)
+
+
+## A clump of nine thin, curved blades about the origin, up to `height` tall, leaning out: for grass().
+static func grass_mesh(height := 0.45) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for i in 9:
+		var a := rng.randf() * TAU
+		var at := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 0.06)
+		var out := Vector3(cos(a + 0.4), 0, sin(a + 0.4))
+		var side := Vector3(-out.z, 0, out.x) * 0.012
+		var h := height * rng.randf_range(0.7, 1.0)
+		var lean := height * rng.randf_range(0.1, 0.33)
+		var prev_l := at - side
+		var prev_r := at + side
+		for k in range(1, 5):
+			var t := k / 4.0
+			var c := at + Vector3(0, h * t, 0) + out * (lean * t * t)
+			var l := c - side * (1.0 - t * 0.85)
+			var r := c + side * (1.0 - t * 0.85)
+			var n := (Vector3.UP + out * 0.4).normalized()
+			for v in [prev_l, prev_r, r, prev_l, r, l]:
+				st.set_normal(n)
+				st.add_vertex(v)
+			prev_l = l
+			prev_r = r
+	return st.commit()
+
+
+## Milestone 358: a FellowFoliagePusher3D under `body`, `y` above its origin (FellowEngine's; null elsewhere): the plants
+## of grass() part round it, `radius` (m). P.Character, P.Enemy and P.ball() have one.
+static func foliage_pusher(body: Node3D, radius: float, y := 0.3) -> Node3D:
+	if not ClassDB.class_exists(&"FellowFoliagePusher3D"):
+		return null
+	var p: Node3D = ClassDB.instantiate(&"FellowFoliagePusher3D")
+	p.name = "FoliagePusher"
+	p.position.y = y
+	p.set("radius", radius)
+	body.add_child(p)
+	return p
+
+
 ## A box. Solid: a StaticBody3D at `center` with the mesh ("Mesh") and its collider; otherwise the MeshInstance3D.
 static func box(parent: Node, center: Vector3, size: Vector3, material: Material, solid := true) -> Node3D:
 	var m := BoxMesh.new()
@@ -632,6 +685,7 @@ static func ball(parent: Node, center: Vector3, radius := 0.5, mass := 10.0, mat
 	s.radius = radius
 	cs.shape = s
 	body.add_child(cs)
+	foliage_pusher(body, radius + 0.1, 0.0) # (milestone 358: the grass parts round it)
 	parent.add_child(body)
 	return body
 

@@ -86,6 +86,20 @@ void FellowWeather::set_wind_state(const WindState &p_wind) {
 	ubo_dirty = true;
 }
 
+void FellowWeather::set_foliage_pushers(const float *p_now, int p_count, const float *p_prev, int p_prev_count) {
+	foliage_pusher_count = CLAMP(p_count, 0, FOLIAGE_PUSHERS_MAX);
+	foliage_pusher_prev_count = CLAMP(p_prev_count, 0, FOLIAGE_PUSHERS_MAX);
+	memset(foliage_pushers, 0, sizeof(foliage_pushers));
+	memset(foliage_pushers_prev, 0, sizeof(foliage_pushers_prev));
+	if (foliage_pusher_count > 0) {
+		memcpy(foliage_pushers, p_now, sizeof(float) * 8 * foliage_pusher_count);
+	}
+	if (foliage_pusher_prev_count > 0) {
+		memcpy(foliage_pushers_prev, p_prev, sizeof(float) * 8 * foliage_pusher_prev_count);
+	}
+	ubo_dirty = true;
+}
+
 RID FellowWeather::get_gust_texture() const {
 	if (!wind.enabled || wind.gust_texture.is_null() || !RD::get_singleton()->texture_is_valid(wind.gust_texture)) {
 		return RID();
@@ -298,6 +312,33 @@ RID FellowWeather::get_uniform_buffer() {
 				u.weathering_occ2[1] = we.layer_height;
 				u.weathering_occ2[2] = float(weathering_array_layers);
 				u.weathering_occ2[3] = float(weathering_array_size) / we.size_x;
+			}
+		}
+		// Decision 0515: the plants' pushers, and what they reach (a plant beyond it is left at once).
+		u.pushers_info[0] = float(foliage_pusher_count);
+		u.pushers_info[1] = float(foliage_pusher_prev_count);
+		for (int f = 0; f < 2; f++) {
+			const float(*src)[4] = f == 0 ? foliage_pushers : foliage_pushers_prev;
+			const int count = f == 0 ? foliage_pusher_count : foliage_pusher_prev_count;
+			float *bounds = f == 0 ? u.pushers_bounds : u.pushers_bounds_prev;
+			bounds[0] = bounds[1] = 1e30f;
+			bounds[2] = bounds[3] = -1e30f;
+			for (int i = 0; i < count; i++) {
+				const float *a = src[i * 2];
+				const float *b = src[i * 2 + 1];
+				float *dst = u.pushers[f * FOLIAGE_PUSHERS_MAX * 3 + i * 3];
+				memcpy(dst, a, sizeof(float) * 4);
+				memcpy(dst + 4, b, sizeof(float) * 4);
+				const float cx = (a[0] + b[0]) * 0.5f;
+				const float cz = (a[2] + b[2]) * 0.5f;
+				const float reach = 0.5f * Math::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[2] - b[2]) * (a[2] - b[2])) + a[3] + 0.01f;
+				dst[8] = cx;
+				dst[9] = cz;
+				dst[10] = reach * reach;
+				bounds[0] = MIN(bounds[0], cx - reach);
+				bounds[1] = MIN(bounds[1], cz - reach);
+				bounds[2] = MAX(bounds[2], cx + reach);
+				bounds[3] = MAX(bounds[3], cz + reach);
 			}
 		}
 		RD::get_singleton()->buffer_update(ubo, 0, sizeof(UBO), &u);

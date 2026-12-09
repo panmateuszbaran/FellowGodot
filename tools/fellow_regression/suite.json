@@ -59,7 +59,8 @@
     "screen_light",
     "sun_function",
     "sun_shafts",
-    "sun_gi"
+    "sun_gi",
+    "meadow"
    ]
   },
   "stock": {

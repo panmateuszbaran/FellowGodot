@@ -74,6 +74,13 @@ func _init(radius := 0.45, height := 1.2) -> void:
 	visual = Node3D.new()
 	visual.name = "Visual"
 	add_child(visual)
+	# Milestone 358 (decision 0515): grass and bushes part about its legs (FellowEngine's; nothing elsewhere).
+	if ClassDB.class_exists(&"FellowFoliagePusher3D"):
+		var push: Node3D = ClassDB.instantiate(&"FellowFoliagePusher3D")
+		push.name = "FoliagePusher"
+		push.position.y = 0.3
+		push.set("radius", cap.radius + 0.1)
+		add_child(push)
 
 
 func _ready() -> void:

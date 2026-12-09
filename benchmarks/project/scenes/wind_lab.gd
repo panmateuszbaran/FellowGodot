@@ -11,6 +11,9 @@ extends "res://bench/scene_base.gd"
 ##                          projects sway vegetation without FellowEngine (a ShaderMaterial driven by TIME, no gusts)
 ##   --wind_speed=<m/s> (8), --wind_gustiness=<0..1> (0.6), --wind_gust_size=<m> (18), --wind_grass_bend=<x> (1.0),
 ##   --wind_grass_sheen=<x> (1.0), --wind_grass=<clumps per m²> (4.5)
+##   --wind_pushers=<n> (0; milestone 358, decision 0515): n FellowFoliagePusher3D spheres (0.45 m, 0.3 m up) standing in
+##                          the meadow before the meadow camera, the plants pushed aside round them (their cost: every
+##                          wind plant's vertices test each of the 8 nearest)
 ## Extra per-frame metrics: none.
 
 const SIZE := 240.0
@@ -84,6 +87,17 @@ func build(p_args: Dictionary) -> void:
 		# particles with the Wind group (they drift with the wind and its gusts).
 		if int(args.get("wind_leaves", "0")) > 0:
 			_build_leaves(int(args["wind_leaves"]))
+	# --wind_pushers=<n> (decision 0515): spheres the plants part round, in a row across the meadow camera's view.
+	if int(args.get("wind_pushers", "0")) > 0 and ClassDB.class_exists("FellowFoliagePusher3D"):
+		var n := int(args["wind_pushers"])
+		for i in n:
+			var x := -36.0 + 4.0 * i
+			var z := -6.0 + 1.5 * float(i % 3)
+			var p = ClassDB.instantiate("FellowFoliagePusher3D")
+			p.radius = 0.45
+			p.position = Vector3(x, height(x, z) + 0.3, z)
+			add_child(p)
+		_counts["pushers"] = n
 	_define_cameras()
 	set_time(0.0)
 	info = {"mode": mode, "counts": _counts, "stats": scene_stats(self)}

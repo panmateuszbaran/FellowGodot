@@ -87,15 +87,15 @@ python $T play --project games/swietliki --steps games/swietliki/tests/play.json
 ## The prototyping kit (milestone 342: `proto/`)
 
 Decision records: `docs/decisions/0499-prototyping-kit.md`, `0502-kit-views-and-enemies.md` (milestone 345),
-`0503-kit-navigation.md` (346), `0504-kit-sound-and-weight.md` (347), `0506-kit-2d.md` (349), `0512-kit-crowds-and-boulders.md` (355), `0513-kit-avoidance.md` (356). GDScript a game written from code builds on, so that its
+`0503-kit-navigation.md` (346), `0504-kit-sound-and-weight.md` (347), `0506-kit-2d.md` (349), `0512-kit-crowds-and-boulders.md` (355), `0513-kit-avoidance.md` (356), `0515-foliage-pushers.md` (358). GDScript a game written from code builds on, so that its
 script is its world and its rules: `init --proto --project P` copies it into the project's `res://proto/` (a copy: a
 game keeps working as the kit changes; `--force` updates it).
 
 | file | what |
 |---|---|
 | `proto/game.gd` | the game's frame: extend it and fill `_setup()` (once), `_reset()` (each round), `_play(dt)` (the rules), `_idle(dt)`; a title screen, play, `finish(win, heading, text)`'s end screen, restart (R), pause (Esc); the default input actions; `player` and `camera` controllable only in play, `hud` hidden on the title; `use_camera(c)` switches the view |
-| `proto/proto.gd` | static builders: `input`, `environment` (day, dusk, night, studio), `mat`, `glow`, `omni`, `burst`, `terrain` (a height function: mesh and collider), `water`, `box`/`cylinder`/`sphere` (solid or not), `sample`/`spaced` (scattering), `multimesh`, `solids` (colliders for a multimesh's copies; `LAYER_CAMERA` blocks only the camera), `navigation` (a navigation mesh baked from the solid world), `crate` (a rigid box), `ball` (a rigid ball: a boulder to roll, milestone 355), `sound` (a player of a sound made from code), `figure`, `Group` (things to collect), `ui`, `hud` (two panels that stack on a phone), `label`, `bar`, `hearts`, `screen` |
-| `proto/character.gd` | `P.Character`: a third-person CharacterBody3D (walk, run, jump relative to the camera; `hit()` knocks back and blinks); with FellowEngine's body it climbs steps up to 0.3 m, pushes crates and balls and weighs on what it stands on, is knocked by rolling boulders and shoves people (its `weight`, milestone 355; `hit(from, 0, 0)` a hit that leaves the knock to what hit it; `avoided`: a crowd steps aside from it, milestone 356); signals `jumped`, `landed` |
+| `proto/proto.gd` | static builders: `input`, `environment` (day, dusk, night, studio), `mat`, `glow`, `omni`, `burst`, `terrain` (a height function: mesh and collider), `water`, `box`/`cylinder`/`sphere` (solid or not), `sample`/`spaced` (scattering), `multimesh`, `grass` (clumps of blades that sway in a FellowWind3D and part round the characters, milestone 358), `foliage_pusher`, `solids` (colliders for a multimesh's copies; `LAYER_CAMERA` blocks only the camera), `navigation` (a navigation mesh baked from the solid world), `crate` (a rigid box), `ball` (a rigid ball: a boulder to roll, milestone 355), `sound` (a player of a sound made from code), `figure`, `Group` (things to collect), `ui`, `hud` (two panels that stack on a phone), `label`, `bar`, `hearts`, `screen` |
+| `proto/character.gd` | `P.Character`: a third-person CharacterBody3D (walk, run, jump relative to the camera; `hit()` knocks back and blinks); with FellowEngine's body it climbs steps up to 0.3 m, pushes crates and balls and weighs on what it stands on, is knocked by rolling boulders and shoves people (its `weight`, milestone 355; `hit(from, 0, 0)` a hit that leaves the knock to what hit it; `avoided`: a crowd steps aside from it, milestone 356); grass parts about its legs (a FellowFoliagePusher3D, milestone 358); signals `jumped`, `landed` |
 | `proto/proto2d.gd` | `P2`, for 2D games (milestone 349; the scene's root a Node2D, the same `game.gd`, HUD, screens and sounds): `level(self, rows)` a level from text rows (`#` ground with grass, `=` a platform jumped up through, `^` spikes, `~` water, any other character a spot: P, o, E, G...), `sky`, `figure`, `coin`, `flag`, `burst`, `camera` (a smoothed Camera2D kept in the level), `shake` |
 | `proto/platformer.gd` | `P2.Platformer`: run, jump with coyote time, a buffered press and a short hop when let go early; `hit(from)`, `bounce()`; signals `jumped`, `landed` |
 | `proto/walker.gd` | `P2.Walker`: an enemy walking to and fro, turning at walls and ledges; `meet(player)` is "stomp" (it is squashed) or "hurt" |
@@ -123,7 +123,7 @@ func _setup() -> void:
 	camera = cam
 ```
 
-`proto_example/` is a whole game on it (eight gems in a minute: 81 lines) with its `play` steps; `proto_arena/` another
+`proto_example/` is a whole game on it (eight gems in a minute on a meadow of grass: 87 lines) with its `play` steps; `proto_arena/` another
 (about 130 lines: ten coins in a walled arena, four guards that chase round its walls, three hearts, V switching between
 the top-down, follow and first-person views, crates to push, a dais to step up on, sounds); `proto_square/` a crowded
 market square (milestones 355-356, 153 lines: eighteen passers-by who step aside and are shoved when they do not,

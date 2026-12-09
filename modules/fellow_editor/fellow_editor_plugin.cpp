@@ -80,6 +80,7 @@ static const char *FELLOW_GIZMO_CLASSES[] = {
 	"FellowWind3D",
 	"FellowLightning3D",
 	"FellowSnowTracker3D",
+	"FellowFoliagePusher3D",
 	"FellowRain3D",
 	"FellowWorldStreamer3D",
 	"FellowHLOD3D",
@@ -110,6 +111,8 @@ static Vector<StringName> _fellow_gizmo_properties(const StringName &p_class) {
 		return { SNAME("distance_range"), SNAME("cloud_height") };
 	} else if (p_class == SNAME("FellowSnowTracker3D")) {
 		return { SNAME("radius"), SNAME("length") };
+	} else if (p_class == SNAME("FellowFoliagePusher3D")) {
+		return { SNAME("radius") };
 	} else if (p_class == SNAME("FellowTraversal3D")) {
 		return { SNAME("min_height"), SNAME("low_max_height"), SNAME("max_height"), SNAME("reach_distance") };
 	} else if (p_class == SNAME("FellowLadder3D")) {
@@ -324,6 +327,18 @@ Vector<Vector3> FellowGizmoPlugin::lines_for(const StringName &p_class, const Di
 		lines.push_back(Vector3(0, travel, 0));
 		lines.push_back(Vector3(-0.06, travel, 0));
 		lines.push_back(Vector3(0.06, travel, 0));
+	} else if (p_class == SNAME("FellowFoliagePusher3D")) {
+		// Milestone 358: the sphere the plants are pushed out of (three circles).
+		const real_t r = p_properties.get("radius", 0.4);
+		_circle_lines(Vector3(), r, 24, lines);
+		for (int i = 0; i < 24; i++) {
+			const real_t a0 = Math::TAU * i / 24;
+			const real_t a1 = Math::TAU * (i + 1) / 24;
+			lines.push_back(Vector3(Math::cos(a0), Math::sin(a0), 0) * r);
+			lines.push_back(Vector3(Math::cos(a1), Math::sin(a1), 0) * r);
+			lines.push_back(Vector3(0, Math::sin(a0), Math::cos(a0)) * r);
+			lines.push_back(Vector3(0, Math::sin(a1), Math::cos(a1)) * r);
+		}
 	} else if (p_class == SNAME("FellowSnowTracker3D")) {
 		// A capsule along the node's -Z, centred: the track it presses into the snow.
 		const real_t r = p_properties.get("radius", 0.1);
@@ -415,7 +430,7 @@ FellowGizmoPlugin::HandleKind FellowGizmoPlugin::_handle_kind(const Node3D *p_no
 		r_size_property = SNAME("size");
 		return HANDLES_BOX;
 	}
-	if (p_class == SNAME("FellowWater3D") || p_class == SNAME("FellowShallowWater3D") || p_class == SNAME("FellowSnowTracker3D") || p_class == SNAME("FellowLightning3D") || p_class == SNAME("FellowAcousticPortal3D")) {
+	if (p_class == SNAME("FellowWater3D") || p_class == SNAME("FellowShallowWater3D") || p_class == SNAME("FellowSnowTracker3D") || p_class == SNAME("FellowFoliagePusher3D") || p_class == SNAME("FellowLightning3D") || p_class == SNAME("FellowAcousticPortal3D")) {
 		return HANDLES_AXES;
 	}
 	return HANDLES_NONE;
@@ -464,6 +479,8 @@ Vector<FellowGizmoPlugin::AxisHandle> FellowGizmoPlugin::axis_handles_for(const 
 		const real_t r = p_properties.get("radius", 0.1);
 		add(SNAME("radius"), -1, 0, 1, 1, 0, Vector3(), TTR("Radius"));
 		add(SNAME("length"), -1, 2, -1, 2, r, Vector3(), TTR("Length")); // at the capsule's front tip
+	} else if (p_class == SNAME("FellowFoliagePusher3D")) {
+		add(SNAME("radius"), -1, 0, 1, 1, 0, Vector3(), TTR("Radius"));
 	} else if (p_class == SNAME("FellowAcousticPortal3D")) {
 		add(SNAME("size"), 0, 0, 1, 2, 0, Vector3(), TTR("Width (X)"));
 		add(SNAME("size"), 1, 1, 1, 2, 0, Vector3(), TTR("Height (Y)"));
@@ -1395,6 +1412,11 @@ Node3D *FellowEditorPlugin::make_preset(int p_preset, const Node *p_root) {
 			top = body;
 			_fellow_make("FellowDestructible3D", "FellowDestructible3D", top, Dictionary{ { "interior_material", inside }, { "piece_count", 40 }, { "prefracture", true }, { "structural", true }, { "density", 1800.0 }, { "break_impulse", 300.0 } });
 		} break;
+		case PRESET_FOLIAGE_PUSHER: {
+			// Milestone 358 (decision 0515): plants part around it — under a character, about its knees: grass and bushes
+			// pushed out of 0.4 m about its legs, standing up again behind it over half a second.
+			top = Object::cast_to<Node3D>(_fellow_make("FellowFoliagePusher3D", "FoliagePusher", nullptr, Dictionary{ { "position", Vector3(0, 0.3, 0) } }));
+		} break;
 		case PRESET_LADDER: {
 			// Milestone 75: a 3 m ladder (rails and rungs), climbed from its +Z side by a FellowTraversal3D.
 			Node *made = _fellow_make("FellowLadder3D", "Ladder", nullptr, Dictionary{ { "height", 3.0 } });
@@ -1608,6 +1630,7 @@ FellowEditorPlugin::FellowEditorPlugin() {
 	popup->add_item(TTR("Add Pipeline Warm-up (compiles while loading)"), PRESET_PIPELINE_WARMUP);
 	popup->add_separator();
 	popup->add_item(TTR("Add Mantling Character (body, capsule, traversal)"), PRESET_MANTLING_CHARACTER);
+	popup->add_item(TTR("Add Foliage Pusher (plants part around it: put it under a character)"), PRESET_FOLIAGE_PUSHER);
 	popup->add_separator();
 	popup->add_item(TTR("Add Flag (cloth on a pole)"), PRESET_FLAG);
 	popup->add_item(TTR("Add Curtain (cloth)"), PRESET_CURTAIN);
