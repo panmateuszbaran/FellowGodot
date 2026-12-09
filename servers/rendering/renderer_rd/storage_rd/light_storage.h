@@ -37,6 +37,7 @@
 #include "servers/rendering/renderer_rd/storage_rd/forward_id_storage.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
+#include "servers/rendering/rendering_device.h"
 #include "servers/rendering/storage/light_storage.h"
 #include "servers/rendering/storage/utilities.h"
 
@@ -578,8 +579,10 @@ public:
 	// FellowEngine (decision 0473): this frame's directional light with a light function — its index among the
 	// directional lights (-1: none), its texture, and its plane's axes in view space over the tile's size with the
 	// camera's place on them (x.xyz, x offset, y.xyz, y offset, index, strength, 0, 0).
-	int fellow_light_function_index() const { return fellow_lf_index; }
-	RID fellow_light_function_texture() const { return fellow_lf_texture; }
+	// Milestone 359: none while the texture is no longer valid — the frame's passes before update_light_buffers() (its
+	// shadows) still had the last frame's, freed with its light in between: their uniform set failed to be made.
+	int fellow_light_function_index() const { return (fellow_lf_index >= 0 && RD::get_singleton()->texture_is_valid(fellow_lf_texture)) ? fellow_lf_index : -1; }
+	RID fellow_light_function_texture() const { return fellow_light_function_index() >= 0 ? fellow_lf_texture : RID(); }
 	const float *fellow_light_function_data() const { return fellow_lf_data; }
 	// FellowEngine (decision 0476): a light's own function (texture, tile size, scroll, strength), for the GI's light pass.
 	RID fellow_light_get_function(RID p_light, Vector2 &r_size, Vector2 &r_scroll, float &r_strength) const {

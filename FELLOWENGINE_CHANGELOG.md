@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 359 — a light function freed with its light (2026-12-09)
+
+- Decision 0516 (a fix): a sun freed together with its `FellowLightFunction3D` and the texture left the next frame's
+  first passes (its shadows) with the freed texture — "Texture (binding: 65) is not a valid texture", a uniform set not
+  made, a draw without it (the editor check's 18 errors). The light storage now answers "none" for a texture no longer
+  valid. `benchmarks/tools/light_function/freed.gd`: 4 errors → 0; the editor check 18 → 1 (the audio driver's); the
+  nine light scenes of the regression suite identical.
+
 ## Milestone 358 — plants pushed aside (2026-12-09)
 
 - Decision 0515: `FellowFoliagePusher3D` — a sphere (`radius`) that the plants of the wind's materials and a terrain's
