@@ -49,7 +49,7 @@ default shadow material and stood still; the render mode now counts as writing `
 
 ## Not done
 
-* The sheen on Mobile (a varying more per vertex: phones' budget).
+* The sheen on Mobile (a varying more per vertex: phones' budget) — added by decision 0523.
 * Mobile culls a MultiMesh by its whole box, not grown by the wind's reach (Forward+'s per-instance culling knows it):
   a meadow just outside the view may be culled while its edge's plants sway into it.
 * The cost on a phone.

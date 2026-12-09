@@ -9,6 +9,12 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 366 — the wind's sheen on Mobile and Compatibility (2026-12-09)
+
+- Decision 0523: `wind_sheen` lightens bent plants on Mobile (a varying at the free location 10) and Compatibility as
+  on Forward+. A meadow in a 6 m/s wind, sheen 0.6: the grass +3.4 % brighter on Forward+, +3.3 % on Mobile, +3.5 % on
+  Compatibility; Mobile without a wind identical. `foliage_push.gd --sheen`.
+
 ## Milestone 365 — the wind on the Compatibility renderer (2026-12-09)
 
 - Decision 0522: the wind's plants and the pushers on Compatibility (the web's renderer) — `FellowCompatibilityWind`

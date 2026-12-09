@@ -447,8 +447,9 @@ Each mesh instance (a MultiMesh's instance or a node) is one plant standing at i
 the wind there, sways at a frequency of its size, its branches at their own phases, its leaves flutter; normals turn
 with the bend; shadows and motion vectors follow. A `FellowRain3D` takes its drops' wind from it
 (`wind_from_scene`). Milestone 364 (decision 0521): the Mobile renderer moves them too (the same code, shared with
-Forward+: bend, sway, flutter, pushed and trampled; no motion vectors, no sheen). Milestone 365 (decision 0522): the
-Compatibility renderer too (the same code again; bend, sway, flutter and pushed, not trampled; no sheen). Not moved:
+Forward+: bend, sway, flutter, pushed and trampled; no motion vectors). Milestone 365 (decision 0522): the
+Compatibility renderer too (the same code again; bend, sway, flutter and pushed, not trampled). Milestone 366 (decision
+0523): the sheen on both. Not moved:
 SDFGI's voxelization, `skip_vertex_transform`.
 MultiMesh culling knows the wind's bound (no cull margin needed); the shadows of plants in the wind are cached from
 directional cascade `shadows/wind_cached_from_cascade` on (2; -1: never — every cascade redrawn every frame), where

@@ -603,6 +603,8 @@ uniform highp sampler2D fellow_wind_gusts; // texunit:-12
 #define FELLOW_WIND_GUSTS_READ(m_uv) textureLod(fellow_wind_gusts, m_uv, 0.0)
 #define FELLOW_WIND_TRAMPLE_READ(m_cell) vec4(-1.0)
 bool fellow_wind_prev = false; // (RENDER_MOTION_VECTORS: true in the previous frame's call)
+// The wind's sheen (decision 0125; milestone 366): how much brighter the bent plant looks (WIND_SHEEN x its bend).
+out highp float fellow_wind_sheen_interp;
 #include "../../../servers/rendering/renderer_rd/shaders/fellow_wind_inc.glsl"
 #endif
 
@@ -784,6 +786,9 @@ void vertex_shader(vec4 vertex_angle_attrib_input,
 #endif
 		wind_d = fellow_wind_offset(wind_local, wind_normal, model_matrix, fellow_wind_prev, fellow_wind_height, fellow_wind_bend, fellow_wind_flutter, wind_tilt, wind_bend_amount);
 	}
+	fellow_wind_sheen_interp = fellow_wind_sheen * wind_bend_amount; // (milestone 366)
+#elif defined(FELLOW_WIND_USED)
+	fellow_wind_sheen_interp = 0.0;
 #endif
 
 	// Using local coordinates (default)
@@ -1252,6 +1257,10 @@ layout(std140) uniform MaterialUniforms { // ubo:3
 };
 /* clang-format on */
 
+#endif
+
+#if defined(FELLOW_WIND_USED) && !defined(MODE_RENDER_DEPTH)
+in highp float fellow_wind_sheen_interp; // FellowEngine wind's sheen (milestone 366)
 #endif
 
 struct SceneData {
@@ -2490,6 +2499,11 @@ void main() {
 	// Convert colors to linear
 	albedo = srgb_to_linear(albedo);
 	emission = srgb_to_linear(emission);
+#ifdef FELLOW_WIND_USED
+	// The wind's sheen (decision 0125; milestone 366): bent grass shows its lighter, glossier side (on the linear albedo,
+	// as on the other renderers).
+	albedo *= 1.0 + fellow_wind_sheen_interp;
+#endif
 	// TODO Backlight and transmittance when used
 #ifndef MODE_UNSHADED
 	vec3 f0 = F0(metallic, specular, albedo);

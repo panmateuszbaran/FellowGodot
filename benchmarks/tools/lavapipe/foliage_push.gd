@@ -7,7 +7,7 @@ extends SceneTree
 ##
 ##   godot --path <project> --resolution 480x270 --fixed-fps 30 -s foliage_push.gd -- --out=<dir>
 ##       [--grass=meshes|strands|both|none] [--balls=1] [--motion=roll|still|circle] [--pushers=1] [--radius=0.45] [--trail=0.5]
-##       [--strength=1] [--trample=<0..1> [--trample_time=20]] [--wind=<m/s>] [--shots=0.4,1.2,2.0,3.0] [--views=side,top] [--clumps=60] [--frames=<n>]
+##       [--strength=1] [--trample=<0..1> [--trample_time=20]] [--wind=<m/s>] [--sheen=0.6] [--shots=0.4,1.2,2.0,3.0] [--views=side,top] [--clumps=60] [--frames=<n>]
 ##
 ## --pushers=0 (the balls without pushers) is the meadow as it was before decision 0515.
 
@@ -142,7 +142,7 @@ func _meadow(per_side: int) -> MultiMeshInstance3D:
 	mat.set("wind", true)
 	mat.set("wind_height", 0.45)
 	mat.set("wind_bend", 1.0)
-	mat.set("wind_sheen", 0.6)
+	mat.set("wind_sheen", float(_args.get("sheen", "0.6"))) # (--sheen: milestone 366)
 	var mesh := _clump()
 	mesh.surface_set_material(0, mat)
 	var mm := MultiMesh.new()

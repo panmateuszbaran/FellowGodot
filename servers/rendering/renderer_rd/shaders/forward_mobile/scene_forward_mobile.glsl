@@ -166,6 +166,11 @@ ivec2 multiview_uv(ivec2 uv) {
 layout(location = 14) out vec2 point_coord_interp;
 #endif
 
+#ifdef FELLOW_WIND_USED
+// The wind's sheen (decision 0125; milestone 366): how much brighter the bent plant looks (WIND_SHEEN x its bend).
+layout(location = 10) out float fellow_wind_sheen_interp;
+#endif
+
 invariant gl_Position;
 
 #GLOBALS
@@ -508,7 +513,10 @@ void vertex_shader(in vec3 vertex,
 		vec3 wind_local = vertex;
 #endif
 		wind_d = fellow_wind_offset(wind_local, wind_normal, read_model_matrix, false, fellow_wind_height, fellow_wind_bend, fellow_wind_flutter, wind_tilt, wind_bend_amount);
+		fellow_wind_sheen_interp = fellow_wind_sheen * wind_bend_amount; // (milestone 366)
 	}
+#elif defined(FELLOW_WIND_USED)
+	fellow_wind_sheen_interp = 0.0;
 #endif
 
 #if defined(COLOR_USED)
@@ -1024,6 +1032,10 @@ ivec2 multiview_uv(ivec2 uv) {
 
 #if defined(POINT_SIZE_USED) && defined(POINT_COORD_USED)
 layout(location = 14) in vec2 point_coord_interp;
+#endif
+
+#if defined(FELLOW_WIND_USED) && !defined(MODE_RENDER_DEPTH)
+layout(location = 10) in float fellow_wind_sheen_interp; // (milestone 366)
 #endif
 
 //defines to keep compatibility with vertex
@@ -1611,6 +1623,11 @@ void main() {
 		}
 	}
 #endif //!MODE_RENDER_DEPTH
+
+#if defined(FELLOW_WIND_USED) && !defined(MODE_RENDER_DEPTH)
+	// The wind's sheen (decision 0125; milestone 366): bent grass shows its lighter, glossier side.
+	albedo *= half(1.0 + fellow_wind_sheen_interp);
+#endif
 
 	/////////////////////// LIGHTING //////////////////////////////
 

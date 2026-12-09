@@ -70,7 +70,7 @@ KEEP.
 ## Not done
 
 * The trampling on Compatibility (stamps drawn into a texture by a fragment shader would do it without compute).
-* The sheen, as on Mobile.
+* The sheen, as on Mobile (decision 0523 added it to both).
 * MultiMesh culling by the wind's reach (Forward+'s per-instance culling; here the MultiMesh's whole box, as on
   Mobile).
 * The web export itself (Emscripten, not installed here).
