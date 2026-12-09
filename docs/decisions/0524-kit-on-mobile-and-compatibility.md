@@ -30,7 +30,9 @@ The five examples' `play` steps, drawn (lavapipe and llvmpipe):
   diffuse, GGX specular and the sky's ambient light together: any one of `specular_mode` disabled, Lambert diffuse or
   `disable_ambient_light` restores the sun, as does full precision (150, 204, 131). FellowEngine off changes nothing.
   A `light()` function sees the sun's colour, direction and attenuation as they should be. Whether a GPU's half
-  precision (or stock Godot's on lavapipe) does the same is not known: no stock build or GPU at hand.
+  precision (or stock Godot's on lavapipe) does the same is not known: no stock build or GPU at hand. (Decision 0526:
+  probes show `light_compute()` adding nothing while the same arithmetic inline does — a miscompile, by the look of
+  it.)
 * The arena's play step "a sound on V" asserted `blip.playing`, true only while the 0.09 s sound lasts in wall time —
   it failed on the slower renderers (once on Forward+ too).
 

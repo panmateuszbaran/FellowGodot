@@ -35,6 +35,13 @@ The 43 scenes (milestone 368's build), lavapipe and llvmpipe:
   24 scenes are unchanged. It is decision 0524's finding, at the suite's scale.
 * The command on `lights`, `pos_cache` and `meadow`, both renderers: no failure, 106 known errors counted, the sheet
   looked at.
+* **Where the sun goes** (decision 0524's minimal scene, Mobile in half precision, probes added to the scene shader in a
+  build not kept): the directional loop runs; the light is not in shadow; the normal is a unit vector facing the
+  light; the light's colour passed is non-zero. Yet `light_compute()` leaves `diffuse_light` as it was. The same Burley
+  diffuse computed inline from the same inputs, beside the call, is non-zero. Identical arithmetic gives two answers,
+  and turning off unrelated code (the ambient light, the specular lobe) brings the sun back. That points to a miscompile
+  of the half-precision function by lavapipe (Mesa 25.2.8, LLVM 20) rather than to the shader's arithmetic. The RTX's
+  Mobile renderer will tell.
 
 ## Decision
 
@@ -44,4 +51,4 @@ KEEP: a check to run when a change reaches Mobile or Compatibility (`AGENTS.md`)
 
 * Goldens per renderer: lavapipe is deterministic, so Mobile's and Compatibility's pictures could be exact checks too.
   They would double the suite's time; the sweep stays a look and an error check.
-* Mobile's half precision on a GPU (the RTX), to tell lavapipe's issue from the engine's.
+* Mobile's half precision on a GPU (the RTX): the probes point at lavapipe, a GPU confirms it.
