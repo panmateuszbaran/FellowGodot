@@ -33,7 +33,10 @@ Compatibility (llvmpipe) with milestones 395's and 398's options, against Forwar
 * **What is left in `ies_fog` and `ies_gi`** is their fog and GI, which Compatibility does not draw.
 * **`light_function`.** The SubViewport's caustics and the AnimatedTexture's later frame are drawn. The decal is not:
   Compatibility has no decals.
-* **The whole suite:** SUITE_LINE
+* **The whole suite:** 143 scenes (`compatibility_projectors` and `compatibility_projectors_units` new, four pictures),
+  140 identical, `gi_cover` 1 level off in 0.08 % of its pixels (its known variation), the new units group's pictures
+  identical to `compatibility_projectors`' (their goldens blessed from them), no errors; every other Compatibility group
+  unchanged (the option off: stock's frame); 28 minutes.
 
 ## Next
 
