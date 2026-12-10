@@ -49,6 +49,7 @@
 #include "servers/rendering/renderer_rd/effects/fellow_strands.h"
 #include "servers/rendering/rendering_server.h"
 
+#include "modules/fellow_fluid/fellow_node_warnings.h"
 #include "modules/fellow_fluid/fellow_shared_shaders.h"
 
 #include <type_traits>
@@ -1854,17 +1855,18 @@ void FellowTerrain3D::_update_foliage_kinds() {
 			k.seed = uint32_t(f->get_seed()) * 2654435761u + uint32_t(i) * 40503u + 17u;
 			k.fade = MIN(f->get_fade_distance(), k.range);
 			// The impostor (decision 0172) takes over from impostor_distance, per instance: only where the renderer draws
-			// the instances within their ranges (Forward+'s MultiMesh culling, Mobile's vertex shader).
+			// the instances within their ranges (Forward+'s MultiMesh culling, Mobile's and Compatibility's vertex
+			// shaders).
 			if (f->get_impostor().is_valid() && f->get_impostor_distance() > 0.0f && f->get_impostor_distance() < k.range && Fellow::instance_ranges()) {
 				k.impostor = f->get_impostor()->get_rid();
 				k.impostor_distance = f->get_impostor_distance();
 				// (Decision 0257: the band neither reaching the ground nor the range's end.)
 				k.impostor_fade = MIN(f->get_impostor_fade(), MIN(k.impostor_distance, k.range - k.impostor_distance) * 0.5f);
 			}
-			// Decision 0422: the blades (FellowStrands draws them), up to the meshes' or impostors' start; where the
-			// renderer applies the meshes' instance ranges, which hide the meshes within the blades' range (Forward+ with
-			// MultiMesh culling; Mobile, milestone 385, decision 0542).
-			if (f->get_strand_range() > 0.0f && Fellow::instance_ranges()) {
+			// Decision 0422: the blades (FellowStrands draws them: a rendering device's renderer), up to the meshes' or
+			// impostors' start; where the renderer applies the meshes' instance ranges, which hide the meshes within the
+			// blades' range (Forward+ with MultiMesh culling; Mobile, milestone 385, decision 0542).
+			if (f->get_strand_range() > 0.0f && Fellow::instance_ranges() && OS::get_singleton()->get_current_rendering_method() != "gl_compatibility") {
 				k.strand_range = MIN(f->get_strand_range(), k.impostor.is_valid() ? k.impostor_distance : k.range);
 				k.strand_band = MIN(k.strand_range * 0.2f, 4.0f);
 				k.strand_blades = f->get_strand_blades();
@@ -1986,10 +1988,10 @@ void FellowTerrain3D::_make_foliage_cell_visible(FoliageCell *p_cell) {
 	// shrinking out over its last fade_distance metres (decision 0172) — or up to the impostors, which draw from there.
 	rs->fellow_instance_set_instance_range(p_cell->instance, strands ? k.strand_range - k.strand_band * 0.5f : 0.0f, impostor ? k.impostor_distance : k.range, false);
 	if (!Fellow::instance_ranges()) {
-		// Milestone 383 (decision 0540): a renderer that draws every instance of a MultiMesh in view (Compatibility;
-		// Mobile until milestone 384) ends the whole cell at the range instead, measured from its box's centre as
-		// Godot's visibility ranges are: a cell is drawn while some of its instances may be within the range (a side's
-		// length beyond it: more than half the cell's diagonal, and its slope).
+		// Milestone 383 (decision 0540): without the instances' ranges (Forward+ without MultiMesh culling; Mobile and
+		// Compatibility until milestones 384 and 386) the whole cell ends at the range instead, measured from its box's
+		// centre as Godot's visibility ranges are: a cell is drawn while some of its instances may be within the range (a
+		// side's length beyond it: more than half the cell's diagonal, and its slope).
 		rs->instance_geometry_set_visibility_range(p_cell->instance, 0.0f, k.range + k.cell, 0.0f, 0.0f, RSE::VISIBILITY_RANGE_FADE_DISABLED);
 	}
 	if (strands) {
@@ -3973,9 +3975,10 @@ PackedStringArray FellowTerrain3D::get_configuration_warnings() const {
 	}
 	for (int i = 0; i < foliage.size(); i++) {
 		Ref<FellowTerrainFoliage> f = foliage[i];
-		if (f.is_valid() && f->get_strand_range() > 0.0f && !Fellow::instance_ranges()) {
-			// Milestone 385 (decision 0542): the blades hide the meshes within their range by the instances' ranges.
-			warnings.push_back(vformat(RTR("Foliage kind %d's grass blades need the Forward+ renderer with rendering/fellow/geometry/multimesh_culling, or the Mobile renderer (which apply the instances' ranges): its meshes are drawn instead."), i));
+		if (f.is_valid() && f->get_strand_range() > 0.0f && (!Fellow::instance_ranges() || FellowWarnings::compatibility())) {
+			// Milestone 385 (decision 0542): the blades hide the meshes within their range by the instances' ranges, and
+			// the strand rasterizer needs a rendering device.
+			warnings.push_back(vformat(RTR("Foliage kind %d's grass blades need the Forward+ renderer with rendering/fellow/geometry/multimesh_culling, or the Mobile renderer: its meshes are drawn instead."), i));
 		}
 		if (f.is_null() || f->get_impostor_distance() <= 0.0f) {
 			continue;
@@ -3985,7 +3988,7 @@ PackedStringArray FellowTerrain3D::get_configuration_warnings() const {
 		} else if (f->get_impostor_distance() >= f->get_range()) {
 			warnings.push_back(vformat(RTR("Foliage kind %d's impostor distance is beyond its range: the impostor is never drawn."), i));
 		} else if (!Fellow::instance_ranges()) {
-			warnings.push_back(vformat(RTR("Foliage kind %d's impostor needs the Forward+ renderer with rendering/fellow/geometry/multimesh_culling, or the Mobile renderer (which apply the instances' ranges); without them the meshes are drawn up to the range."), i));
+			warnings.push_back(vformat(RTR("Foliage kind %d's impostor needs the instances' ranges: rendering/fellow/geometry/multimesh_culling on the Forward+ renderer (and FellowEngine's geometry on); without them the meshes are drawn up to the range."), i));
 		}
 	}
 	return warnings;

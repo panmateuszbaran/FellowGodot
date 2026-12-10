@@ -49,6 +49,7 @@
 #include "servers/camera/camera_feed.h"
 #include "servers/camera/camera_server.h"
 #include "servers/rendering/fellow_compatibility_wind.h"
+#include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/rendering_server_default.h"
 #include "servers/rendering/rendering_server_globals.h"
 #include "servers/rendering/rendering_server_types.h"
@@ -1363,6 +1364,25 @@ void RasterizerSceneGLES3::_fellow_trample_update() {
 	fellow_trample_cell = cell;
 }
 
+bool RasterizerSceneGLES3::_fellow_has_instance_range(const RenderGeometryInstanceBase *p_instance) {
+	return (p_instance->fellow_instance_range_begin > 0.0f || p_instance->fellow_instance_range_end > 0.0f) && (p_instance->base_flags & (INSTANCE_DATA_FLAG_MULTIMESH | INSTANCE_DATA_FLAG_PARTICLES | INSTANCE_DATA_FLAG_MULTIMESH_FORMAT_2D)) == INSTANCE_DATA_FLAG_MULTIMESH && Fellow::geometry_enabled();
+}
+
+void RasterizerSceneGLES3::_fellow_instance_range(const RenderGeometryInstanceBase *p_instance, Vector4 &r_range, Vector2 &r_ends) {
+	// Decision 0543: the mesh's box's centre (Forward+'s culling judges an instance by its box's) and the shrinking's
+	// distance (decision 0172), the range's squared ends (0: none). No dithered fades here: the range ends where
+	// Forward+'s fades cross (its ends, without the margins), as Mobile's (decision 0541).
+	if (!_fellow_has_instance_range(p_instance)) {
+		return;
+	}
+	GLES3::MeshStorage *mesh_storage = GLES3::MeshStorage::get_singleton();
+	const Vector3 center = mesh_storage->mesh_get_aabb(mesh_storage->multimesh_get_mesh(p_instance->data->base), RID()).get_center();
+	const float begin = MAX(p_instance->fellow_instance_range_begin, 0.0f);
+	const float end = MAX(p_instance->fellow_instance_range_end, 0.0f);
+	r_range = Vector4(center.x, center.y, center.z, end > 0.0f ? MIN(p_instance->fellow_instance_range_fade, end) : 0.0f);
+	r_ends = Vector2(begin * begin, end * end);
+}
+
 void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const RenderDataGLES3 *p_render_data, PassMode p_pass_mode, bool p_append) {
 	GLES3::MeshStorage *mesh_storage = GLES3::MeshStorage::get_singleton();
 	GLES3::LightStorage *light_storage = GLES3::LightStorage::get_singleton();
@@ -1395,8 +1415,28 @@ void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const
 
 	//fill list
 
+	// FellowEngine (decision 0543): in the camera's passes a MultiMesh with an instance range whose box (which holds its
+	// instances' boxes) lies wholly before the range's start or beyond its end has no instance to draw: left out (as
+	// Mobile's, decision 0541).
+	const bool fellow_ranges = p_pass_mode != PASS_MODE_SHADOW && p_pass_mode != PASS_MODE_MATERIAL;
+	const Vector3 fellow_camera = p_render_data->main_cam_transform.origin;
+
 	for (int i = 0; i < (int)p_render_data->instances->size(); i++) {
 		GeometryInstanceGLES3 *inst = static_cast<GeometryInstanceGLES3 *>((*p_render_data->instances)[i]);
+
+		if (fellow_ranges && _fellow_has_instance_range(inst)) {
+			const AABB &box = inst->transformed_aabb;
+			const Vector3 nearest = fellow_camera.clamp(box.position, box.position + box.size);
+			const Vector3 far_corner = Vector3(
+					MAX(Math::abs(fellow_camera.x - box.position.x), Math::abs(box.position.x + box.size.x - fellow_camera.x)),
+					MAX(Math::abs(fellow_camera.y - box.position.y), Math::abs(box.position.y + box.size.y - fellow_camera.y)),
+					MAX(Math::abs(fellow_camera.z - box.position.z), Math::abs(box.position.z + box.size.z - fellow_camera.z)));
+			const real_t end = inst->fellow_instance_range_end;
+			const real_t begin = inst->fellow_instance_range_begin;
+			if ((end > 0.0 && fellow_camera.distance_squared_to(nearest) >= end * end) || far_corner.length_squared() < begin * begin) {
+				continue;
+			}
+		}
 
 		Vector3 center = inst->transform.origin;
 		if (p_render_data->cam_orthogonal) {
@@ -3995,6 +4035,18 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 
 			material_storage->shaders.scene_shader.version_set_uniform(SceneShaderGLES3::MODEL_FLAGS, inst->flags_cache, shader->version, instance_variant, spec_constants);
 			material_storage->shaders.scene_shader.version_set_uniform(SceneShaderGLES3::INSTANCE_OFFSET, uint32_t(inst->shader_uniforms_offset), shader->version, instance_variant, spec_constants);
+			if (inst->instance_count > 0) {
+				// FellowEngine (decision 0543): a MultiMesh's instance range (decision 0122) in the camera's passes (as
+				// Forward+'s culling: not in the shadows', nor in a bake's), applied by the vertex shader; zeros for none (a
+				// program keeps a uniform's last value).
+				Vector4 range;
+				Vector2 ends;
+				if constexpr (p_pass_mode != PASS_MODE_SHADOW && p_pass_mode != PASS_MODE_MATERIAL) {
+					_fellow_instance_range(inst, range, ends);
+				}
+				material_storage->shaders.scene_shader.version_set_uniform(SceneShaderGLES3::FELLOW_INSTANCE_RANGE, range, shader->version, instance_variant, spec_constants);
+				material_storage->shaders.scene_shader.version_set_uniform(SceneShaderGLES3::FELLOW_INSTANCE_RANGE_ENDS, ends, shader->version, instance_variant, spec_constants);
+			}
 
 			if (p_pass_mode == PASS_MODE_MATERIAL) {
 				material_storage->shaders.scene_shader.version_set_uniform(SceneShaderGLES3::UV_OFFSET, p_params->uv_offset, shader->version, instance_variant, spec_constants);

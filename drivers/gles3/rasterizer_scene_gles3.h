@@ -763,6 +763,9 @@ private:
 	void _fellow_trample_update();
 	bool _fellow_trampled() const;
 	void _render_shadows(const RenderDataGLES3 *p_render_data, const Size2i &p_viewport_size = Size2i(1, 1));
+	// FellowEngine (decision 0543): a 3D MultiMesh's instance range (decision 0122), applied by the vertex shader.
+	static bool _fellow_has_instance_range(const RenderGeometryInstanceBase *p_instance);
+	static void _fellow_instance_range(const RenderGeometryInstanceBase *p_instance, Vector4 &r_range, Vector2 &r_ends);
 	void _render_shadow_pass(RID p_light, RID p_shadow_atlas, int p_pass, const PagedArray<RenderGeometryInstance *> &p_instances, float p_lod_distance_multiplier = 0, float p_screen_mesh_lod_threshold = 0.0, RenderingServerTypes::RenderInfo *p_render_info = nullptr, const Size2i &p_viewport_size = Size2i(1, 1), const Transform3D &p_main_cam_transform = Transform3D());
 	void _render_post_processing(const RenderDataGLES3 *p_render_data);
 

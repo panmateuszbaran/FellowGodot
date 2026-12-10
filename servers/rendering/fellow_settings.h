@@ -1109,19 +1109,17 @@ inline bool multimesh_culling() {
 }
 // Milestone 383 (decision 0540): the renderer applies a MultiMesh's instance ranges
 // (RenderingServer::fellow_instance_set_instance_range, decision 0122) — Forward+ by culling the instances one by one
-// (multimesh_culling on), Mobile in its vertex shader (milestone 384, decision 0541). The Compatibility renderer draws
-// every instance of a MultiMesh in view: the nodes that hand instances over by range (FellowTerrain3D's foliage and
-// impostors, FellowHLOD3D's instanced proxies and impostors) fall back without it.
+// (multimesh_culling on), Mobile and Compatibility in their vertex shaders (milestones 384 and 386, decisions 0541 and
+// 0543). Without them the nodes that hand instances over by range (FellowTerrain3D's foliage and impostors,
+// FellowHLOD3D's instanced proxies and impostors) fall back: Forward+ with multimesh_culling off, or FellowEngine's
+// geometry off.
 // (Headless, the dummy renderer, keeps Forward+'s choices: what a build bakes there is what Forward+ draws.)
 inline bool instance_ranges() {
 	if (!geometry_enabled() || !OS::get_singleton()) {
 		return false;
 	}
 	const String method = OS::get_singleton()->get_current_rendering_method();
-	if (method == "gl_compatibility") {
-		return false;
-	}
-	return method == "mobile" || multimesh_culling();
+	return method == "mobile" || method == "gl_compatibility" || multimesh_culling();
 }
 // Per-instance LOD for culled MultiMeshes (docs/decisions/0035-multimesh-instance-lod.md): in the camera's passes each
 // instance gets the detail level stock's mesh LOD rule gives a node of its own (instead of the level of the MultiMesh's
