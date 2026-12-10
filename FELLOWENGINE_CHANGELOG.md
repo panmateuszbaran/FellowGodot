@@ -9,6 +9,18 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 379 — bloom, light shafts, local exposure and the lens effects on Mobile (2026-12-10)
+
+- Decision 0536: the Mobile renderer draws FellowEngine's post settings as Forward+ does — the bloom, light shafts, lens
+  flare, local exposure, white balance, lens dirt, chromatic aberration, vignette and film grain. Mobile tone maps with
+  its own shader, which had none of them, so the settings were ignored there. `tonemap_mobile.glsl` now has
+  `tonemap.glsl`'s code for them under specialization constants 18-23, with their textures and uniforms on set 0. Their
+  compute passes run without a storage colour buffer (they only read it), the flare's and shafts' thresholds in Mobile's
+  colour units. The vignette and grain work in Mobile's post-processing subpass; the other effects take Mobile out of
+  it. The post sky scene on lavapipe against Forward+'s golden: 6.62 → 0.92 levels mean, 22 670 → 0 pixels more than 16
+  levels off (the rest the renderers' own difference in the plain scene). `mobile_post/sky` re-blessed, `mobile_lens/sky`
+  new; Forward+ exact.
+
 ## Milestone 378 — the sky atmosphere, the volumetric clouds and their shadows on Mobile (2026-12-10)
 
 - Decision 0535: with `post/atmosphere/enabled` and `post/clouds/enabled` the Mobile renderer draws what Forward+ draws

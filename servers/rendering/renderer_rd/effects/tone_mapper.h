@@ -98,7 +98,16 @@ private:
 		TONEMAP_MOBILE_FLAG_GLOW_MODE_SOFTLIGHT = (1 << 15),
 		TONEMAP_MOBILE_FLAG_GLOW_MODE_REPLACE = (1 << 16),
 		TONEMAP_MOBILE_FLAG_GLOW_MODE_MIX = (1 << 17),
-		TONEMAP_MOBILE_ADRENO_BUG = (1 << 18), // Needs to be last so we force the pipeline cache to specify specializations for all variants.
+
+		// FellowEngine (milestone 379, decision 0536): tonemap.glsl's lens effects, local exposure, additive lens dirt and
+		// grading on the Mobile renderer.
+		TONEMAP_MOBILE_FLAG_FELLOW_CHROMATIC_ABERRATION = (1 << 18),
+		TONEMAP_MOBILE_FLAG_FELLOW_VIGNETTE = (1 << 19),
+		TONEMAP_MOBILE_FLAG_FELLOW_FILM_GRAIN = (1 << 20),
+		TONEMAP_MOBILE_FLAG_FELLOW_LOCAL_EXPOSURE = (1 << 21),
+		TONEMAP_MOBILE_FLAG_FELLOW_LENS_DIRT = (1 << 22),
+		TONEMAP_MOBILE_FLAG_FELLOW_GRADE = (1 << 23),
+		TONEMAP_MOBILE_ADRENO_BUG = (1 << 24), // Needs to be last so we force the pipeline cache to specify specializations for all variants.
 	};
 
 	struct TonemapPushConstant {
@@ -143,7 +152,9 @@ private:
 
 		float tonemapper_params[4]; //  16 - 64
 		float output_max_value; //  4 - 68
-		float pad[3]; //  12 - 80
+		uint32_t fellow_lens_a; //  4 - 72: FellowEngine, half2 chromatic aberration, vignette intensity (decision 0079)
+		uint32_t fellow_lens_b; //  4 - 76: half2 vignette smoothness, film grain
+		float fellow_grain_seed; //  4 - 80
 	};
 
 	/* tonemap actually writes to a framebuffer, which is
@@ -248,6 +259,13 @@ public:
 	void tonemapper(RID p_source_color, RID p_dst_framebuffer, const TonemapSettings &p_settings);
 	void tonemapper_mobile(RID p_source_color, RID p_dst_framebuffer, const TonemapSettings &p_settings);
 	void tonemapper_subpass(RD::DrawListID p_subpass_draw_list, RID p_source_color, RD::FramebufferFormatID p_dst_format_id, const TonemapSettings &p_settings);
+
+private:
+	// FellowEngine: makes the uniform buffer if needed; with p_update, writes this frame's values (the bloom's, flare's,
+	// shafts' and white balance's only with p_grade). The Mobile tone mapper's too (milestone 379).
+	void _fellow_local_ubo(const TonemapSettings &p_settings, bool p_update, bool p_grade);
+	// The Mobile tone mapper's FellowEngine specialization bits and push constants (milestone 379).
+	uint32_t _fellow_mobile_bits(const TonemapSettings &p_settings, bool p_textures);
 };
 
 } // namespace RendererRD

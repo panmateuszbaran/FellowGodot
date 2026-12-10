@@ -680,9 +680,11 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
 
 	float auto_exposure_scale = 1.0;
 
-	// FellowEngine exposure (post/exposure/histogram, decision 0105; post/local_exposure/*, decision 0106).
+	// FellowEngine exposure (post/exposure/histogram, decision 0105; post/local_exposure/*, decision 0106). The histogram
+	// writes stock's luminance buffers (storage only where the colour buffer can be); local exposure reads the colour
+	// buffer and writes textures of its own: the Mobile renderer's too (milestone 379).
 	const bool fellow_exposure_ok = can_use_effects && can_use_storage && Fellow::enabled() && rb->get_view_count() == 1 && !use_upscaled_texture;
-	const bool fellow_local_exposure = fellow_exposure_ok && Fellow::local_exposure_enabled();
+	const bool fellow_local_exposure = can_use_effects && Fellow::enabled() && rb->get_view_count() == 1 && !use_upscaled_texture && Fellow::local_exposure_enabled();
 	bool fellow_local_done = false;
 
 	if (can_use_effects && RSG::camera_attributes->camera_attributes_uses_auto_exposure(p_render_data->camera_attributes)) {
@@ -751,11 +753,12 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
 		fellow_local_done = true;
 	}
 
-	// FellowEngine bloom and lens flare (post/bloom/*, decisions 0112, 0113): from the colour the tone mapper reads.
+	// FellowEngine bloom and lens flare (post/bloom/*, decisions 0112, 0113): from the colour the tone mapper reads (read
+	// only, into textures of their own: the Mobile renderer's too, milestone 379).
 	bool fellow_bloom_done = false;
 	float fellow_shafts_intensity = 0.0f;
 	Vector2 fellow_sun_uv;
-	if (can_use_effects && can_use_storage && Fellow::enabled() && rb->get_view_count() == 1 && Fellow::light_shafts_intensity() > 0.0f) {
+	if (can_use_effects && Fellow::enabled() && rb->get_view_count() == 1 && Fellow::light_shafts_intensity() > 0.0f) {
 		// Light shafts (decision 0116): the first directional light on the screen, faded out as it leaves the view.
 		RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
 		for (uint32_t i = 0; i < (uint32_t)p_render_data->lights->size(); i++) {
@@ -781,7 +784,7 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
 			break;
 		}
 	}
-	if (can_use_effects && can_use_storage && (Fellow::bloom_enabled() || fellow_shafts_intensity > 0.0f) && rb->get_view_count() == 1) {
+	if (can_use_effects && Fellow::enabled() && (Fellow::bloom_enabled() || fellow_shafts_intensity > 0.0f) && rb->get_view_count() == 1) {
 		RENDER_TIMESTAMP("FellowEngine Bloom");
 		if (!fellow_bloom) {
 			fellow_bloom = memnew(RendererRD::FellowBloom);
@@ -791,9 +794,11 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
 		bp.size = rb->get_internal_size();
 		bp.scatter = Fellow::bloom_scatter();
 		bp.flare_intensity = Fellow::lens_flare_intensity();
-		bp.flare_threshold = Fellow::lens_flare_threshold();
+		// The thresholds in the colour buffer's units (the Mobile renderer's stores the scene divided by its luminance
+		// multiplier, milestone 379; 1 on Forward+).
+		bp.flare_threshold = Fellow::lens_flare_threshold() / rb->get_luminance_multiplier();
 		bp.shafts_intensity = fellow_shafts_intensity;
-		bp.shafts_threshold = Fellow::light_shafts_threshold();
+		bp.shafts_threshold = Fellow::light_shafts_threshold() / rb->get_luminance_multiplier();
 		bp.shafts_length = Fellow::light_shafts_length();
 		bp.sun_uv = fellow_sun_uv;
 		bp.depth = rb->get_depth_texture();
@@ -1252,6 +1257,15 @@ void RendererSceneRenderRD::_post_process_subpass(RID p_source_texture, RID p_fr
 
 	tonemap.luminance_multiplier = rb->get_luminance_multiplier();
 	tonemap.view_count = rb->get_view_count();
+
+	// FellowEngine lens effects (post/lens/*, decision 0079): the vignette and film grain in the subpass too (milestone
+	// 379; the chromatic aberration reads other pixels, so it takes the Mobile renderer out of the subpass).
+	if (can_use_effects && Fellow::enabled()) {
+		tonemap.fellow_vignette = Fellow::lens_vignette();
+		tonemap.fellow_vignette_smoothness = Fellow::lens_vignette_smoothness();
+		tonemap.fellow_film_grain = Fellow::lens_film_grain();
+		tonemap.fellow_grain_seed = float(RSG::rasterizer->get_frame_number() % 997u);
+	}
 
 	if (rb->get_use_debanding() && !using_hdr) {
 		tonemap.debanding_mode = RendererRD::ToneMapper::TonemapSettings::DebandingMode::DEBANDING_MODE_8_BIT;

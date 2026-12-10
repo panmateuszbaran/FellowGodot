@@ -1105,7 +1105,16 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 			using_subpass_post_process = false;
 		}
 
-		if (use_msaa && (global_surface_data.depth_texture_used || scene_state.used_depth_texture)) {
+		// FellowEngine bloom, light shafts and lens flare, local exposure, the chromatic aberration and white balance
+		// (milestone 379): in the shared post process (they read the colour buffer, textures of their own or a uniform
+		// buffer the subpass cannot update), not the post-processing subpass; the vignette and film grain work in both.
+		const bool fellow_shafts = Fellow::enabled() && rb->get_view_count() == 1 && Fellow::light_shafts_intensity() > 0.0f;
+		if (Fellow::enabled() && rb->get_view_count() == 1 && (Fellow::bloom_enabled() || fellow_shafts || Fellow::local_exposure_enabled() || Fellow::lens_chromatic_aberration() != 0.0f || Fellow::white_balance_temperature() != 6500.0f || Fellow::white_balance_tint() != 0.0f)) {
+			using_subpass_post_process = false;
+		}
+
+		if (use_msaa && (global_surface_data.depth_texture_used || scene_state.used_depth_texture || fellow_shafts)) {
+			// FellowEngine: the light shafts find the sky in the resolved depth (milestone 379).
 			resolve_depth_buffer = true;
 		}
 
