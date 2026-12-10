@@ -37,6 +37,7 @@
 #include "drivers/gles3/effects/copy_effects.h"
 #include "drivers/gles3/effects/cubemap_filter.h"
 #include "drivers/gles3/effects/feed_effects.h"
+#include "drivers/gles3/effects/fellow_light_accum.h"
 #include "drivers/gles3/effects/fellow_projectors.h"
 #include "drivers/gles3/effects/fellow_ripples.h"
 #include "drivers/gles3/effects/fellow_snow_tracks.h"
@@ -1497,6 +1498,57 @@ void RasterizerSceneGLES3::_fellow_light_function_bind() {
 	glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(8)); // (scene.glsl's -1032)
 	glBindTexture(GL_TEXTURE_2D_ARRAY, fellow_light_functions->get_texture());
 	glActiveTexture(GL_TEXTURE0);
+}
+
+// FellowEngine (milestone 402, decision 0559): the opaque pass's light accumulation attached to its framebuffer, cleared,
+// when the frame's opaque draws have lights after their first (passes of their own) and the pass can have it — not a
+// reflection probe's face, multiview, MSAA or a transparent background. Needs decision 0552's sum of the first.
+bool RasterizerSceneGLES3::_fellow_light_accum_begin(const RenderDataGLES3 *p_render_data, Ref<RenderSceneBuffersGLES3> p_render_buffers, bool p_reflection_probe) {
+	scene_state.fellow_light_accum = false;
+	if (!Fellow::compatibility_linear_sum_all() || !Fellow::compatibility_linear_light_sum() || p_reflection_probe || p_render_data->transparent_bg || p_render_buffers.is_null() || p_render_buffers->get_view_count() > 1 || p_render_buffers->get_msaa_3d() != RSE::VIEWPORT_MSAA_DISABLED) {
+		return false;
+	}
+	bool further = false;
+	const RenderList &list = render_list[RENDER_LIST_OPAQUE];
+	for (uint32_t i = 0; i < list.elements.size() && !further; i++) {
+		const GeometryInstanceGLES3 *inst = list.elements[i]->owner;
+		further = inst && (inst->light_passes.size() + p_render_data->directional_shadow_count) > 1;
+	}
+	if (!further) {
+		return false;
+	}
+	if (!fellow_light_accum) {
+		fellow_light_accum = memnew(GLES3::FellowLightAccum);
+	}
+	if (!fellow_light_accum->prepare(p_render_buffers->get_internal_size())) {
+		return false;
+	}
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, fellow_light_accum->get_texture(), 0);
+	const GLenum buffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+	glDrawBuffers(2, buffers);
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, 0, 0);
+		const GLenum single = GL_COLOR_ATTACHMENT0;
+		glDrawBuffers(1, &single);
+		return false;
+	}
+	const float zero[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glClearBufferfv(GL_COLOR, 1, zero);
+	scene_state.fellow_light_accum = true;
+	scene_state.fellow_accum_draw = 0;
+	return true;
+}
+
+// The accumulation detached and resolved into the picture where further lights added theirs.
+void RasterizerSceneGLES3::_fellow_light_accum_end(const RenderDataGLES3 *p_render_data, bool p_apply_environment_effects_in_post) {
+	const GLenum single = GL_COLOR_ATTACHMENT0;
+	glDrawBuffers(1, &single);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, 0, 0);
+	scene_state.fellow_light_accum = false;
+	scene_state.reset_gl_state();
+	fellow_light_accum->resolve(!p_apply_environment_effects_in_post, p_render_data->luminance_multiplier);
+	scene_state.reset_gl_state();
 }
 
 bool RasterizerSceneGLES3::_fellow_trampled() const {
@@ -3221,7 +3273,11 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 	// Render Opaque Objects.
 	RenderListParameters render_list_params(render_list[RENDER_LIST_OPAQUE].elements.ptr(), render_list[RENDER_LIST_OPAQUE].elements.size(), reverse_cull, spec_constant_base_flags, use_wireframe);
 
+	const bool fellow_accum = _fellow_light_accum_begin(&render_data, rb, is_reflection_probe); // FellowEngine (milestone 402)
 	_render_list_template<PASS_MODE_COLOR>(&render_list_params, &render_data, 0, render_list[RENDER_LIST_OPAQUE].elements.size());
+	if (fellow_accum) {
+		_fellow_light_accum_end(&render_data, apply_environment_effects_in_post);
+	}
 
 	scene_state.enable_gl_depth_draw(false);
 	scene_state.enable_gl_stencil_test(false);
@@ -3746,6 +3802,15 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 					// Enable blending if in opaque pass and not already enabled.
 					scene_state.enable_gl_blend(true);
 				}
+				if constexpr (p_pass_mode == PASS_MODE_COLOR) {
+					// FellowEngine (milestone 402, decision 0559): a base pass writes the picture and the accumulation; a
+					// further light's pass adds to the accumulation alone.
+					if (scene_state.fellow_light_accum && scene_state.fellow_accum_draw != (pass > 0 ? 1 : 0)) {
+						const GLenum buffers[2] = { pass > 0 ? GLenum(GL_NONE) : GLenum(GL_COLOR_ATTACHMENT0), GL_COLOR_ATTACHMENT1 };
+						glDrawBuffers(2, buffers);
+						scene_state.fellow_accum_draw = pass > 0 ? 1 : 0;
+					}
+				}
 				if (pass < int32_t(inst->light_passes.size())) {
 					RID light_instance_rid = inst->light_passes[pass].light_instance_rid;
 					if (!GLES3::LightStorage::get_singleton()->light_instance_has_shadow_atlas(light_instance_rid, p_render_data->shadow_atlas)) {
@@ -4086,6 +4151,12 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 					units += (spec_constants & SceneShaderGLES3::FELLOW_PROJECTORS) ? 1 : 0;
 					if (units + 1 <= GLES3::Config::get_singleton()->max_texture_image_units) {
 						spec_constants |= SceneShaderGLES3::FELLOW_LIGHT_FUNCTION;
+					}
+				}
+				// Milestone 402 (decision 0559): every opaque draw writes the light accumulation while it is attached.
+				if constexpr (p_pass_mode == PASS_MODE_COLOR) {
+					if (scene_state.fellow_light_accum) {
+						spec_constants |= SceneShaderGLES3::FELLOW_LIGHT_ACCUM;
 					}
 				}
 				// Milestone 400 (decision 0557): with area lights, their textures, where a further unit is left.
@@ -5287,6 +5358,10 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	if (fellow_light_functions) { // FellowEngine (milestone 401)
 		memdelete(fellow_light_functions);
 		fellow_light_functions = nullptr;
+	}
+	if (fellow_light_accum) { // FellowEngine (milestone 402)
+		memdelete(fellow_light_accum);
+		fellow_light_accum = nullptr;
 	}
 
 	singleton = nullptr;
