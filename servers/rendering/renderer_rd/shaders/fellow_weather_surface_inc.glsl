@@ -205,7 +205,7 @@ void fellow_snow_cover(in SceneData p_scene, in FellowWeatherData w, float snow,
 	if (cover <= 0.0) {
 		return;
 	}
-	float packed = max(tdepth, 0.0);
+	float packed_snow = max(tdepth, 0.0); // (not `packed`: a reserved word in OpenGL's GLSL, milestone 391)
 	// Its surface: smooth (it fills the material's relief), with gentle undulations of a centimetre or two (the fine
 	// noise's slopes, 8 cm differences; flat where its mip levels blur it).
 	const float D = 0.08;
@@ -214,7 +214,7 @@ void fellow_snow_cover(in SceneData p_scene, in FellowWeatherData w, float snow,
 	vec2 slope = vec2(nfx - nf, nfz - nf) * (0.015 / D);
 	// The tracks' walls: the snow's surface is -track, so its normal leans along +grad(track).
 	vec3 sn = normalize(normalize(mix(nw, gn, 0.8)) + vec3(track_slope.x - slope.x, 0.0, track_slope.y - slope.y));
-	float rough = mix(0.62, 0.45, packed);
+	float rough = mix(0.62, 0.45, packed_snow);
 	// Glints: a crystal in a cell of 8 mm, one cell in 20, turned at random; faded where a cell is under a pixel.
 	if (w.snow.y > 0.0) {
 		ivec3 cell = ivec3(floor(wp * 125.0));
@@ -226,7 +226,7 @@ void fellow_snow_cover(in SceneData p_scene, in FellowWeatherData w, float snow,
 		h ^= h >> 16u;
 		float r = float(h & 0xffffu) / 65535.0;
 		float px = exp2(wet_lod) * (1.0 / 256.0); // metres per pixel
-		float k = w.snow.y * cover * (1.0 - packed) * (1.0 - w.frost.w) * smoothstep(0.016, 0.006, px) * step(0.95, r);
+		float k = w.snow.y * cover * (1.0 - packed_snow) * (1.0 - w.frost.w) * smoothstep(0.016, 0.006, px) * step(0.95, r);
 		if (k > 0.0) {
 			vec3 t = vec3(float((h >> 16u) & 0xffu), float((h >> 24u) & 0xffu), float(h & 0xffu)) / 127.5 - 1.0;
 			sn = normalize(mix(sn, normalize(sn + t * 0.5), k));
@@ -235,7 +235,7 @@ void fellow_snow_cover(in SceneData p_scene, in FellowWeatherData w, float snow,
 	}
 	mat4 view = FELLOW_WX_VIEW(p_scene);
 	r_normal = normalize(mat3(view) * normalize(mix(nw, sn, cover)));
-	vec3 snow_albedo = vec3(0.86, 0.89, 0.93) * (1.0 - 0.3 * packed);
+	vec3 snow_albedo = vec3(0.86, 0.89, 0.93) * (1.0 - 0.3 * packed_snow);
 	if (w.frost.w > 0.0) {
 		// Slush (decision 0140): melting snow soaks with its water — greyer (wet snow's albedo is lower), glossier, no
 		// glints, its thin parts first (where the cover is partial, the water shows).
