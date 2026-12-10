@@ -1046,6 +1046,8 @@ Dictionary Fellow::get_stats_dictionary() {
 	d["geometry_contribution_culled"] = s.geometry_contribution_culled.get();
 	d["shadow_contribution_culled"] = s.shadow_contribution_culled.get();
 	d["geometry_multimesh_jobs_inside"] = s.geometry_multimesh_jobs_inside.get();
+	d["geometry_mobile_range_draws"] = s.geometry_mobile_range_draws.get();
+	d["geometry_mobile_range_skips"] = s.geometry_mobile_range_skips.get();
 	d["geometry_multimesh_sets_small"] = s.geometry_multimesh_sets_small.get();
 	d["geometry_multimesh_pool_copies"] = s.geometry_multimesh_pool_copies.get();
 	d["geometry_multimesh_pool_grows"] = s.geometry_multimesh_pool_grows.get();

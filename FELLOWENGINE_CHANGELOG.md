@@ -9,6 +9,21 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 384 — MultiMesh instance ranges on Mobile (2026-12-10)
+
+- Decision 0541: the Mobile renderer applies a MultiMesh's per-instance ranges (decision 0122) in its vertex shader:
+  each instance's box centre measured from the main camera, outside the range moved out of the view, near its end
+  shrunk (decision 0172); a record per ranged MultiMesh after the camera list's elements; MultiMeshes whose box lies
+  wholly out of their range not drawn. Each range ends where Forward+'s dithered bands cross (Mobile has no dithered
+  fades). `FellowTerrain3D`'s foliage impostors and `FellowHLOD3D`'s instanced proxies and impostors work on Mobile
+  again (decision 0540's fallback stays on Compatibility).
+- The impostor baker draws normals on Mobile, which has no normal buffer (its impostors were lit as flat discs): the
+  subject again with a material writing its view-space normal, into a linear HDR viewport. Normals 48.6 → 0.236 levels
+  from Forward+'s bake.
+- On lavapipe against Forward+: a foliage kind handing over to impostors 6.791 → 0.512 levels mean (11 773 → 605 pixels
+  more than 16 levels off, its band); an HLOD with proxies and impostors 0.736 → 0.458 (1 110 → 2). New suite scene
+  `impostors` (Forward+ and Mobile), `geometry` added to the Mobile group; Forward+ exact.
+
 ## Milestone 383 — where Mobile and Compatibility stand; instance ranges fall back (2026-12-10)
 
 - The 43 regression scenes on Mobile and Compatibility against Forward+'s goldens: Mobile within 2.2 levels in 35 (all

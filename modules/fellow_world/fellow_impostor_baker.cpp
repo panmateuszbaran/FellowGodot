@@ -45,6 +45,8 @@
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/rendering_server.h"
 
+#include "modules/fellow_fluid/fellow_shared_shaders.h"
+
 // The octahedral mapping (y up) and each view's camera basis; the impostor shader uses the same.
 static Vector3 octa_decode(const Vector2 &p_uv) {
 	const Vector2 p = p_uv * 2.0 - Vector2(1.0, 1.0);
@@ -246,8 +248,12 @@ void FellowImpostorBaker::_start_next() {
 		cam->set_current(true);
 		return cam;
 	};
+	// Milestone 384 (decision 0541): only Forward+ draws a normal buffer. On Mobile the normal view draws the subject
+	// again, on a layer of its own, with a material that writes its view-space normal (unshaded, in a linear HDR
+	// viewport: the values as they are); the original material's normal map is not in it.
+	const bool normal_buffer = OS::get_singleton()->get_current_rendering_method() == "forward_plus";
 	vp_albedo = make_vp(Viewport::DEBUG_DRAW_UNSHADED);
-	vp_normal = make_vp(Viewport::DEBUG_DRAW_NORMAL_BUFFER);
+	vp_normal = make_vp(normal_buffer ? Viewport::DEBUG_DRAW_NORMAL_BUFFER : Viewport::DEBUG_DRAW_DISABLED);
 	cam_albedo = make_cam(vp_albedo);
 	cam_normal = make_cam(vp_normal);
 	subject = memnew(MeshInstance3D);
@@ -255,6 +261,30 @@ void FellowImpostorBaker::_start_next() {
 	subject->set_material_override(j.material_override);
 	subject->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
 	vp_albedo->add_child(subject);
+	if (!normal_buffer) {
+		vp_normal->set_use_hdr_2d(true);
+		subject->set_layer_mask(1);
+		cam_albedo->set_cull_mask(1);
+		cam_normal->set_cull_mask(2);
+		Ref<ShaderMaterial> normal_material = FellowSharedShaders::resource("fellow_impostor_normal_material");
+		if (normal_material.is_null()) {
+			normal_material.instantiate();
+			normal_material->set_shader(FellowSharedShaders::shader(R"(shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
+// FellowImpostorBaker (milestone 384): the view-space normal as n * 0.5 + 0.5, as Forward+'s normal buffer draws it.
+void fragment() {
+	ALBEDO = normalize(NORMAL) * 0.5 + 0.5;
+}
+)"));
+			FellowSharedShaders::store("fellow_impostor_normal_material", normal_material);
+		}
+		MeshInstance3D *normal_subject = memnew(MeshInstance3D);
+		normal_subject->set_mesh(j.mesh);
+		normal_subject->set_material_override(normal_material);
+		normal_subject->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+		normal_subject->set_layer_mask(2);
+		vp_normal->add_child(normal_subject);
+	}
 
 	const int side = j.frames * res;
 	atlas_albedo = Image::create_empty(side, side, false, Image::FORMAT_RGBA8);

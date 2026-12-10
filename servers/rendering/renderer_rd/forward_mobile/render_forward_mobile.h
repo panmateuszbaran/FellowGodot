@@ -433,6 +433,8 @@ private:
 	// Milestone 382: FellowStrands' frame (FellowHair3D's strands), begun before the passes' split.
 	bool _fellow_begin_strands(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers);
 	bool fellow_strands_frame = false;
+	// Decision 0541: a 3D MultiMesh with an instance range (decision 0122), applied by the vertex shader.
+	static bool _fellow_has_instance_range(const RenderGeometryInstanceBase *p_instance);
 	void _fellow_process_gas_shadow(const RenderDataRD *p_render_data, bool p_gas_frame);
 	bool fellow_gas_shadow_frame = false;
 	void _fellow_render_gas(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers);

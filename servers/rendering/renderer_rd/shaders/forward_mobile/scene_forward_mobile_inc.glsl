@@ -382,7 +382,7 @@ struct InstanceData {
 	uvec2 spot_lights;
 	uvec2 area_lights;
 	uvec2 decals;
-	uvec2 padding;
+	uvec2 padding; // FellowEngine (decision 0541): .x a MultiMesh's instance range's record, its slot + 1 (0: none)
 #ifdef USE_DOUBLE_PRECISION
 	vec4 model_precision;
 	vec4 prev_model_precision;

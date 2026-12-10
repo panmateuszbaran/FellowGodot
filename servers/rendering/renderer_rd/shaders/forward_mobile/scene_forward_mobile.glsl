@@ -311,6 +311,7 @@ void vertex_shader(in vec3 vertex,
 
 	mat4 matrix;
 	mat4 read_model_matrix = model_matrix;
+	bool fellow_range_out = false; // decision 0541
 
 	if (sc_multimesh()) {
 		//multimesh, instances are for it
@@ -385,6 +386,31 @@ void vertex_shader(in vec3 vertex,
 #endif
 		//transpose
 		matrix = transpose(matrix);
+
+#ifndef USE_PARTICLE_TRAILS
+		// FellowEngine (decision 0541): a MultiMesh's instance range (decision 0122) in the camera's passes, by its
+		// instance's box's center's distance from the main camera, as Forward+'s culling judges it; its record (the
+		// mesh's box's center and the shrinking's distance, the range's squared ends) in a slot of this buffer after the
+		// pass's elements. Out of the range the instance is moved out of the view; within the last metres before the end
+		// (decision 0172) it shrinks about its origin.
+		const uint fellow_range_slot = instances.data[instance_index].padding.x;
+		if (fellow_range_slot != 0u && !sc_multimesh_format_2d()) {
+			const vec4 fellow_r0 = instances.data[fellow_range_slot - 1u].transform[0];
+			const vec4 fellow_r1 = instances.data[fellow_range_slot - 1u].transform[1];
+			const vec3 fellow_center = (model_matrix * (matrix * vec4(fellow_r0.xyz, 1.0))).xyz;
+			const vec3 fellow_to = fellow_center - scene_data_block.data.main_cam_inv_view_matrix[3].xyz;
+			const float fellow_d2 = dot(fellow_to, fellow_to);
+			if (fellow_d2 < fellow_r1.x || (fellow_r1.y > 0.0 && fellow_d2 >= fellow_r1.y)) {
+				fellow_range_out = true;
+			} else if (fellow_r0.w > 0.0) {
+				const float fellow_s = clamp((sqrt(fellow_r1.y) - sqrt(fellow_d2)) / fellow_r0.w, 0.0, 1.0);
+				fellow_range_out = fellow_s < 0.01;
+				matrix[0].xyz *= fellow_s;
+				matrix[1].xyz *= fellow_s;
+				matrix[2].xyz *= fellow_s;
+			}
+		}
+#endif
 
 #if !defined(USE_DOUBLE_PRECISION) || defined(SKIP_TRANSFORM_USED) || defined(VERTEX_WORLD_COORDS_USED) || defined(MODEL_MATRIX_USED)
 		// Normally we can bake the multimesh transform into the model matrix, but when using double precision
@@ -731,6 +757,9 @@ void vertex_shader(in vec3 vertex,
 		gl_Position.w = 1.0;
 	}
 #endif // MODE_RENDER_MATERIAL
+	if (fellow_range_out) {
+		gl_Position = vec4(2.0, 2.0, -1.0, 1.0); // decision 0541: outside the view and its depth range: clipped
+	}
 #ifdef MODE_RENDER_MOTION_VECTORS
 	screen_position_output = gl_Position;
 #endif // MODE_RENDER_MOTION_VECTORS

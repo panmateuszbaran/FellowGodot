@@ -2305,6 +2305,10 @@ void RenderForwardMobile::SceneState::grow_instance_buffer(RenderListType p_rend
 	}
 }
 
+bool RenderForwardMobile::_fellow_has_instance_range(const RenderGeometryInstanceBase *p_instance) {
+	return (p_instance->fellow_instance_range_begin > 0.0f || p_instance->fellow_instance_range_end > 0.0f) && (p_instance->base_flags & (INSTANCE_DATA_FLAG_MULTIMESH | INSTANCE_DATA_FLAG_PARTICLES | INSTANCE_DATA_FLAG_MULTIMESH_FORMAT_2D)) == INSTANCE_DATA_FLAG_MULTIMESH;
+}
+
 void RenderForwardMobile::_fill_instance_data(RenderListType p_render_list, uint32_t p_offset, int32_t p_max_elements, bool p_update_buffer) {
 	RenderList *rl = &render_list[p_render_list];
 	uint32_t element_total = p_max_elements >= 0 ? uint32_t(p_max_elements) : rl->elements.size();
@@ -2313,7 +2317,20 @@ void RenderForwardMobile::_fill_instance_data(RenderListType p_render_list, uint
 
 	uint64_t frame = RSG::rasterizer->get_frame_number();
 
-	scene_state.grow_instance_buffer(p_render_list, p_offset + element_total, p_offset != 0u);
+	// FellowEngine (decision 0541): MultiMeshes with an instance range (decision 0122: HLOD proxies, foliage handing over
+	// to impostors) in the camera's passes (as Forward+'s culling, not in shadows) get a record in a slot after the
+	// elements, read by the vertex shader.
+	uint32_t fellow_ranges = 0;
+	if (p_render_list != RENDER_LIST_SECONDARY && p_offset == 0u && Fellow::geometry_enabled()) {
+		for (uint32_t i = 0; i < element_total; i++) {
+			if (_fellow_has_instance_range(rl->elements[i]->owner)) {
+				fellow_ranges++;
+			}
+		}
+	}
+	uint32_t fellow_range_slot = element_total;
+
+	scene_state.grow_instance_buffer(p_render_list, p_offset + element_total + fellow_ranges, p_offset != 0u);
 	if (!scene_state.curr_gpu_ptr[p_render_list] && element_total > 0u) {
 		// The old buffer was replaced for another larger one. We must start copying from scratch.
 		element_total += p_offset;
@@ -2374,6 +2391,31 @@ void RenderForwardMobile::_fill_instance_data(RenderListType p_render_list, uint
 		instance_data.set_compressed_aabb(surface_aabb);
 		instance_data.set_uv_scale(uv_scale);
 
+		instance_data.padding[0] = 0; // decision 0541: the instance range's slot + 1
+		instance_data.padding[1] = 0;
+		if (fellow_ranges > 0 && _fellow_has_instance_range(inst)) {
+			// The mesh's box's center (Forward+'s culling judges an instance by its box's) and the shrinking's distance
+			// (decision 0172), then the range's squared ends (0: none). Without dithered fades on Mobile, the range ends
+			// where Forward+'s fades cross (at its ends, the margins not added): the instances on either side of an end
+			// are drawn once.
+			SceneState::InstanceData record;
+			memset(&record, 0, sizeof(record));
+			const AABB aabb = RendererRD::MeshStorage::get_singleton()->mesh_get_aabb(RendererRD::MeshStorage::get_singleton()->multimesh_get_mesh(inst->data->base), RID());
+			const Vector3 center = aabb.get_center();
+			const float begin = MAX(inst->fellow_instance_range_begin, 0.0f);
+			const float end = MAX(inst->fellow_instance_range_end, 0.0f);
+			record.transform[0] = center.x;
+			record.transform[1] = center.y;
+			record.transform[2] = center.z;
+			record.transform[3] = end > 0.0f ? MIN(inst->fellow_instance_range_fade, end) : 0.0f;
+			record.transform[4] = begin * begin;
+			record.transform[5] = end * end;
+			scene_state.curr_gpu_ptr[p_render_list][fellow_range_slot] = record;
+			instance_data.padding[0] = fellow_range_slot + 1;
+			fellow_range_slot++;
+			Fellow::stats().geometry_mobile_range_draws.increment();
+		}
+
 		scene_state.curr_gpu_ptr[p_render_list][i + p_offset] = instance_data;
 
 		RenderElementInfo &element_info = rl->element_info[p_offset + i];
@@ -2421,8 +2463,29 @@ void RenderForwardMobile::_fill_render_list(RenderListType p_render_list, const 
 
 	//fill list
 
+	// FellowEngine (decision 0541): in the camera's passes a MultiMesh with an instance range whose box (which holds its
+	// instances' boxes) lies wholly before the range's start or beyond its end has no instance to draw: left out, so that
+	// its vertices are not run only to be clipped.
+	const bool fellow_ranges = p_render_list == RENDER_LIST_OPAQUE && Fellow::geometry_enabled();
+	const Vector3 fellow_camera = p_render_data->scene_data->main_cam_transform.origin;
+
 	for (int i = 0; i < (int)p_render_data->instances->size(); i++) {
 		GeometryInstanceForwardMobile *inst = static_cast<GeometryInstanceForwardMobile *>((*p_render_data->instances)[i]);
+
+		if (fellow_ranges && _fellow_has_instance_range(inst)) {
+			const AABB &box = inst->transformed_aabb;
+			const Vector3 nearest = fellow_camera.clamp(box.position, box.position + box.size);
+			const Vector3 far_corner = Vector3(
+					MAX(Math::abs(fellow_camera.x - box.position.x), Math::abs(box.position.x + box.size.x - fellow_camera.x)),
+					MAX(Math::abs(fellow_camera.y - box.position.y), Math::abs(box.position.y + box.size.y - fellow_camera.y)),
+					MAX(Math::abs(fellow_camera.z - box.position.z), Math::abs(box.position.z + box.size.z - fellow_camera.z)));
+			const real_t end = inst->fellow_instance_range_end;
+			const real_t begin = inst->fellow_instance_range_begin;
+			if ((end > 0.0 && fellow_camera.distance_squared_to(nearest) >= end * end) || far_corner.length_squared() < begin * begin) {
+				Fellow::stats().geometry_mobile_range_skips.increment();
+				continue;
+			}
+		}
 
 		Vector3 center = inst->transform.origin;
 		if (p_render_data->scene_data->cam_orthogonal) {
