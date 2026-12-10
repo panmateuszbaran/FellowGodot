@@ -4111,6 +4111,9 @@
 		<member name="rendering/fellow/shading/blended_alpha_zero_skip" type="bool" setter="" getter="" default="true">
 			Mix-blended pixels with alpha 0 skip their lighting. Exact: the same image or results as stock Godot. Decision 0010.
 		</member>
+		<member name="rendering/fellow/shading/compatibility_decals" type="bool" setter="" getter="" default="false">
+			Decals ([Decal]) on the Compatibility renderer, which stock does not draw there. They are kept, paired with the meshes they touch and drawn as the Mobile renderer draws them: at most 8 on a mesh and 32 in a view (nearest first, less their sorting offsets), their textures in two texture arrays (albedo and emission decoded, normal and ORM as stored; filtered by [code]rendering/textures/decals/filter[/code]), on lit materials where a draw leaves two texture units of the fragment stage. Changes the image of a scene with decals. Read at start-up. Milestone 403, decision 0560.
+		</member>
 		<member name="rendering/fellow/shading/compatibility_default_material" type="bool" setter="" getter="" default="false">
 			The Compatibility renderer's default material (drawn for a mesh without one) given the other renderers' albedo. Stock's default shader writes ALBEDO = 0.6 on every renderer, but Compatibility takes ALBEDO as sRGB, so its default material is 0.32 in linear light there against 0.6 elsewhere: a scene of unmaterialled meshes draws darker on Compatibility. On, it writes 0.6 in linear light (0.7978 encoded). Changes the image. Read at start-up. Milestone 398, decision 0555.
 		</member>

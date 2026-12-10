@@ -516,6 +516,13 @@ inline bool compatibility_light_function() {
 // Compatibility renderer's opaque pass sums every light in linear light (a half-float accumulation tone mapped once where
 // lights after a draw's first added theirs); stock encodes each further light's pass to sRGB and adds them. Read every
 // frame; changes the image of a scene with several shadowed lights on a draw; off by default.
+// shading/compatibility_decals (milestone 403, decision 0560): decals on the Compatibility renderer, which stock does not
+// have there: kept, paired with the meshes they touch (at most 8 a mesh, 32 a view) and drawn as the Mobile renderer
+// draws them. Read at start-up (the scene's pairing asks the renderer once); changes the image of a scene with decals;
+// off by default.
+inline bool compatibility_decals() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_decals");
+}
 inline bool compatibility_linear_sum_all() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_linear_sum_all");
 }

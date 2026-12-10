@@ -373,7 +373,11 @@ private:
 		virtual void clear_light_instances() override;
 		virtual void pair_light_instance(const RID p_light_instance, RSE::LightType light_type, uint32_t placement_idx) override;
 		virtual void pair_reflection_probe_instances(const RID *p_reflection_probe_instances, uint32_t p_reflection_probe_instance_count) override;
-		virtual void pair_decal_instances(const RID *p_decal_instances, uint32_t p_decal_instance_count) override {}
+		virtual void pair_decal_instances(const RID *p_decal_instances, uint32_t p_decal_instance_count) override;
+		LocalVector<RID> paired_decals; // FellowEngine (milestone 403)
+		uint32_t fellow_decal_indices[8] = {};
+		uint32_t fellow_decal_count = 0;
+		uint64_t fellow_decal_render = 0;
 		virtual void pair_voxel_gi_instances(const RID *p_voxel_gi_instances, uint32_t p_voxel_gi_instance_count) override {}
 
 		virtual void set_softshadow_projector_pairing(bool p_softshadow, bool p_projector) override {}
@@ -512,6 +516,10 @@ private:
 		// attachments the draws write (0: both, a base pass; 1: the accumulation alone, a further light's pass).
 		bool fellow_light_accum = false;
 		int fellow_accum_draw = 0;
+		// Milestone 403 (decision 0560): this render's decals (their data written into FellowEngine's block) and its
+		// number, which marks which decal instances were given an index in it.
+		bool fellow_decals = false;
+		uint64_t fellow_render_id = 0;
 		float fellow_lf[12] = {};
 		float fellow_lf_written[12] = {};
 
@@ -794,6 +802,10 @@ private:
 	GLES3::FellowProjectors *fellow_projectors = nullptr;
 	GLES3::FellowProjectors *fellow_area_textures = nullptr; // (milestone 400, decision 0557: area lights' textures)
 	GLES3::FellowProjectors *fellow_light_functions = nullptr; // (milestone 401, decision 0558: light functions)
+	GLES3::FellowProjectors *fellow_decal_srgb = nullptr; // (milestone 403, decision 0560: decals' albedo and emission)
+	GLES3::FellowProjectors *fellow_decal_linear = nullptr; // (milestone 403: decals' normal and ORM)
+	void _fellow_decals_setup(const RenderDataGLES3 *p_render_data, const PagedArray<RID> &p_decals);
+	void _fellow_decals_instance(GeometryInstanceGLES3 *p_instance);
 	void _fellow_projectors_update(bool p_reflection_probe);
 	void _fellow_projectors_bind();
 	void _fellow_light_function_bind(); // (milestone 401)

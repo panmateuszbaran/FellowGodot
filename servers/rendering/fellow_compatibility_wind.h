@@ -46,6 +46,8 @@
 class FellowCompatibilityWind {
 public:
 	static constexpr int PUSHERS_MAX = 8; // (RendererRD::FellowWeather::FOLIAGE_PUSHERS_MAX)
+	static constexpr int DECALS_MAX = 32; // (milestone 403: a view's decals on the Compatibility renderer)
+	static constexpr int DECAL_VEC4S = 10;
 
 	struct Wind {
 		bool enabled = false;
@@ -123,6 +125,11 @@ public:
 		// Milestone 401 (decision 0558): the frame's directional light function — its plane's axes over the tile's size
 		// (view space) with the camera's place, then the light's index and the strength; written by the scene renderer.
 		float light_function[3][4];
+		// Milestone 403 (decision 0560): the view's decals (DECALS_MAX, DECAL_VEC4S each): the view to the decal's box
+		// (3 rows), its normals' basis (3 columns; the first's w its cull mask), its normal and normal fade, its modulate
+		// (linear, alpha faded), its emission energy (faded), albedo mix, upper and lower fades, and its textures' layers
+		// + 1 (albedo, normal, ORM, emission); written by the scene renderer.
+		float decals[DECALS_MAX * DECAL_VEC4S][4];
 	};
 
 private:

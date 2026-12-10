@@ -80,7 +80,8 @@ RenderGeometryInstance *RasterizerSceneGLES3::geometry_instance_create(RID p_bas
 }
 
 uint32_t RasterizerSceneGLES3::geometry_instance_get_pair_mask() {
-	return ((1 << RSE::INSTANCE_LIGHT) | (1 << RSE::INSTANCE_REFLECTION_PROBE));
+	// FellowEngine (milestone 403, decision 0560): decals too, with rendering/fellow/shading/compatibility_decals.
+	return ((1 << RSE::INSTANCE_LIGHT) | (1 << RSE::INSTANCE_REFLECTION_PROBE) | (Fellow::compatibility_decals() ? (1 << RSE::INSTANCE_DECAL) : 0));
 }
 
 uint32_t RasterizerSceneGLES3::get_max_lights_total() {
@@ -131,6 +132,14 @@ void RasterizerSceneGLES3::GeometryInstanceGLES3::pair_light_instance(
 			default:
 				break;
 		}
+	}
+}
+
+// FellowEngine (milestone 403, decision 0560): the decals this mesh is paired with.
+void RasterizerSceneGLES3::GeometryInstanceGLES3::pair_decal_instances(const RID *p_decal_instances, uint32_t p_decal_instance_count) {
+	paired_decals.clear();
+	for (uint32_t i = 0; i < p_decal_instance_count; i++) {
+		paired_decals.push_back(p_decal_instances[i]);
 	}
 }
 
@@ -1455,6 +1464,21 @@ void RasterizerSceneGLES3::_fellow_projectors_update(bool p_reflection_probe) {
 		fellow_area_textures->update(!p_reflection_probe);
 		used = true;
 	}
+	// Milestone 403 (decision 0560): the decals' two arrays.
+	if (Fellow::compatibility_decals()) {
+		const GLES3::TextureStorage::FellowLightTextureKind kinds[2] = { GLES3::TextureStorage::FELLOW_DECALS_SRGB, GLES3::TextureStorage::FELLOW_DECALS_LINEAR };
+		GLES3::FellowProjectors **arrays[2] = { &fellow_decal_srgb, &fellow_decal_linear };
+		for (int i = 0; i < 2; i++) {
+			if (texture_storage->fellow_get_light_textures(kinds[i]).users.is_empty()) {
+				continue;
+			}
+			if (!*arrays[i]) {
+				*arrays[i] = memnew(GLES3::FellowProjectors(kinds[i]));
+			}
+			(*arrays[i])->update(!p_reflection_probe);
+			used = true;
+		}
+	}
 	// Milestone 401 (decision 0558): the light functions' sRGB array.
 	if (Fellow::compatibility_light_function() && !texture_storage->fellow_get_light_textures(GLES3::TextureStorage::FELLOW_LIGHT_FUNCTIONS).users.is_empty()) {
 		if (!fellow_light_functions) {
@@ -1550,6 +1574,146 @@ void RasterizerSceneGLES3::_fellow_light_accum_end(const RenderDataGLES3 *p_rend
 	scene_state.reset_gl_state();
 	fellow_light_accum->resolve(!p_apply_environment_effects_in_post, p_render_data->luminance_multiplier);
 	scene_state.reset_gl_state();
+}
+
+// FellowEngine (milestone 403, decision 0560): the view's decals, as the RenderingDevice renderers set them up
+// (TextureStorage::update_decal_buffer()): those not faded out by distance, nearest first (less their sorting offsets), at
+// most 32; each one's data — the view to its box (scaled to its extents, its uv space), its normals' basis, its fades and
+// its textures' layers in the decal arrays — written into FellowEngine's block, and its index given to its instance for
+// this render. The arrays on the ninth and tenth units from the top of both stages' range (decision 0547).
+void RasterizerSceneGLES3::_fellow_decals_setup(const RenderDataGLES3 *p_render_data, const PagedArray<RID> &p_decals) {
+	scene_state.fellow_decals = false;
+	scene_state.fellow_render_id++;
+	if (!Fellow::compatibility_decals() || p_decals.size() == 0 || scene_state.fellow_wind_buffer == 0) {
+		return;
+	}
+	GLES3::TextureStorage *texture_storage = GLES3::TextureStorage::get_singleton();
+	struct Item {
+		GLES3::TextureStorage::DecalInstance *instance = nullptr;
+		GLES3::TextureStorage::Decal *decal = nullptr;
+		real_t depth = 0;
+		bool operator<(const Item &p_other) const { return depth < p_other.depth; }
+	};
+	LocalVector<Item> items;
+	const Transform3D &camera = p_render_data->cam_transform;
+	for (uint32_t i = 0; i < p_decals.size(); i++) {
+		GLES3::TextureStorage::DecalInstance *di = texture_storage->get_decal_instance(p_decals[i]);
+		GLES3::TextureStorage::Decal *decal = di ? texture_storage->get_decal(di->decal) : nullptr;
+		if (!decal) {
+			continue;
+		}
+		if (!decal->textures[RSE::DECAL_TEXTURE_ALBEDO].is_valid() && !decal->textures[RSE::DECAL_TEXTURE_EMISSION].is_valid()) {
+			continue; // (no albedo, no emission, no decal)
+		}
+		const real_t distance = camera.origin.distance_to(di->transform.origin);
+		if (decal->distance_fade && distance > decal->distance_fade_begin + decal->distance_fade_length) {
+			continue;
+		}
+		items.push_back({ di, decal, distance - di->sorting_offset });
+	}
+	items.sort();
+	const uint32_t count = MIN(items.size(), uint32_t(FellowCompatibilityWind::DECALS_MAX));
+	if (count == 0) {
+		return;
+	}
+	float data[FellowCompatibilityWind::DECALS_MAX * FellowCompatibilityWind::DECAL_VEC4S][4] = {};
+	Transform3D uv_xform;
+	uv_xform.basis.scale(Vector3(2.0, 1.0, 2.0));
+	uv_xform.origin = Vector3(-1.0, 0.0, -1.0);
+	const Transform3D camera_inverse = camera.affine_inverse();
+	auto layer_of = [&](GLES3::FellowProjectors *p_array, RID p_texture) -> float {
+		return (p_array && p_texture.is_valid()) ? float(p_array->get_layer(p_texture) + 1) : 0.0f;
+	};
+	for (uint32_t i = 0; i < count; i++) {
+		const Item &it = items[i];
+		float(*d)[4] = data + i * FellowCompatibilityWind::DECAL_VEC4S;
+		float fade = 1.0;
+		if (it.decal->distance_fade) {
+			const real_t distance = it.depth + it.instance->sorting_offset;
+			if (distance > it.decal->distance_fade_begin) {
+				fade = Math::smoothstep(0.0f, 1.0f, 1.0f - float(distance - it.decal->distance_fade_begin) / it.decal->distance_fade_length);
+			}
+		}
+		Transform3D scale_xform;
+		scale_xform.basis.scale(it.decal->size / 2);
+		const Transform3D &xform = it.instance->transform;
+		const Transform3D to_decal = (camera_inverse * xform * scale_xform * uv_xform).affine_inverse();
+		for (int r = 0; r < 3; r++) {
+			d[r][0] = to_decal.basis.rows[r].x;
+			d[r][1] = to_decal.basis.rows[r].y;
+			d[r][2] = to_decal.basis.rows[r].z;
+			d[r][3] = to_decal.origin[r];
+		}
+		const Basis normal_xform = camera_inverse.basis * xform.basis.orthonormalized();
+		for (int c = 0; c < 3; c++) {
+			const Vector3 column = normal_xform.get_column(c);
+			d[3 + c][0] = column.x;
+			d[3 + c][1] = column.y;
+			d[3 + c][2] = column.z;
+		}
+		d[3][3] = float(it.decal->cull_mask);
+		const Vector3 normal = camera_inverse.basis.xform(xform.basis.get_column(Vector3::AXIS_Y).normalized());
+		d[6][0] = normal.x;
+		d[6][1] = normal.y;
+		d[6][2] = normal.z;
+		d[6][3] = it.decal->normal_fade;
+		const Color modulate = it.decal->modulate.srgb_to_linear();
+		d[7][0] = modulate.r;
+		d[7][1] = modulate.g;
+		d[7][2] = modulate.b;
+		d[7][3] = modulate.a * fade;
+		d[8][0] = it.decal->emission_energy * fade;
+		d[8][1] = it.decal->albedo_mix;
+		d[8][2] = it.decal->upper_fade;
+		d[8][3] = it.decal->lower_fade;
+		d[9][0] = layer_of(fellow_decal_srgb, it.decal->textures[RSE::DECAL_TEXTURE_ALBEDO]);
+		d[9][1] = layer_of(fellow_decal_linear, it.decal->textures[RSE::DECAL_TEXTURE_NORMAL]);
+		d[9][2] = layer_of(fellow_decal_linear, it.decal->textures[RSE::DECAL_TEXTURE_ORM]);
+		d[9][3] = layer_of(fellow_decal_srgb, it.decal->textures[RSE::DECAL_TEXTURE_EMISSION]);
+		it.instance->fellow_index = int(i);
+		it.instance->fellow_render = scene_state.fellow_render_id;
+	}
+	glBindBuffer(GL_UNIFORM_BUFFER, scene_state.fellow_wind_buffer);
+	glBufferSubData(GL_UNIFORM_BUFFER, offsetof(FellowCompatibilityWind::Block, decals), sizeof(float) * 4 * FellowCompatibilityWind::DECAL_VEC4S * count, data);
+	glBindBuffer(GL_UNIFORM_BUFFER, 0);
+	const GLES3::Texture *white = nullptr;
+	for (int i = 0; i < 2; i++) {
+		GLES3::FellowProjectors *array = i == 0 ? fellow_decal_srgb : fellow_decal_linear;
+		glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(9 + i)); // (scene.glsl's -1033, -1034)
+		if (array && array->get_texture()) {
+			glBindTexture(GL_TEXTURE_2D_ARRAY, array->get_texture());
+		} else {
+			// (a decal with neither texture of this array: an empty array, never read)
+			if (!white) {
+				white = texture_storage->get_texture(texture_storage->texture_gl_get_default(GLES3::DEFAULT_GL_TEXTURE_2D_ARRAY_WHITE));
+			}
+			glBindTexture(GL_TEXTURE_2D_ARRAY, white ? white->tex_id : 0);
+		}
+	}
+	glActiveTexture(GL_TEXTURE0);
+	scene_state.fellow_decals = true;
+}
+
+// A mesh's decals in this render (at most 8, in the view's order), worked out once a render.
+void RasterizerSceneGLES3::_fellow_decals_instance(GeometryInstanceGLES3 *p_instance) {
+	if (p_instance->fellow_decal_render == scene_state.fellow_render_id) {
+		return;
+	}
+	p_instance->fellow_decal_render = scene_state.fellow_render_id;
+	p_instance->fellow_decal_count = 0;
+	GLES3::TextureStorage *texture_storage = GLES3::TextureStorage::get_singleton();
+	LocalVector<uint32_t> indices;
+	for (const RID &rid : p_instance->paired_decals) {
+		const GLES3::TextureStorage::DecalInstance *di = texture_storage->get_decal_instance(rid);
+		if (di && di->fellow_render == scene_state.fellow_render_id) {
+			indices.push_back(uint32_t(di->fellow_index));
+		}
+	}
+	indices.sort(); // (the view's order, nearest first, as the other renderers' cluster loop)
+	p_instance->fellow_decal_count = MIN(indices.size(), 8u);
+	for (uint32_t i = 0; i < p_instance->fellow_decal_count; i++) {
+		p_instance->fellow_decal_indices[i] = indices[i];
+	}
 }
 
 bool RasterizerSceneGLES3::_fellow_trampled() const {
@@ -2976,6 +3140,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 	_setup_lights(&render_data, true, render_data.directional_light_count, render_data.omni_light_count, render_data.spot_light_count, render_data.area_light_count, render_data.directional_shadow_count);
 	_fellow_projectors_bind(); // FellowEngine (milestone 399)
 	_fellow_light_function_bind(); // FellowEngine (milestone 401)
+	_fellow_decals_setup(&render_data, p_decals); // FellowEngine (milestone 403)
 	_setup_environment(&render_data, is_reflection_probe, screen_size, flip_y, clear_color, false);
 
 	_fill_render_list(RENDER_LIST_OPAQUE, &render_data, PASS_MODE_COLOR);
@@ -4154,6 +4319,24 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 						spec_constants |= SceneShaderGLES3::FELLOW_LIGHT_FUNCTION;
 					}
 				}
+				// Milestone 403 (decision 0560): a lit material's draw with decals reads them, where two further units are left.
+				if (scene_state.fellow_decals && shader->fellow_weather_textures >= 0) {
+					_fellow_decals_instance(inst);
+					if (inst->fellow_decal_count > 0) {
+						int units = shader->fellow_weather_textures + 2; // (the radiance and the shadows, counted always)
+						units += (spec_constants & SceneShaderGLES3::USE_LIGHTMAP) ? 2 : 0;
+						units += (spec_constants & SceneShaderGLES3::DISABLE_REFLECTION_PROBE) ? 0 : ((spec_constants & SceneShaderGLES3::SECOND_REFLECTION_PROBE) ? 2 : 1);
+						units += (spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA) ? 0 : 2;
+						units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
+						units += (spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0;
+						units += (spec_constants & SceneShaderGLES3::FELLOW_PROJECTORS) ? 1 : 0;
+						units += (spec_constants & SceneShaderGLES3::FELLOW_LIGHT_FUNCTION) ? 1 : 0;
+						units += (spec_constants & SceneShaderGLES3::FELLOW_AREA_TEXTURES) ? 1 : 0;
+						if (units + 2 <= GLES3::Config::get_singleton()->max_texture_image_units) {
+							spec_constants |= SceneShaderGLES3::FELLOW_DECALS;
+						}
+					}
+				}
 				// Milestone 402 (decision 0559): every opaque draw writes the light accumulation while it is attached.
 				if constexpr (p_pass_mode == PASS_MODE_COLOR) {
 					if (scene_state.fellow_light_accum) {
@@ -4250,6 +4433,12 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 							glBindTexture(GL_TEXTURE_2D_ARRAY, tex);
 						}
 					}
+				}
+
+				// FellowEngine (milestone 403, decision 0560): the draw's decals, in every pass that reads them.
+				if ((prev_inst != inst || prev_shader != shader || prev_variant != instance_variant || prev_spec_constants != spec_constants) && (spec_constants & SceneShaderGLES3::FELLOW_DECALS)) {
+					material_storage->shaders.scene_shader.version_set_uniform(SceneShaderGLES3::FELLOW_DECAL_COUNT, inst->fellow_decal_count, shader->version, instance_variant, spec_constants);
+					glUniform1uiv(material_storage->shaders.scene_shader.version_get_uniform(SceneShaderGLES3::FELLOW_DECAL_INDICES, shader->version, instance_variant, spec_constants), inst->fellow_decal_count, inst->fellow_decal_indices);
 				}
 
 				// Pass light count and array of light indices for base pass.
@@ -5363,6 +5552,14 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	if (fellow_light_accum) { // FellowEngine (milestone 402)
 		memdelete(fellow_light_accum);
 		fellow_light_accum = nullptr;
+	}
+	if (fellow_decal_srgb) { // FellowEngine (milestone 403)
+		memdelete(fellow_decal_srgb);
+		fellow_decal_srgb = nullptr;
+	}
+	if (fellow_decal_linear) {
+		memdelete(fellow_decal_linear);
+		fellow_decal_linear = nullptr;
 	}
 
 	singleton = nullptr;

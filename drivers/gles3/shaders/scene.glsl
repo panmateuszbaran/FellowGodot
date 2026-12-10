@@ -45,6 +45,7 @@ FELLOW_PROJECTORS = false
 FELLOW_AREA_TEXTURES = false
 FELLOW_LIGHT_FUNCTION = false
 FELLOW_LIGHT_ACCUM = false
+FELLOW_DECALS = false
 
 
 #[vertex]
@@ -1343,9 +1344,23 @@ layout(std140) uniform SceneDataBlock { // ubo:2
 }
 scene_data_block;
 
-#if (defined(FELLOW_WETNESS) || defined(FELLOW_LIGHT_FUNCTION)) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
-// FellowEngine's block (FellowCompatibilityWind's), read by the weather on surfaces and (milestone 401) the light function.
+#if (defined(FELLOW_WETNESS) || defined(FELLOW_LIGHT_FUNCTION) || defined(FELLOW_DECALS)) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
+// FellowEngine's block (FellowCompatibilityWind's), read by the weather on surfaces, (milestone 401) the light function
+// and (milestone 403) the decals.
 #include "fellow_weather_block_inc.glsl"
+#endif
+
+#if defined(FELLOW_DECALS) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
+// FellowEngine (milestone 403, decision 0560): decals, which stock's renderer does not draw: the draw's decals (at most 8,
+// their indices among the view's), their data in FellowEngine's block (10 vectors each), their textures in the
+// renderer's two decal arrays (drivers/gles3/effects/fellow_projectors.h) on the ninth and tenth units from the top of
+// both stages' range (decision 0547): albedo and emission in an sRGB array, normal and ORM as stored. Applied as the
+// Mobile renderer applies them (scene_forward_mobile.glsl), after the material's code, on its linear albedo.
+#define FELLOW_DECALS_APPLIED
+uniform mediump sampler2DArray fellow_decal_srgb; // texunit:-1033
+uniform mediump sampler2DArray fellow_decal_linear; // texunit:-1034
+uniform highp uint fellow_decal_indices[8];
+uniform highp uint fellow_decal_count;
 #endif
 
 #if defined(FELLOW_LIGHT_FUNCTION) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED) && !defined(USE_VERTEX_LIGHTING)
@@ -2708,6 +2723,58 @@ void main() {
 	// Convert colors to linear
 	albedo = srgb_to_linear(albedo);
 	emission = srgb_to_linear(emission);
+#ifdef FELLOW_DECALS_APPLIED
+	// FellowEngine (milestone 403, decision 0560): the draw's decals, as the Mobile renderer applies them (before the
+	// weather, as there).
+	{
+		vec3 fd_vertex_ddx = dFdx(vertex);
+		vec3 fd_vertex_ddy = dFdy(vertex);
+		vec3 fd_geo_normal = normalize(normal_interp);
+		for (uint i = 0u; i < fellow_decal_count; i++) {
+			int d = int(fellow_decal_indices[i]) * 10;
+			if (!bool(uint(fellow_weather.decals[d + 3].w) & layer_mask)) {
+				continue;
+			}
+			vec3 uv_local = vec3(dot(fellow_weather.decals[d].xyz, vertex) + fellow_weather.decals[d].w, dot(fellow_weather.decals[d + 1].xyz, vertex) + fellow_weather.decals[d + 1].w, dot(fellow_weather.decals[d + 2].xyz, vertex) + fellow_weather.decals[d + 2].w);
+			if (any(lessThan(uv_local, vec3(0.0, -1.0, 0.0))) || any(greaterThan(uv_local, vec3(1.0)))) {
+				continue; // (out of the decal)
+			}
+			vec4 fd_params = fellow_weather.decals[d + 8]; // emission energy, albedo mix, upper and lower fades
+			vec4 fd_layers = fellow_weather.decals[d + 9];
+			float fade = pow(1.0 - (uv_local.y > 0.0 ? uv_local.y : -uv_local.y), uv_local.y > 0.0 ? fd_params.z : fd_params.w);
+			if (fellow_weather.decals[d + 6].w > 0.0) {
+				fade *= smoothstep(fellow_weather.decals[d + 6].w, 1.0, dot(fd_geo_normal, fellow_weather.decals[d + 6].xyz) * 0.5 + 0.5);
+			}
+			// (the derivatives for the mip levels, carried into the decal's space)
+			vec2 ddx = vec2(dot(fellow_weather.decals[d].xyz, fd_vertex_ddx), dot(fellow_weather.decals[d + 2].xyz, fd_vertex_ddx));
+			vec2 ddy = vec2(dot(fellow_weather.decals[d].xyz, fd_vertex_ddy), dot(fellow_weather.decals[d + 2].xyz, fd_vertex_ddy));
+			if (fd_layers.x > 0.5) {
+				vec4 decal_albedo = textureGrad(fellow_decal_srgb, vec3(uv_local.xz, fd_layers.x - 1.0), ddx, ddy);
+				decal_albedo *= fellow_weather.decals[d + 7];
+				decal_albedo.a *= fade;
+				albedo = mix(albedo, decal_albedo.rgb, decal_albedo.a * fd_params.y);
+				if (fd_layers.y > 0.5) {
+					vec3 decal_normal = textureGrad(fellow_decal_linear, vec3(uv_local.xz, fd_layers.y - 1.0), ddx, ddy).xyz;
+					decal_normal.xy = decal_normal.xy * vec2(2.0, -2.0) - vec2(1.0, -1.0); // (flipped y, as there)
+					decal_normal.z = sqrt(max(0.0, 1.0 - dot(decal_normal.xy, decal_normal.xy)));
+					// (into the view's space; xzy, as y is up)
+					decal_normal = fellow_weather.decals[d + 3].xyz * decal_normal.x + fellow_weather.decals[d + 4].xyz * decal_normal.z + fellow_weather.decals[d + 5].xyz * decal_normal.y;
+					normal = normalize(mix(normal, decal_normal, decal_albedo.a));
+				}
+				if (fd_layers.z > 0.5) {
+					vec3 decal_orm = textureGrad(fellow_decal_linear, vec3(uv_local.xz, fd_layers.z - 1.0), ddx, ddy).xyz;
+					ao = mix(ao, decal_orm.r, decal_albedo.a);
+					roughness = mix(roughness, decal_orm.g, decal_albedo.a);
+					metallic = mix(metallic, decal_orm.b, decal_albedo.a);
+				}
+			}
+			if (fd_layers.w > 0.5) {
+				// (emission adds, apart from the albedo)
+				emission += textureGrad(fellow_decal_srgb, vec3(uv_local.xz, fd_layers.w - 1.0), ddx, ddy).xyz * fd_params.x * fade;
+			}
+		}
+	}
+#endif
 #ifdef FELLOW_WETNESS_APPLIED
 	// FellowEngine weather on surfaces (milestone 391): after the material's code, on the linear albedo, as on the other
 	// renderers (in every colour pass: each light's pass draws the same wet surface).
