@@ -1686,6 +1686,10 @@ For the Compatibility renderer to light a scene as Forward+ does: `rendering/fel
 reflections, unshadowed lights) and its first shadowed light to sRGB separately and adds the two, so a sunlit scene with
 shadows and a sky draws too bright there (`snow_tracks`: 39.6 levels from Forward+'s picture, 0.16 with the option).
 On, the two are summed in linear light and tone mapped once. Lights after the first still blend in sRGB.
+`rendering/fellow/shading/compatibility_default_material` (milestone 398, decision 0555, off, start-up) gives the
+Compatibility renderer's default material (a mesh without one) the other renderers' albedo: stock's default shader
+writes ALBEDO = 0.6, which that renderer takes as sRGB (0.32 in linear light). With both options, 29 of the suite's 49
+base scenes are within 8 levels of Forward+'s pictures.
 
 ## Terrain (milestone 57)
 

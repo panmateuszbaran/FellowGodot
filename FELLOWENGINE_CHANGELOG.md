@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 398 — Compatibility's default material (2026-12-10)
+
+- Decision 0555: `rendering/fellow/shading/compatibility_default_material` (off, start-up). Stock's default material (a
+  mesh without one) writes ALBEDO = 0.6 on every renderer, which Compatibility takes as sRGB: 0.32 in linear light
+  there, 0.6 elsewhere. With the option it writes 0.6 in linear light. With decision 0552's option too, against
+  Forward+: `lightning` 32.299 → 3.213 levels mean, `shadows` 23.634 → 6.316, `geometry` 23.369 → 7.340, `fire` 19.916 →
+  6.853; 38 of 49 scenes unchanged; 29 within 8 levels (24 before); `soft_lights` and `weather_gi` further (what
+  Compatibility lacks there shows more).
+
 ## Milestone 397 — the interiors' colours on Compatibility (2026-12-10)
 
 - Decision 0554: FellowInteriorMaterial3D's rooms on the Compatibility renderer. A shared snippet

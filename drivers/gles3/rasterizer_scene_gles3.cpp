@@ -4885,7 +4885,10 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		//default material and shader
 		scene_globals.default_shader = material_storage->shader_allocate();
 		material_storage->shader_initialize(scene_globals.default_shader);
-		material_storage->shader_set_code(scene_globals.default_shader, R"(
+		// FellowEngine (milestone 398, decision 0555): this renderer takes ALBEDO as sRGB, so stock's 0.6 draws darker than
+		// on the other renderers (0.32 in linear light); with the option, 0.6 in linear light (0.7978 encoded) as theirs.
+		const String fellow_default_albedo = Fellow::compatibility_default_material() ? "0.7978" : "0.6";
+		material_storage->shader_set_code(scene_globals.default_shader, String(R"(
 // Default 3D material shader (Compatibility).
 
 shader_type spatial;
@@ -4899,7 +4902,7 @@ void fragment() {
 	ROUGHNESS = 0.8;
 	METALLIC = 0.2;
 }
-)");
+)").replace("ALBEDO = vec3(0.6);", "ALBEDO = vec3(" + fellow_default_albedo + ");"));
 		scene_globals.default_material = material_storage->material_allocate();
 		material_storage->material_initialize(scene_globals.default_material);
 		material_storage->material_set_shader(scene_globals.default_material, scene_globals.default_shader);
