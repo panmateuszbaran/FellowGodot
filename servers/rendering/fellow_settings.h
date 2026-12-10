@@ -493,6 +493,13 @@ inline bool compatibility_linear_light_sum() {
 inline bool compatibility_default_material() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_default_material");
 }
+// lights/compatibility_projectors (milestone 399, decision 0556): omni and spot lights' projectors (an IES profile's
+// FellowIESTexture, a light function's ViewportTexture, any texture) drawn by the Compatibility renderer, which stock
+// does not (it has no decal atlas): a texture array of the projectors, read in the light's pass. Read every frame;
+// changes the image of a scene with projectors; off by default.
+inline bool compatibility_projectors() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_projectors");
+}
 // post/local_exposure/* (decision 0106): Unreal-style local exposure in the tone mapping pass (a visual feature, off by
 // default).
 inline bool local_exposure_enabled() {

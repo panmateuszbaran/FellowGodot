@@ -1003,6 +1003,10 @@ void TextureStorage::texture_free(RID p_texture) {
 	ERR_FAIL_NULL(t);
 	ERR_FAIL_COND(t->is_render_target);
 
+	if (fellow_projector_textures.erase(p_texture)) { // FellowEngine (milestone 399): a projector freed before its light
+		fellow_projectors_version++;
+	}
+
 	if (t->canvas_texture) {
 		memdelete(t->canvas_texture);
 	}
@@ -1285,6 +1289,7 @@ void TextureStorage::texture_2d_update(RID p_texture, const Ref<Image> &p_image,
 
 	Texture *tex = texture_owner.get_or_null(p_texture);
 	ERR_FAIL_NULL(tex);
+	_fellow_projector_changed(tex); // FellowEngine (milestone 399)
 	GLES3::Utilities::get_singleton()->texture_resize_data(tex->tex_id, tex->total_data_size);
 
 #ifdef TOOLS_ENABLED
@@ -1824,6 +1829,7 @@ void TextureStorage::texture_replace(RID p_texture, RID p_by_texture) {
 	if (tex_to == tex_from) {
 		return;
 	}
+	_fellow_projector_changed(tex_to); // FellowEngine (milestone 399)
 
 	if (tex_to->canvas_texture) {
 		memdelete(tex_to->canvas_texture);
@@ -2527,6 +2533,28 @@ void TextureStorage::decal_set_fade(RID p_decal, float p_above, float p_below) {
 }
 
 void TextureStorage::decal_set_normal_fade(RID p_decal, float p_fade) {
+}
+
+// FellowEngine (milestone 399, decision 0556): see the header.
+void TextureStorage::texture_add_to_decal_atlas(RID p_texture, bool p_panorama_to_dp) {
+	int *users = fellow_projector_textures.getptr(p_texture);
+	if (users) {
+		(*users)++;
+		return;
+	}
+	fellow_projector_textures.insert(p_texture, 1);
+	fellow_projectors_version++;
+}
+
+void TextureStorage::texture_remove_from_decal_atlas(RID p_texture, bool p_panorama_to_dp) {
+	int *users = fellow_projector_textures.getptr(p_texture);
+	if (!users) {
+		return; // (freed already: see texture_free())
+	}
+	if (--(*users) <= 0) {
+		fellow_projector_textures.erase(p_texture);
+		fellow_projectors_version++;
+	}
 }
 
 AABB TextureStorage::decal_get_aabb(RID p_decal) const {

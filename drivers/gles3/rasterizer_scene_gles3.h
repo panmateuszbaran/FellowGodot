@@ -46,6 +46,7 @@ namespace GLES3 {
 class FellowTrample; // FellowEngine (milestone 368): drivers/gles3/effects/fellow_trample.h
 class FellowRipples; // FellowEngine (milestone 393): drivers/gles3/effects/fellow_ripples.h
 class FellowSnowTracks; // FellowEngine (milestone 394): drivers/gles3/effects/fellow_snow_tracks.h
+class FellowProjectors; // FellowEngine (milestone 399): drivers/gles3/effects/fellow_projectors.h
 } // namespace GLES3
 
 class RenderSceneBuffersGLES3;
@@ -500,6 +501,8 @@ private:
 		// the nearest sampler its heightfield is read through.
 		bool fellow_wet = false;
 		GLuint fellow_occlusion_sampler = 0;
+		// Milestone 399 (decision 0556): a light with a projector in this render (the colour passes' specialization).
+		bool fellow_projectors = false;
 
 		int prev_data_state = 0; // 0 = Motion vectors not used, 1 = use data (first frame only), 2 = use previous data
 
@@ -776,6 +779,10 @@ private:
 	// Milestone 394 (decision 0551): the snow's tracks, pressed by the frame's stamps.
 	GLES3::FellowSnowTracks *fellow_snow_tracks = nullptr;
 	void _fellow_snow_tracks_update();
+	// Milestone 399 (decision 0556): omni and spot lights' projectors.
+	GLES3::FellowProjectors *fellow_projectors = nullptr;
+	void _fellow_projectors_update(bool p_reflection_probe);
+	void _fellow_projectors_bind();
 	void _render_shadows(const RenderDataGLES3 *p_render_data, const Size2i &p_viewport_size = Size2i(1, 1));
 	// FellowEngine (decision 0543): a 3D MultiMesh's instance range (decision 0122), applied by the vertex shader.
 	static bool _fellow_has_instance_range(const RenderGeometryInstanceBase *p_instance);

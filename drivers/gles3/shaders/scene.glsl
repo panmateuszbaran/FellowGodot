@@ -41,6 +41,7 @@ SECOND_REFLECTION_PROBE = false
 LIGHTMAP_BICUBIC_FILTER = false
 RENDER_MOTION_VECTORS = false
 FELLOW_WETNESS = false
+FELLOW_PROJECTORS = false
 
 
 #[vertex]
@@ -1523,6 +1524,53 @@ uniform uint area_light_count;
 
 #endif // !defined(DISABLE_LIGHT_OMNI) || !defined(DISABLE_LIGHT_SPOT) || !defined(DISABLE_LIGHT_AREA) || defined(ADDITIVE_OMNI) || defined(ADDITIVE_SPOT)
 
+#if defined(FELLOW_PROJECTORS) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED) && !defined(USE_VERTEX_LIGHTING)
+// FellowEngine (milestone 399, decision 0556): omni and spot lights' projectors, which stock does not draw on this
+// renderer, from the renderer's projector array (drivers/gles3/effects/fellow_projectors.h) on the sixth unit from the
+// top of both stages' range (decision 0547). A light's layer + 1 (0: none) and its +X are in its area_width, a spot light's
+// cotangent of its angle in area_height.x. The layers hold the textures as stored (sRGB), decoded after filtering.
+#define FELLOW_PROJECTORS_APPLIED
+uniform mediump sampler2DArray fellow_projectors; // texunit:-1030
+
+vec3 fellow_projector_decode(vec4 p_texel) {
+	vec3 c = p_texel.rgb;
+	vec3 lin = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+	return lin * p_texel.a;
+}
+
+// An omni light's panorama, read by the direction from the light (the RenderingDevice renderers fold it into a dual
+// paraboloid in their atlas; the same directions): p_to_light from the fragment to the light, p_dir the light's -Z, all
+// in view space. u wraps round the light: its gradients taken across the seam.
+vec3 fellow_projector_omni(highp vec3 p_to_light, vec3 p_dir, vec4 p_axes) {
+	vec3 z = -p_dir;
+	vec3 x = p_axes.xyz;
+	vec3 y = cross(z, x);
+	highp vec3 n = normalize(vec3(dot(p_to_light, x), dot(p_to_light, y), dot(p_to_light, z)));
+	highp vec2 uv = vec2(atan(n.x, n.z) * (0.5 / M_PI), acos(clamp(n.y, -1.0, 1.0)) * (1.0 / M_PI));
+	uv.x = fract(uv.x);
+	highp vec2 dx = dFdx(uv);
+	highp vec2 dy = dFdy(uv);
+	dx.x -= round(dx.x);
+	dy.x -= round(dy.x);
+	return fellow_projector_decode(textureGrad(fellow_projectors, vec3(uv, p_axes.w - 1.0), dx, dy));
+}
+
+// A spot light's picture through its frustum (the shadow camera's: u along its +X, v down its +Y), clamped to the picture.
+vec3 fellow_projector_spot(highp vec3 p_to_light, vec3 p_dir, vec4 p_axes, float p_cot) {
+	highp vec3 d = -p_to_light;
+	vec3 x = p_axes.xyz;
+	vec3 y = cross(-p_dir, x);
+	highp float depth = max(dot(d, p_dir), 1e-4);
+	highp vec2 ndc = vec2(dot(d, x), dot(d, y)) * (p_cot / depth);
+	highp vec2 uv = vec2(0.5 + 0.5 * ndc.x, 0.5 - 0.5 * ndc.y);
+	highp vec2 dx = dFdx(uv);
+	highp vec2 dy = dFdy(uv);
+	highp float half_texel = 0.5 / float(textureSize(fellow_projectors, 0).x);
+	uv = clamp(uv, vec2(half_texel), vec2(1.0 - half_texel));
+	return fellow_projector_decode(textureGrad(fellow_projectors, vec3(uv, p_axes.w - 1.0), dx, dy));
+}
+#endif
+
 #ifdef USE_ADDITIVE_LIGHTING
 #ifdef ADDITIVE_OMNI
 uniform highp samplerCubeShadow omni_shadow_texture; // texunit:-3
@@ -1934,6 +1982,11 @@ void light_process_omni(uint idx, vec3 vertex, vec3 eye_vec, vec3 normal, vec3 f
 		float t = omni_lights[idx].size / max(0.001, light_length);
 		size_A = max(0.0, 1.0 - 1.0 / sqrt(1.0 + t * t));
 	}
+#ifdef FELLOW_PROJECTORS_APPLIED
+	if (omni_lights[idx].area_width.w > 0.5) {
+		color *= fellow_projector_omni(light_rel_vec, omni_lights[idx].direction, omni_lights[idx].area_width);
+	}
+#endif
 
 	omni_attenuation *= shadow;
 
@@ -2136,6 +2189,11 @@ void light_process_spot(uint idx, vec3 vertex, vec3 eye_vec, vec3 normal, vec3 f
 		float t = spot_lights[idx].size / max(0.001, light_length);
 		size_A = max(0.0, 1.0 - 1.0 / sqrt(1.0 + t * t));
 	}
+#ifdef FELLOW_PROJECTORS_APPLIED
+	if (spot_lights[idx].area_width.w > 0.5) {
+		color *= fellow_projector_spot(light_rel_vec, spot_lights[idx].direction, spot_lights[idx].area_width, spot_lights[idx].area_height.x);
+	}
+#endif
 
 	spot_attenuation *= shadow;
 
