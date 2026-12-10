@@ -30,7 +30,6 @@
 
 #include "fellow_snow_tracker_3d.h"
 
-#include "fellow_node_warnings.h"
 #include "fellow_rain_3d.h"
 
 #include "core/object/class_db.h"
@@ -42,8 +41,6 @@ PackedStringArray FellowSnowTracker3D::get_configuration_warnings() const {
 		warnings.push_back(RTR("Tracks are pressed into a FellowRain3D's snow: the scene has no FellowRain3D."));
 	} else if (!rain->get_tracks()) {
 		warnings.push_back(RTR("The FellowRain3D's Tracks are off: no tracks are pressed into its snow."));
-	} else if (FellowWarnings::compatibility()) {
-		warnings.push_back(RTR("Tracks in the snow are drawn only with the Forward+ and Mobile renderers (the Compatibility renderer draws the snow without them)."));
 	}
 	return warnings;
 }

@@ -587,7 +587,6 @@ void FellowRain3D::add_track_stamp(const TrackStamp &p_stamp) {
 
 void FellowRain3D::set_tracks(bool p_enable) {
 	tracks = p_enable;
-	update_configuration_warnings(); // (milestone 393: the Compatibility renderer's)
 	for (FellowSnowTracker3D *t : FellowSnowTracker3D::get_trackers()) {
 		t->update_configuration_warnings();
 	}
@@ -609,8 +608,6 @@ PackedStringArray FellowRain3D::get_configuration_warnings() const {
 	}
 	if (!Fellow::fluid_enabled()) {
 		warnings.push_back(RTR("FellowEngine's fluids are off in the Project Settings (Rendering > Fellow > Enabled, or Rendering > Fellow > Fluid > Enabled): only the falling drops are drawn."));
-	} else if (FellowWarnings::compatibility() && tracks) {
-		warnings.push_back(RTR("The snow's tracks are drawn only with the Forward+ and Mobile renderers: with this one the snow lies without them."));
 	}
 	return warnings;
 }
@@ -899,7 +896,7 @@ void FellowRain3D::_rt_create() {
 	rd = RS::get_singleton()->get_rendering_device();
 	if (!rd) {
 		gpu_failed = true;
-		WARN_PRINT("FellowRain3D needs a RenderingDevice renderer (Forward+ or Mobile) for the snow's tracks: with the Compatibility renderer the snow lies without them.");
+		WARN_PRINT("FellowRain3D's ripples and tracks need a rendering device here: the Compatibility renderer draws them with its own passes.");
 		return;
 	}
 	if (shader_file.is_null()) {
@@ -992,9 +989,8 @@ void FellowRain3D::_rt_disable() {
 }
 
 // Milestone 391 (decision 0548): the Compatibility renderer (no RenderingDevice) wets, frosts and snows on its surfaces
-// from the same state, without the snow's tracks (their texture comes from a compute kernel); milestone 393: its own
-// pass draws the ripples.
-void FellowRain3D::_rt_update_compatibility(bool p_enabled, const PackedByteArray &p_state) {
+// from the same state; its own passes draw the ripples (milestone 393) and the snow's tracks (milestone 394).
+void FellowRain3D::_rt_update_compatibility(bool p_enabled, const PackedByteArray &p_state, const PackedByteArray &p_tracks) {
 	if (p_state.size() != int64_t(sizeof(RendererRD::FellowWeather::State))) {
 		return;
 	}
@@ -1021,13 +1017,23 @@ void FellowRain3D::_rt_update_compatibility(bool p_enabled, const PackedByteArra
 	s.occlusion_transform = st.occlusion_transform;
 	s.occlusion_extents = st.occlusion_extents;
 	s.occlusion_bias = st.occlusion_bias;
+	// Milestone 394 (decision 0551): the snow's tracks, for the renderer's pass.
+	if (p_enabled && p_tracks.size() >= int64_t(sizeof(TracksPush))) {
+		TracksPush tp;
+		memcpy(&tp, p_tracks.ptr(), sizeof(tp));
+		if (tp.stamp_count >= 0 && p_tracks.size() == int64_t(sizeof(TracksPush) + tp.stamp_count * sizeof(TrackStamp))) {
+			s.tracks_origin = st.tracks_origin;
+			s.tracks_window = st.tracks_window;
+			FellowCompatibilityWind::add_tracks(tp.origin, tp.size, tp.cell, tp.refill, reinterpret_cast<const float *>(p_tracks.ptr() + sizeof(TracksPush)), tp.stamp_count);
+		}
+	}
 	FellowCompatibilityWind::set_surfaces(s, get_instance_id());
 }
 
 void FellowRain3D::_rt_update(PackedByteArray p_push, bool p_enabled, bool p_ripples, PackedByteArray p_state, PackedByteArray p_tracks) {
 	RendererRD::FellowWeather *w = RendererRD::FellowWeather::get_singleton();
 	if (!w && !RS::get_singleton()->get_rendering_device()) {
-		_rt_update_compatibility(p_enabled, p_state);
+		_rt_update_compatibility(p_enabled, p_state, p_tracks);
 		return;
 	}
 	if (!w || gpu_failed || p_state.size() != int64_t(sizeof(RendererRD::FellowWeather::State)) || p_push.size() != int64_t(sizeof(PushConstant))) {

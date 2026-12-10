@@ -45,6 +45,7 @@
 namespace GLES3 {
 class FellowTrample; // FellowEngine (milestone 368): drivers/gles3/effects/fellow_trample.h
 class FellowRipples; // FellowEngine (milestone 393): drivers/gles3/effects/fellow_ripples.h
+class FellowSnowTracks; // FellowEngine (milestone 394): drivers/gles3/effects/fellow_snow_tracks.h
 } // namespace GLES3
 
 class RenderSceneBuffersGLES3;
@@ -772,6 +773,9 @@ private:
 	float fellow_ripples_time = -1.0f;
 	float fellow_ripples_rain = 0.0f;
 	void _fellow_ripples_update();
+	// Milestone 394 (decision 0551): the snow's tracks, pressed by the frame's stamps.
+	GLES3::FellowSnowTracks *fellow_snow_tracks = nullptr;
+	void _fellow_snow_tracks_update();
 	void _render_shadows(const RenderDataGLES3 *p_render_data, const Size2i &p_viewport_size = Size2i(1, 1));
 	// FellowEngine (decision 0543): a 3D MultiMesh's instance range (decision 0122), applied by the vertex shader.
 	static bool _fellow_has_instance_range(const RenderGeometryInstanceBase *p_instance);

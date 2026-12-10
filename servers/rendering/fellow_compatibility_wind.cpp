@@ -49,6 +49,37 @@ bool FellowCompatibilityWind::trample_wanted = false;
 FellowCompatibilityWind::Surfaces FellowCompatibilityWind::surfaces;
 ObjectID FellowCompatibilityWind::surfaces_owner;
 bool FellowCompatibilityWind::wetting_node_seen = false;
+FellowCompatibilityWind::Tracks FellowCompatibilityWind::tracks;
+bool FellowCompatibilityWind::tracks_pending = false;
+
+void FellowCompatibilityWind::add_tracks(const int32_t p_origin[2], int p_size, float p_cell, float p_refill, const float *p_stamps, int p_count) {
+	if (!tracks_pending) {
+		tracks.refill = 0.0f;
+		tracks.stamps.clear();
+	}
+	tracks.origin[0] = p_origin[0];
+	tracks.origin[1] = p_origin[1];
+	tracks.size = p_size;
+	tracks.cell = p_cell;
+	tracks.refill += MAX(p_refill, 0.0f);
+	// (at most 1024 stamps waiting: a renderer not drawing does not grow the queue for ever)
+	const int count = MIN(p_count, MAX(0, 1024 - int(tracks.stamps.size() / 8)));
+	for (int i = 0; i < count * 8; i++) {
+		tracks.stamps.push_back(p_stamps[i]);
+	}
+	tracks_pending = true;
+}
+
+bool FellowCompatibilityWind::take_tracks(Tracks &r_tracks) {
+	if (!tracks_pending) {
+		return false;
+	}
+	r_tracks = tracks;
+	tracks.stamps.clear();
+	tracks.refill = 0.0f;
+	tracks_pending = false;
+	return true;
+}
 
 void FellowCompatibilityWind::set_surfaces(const Surfaces &p_surfaces, ObjectID p_owner) {
 	version++;
@@ -114,7 +145,7 @@ void FellowCompatibilityWind::set_pushers(const float *p_now, int p_count, const
 
 // As RendererRD::FellowWeather fills its block's wind and pushers (decisions 0125, 0515) and (milestone 391) the weather
 // on surfaces (decisions 0124, 0128, 0136-0140).
-void FellowCompatibilityWind::fill(Block &r_block, bool p_gusts, bool p_occlusion, bool p_ripples) {
+void FellowCompatibilityWind::fill(Block &r_block, bool p_gusts, bool p_occlusion, bool p_ripples, bool p_tracks) {
 	memset(&r_block, 0, sizeof(Block));
 	const Surfaces &st = surfaces;
 	r_block.params[0] = st.enabled ? CLAMP(st.wetness, 0.0f, 1.0f) : 0.0f;
@@ -139,6 +170,13 @@ void FellowCompatibilityWind::fill(Block &r_block, bool p_gusts, bool p_occlusio
 	r_block.snow[0] = st.enabled ? CLAMP(st.snow, 0.0f, 1.0f) : 0.0f;
 	r_block.snow[1] = CLAMP(st.snow_sparkle, 0.0f, 1.0f);
 	r_block.snow[2] = MAX(0.001f, st.snow_depth);
+	if (p_tracks && st.enabled && st.tracks_window > 0.0f) {
+		r_block.snow[3] = 1.0f;
+		r_block.tracks[0] = st.tracks_origin.x;
+		r_block.tracks[1] = st.tracks_origin.y;
+		r_block.tracks[2] = 1.0f / st.tracks_window;
+		r_block.tracks[3] = st.tracks_window * 0.5f * 0.97f;
+	}
 	r_block.frost[0] = st.enabled ? CLAMP(st.freeze, 0.0f, 1.0f) : 0.0f;
 	r_block.frost[1] = st.enabled ? CLAMP(st.frost, 0.0f, 1.0f) : 0.0f;
 	r_block.frost[2] = st.enabled ? CLAMP(st.drying_patches, 0.0f, 1.0f) : 0.0f;

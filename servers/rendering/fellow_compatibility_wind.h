@@ -82,6 +82,20 @@ public:
 		Transform3D occlusion_transform;
 		Vector3 occlusion_extents;
 		float occlusion_bias = 0.25f;
+		// Milestone 394: the snow tracks' window (its centre, m, and side, m; 0: no tracks).
+		Vector2 tracks_origin;
+		float tracks_window = 0.0f;
+	};
+
+	// Milestone 394 (decision 0551): the snow tracks' work for the renderer's pass, as FellowRain3D gives its compute
+	// kernel: the window (its centre in cells, its texels a side, a cell in m), the refill since the last pass (m) and the
+	// stamps (8 floats each: x0, z0, x1, z1; radius, depth, the presser's height, its contact height).
+	struct Tracks {
+		int32_t origin[2] = { 0, 0 };
+		int size = 0;
+		float cell = 0.0f;
+		float refill = 0.0f;
+		LocalVector<float> stamps;
 	};
 
 	// What the Compatibility renderer's scene shader reads (drivers/gles3/shaders/fellow_weather_block_inc.glsl,
@@ -124,6 +138,8 @@ private:
 	static Surfaces surfaces;
 	static ObjectID surfaces_owner;
 	static bool wetting_node_seen;
+	static Tracks tracks;
+	static bool tracks_pending;
 
 public:
 	// Each frame while a FellowWind3D blows (disabled: no wind, at once).
@@ -135,8 +151,9 @@ public:
 	// Changes whenever the block would (the renderer updates its buffer then).
 	static uint64_t get_version() { return version; }
 	// p_occlusion: the heightfield's texture is there to read (its part of the block left zero otherwise: no shelter);
-	// p_ripples: the ripples' texture (milestone 393; without it the puddles lie still).
-	static void fill(Block &r_block, bool p_gusts, bool p_occlusion = false, bool p_ripples = false);
+	// p_ripples: the ripples' texture (milestone 393; without it the puddles lie still); p_tracks: the snow tracks'
+	// texture (milestone 394).
+	static void fill(Block &r_block, bool p_gusts, bool p_occlusion = false, bool p_ripples = false, bool p_tracks = false);
 
 	// Milestone 391: the weather on surfaces from the rain node p_owner (on the render thread); cleared by the same node.
 	static void set_surfaces(const Surfaces &p_surfaces, ObjectID p_owner);
@@ -146,6 +163,10 @@ public:
 	static bool is_wet() { return surfaces.enabled && (surfaces.wetness > 0.0f || surfaces.snow > 0.0f || surfaces.frost > 0.0f); }
 	// Decision 0161's stable bits: a rain node has existed, dry or not (materials keep the code from then on).
 	static bool is_wetting_node_seen() { return wetting_node_seen; }
+	// Milestone 394: this frame's tracks (the refill and the stamps add up until the renderer takes them).
+	static void add_tracks(const int32_t p_origin[2], int p_size, float p_cell, float p_refill, const float *p_stamps, int p_count);
+	// The work waiting (false: none since the last time), cleared.
+	static bool take_tracks(Tracks &r_tracks);
 
 	// Milestone 368: a trampling pusher entered the tree (the renderer makes its textures and shader now, not at the first
 	// footprint), and the stamps it gave (8 floats each, as the compute kernel's), the recovery (s) and the cell (m).
