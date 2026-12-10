@@ -1853,8 +1853,8 @@ void FellowTerrain3D::_update_foliage_kinds() {
 			k.shadows = f->is_casting_shadows();
 			k.seed = uint32_t(f->get_seed()) * 2654435761u + uint32_t(i) * 40503u + 17u;
 			k.fade = MIN(f->get_fade_distance(), k.range);
-			// The impostor (decision 0172) takes over from impostor_distance, per instance on the GPU: only with
-			// MultiMesh culling, which draws the instances within their ranges.
+			// The impostor (decision 0172) takes over from impostor_distance, per instance: only where the renderer draws
+			// the instances within their ranges (Forward+'s MultiMesh culling, Mobile's vertex shader).
 			if (f->get_impostor().is_valid() && f->get_impostor_distance() > 0.0f && f->get_impostor_distance() < k.range && Fellow::instance_ranges()) {
 				k.impostor = f->get_impostor()->get_rid();
 				k.impostor_distance = f->get_impostor_distance();
@@ -1984,10 +1984,10 @@ void FellowTerrain3D::_make_foliage_cell_visible(FoliageCell *p_cell) {
 	// shrinking out over its last fade_distance metres (decision 0172) — or up to the impostors, which draw from there.
 	rs->fellow_instance_set_instance_range(p_cell->instance, strands ? k.strand_range - k.strand_band * 0.5f : 0.0f, impostor ? k.impostor_distance : k.range, false);
 	if (!Fellow::instance_ranges()) {
-		// Milestone 383 (decision 0540): a renderer that draws every instance of a MultiMesh in view (Mobile,
-		// Compatibility) ends the whole cell at the range instead, measured from its box's centre as Godot's visibility
-		// ranges are: a cell is drawn while some of its instances may be within the range (a side's length beyond it:
-		// more than half the cell's diagonal, and its slope).
+		// Milestone 383 (decision 0540): a renderer that draws every instance of a MultiMesh in view (Compatibility;
+		// Mobile until milestone 384) ends the whole cell at the range instead, measured from its box's centre as
+		// Godot's visibility ranges are: a cell is drawn while some of its instances may be within the range (a side's
+		// length beyond it: more than half the cell's diagonal, and its slope).
 		rs->instance_geometry_set_visibility_range(p_cell->instance, 0.0f, k.range + k.cell, 0.0f, 0.0f, RSE::VISIBILITY_RANGE_FADE_DISABLED);
 	}
 	if (strands) {
@@ -3979,7 +3979,7 @@ PackedStringArray FellowTerrain3D::get_configuration_warnings() const {
 		} else if (f->get_impostor_distance() >= f->get_range()) {
 			warnings.push_back(vformat(RTR("Foliage kind %d's impostor distance is beyond its range: the impostor is never drawn."), i));
 		} else if (!Fellow::instance_ranges()) {
-			warnings.push_back(vformat(RTR("Foliage kind %d's impostor needs the Forward+ renderer and rendering/fellow/geometry/multimesh_culling (the instances' ranges are applied on the GPU); without them the meshes are drawn up to the range."), i));
+			warnings.push_back(vformat(RTR("Foliage kind %d's impostor needs the Forward+ renderer with rendering/fellow/geometry/multimesh_culling, or the Mobile renderer (which apply the instances' ranges); without them the meshes are drawn up to the range."), i));
 		}
 	}
 	return warnings;

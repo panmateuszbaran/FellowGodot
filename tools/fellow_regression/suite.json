@@ -60,7 +60,8 @@
     "sun_function",
     "sun_shafts",
     "sun_gi",
-    "meadow"
+    "meadow",
+    "impostors"
    ]
   },
   "stock": {
@@ -239,7 +240,7 @@
    ]
   },
   "mobile": {
-   "comment": "Decision 0521: the Mobile renderer — the wind's plants bending, swaying, pushed aside and trampled as on Forward+. Milestone 371 (decision 0528): the shared scene code's other features too (lights, materials, the water, a sun's light function), in full precision (lavapipe's half precision loses the sun in some materials: decision 0524). Milestone 373 (decision 0530): the weather on surfaces — the rain's wet street and its shelter, the snow's cover, the weathering's streaks and damp. Milestone 375 (decision 0532): the gas volumes — the fire's plume drawn (milestone 381, decision 0538: its shadow too). Milestone 382 (decision 0539): FellowHair3D's strands drawn by the strand rasterizer, composited into the colour attachment.",
+   "comment": "Decision 0521: the Mobile renderer — the wind's plants bending, swaying, pushed aside and trampled as on Forward+. Milestone 371 (decision 0528): the shared scene code's other features too (lights, materials, the water, a sun's light function), in full precision (lavapipe's half precision loses the sun in some materials: decision 0524). Milestone 373 (decision 0530): the weather on surfaces — the rain's wet street and its shelter, the snow's cover, the weathering's streaks and damp. Milestone 375 (decision 0532): the gas volumes — the fire's plume drawn (milestone 381, decision 0538: its shadow too). Milestone 382 (decision 0539): FellowHair3D's strands drawn by the strand rasterizer, composited into the colour attachment. Milestone 384 (decision 0541): MultiMesh instance ranges applied by the vertex shader — the terrain's foliage handing over to its impostors (each instance at the distance, without Forward+'s dithered band), the geometry scene's FellowHLOD3D with instanced proxies.",
    "settings": {
     "rendering/renderer/rendering_method": "mobile",
     "rendering/fellow/debug/mobile_full_precision": true
@@ -254,7 +255,9 @@
     "snow",
     "weathering",
     "fire",
-    "hair_strands"
+    "hair_strands",
+    "geometry",
+    "impostors"
    ]
   },
   "mobile_post": {

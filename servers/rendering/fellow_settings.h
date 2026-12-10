@@ -1107,17 +1107,21 @@ inline bool contribution_cull_thin_instances() {
 inline bool multimesh_culling() {
 	return geometry_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/geometry/multimesh_culling");
 }
-// Milestone 383 (decision 0540): the renderer culls a MultiMesh's instances one by one, and so applies their ranges
-// (RenderingServer::fellow_instance_set_instance_range, decision 0122) — Forward+ with multimesh_culling on. The Mobile
-// and Compatibility renderers draw every instance of a MultiMesh in view: the nodes that hand instances over by range
-// (FellowTerrain3D's foliage and impostors, FellowHLOD3D's instanced proxies and impostors) fall back without it.
+// Milestone 383 (decision 0540): the renderer applies a MultiMesh's instance ranges
+// (RenderingServer::fellow_instance_set_instance_range, decision 0122) — Forward+ by culling the instances one by one
+// (multimesh_culling on), Mobile in its vertex shader (milestone 384, decision 0541). The Compatibility renderer draws
+// every instance of a MultiMesh in view: the nodes that hand instances over by range (FellowTerrain3D's foliage and
+// impostors, FellowHLOD3D's instanced proxies and impostors) fall back without it.
 // (Headless, the dummy renderer, keeps Forward+'s choices: what a build bakes there is what Forward+ draws.)
 inline bool instance_ranges() {
-	if (!multimesh_culling() || !OS::get_singleton()) {
+	if (!geometry_enabled() || !OS::get_singleton()) {
 		return false;
 	}
 	const String method = OS::get_singleton()->get_current_rendering_method();
-	return method != "mobile" && method != "gl_compatibility";
+	if (method == "gl_compatibility") {
+		return false;
+	}
+	return method == "mobile" || multimesh_culling();
 }
 // Per-instance LOD for culled MultiMeshes (docs/decisions/0035-multimesh-instance-lod.md): in the camera's passes each
 // instance gets the detail level stock's mesh LOD rule gives a node of its own (instead of the level of the MultiMesh's
@@ -1807,6 +1811,8 @@ struct Stats {
 	SafeNumeric<uint64_t> geometry_contribution_culled; // nodes the camera did not draw as too small (decision 0121)
 	SafeNumeric<uint64_t> shadow_contribution_culled; // caster x cascade pairs left out as too small (decision 0121)
 	SafeNumeric<uint64_t> geometry_multimesh_jobs_inside; // MultiMeshes left whole: their box inside the pass's volume
+	SafeNumeric<uint64_t> geometry_mobile_range_draws; // decision 0541: ranged MultiMesh draws on Mobile (vertex shader)
+	SafeNumeric<uint64_t> geometry_mobile_range_skips; // and left out, their box wholly out of the range
 	SafeNumeric<uint64_t> geometry_multimesh_sets_small; // pass groups left whole: too few indices to save
 	SafeNumeric<uint64_t> geometry_multimesh_pool_copies; // MultiMesh data copied into the pool
 	SafeNumeric<uint64_t> geometry_multimesh_pool_grows;
