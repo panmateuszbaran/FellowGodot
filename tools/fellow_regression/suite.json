@@ -34,6 +34,7 @@
     "terrain",
     "terrain_holes",
     "terrain_vt",
+    "terrain_albedo",
     "crowd",
     "traversal",
     "cloth",
@@ -337,7 +338,7 @@
    ]
   },
   "compatibility": {
-   "comment": "Decision 0522: the Compatibility renderer (OpenGL, llvmpipe under xvfb) — the wind's plants bending, swaying, pushed aside and (decision 0525) trampled by the same code; milestone 371 (decision 0528): lights and materials too. Milestone 386 (decision 0543): MultiMesh instance ranges applied by the vertex shader — the terrain's foliage handing over to its impostors, the geometry scene's FellowHLOD3D with instanced proxies. Milestone 390 (decision 0547): FellowEngine's samplers at the top of the units both stages share — `wind_textured`, plants in the wind with five textures. Milestone 391 (decision 0548): the weather on surfaces — `rain` (wet ground, puddles, dry under the roof) and `snow_patches` (thin snow in patches and hoarfrost on dark stone). Milestone 392 (decision 0549): FellowTerrain3D's material reading only the layer textures it has — `terrain`, `terrain_holes`. Milestone 393 (decision 0550): the rain's ripples, the kernel as a pass — `ripples` (a puddle close up). Milestone 394 (decision 0551): the snow's tracks, the kernel as a pass — `snow_tracks`.",
+   "comment": "Decision 0522: the Compatibility renderer (OpenGL, llvmpipe under xvfb) — the wind's plants bending, swaying, pushed aside and (decision 0525) trampled by the same code; milestone 371 (decision 0528): lights and materials too. Milestone 386 (decision 0543): MultiMesh instance ranges applied by the vertex shader — the terrain's foliage handing over to its impostors, the geometry scene's FellowHLOD3D with instanced proxies. Milestone 390 (decision 0547): FellowEngine's samplers at the top of the units both stages share — `wind_textured`, plants in the wind with five textures. Milestone 391 (decision 0548): the weather on surfaces — `rain` (wet ground, puddles, dry under the roof) and `snow_patches` (thin snow in patches and hoarfrost on dark stone). Milestone 392 (decision 0549): FellowTerrain3D's material reading only the layer textures it has — `terrain`, `terrain_holes`. Milestone 393 (decision 0550): the rain's ripples, the kernel as a pass — `ripples` (a puddle close up). Milestone 394 (decision 0551): the snow's tracks, the kernel as a pass — `snow_tracks`. Milestone 396 (decision 0553): the terrain's albedo in sRGB where this renderer takes it so — `terrain_albedo` (a terrain beside a plane of the same colour).",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility"
    },
@@ -353,7 +354,8 @@
     "ripples",
     "snow_tracks",
     "terrain",
-    "terrain_holes"
+    "terrain_holes",
+    "terrain_albedo"
    ]
   },
   "compatibility_units": {
@@ -375,7 +377,8 @@
     "snow_tracks",
     "impostors",
     "terrain",
-    "terrain_holes"
+    "terrain_holes",
+    "terrain_albedo"
    ]
   },
   "compatibility_linear": {
@@ -390,7 +393,9 @@
     "rain",
     "snow_patches",
     "snow_tracks",
-    "spot_shadows"
+    "spot_shadows",
+    "terrain",
+    "impostors"
    ]
   }
  },
