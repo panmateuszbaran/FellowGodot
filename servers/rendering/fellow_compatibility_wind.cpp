@@ -46,6 +46,25 @@ LocalVector<float> FellowCompatibilityWind::trample_stamps;
 float FellowCompatibilityWind::trample_recovery = 20.0f;
 float FellowCompatibilityWind::trample_cell = 0.25f;
 bool FellowCompatibilityWind::trample_wanted = false;
+FellowCompatibilityWind::Surfaces FellowCompatibilityWind::surfaces;
+ObjectID FellowCompatibilityWind::surfaces_owner;
+bool FellowCompatibilityWind::wetting_node_seen = false;
+
+void FellowCompatibilityWind::set_surfaces(const Surfaces &p_surfaces, ObjectID p_owner) {
+	version++;
+	surfaces = p_surfaces;
+	surfaces_owner = p_owner;
+	wetting_node_seen = true;
+}
+
+void FellowCompatibilityWind::clear_surfaces(ObjectID p_owner) {
+	if (surfaces_owner != p_owner) {
+		return;
+	}
+	version++;
+	surfaces = Surfaces();
+	surfaces_owner = ObjectID();
+}
 
 void FellowCompatibilityWind::add_trample_stamps(const float *p_stamps, int p_count, float p_recovery, float p_cell) {
 	trample_wanted = true;
@@ -93,9 +112,37 @@ void FellowCompatibilityWind::set_pushers(const float *p_now, int p_count, const
 	}
 }
 
-// As RendererRD::FellowWeather fills its block's wind and pushers (decisions 0125, 0515).
-void FellowCompatibilityWind::fill(Block &r_block, bool p_gusts) {
+// As RendererRD::FellowWeather fills its block's wind and pushers (decisions 0125, 0515) and (milestone 391) the weather
+// on surfaces (decisions 0124, 0128, 0136-0140).
+void FellowCompatibilityWind::fill(Block &r_block, bool p_gusts, bool p_occlusion) {
 	memset(&r_block, 0, sizeof(Block));
+	const Surfaces &st = surfaces;
+	r_block.params[0] = st.enabled ? CLAMP(st.wetness, 0.0f, 1.0f) : 0.0f;
+	r_block.params[1] = CLAMP(st.puddles, 0.0f, 1.0f);
+	if (p_occlusion && st.enabled) {
+		const Vector3 e = st.occlusion_extents;
+		if (e.x > 0.0f && e.y > 0.0f && e.z > 0.0f) {
+			r_block.occlusion[0] = st.occlusion_transform.origin.x;
+			r_block.occlusion[1] = st.occlusion_transform.origin.z;
+			r_block.occlusion[2] = 1.0f / (2.0f * e.x);
+			r_block.occlusion[3] = 1.0f / (2.0f * e.z);
+			r_block.occlusion2[0] = st.occlusion_transform.origin.y;
+			r_block.occlusion2[1] = e.y;
+			r_block.occlusion2[2] = 1.0f;
+			r_block.occlusion2[3] = st.occlusion_bias;
+		}
+	}
+	r_block.ripples[0] = 1.0f;
+	r_block.snow[0] = st.enabled ? CLAMP(st.snow, 0.0f, 1.0f) : 0.0f;
+	r_block.snow[1] = CLAMP(st.snow_sparkle, 0.0f, 1.0f);
+	r_block.snow[2] = MAX(0.001f, st.snow_depth);
+	r_block.frost[0] = st.enabled ? CLAMP(st.freeze, 0.0f, 1.0f) : 0.0f;
+	r_block.frost[1] = st.enabled ? CLAMP(st.frost, 0.0f, 1.0f) : 0.0f;
+	r_block.frost[2] = st.enabled ? CLAMP(st.drying_patches, 0.0f, 1.0f) : 0.0f;
+	r_block.frost[3] = st.enabled ? CLAMP(st.slush, 0.0f, 1.0f) : 0.0f;
+	r_block.slant[0] = st.enabled ? st.rain_drift.x : 0.0f;
+	r_block.slant[1] = st.enabled ? st.rain_drift.y : 0.0f;
+	r_block.slant[2] = st.enabled ? CLAMP(st.rain_slant, 0.0f, 1.0f) : 0.0f;
 	const Wind *ws[2] = { &wind, &wind_prev };
 	float *w0[2] = { r_block.wind, r_block.wind_prev };
 	float *w1[2] = { r_block.wind2, r_block.wind2_prev };

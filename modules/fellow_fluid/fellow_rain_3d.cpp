@@ -50,6 +50,7 @@
 #include "scene/resources/particle_process_material.h"
 #include "servers/audio/audio_server.h"
 #include "servers/physics_3d/physics_server_3d.h"
+#include "servers/rendering/fellow_compatibility_wind.h"
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
 #include "servers/rendering/renderer_rd/storage_rd/particles_storage.h"
@@ -608,7 +609,7 @@ PackedStringArray FellowRain3D::get_configuration_warnings() const {
 	if (!Fellow::fluid_enabled()) {
 		warnings.push_back(RTR("FellowEngine's fluids are off in the Project Settings (Rendering > Fellow > Enabled, or Rendering > Fellow > Fluid > Enabled): only the falling drops are drawn."));
 	} else if (FellowWarnings::compatibility()) {
-		warnings.push_back(RTR("Wet, snowy and frosted surfaces, puddles, ripples and shelter are drawn only with the Forward+ and Mobile renderers: this one draws the falling drops alone."));
+		warnings.push_back(RTR("The puddles' ripples and the snow's tracks are drawn only with the Forward+ and Mobile renderers: with this one the surfaces are wet, frosted and snowed on (sheltered by the occlusion heightfield) without them."));
 	}
 	return warnings;
 }
@@ -897,7 +898,7 @@ void FellowRain3D::_rt_create() {
 	rd = RS::get_singleton()->get_rendering_device();
 	if (!rd) {
 		gpu_failed = true;
-		WARN_PRINT("FellowRain3D needs a RenderingDevice renderer (Forward+ or Mobile) for its ripples and puddles: with the Compatibility renderer only the drops fall.");
+		WARN_PRINT("FellowRain3D needs a RenderingDevice renderer (Forward+ or Mobile) for its ripples and the snow's tracks: with the Compatibility renderer the surfaces are wet, frosted and snowed on without them.");
 		return;
 	}
 	if (shader_file.is_null()) {
@@ -986,10 +987,43 @@ void FellowRain3D::_rt_disable() {
 	if (RendererRD::FellowWeather *w = RendererRD::FellowWeather::get_singleton_if_exists()) {
 		w->set_state(RendererRD::FellowWeather::State());
 	}
+	FellowCompatibilityWind::clear_surfaces(get_instance_id()); // (milestone 391)
+}
+
+// Milestone 391 (decision 0548): the Compatibility renderer (no RenderingDevice) wets, frosts and snows on its surfaces
+// from the same state, without the ripples and the snow's tracks (their textures come from compute kernels).
+void FellowRain3D::_rt_update_compatibility(bool p_enabled, const PackedByteArray &p_state) {
+	if (p_state.size() != int64_t(sizeof(RendererRD::FellowWeather::State))) {
+		return;
+	}
+	RendererRD::FellowWeather::State st;
+	memcpy(&st, p_state.ptr(), sizeof(st));
+	FellowCompatibilityWind::Surfaces s;
+	s.enabled = p_enabled;
+	s.wetness = st.wetness;
+	s.puddles = st.puddles;
+	s.snow = st.snow;
+	s.snow_sparkle = st.snow_sparkle;
+	s.freeze = st.freeze;
+	s.frost = st.frost;
+	s.drying_patches = st.drying_patches;
+	s.slush = st.slush;
+	s.rain_drift = st.rain_drift;
+	s.rain_slant = st.rain_slant;
+	s.snow_depth = st.snow_depth;
+	s.occlusion_collider = st.occlusion_collider;
+	s.occlusion_transform = st.occlusion_transform;
+	s.occlusion_extents = st.occlusion_extents;
+	s.occlusion_bias = st.occlusion_bias;
+	FellowCompatibilityWind::set_surfaces(s, get_instance_id());
 }
 
 void FellowRain3D::_rt_update(PackedByteArray p_push, bool p_enabled, bool p_ripples, PackedByteArray p_state, PackedByteArray p_tracks) {
 	RendererRD::FellowWeather *w = RendererRD::FellowWeather::get_singleton();
+	if (!w && !RS::get_singleton()->get_rendering_device()) {
+		_rt_update_compatibility(p_enabled, p_state);
+		return;
+	}
 	if (!w || gpu_failed || p_state.size() != int64_t(sizeof(RendererRD::FellowWeather::State)) || p_push.size() != int64_t(sizeof(PushConstant))) {
 		return;
 	}

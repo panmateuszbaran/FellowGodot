@@ -4,9 +4,27 @@
 // material's normal is computed. It reads the `fellow_weather` block (FellowWeatherData `data`) and the textures
 // `fellow_rain_occlusion` (the rain's heightfield), `fellow_rain_ripples` (ripples and the puddles' noise),
 // `fellow_snow_tracks` and `fellow_weathering_layers`, with the renderers' samplers.
+// Milestone 391 (decision 0548): its texture reads and the scene's matrices are macros, the RenderingDevice renderers'
+// below; the Compatibility renderer's scene shader (drivers/gles3/shaders/scene.glsl) defines its own first, and
+// FELLOW_WX_NO_WEATHERING to leave the weathering out.
+#ifndef FELLOW_WX_NOISE
+// The puddles' noise (the ripple texture's alpha: a value noise of 16 x 16 cells over the texture, tiling) and the
+// ripples' slopes (rg), at an explicit mip level.
+#define FELLOW_WX_NOISE(m_uv, m_lod) textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), m_uv, m_lod).a
+#define FELLOW_WX_RIPPLES(m_uv, m_lod) textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), m_uv, m_lod).rg
+// The rain's heightfield (0..1 over its box's height), bilinear.
+#define FELLOW_WX_OCCLUSION(m_uv) textureLod(sampler2D(fellow_rain_occlusion, SAMPLER_LINEAR_CLAMP), m_uv, 0.0).r
+// The snow's tracks (m) and the texture's size.
+#define FELLOW_WX_TRACKS(m_uv) textureLod(sampler2D(fellow_snow_tracks, SAMPLER_LINEAR_REPEAT), m_uv, 0.0).r
+#define FELLOW_WX_TRACKS_SIZE() vec2(textureSize(sampler2D(fellow_snow_tracks, SAMPLER_LINEAR_REPEAT), 0))
+// The view's matrices (SceneData's rows here).
+#define FELLOW_WX_INV_VIEW(m_scene) transpose(mat4(m_scene.inv_view_matrix[0], m_scene.inv_view_matrix[1], m_scene.inv_view_matrix[2], vec4(0.0, 0.0, 0.0, 1.0)))
+#define FELLOW_WX_VIEW(m_scene) transpose(mat4(m_scene.view_matrix[0], m_scene.view_matrix[1], m_scene.view_matrix[2], vec4(0.0, 0.0, 0.0, 1.0)))
+#endif
+
 // The rain's water on a surface (decision 0124).
 void fellow_wet_surface(in SceneData p_scene, in FellowWeatherData w, float wetness, float exposed, vec3 wp, vec3 gn, float wet_lod, inout vec3 r_albedo, inout float r_roughness, inout float r_metallic, inout vec3 r_normal) {
-	mat4 inv_view = transpose(mat4(p_scene.inv_view_matrix[0], p_scene.inv_view_matrix[1], p_scene.inv_view_matrix[2], vec4(0.0, 0.0, 0.0, 1.0)));
+	mat4 inv_view = FELLOW_WX_INV_VIEW(p_scene);
 	// The surface's own water: undersides stay nearly dry; porous (rough, non-metal) materials darken as water fills
 	// their pores; a film makes every wet surface glossier.
 	// Drying in patches (decision 0138): between wet and dry the surface is wet in patches — the puddles' noise taken as
@@ -19,12 +37,12 @@ void fellow_wet_surface(in SceneData p_scene, in FellowWeatherData w, float wetn
 	float wet_here = wetness;
 	if (patches > 0.0) {
 		vec2 puv = abs(gn.y) > 0.7 ? wp.xz : (abs(gn.x) > abs(gn.z) ? wp.zy : wp.xy);
-		float lows = textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), puv * (0.23 / CELLS), wet_lod + log2(0.23 / CELLS)).a * 0.6;
-		lows += textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), ROT1 * puv * (0.91 / CELLS) + vec2(0.31, 0.17), wet_lod + log2(0.91 / CELLS)).a * 0.3;
-		lows += textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), ROT2 * puv * (3.7 / CELLS) + vec2(0.53, 0.71), wet_lod + log2(3.7 / CELLS)).a * 0.1;
-		float fine = textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), ROT1 * puv * (11.0 / CELLS) + vec2(0.13, 0.89), wet_lod + log2(11.0 / CELLS)).a;
+		float lows = FELLOW_WX_NOISE(puv * (0.23 / CELLS), wet_lod + log2(0.23 / CELLS)) * 0.6;
+		lows += FELLOW_WX_NOISE(ROT1 * puv * (0.91 / CELLS) + vec2(0.31, 0.17), wet_lod + log2(0.91 / CELLS)) * 0.3;
+		lows += FELLOW_WX_NOISE(ROT2 * puv * (3.7 / CELLS) + vec2(0.53, 0.71), wet_lod + log2(3.7 / CELLS)) * 0.1;
+		float fine = FELLOW_WX_NOISE(ROT1 * puv * (11.0 / CELLS) + vec2(0.13, 0.89), wet_lod + log2(11.0 / CELLS));
 		// And a broad one (cells of 20 m, turned): the noise's 70 m repeat is not seen from above.
-		float broad = textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), ROT2 * puv * (0.05 / CELLS) + vec2(0.47, 0.19), wet_lod + log2(0.05 / CELLS)).a;
+		float broad = FELLOW_WX_NOISE(ROT2 * puv * (0.05 / CELLS) + vec2(0.47, 0.19), wet_lod + log2(0.05 / CELLS));
 		float high = 1.0 - (0.6 * lows + 0.25 * broad + 0.15 * fine);
 		wet_here = mix(wetness, smoothstep(high - 0.08, high + 0.08, wetness * 1.4 - 0.2), patches);
 	}
@@ -58,9 +76,9 @@ void fellow_wet_surface(in SceneData p_scene, in FellowWeatherData w, float wetn
 	}
 	float puddle = flatness * exposed * puddle_wet * (1.0 - r_metallic) * smoothstep(0.25, 0.45, rough0);
 	if (puddle > 0.0 && puddle_amount > 0.0) {
-		float n = textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), wp.xz * (0.23 / CELLS), wet_lod + log2(0.23 / CELLS)).a * 0.6;
-		n += textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), ROT1 * wp.xz * (0.91 / CELLS) + vec2(0.31, 0.17), wet_lod + log2(0.91 / CELLS)).a * 0.3;
-		n += textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), ROT2 * wp.xz * (3.7 / CELLS) + vec2(0.53, 0.71), wet_lod + log2(3.7 / CELLS)).a * 0.1;
+		float n = FELLOW_WX_NOISE(wp.xz * (0.23 / CELLS), wet_lod + log2(0.23 / CELLS)) * 0.6;
+		n += FELLOW_WX_NOISE(ROT1 * wp.xz * (0.91 / CELLS) + vec2(0.31, 0.17), wet_lod + log2(0.91 / CELLS)) * 0.3;
+		n += FELLOW_WX_NOISE(ROT2 * wp.xz * (3.7 / CELLS) + vec2(0.53, 0.71), wet_lod + log2(3.7 / CELLS)) * 0.1;
 		puddle *= clamp((n - 1.0 + puddle_amount) * 6.0, 0.0, 1.0);
 	} else {
 		puddle = 0.0;
@@ -71,8 +89,8 @@ void fellow_wet_surface(in SceneData p_scene, in FellowWeatherData w, float wetn
 	if (w.params.z > 0.0) {
 		vec2 ruv = wp.xz * w.ripples.x;
 		float rlod = wet_lod + log2(w.ripples.x);
-		vec2 ra = textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), ruv, rlod).rg;
-		vec2 rb = textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), ruv * 0.77 + vec2(0.37, 0.61), rlod + log2(0.77)).rg;
+		vec2 ra = FELLOW_WX_RIPPLES(ruv, rlod);
+		vec2 rb = FELLOW_WX_RIPPLES(ruv * 0.77 + vec2(0.37, 0.61), rlod + log2(0.77));
 		slope = (ra + rb) * (w.ripples.y * w.params.z * exposed);
 	}
 	// Ice (decision 0136): frozen water does not ripple.
@@ -81,7 +99,7 @@ void fellow_wet_surface(in SceneData p_scene, in FellowWeatherData w, float wetn
 	vec3 nw = normalize(mat3(inv_view) * r_normal);
 	nw = normalize(mix(nw, normalize(vec3(-slope.x, 1.0, -slope.y)), puddle)); // standing water: flat, rippled
 	nw = normalize(nw + vec3(-slope.x, 0.0, -slope.y) * (0.35 * wet * flatness * (1.0 - puddle))); // a film
-	mat4 view = transpose(mat4(p_scene.view_matrix[0], p_scene.view_matrix[1], p_scene.view_matrix[2], vec4(0.0, 0.0, 0.0, 1.0)));
+	mat4 view = FELLOW_WX_VIEW(p_scene);
 	r_normal = normalize(mat3(view) * nw);
 	r_albedo *= mix(1.0, 0.8, puddle);
 	r_roughness = mix(r_roughness, 0.03, puddle);
@@ -101,9 +119,9 @@ void fellow_frost(in SceneData p_scene, in FellowWeatherData w, float frost, flo
 	const float CELLS = 16.0;
 	const mat2 ROT1 = mat2(0.8, 0.6, -0.6, 0.8);
 	vec2 puv = abs(gn.y) > 0.7 ? wp.xz : (abs(gn.x) > abs(gn.z) ? wp.zy : wp.xy);
-	float n = textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), puv * (5.0 / CELLS) + vec2(0.17, 0.59), wet_lod + log2(5.0 / CELLS)).a * 0.35;
-	n += textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), ROT1 * puv * (19.0 / CELLS) + vec2(0.83, 0.41), wet_lod + log2(19.0 / CELLS)).a * 0.65;
-	float fine = textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), ROT1 * puv * (47.0 / CELLS) + vec2(0.29, 0.71), wet_lod + log2(47.0 / CELLS)).a;
+	float n = FELLOW_WX_NOISE(puv * (5.0 / CELLS) + vec2(0.17, 0.59), wet_lod + log2(5.0 / CELLS)) * 0.35;
+	n += FELLOW_WX_NOISE(ROT1 * puv * (19.0 / CELLS) + vec2(0.83, 0.41), wet_lod + log2(19.0 / CELLS)) * 0.65;
+	float fine = FELLOW_WX_NOISE(ROT1 * puv * (47.0 / CELLS) + vec2(0.29, 0.71), wet_lod + log2(47.0 / CELLS));
 	float face = smoothstep(-0.2, 0.6, gn.y);
 	// It grows in fine grains (5 cm), sooner in places (20 cm), and stays a thin veil, thicker here and there (the
 	// finest noise): the surface shows through it.
@@ -127,8 +145,8 @@ void fellow_frost(in SceneData p_scene, in FellowWeatherData w, float frost, flo
 	float px = exp2(wet_lod) * (1.0 / 256.0); // metres per pixel
 	float k = f * smoothstep(0.01, 0.004, px) * step(0.93, float(h & 0xffffu) / 65535.0);
 	if (k > 0.0) {
-		mat4 inv_view = transpose(mat4(p_scene.inv_view_matrix[0], p_scene.inv_view_matrix[1], p_scene.inv_view_matrix[2], vec4(0.0, 0.0, 0.0, 1.0)));
-		mat4 view = transpose(mat4(p_scene.view_matrix[0], p_scene.view_matrix[1], p_scene.view_matrix[2], vec4(0.0, 0.0, 0.0, 1.0)));
+		mat4 inv_view = FELLOW_WX_INV_VIEW(p_scene);
+		mat4 view = FELLOW_WX_VIEW(p_scene);
 		vec3 nw = normalize(mat3(inv_view) * r_normal);
 		vec3 t = vec3(float((h >> 16u) & 0xffu), float((h >> 24u) & 0xffu), float(h & 0xffu)) / 127.5 - 1.0;
 		r_normal = normalize(mat3(view) * normalize(mix(nw, normalize(nw + t * 0.6), k)));
@@ -140,7 +158,7 @@ void fellow_frost(in SceneData p_scene, in FellowWeatherData w, float frost, flo
 // patchy while thin (the puddles' noise), and covers everything facing up once deep. Fresh snow: white with a little
 // blue, rough, its surface smooth (the snow fills the material's relief), glinting where a crystal faces the sun.
 void fellow_snow_cover(in SceneData p_scene, in FellowWeatherData w, float snow, float exposed, vec3 wp, vec3 gn, float wet_lod, inout vec3 r_albedo, inout float r_roughness, inout float r_metallic, inout vec3 r_normal) {
-	mat4 inv_view = transpose(mat4(p_scene.inv_view_matrix[0], p_scene.inv_view_matrix[1], p_scene.inv_view_matrix[2], vec4(0.0, 0.0, 0.0, 1.0)));
+	mat4 inv_view = FELLOW_WX_INV_VIEW(p_scene);
 	vec3 nw = normalize(mat3(inv_view) * r_normal);
 	float up = mix(gn.y, nw.y, 0.35);
 	if (up <= 0.5) {
@@ -154,9 +172,9 @@ void fellow_snow_cover(in SceneData p_scene, in FellowWeatherData w, float snow,
 	const float FINE = 2.3 / CELLS;
 	vec2 fuv = ROT1 * wp.xz * FINE + vec2(0.71, 0.29);
 	float flod = wet_lod + log2(FINE);
-	float nc = textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), wp.xz * (0.37 / CELLS) + vec2(0.11, 0.43), wet_lod + log2(0.37 / CELLS)).a;
-	float nf = textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), fuv, flod).a;
-	float nx = textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), ROT2 * wp.xz * (14.0 / CELLS) + vec2(0.37, 0.83), wet_lod + log2(14.0 / CELLS)).a;
+	float nc = FELLOW_WX_NOISE(wp.xz * (0.37 / CELLS) + vec2(0.11, 0.43), wet_lod + log2(0.37 / CELLS));
+	float nf = FELLOW_WX_NOISE(fuv, flod);
+	float nx = FELLOW_WX_NOISE(ROT2 * wp.xz * (14.0 / CELLS) + vec2(0.37, 0.83), wet_lod + log2(14.0 / CELLS));
 	float n = nc * 0.6 + nf * 0.28 + nx * 0.12;
 	// How deep the snow is here (0: none, 1: it covers): the cover, none on slopes steeper than 60 degrees, thinner
 	// where the noise is low.
@@ -172,11 +190,11 @@ void fellow_snow_cover(in SceneData p_scene, in FellowWeatherData w, float snow,
 	vec2 track_slope = vec2(0.0);
 	if (w.snow.w > 0.5 && all(lessThan(abs(wp.xz - w.tracks.xy), vec2(w.tracks.w)))) {
 		vec2 tuv = wp.xz * w.tracks.z;
-		vec2 tsize = vec2(textureSize(sampler2D(fellow_snow_tracks, SAMPLER_LINEAR_REPEAT), 0));
-		track = textureLod(sampler2D(fellow_snow_tracks, SAMPLER_LINEAR_REPEAT), tuv, 0.0).r;
+		vec2 tsize = FELLOW_WX_TRACKS_SIZE();
+		track = FELLOW_WX_TRACKS(tuv);
 		if (track != 0.0) {
-			float tx = textureLod(sampler2D(fellow_snow_tracks, SAMPLER_LINEAR_REPEAT), tuv + vec2(1.0 / tsize.x, 0.0), 0.0).r;
-			float tz = textureLod(sampler2D(fellow_snow_tracks, SAMPLER_LINEAR_REPEAT), tuv + vec2(0.0, 1.0 / tsize.y), 0.0).r;
+			float tx = FELLOW_WX_TRACKS(tuv + vec2(1.0 / tsize.x, 0.0));
+			float tz = FELLOW_WX_TRACKS(tuv + vec2(0.0, 1.0 / tsize.y));
 			track_slope = vec2(tx - track, tz - track) * (w.tracks.z * tsize.x); // per metre (one texel apart)
 			float sl = length(track_slope);
 			track_slope *= sl > 3.0 ? 3.0 / sl : 1.0;
@@ -187,16 +205,16 @@ void fellow_snow_cover(in SceneData p_scene, in FellowWeatherData w, float snow,
 	if (cover <= 0.0) {
 		return;
 	}
-	float packed = max(tdepth, 0.0);
+	float packed_snow = max(tdepth, 0.0); // (not `packed`: a reserved word in OpenGL's GLSL, milestone 391)
 	// Its surface: smooth (it fills the material's relief), with gentle undulations of a centimetre or two (the fine
 	// noise's slopes, 8 cm differences; flat where its mip levels blur it).
 	const float D = 0.08;
-	float nfx = textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), fuv + ROT1 * vec2(D, 0.0) * FINE, flod).a;
-	float nfz = textureLod(sampler2D(fellow_rain_ripples, SAMPLER_LINEAR_WITH_MIPMAPS_REPEAT), fuv + ROT1 * vec2(0.0, D) * FINE, flod).a;
+	float nfx = FELLOW_WX_NOISE(fuv + ROT1 * vec2(D, 0.0) * FINE, flod);
+	float nfz = FELLOW_WX_NOISE(fuv + ROT1 * vec2(0.0, D) * FINE, flod);
 	vec2 slope = vec2(nfx - nf, nfz - nf) * (0.015 / D);
 	// The tracks' walls: the snow's surface is -track, so its normal leans along +grad(track).
 	vec3 sn = normalize(normalize(mix(nw, gn, 0.8)) + vec3(track_slope.x - slope.x, 0.0, track_slope.y - slope.y));
-	float rough = mix(0.62, 0.45, packed);
+	float rough = mix(0.62, 0.45, packed_snow);
 	// Glints: a crystal in a cell of 8 mm, one cell in 20, turned at random; faded where a cell is under a pixel.
 	if (w.snow.y > 0.0) {
 		ivec3 cell = ivec3(floor(wp * 125.0));
@@ -208,16 +226,16 @@ void fellow_snow_cover(in SceneData p_scene, in FellowWeatherData w, float snow,
 		h ^= h >> 16u;
 		float r = float(h & 0xffffu) / 65535.0;
 		float px = exp2(wet_lod) * (1.0 / 256.0); // metres per pixel
-		float k = w.snow.y * cover * (1.0 - packed) * (1.0 - w.frost.w) * smoothstep(0.016, 0.006, px) * step(0.95, r);
+		float k = w.snow.y * cover * (1.0 - packed_snow) * (1.0 - w.frost.w) * smoothstep(0.016, 0.006, px) * step(0.95, r);
 		if (k > 0.0) {
 			vec3 t = vec3(float((h >> 16u) & 0xffu), float((h >> 24u) & 0xffu), float(h & 0xffu)) / 127.5 - 1.0;
 			sn = normalize(mix(sn, normalize(sn + t * 0.5), k));
 			rough = mix(rough, 0.12, k);
 		}
 	}
-	mat4 view = transpose(mat4(p_scene.view_matrix[0], p_scene.view_matrix[1], p_scene.view_matrix[2], vec4(0.0, 0.0, 0.0, 1.0)));
+	mat4 view = FELLOW_WX_VIEW(p_scene);
 	r_normal = normalize(mat3(view) * normalize(mix(nw, sn, cover)));
-	vec3 snow_albedo = vec3(0.86, 0.89, 0.93) * (1.0 - 0.3 * packed);
+	vec3 snow_albedo = vec3(0.86, 0.89, 0.93) * (1.0 - 0.3 * packed_snow);
 	if (w.frost.w > 0.0) {
 		// Slush (decision 0140): melting snow soaks with its water — greyer (wet snow's albedo is lower), glossier, no
 		// glints, its thin parts first (where the cover is partial, the water shows).
@@ -230,6 +248,7 @@ void fellow_snow_cover(in SceneData p_scene, in FellowWeatherData w, float snow,
 	r_metallic = mix(r_metallic, 0.0, cover);
 }
 
+#ifndef FELLOW_WX_NO_WEATHERING
 // FellowEngine weathering (decision 0332): years of weather on the opaque surfaces of the instances in a
 // FellowWeathering3D's layers, from the scene's shape seen from above in horizontal layers (binding 55: each layer's
 // highest surface, so that a sill is seen under the cornice above it):
@@ -303,7 +322,7 @@ float fellow_wx_ground(in FellowWeatherData w, int p_layer, int p_reach, vec2 p_
 
 void fellow_weathering_apply(in SceneData p_scene, inout vec3 r_albedo, float p_metallic, vec3 p_vertex, vec3 p_geometric_normal) {
 	FellowWeatherData w = fellow_weather.data;
-	mat4 inv_view = transpose(mat4(p_scene.inv_view_matrix[0], p_scene.inv_view_matrix[1], p_scene.inv_view_matrix[2], vec4(0.0, 0.0, 0.0, 1.0)));
+	mat4 inv_view = FELLOW_WX_INV_VIEW(p_scene);
 	vec3 wp = (inv_view * vec4(p_vertex, 1.0)).xyz;
 	vec3 gn = normalize(mat3(inv_view) * p_geometric_normal);
 	// The pixel's footprint (m): the patterns finer than it fade to their means (here, where every pixel of the quad
@@ -437,6 +456,8 @@ void fellow_weathering_apply(in SceneData p_scene, inout vec3 r_albedo, float p_
 	r_albedo = mix(r_albedo, alb, w.weathering.x * (1.0 - 0.7 * clamp(p_metallic, 0.0, 1.0)));
 }
 
+#endif // !FELLOW_WX_NO_WEATHERING
+
 // FellowEngine weather (decision 0124): a material wetted after its own code and its decals, where the rain reaches it;
 // covered with snow where the snow falls (decision 0128).
 void fellow_wetness_apply(in SceneData p_scene, inout vec3 r_albedo, inout float r_roughness, inout float r_metallic, inout vec3 r_normal, vec3 p_vertex, vec3 p_geometric_normal) {
@@ -447,11 +468,11 @@ void fellow_wetness_apply(in SceneData p_scene, inout vec3 r_albedo, inout float
 	if (wetness <= 0.0 && snow <= 0.0 && frost <= 0.0) {
 		return;
 	}
-	mat4 inv_view = transpose(mat4(p_scene.inv_view_matrix[0], p_scene.inv_view_matrix[1], p_scene.inv_view_matrix[2], vec4(0.0, 0.0, 0.0, 1.0)));
+	mat4 inv_view = FELLOW_WX_INV_VIEW(p_scene);
 	vec3 wp = (inv_view * vec4(p_vertex, 1.0)).xyz;
 	vec3 gn = normalize(mat3(inv_view) * p_geometric_normal);
 	// The mip level of the ripple texture (256²) at one texel per metre, from the position's derivatives while every
-	// pixel of the quad is here (the early returns below are not uniform); each lookup adds log2 of its texels per
+	// pixel of the quad is here (the early returns below may part the quad); each lookup adds log2 of its texels per
 	// metre. Explicit levels: lookups with explicit gradients run at a fraction of the rate (RTX: 0.05 ms of the
 	// pre-pass for five of them).
 	float wet_lod = log2(max(max(length(dFdx(wp.xz)), length(dFdy(wp.xz))), 1e-6) * 256.0);
@@ -466,15 +487,15 @@ void fellow_wetness_apply(in SceneData p_scene, inout vec3 r_albedo, inout float
 		vec3 sp = wp + vec3(gn.x, 0.0, gn.z) * (w.occlusion2.w + 0.1);
 		vec2 uv = (sp.xz - w.occlusion.xy) * w.occlusion.zw + 0.5;
 		if (all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))) {
-			float h = textureLod(sampler2D(fellow_rain_occlusion, SAMPLER_LINEAR_CLAMP), uv, 0.0).r;
+			float h = FELLOW_WX_OCCLUSION(uv);
 			float top = w.occlusion2.x + (h * 2.0 - 1.0) * w.occlusion2.y;
 			exposed = smoothstep(top - w.occlusion2.w * 2.0, top - w.occlusion2.w, wp.y);
 			if (snow > 0.0) {
 				vec2 r = 0.35 * w.occlusion.zw;
-				h = min(h, textureLod(sampler2D(fellow_rain_occlusion, SAMPLER_LINEAR_CLAMP), uv + vec2(r.x, 0.0), 0.0).r);
-				h = min(h, textureLod(sampler2D(fellow_rain_occlusion, SAMPLER_LINEAR_CLAMP), uv - vec2(r.x, 0.0), 0.0).r);
-				h = min(h, textureLod(sampler2D(fellow_rain_occlusion, SAMPLER_LINEAR_CLAMP), uv + vec2(0.0, r.y), 0.0).r);
-				h = min(h, textureLod(sampler2D(fellow_rain_occlusion, SAMPLER_LINEAR_CLAMP), uv - vec2(0.0, r.y), 0.0).r);
+				h = min(h, FELLOW_WX_OCCLUSION(uv + vec2(r.x, 0.0)));
+				h = min(h, FELLOW_WX_OCCLUSION(uv - vec2(r.x, 0.0)));
+				h = min(h, FELLOW_WX_OCCLUSION(uv + vec2(0.0, r.y)));
+				h = min(h, FELLOW_WX_OCCLUSION(uv - vec2(0.0, r.y)));
 				top = w.occlusion2.x + (h * 2.0 - 1.0) * w.occlusion2.y;
 				exposed_snow = smoothstep(top - w.occlusion2.w * 2.0, top - w.occlusion2.w, wp.y);
 			}
@@ -492,7 +513,7 @@ void fellow_wetness_apply(in SceneData p_scene, inout vec3 r_albedo, inout float
 		vec2 uv = (sp.xz - w.occlusion.xy) * w.occlusion.zw + 0.5;
 		float exposed_slant = 1.0;
 		if (all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))) {
-			float h = textureLod(sampler2D(fellow_rain_occlusion, SAMPLER_LINEAR_CLAMP), uv, 0.0).r;
+			float h = FELLOW_WX_OCCLUSION(uv);
 			float top = w.occlusion2.x + (h * 2.0 - 1.0) * w.occlusion2.y;
 			exposed_slant = smoothstep(top - w.occlusion2.w * 2.0, top - w.occlusion2.w, wp.y + d / max(s, 1e-4));
 		}

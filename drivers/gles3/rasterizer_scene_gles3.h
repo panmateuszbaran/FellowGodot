@@ -494,6 +494,10 @@ private:
 		GLuint fellow_wind_buffer = 0;
 		uint64_t fellow_wind_version = UINT64_MAX;
 		bool fellow_wind_trampled = false; // (the block last written with plants lying down: milestone 368)
+		// Milestone 391 (decision 0548): the weather on surfaces this frame (the opaque colour passes' specialization), and
+		// the nearest sampler its heightfield is read through.
+		bool fellow_wet = false;
+		GLuint fellow_occlusion_sampler = 0;
 
 		int prev_data_state = 0; // 0 = Motion vectors not used, 1 = use data (first frame only), 2 = use previous data
 

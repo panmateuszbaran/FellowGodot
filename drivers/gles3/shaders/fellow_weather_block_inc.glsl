@@ -1,0 +1,30 @@
+// FellowEngine weather (milestones 365 and 391): the Compatibility renderer's FellowWeatherBlock, read by the wind's
+// plants in the vertex stage (decision 0522) and by the weather on surfaces in the fragment stage (decision 0548): the
+// same declaration in both (servers/rendering/fellow_compatibility_wind.h's Block). FellowWeatherData holds the members
+// the RenderingDevice renderers' shared code reads from theirs (renderer_rd/shaders/fellow_weather_data_inc.glsl).
+struct FellowWeatherData {
+	vec4 wind;
+	vec4 wind2;
+	vec4 wind_prev;
+	vec4 wind2_prev;
+	vec4 wind_time;
+	vec4 params; // wetness, puddles, rain (0: no ripples here), time
+	vec4 occlusion; // origin x, origin z, 1 / width x, 1 / width z
+	vec4 occlusion2; // origin y, half height, enabled, bias
+	vec4 ripples;
+	vec4 snow; // cover, sparkle, depth (m), tracks (none here)
+	vec4 tracks;
+	vec4 frost; // ice, hoarfrost, drying patches, slush
+	vec4 slant; // the drops' drift per metre of fall (x, z), how slanted the shelter is
+};
+
+/* clang-format off */
+layout(std140) uniform FellowWeatherBlock { // ubo:15
+	FellowWeatherData data;
+	vec4 pushers_info;
+	vec4 pushers_bounds;
+	vec4 pushers_bounds_prev;
+	vec4 trample;
+	vec4 pushers[48];
+} fellow_weather;
+/* clang-format on */
