@@ -31,7 +31,7 @@ The warnings about tracks on Compatibility are gone. Without float colour target
   snow to white under the sky's light, which would have hidden the tracks' shading.
 * With 16 texture units it is drawn as with the driver's units.
 * The whole suite: SUITE_LINE
-* The cost is not measured (no GPU). The pass covers the whole 1024 x 1024 window each frame a tracker walks, where
+* The cost is not measured (no GPU). The pass covers the whole window, 2048 x 2048 by default, each frame a tracker walks, where
   the kernel covers the stamps' bounds.
 
 ## Next

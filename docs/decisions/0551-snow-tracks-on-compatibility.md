@@ -53,7 +53,7 @@ track effect is its picture less the same scene with `tracks` off, on llvmpipe a
 * With 16 texture units `snow_tracks` is drawn as with the driver's units.
 * **The whole suite:** SUITE_LINE
 
-**The cost is not measured** (no GPU). A pass touches every texel of the window (1024 x 1024 by default) and tests it
+**The cost is not measured** (no GPU). A pass touches every texel of the window (2048 x 2048 by default: 4 million texels) and tests it
 against each stamp, where the kernel touches the stamps' bounds alone. It runs each frame a tracker walks.
 
 ## Decision
