@@ -202,7 +202,7 @@ FellowEngine's work is in the Forward+ renderer. The Mobile and Compatibility re
 the Mobile renderer gives stock's images in stock's labs and runs FellowEngine's nodes; with Compatibility the nodes
 that need a RenderingDevice step aside with a warning. The wind's plants — pushed aside and trampled — move on all
 three (milestones 364-368). Mobile wets, frosts, snows on and weathers its surfaces as Forward+ does (milestone 373),
-and draws its smoke and fire (375, without their shadow on the scene), rainbows (376), sky atmosphere, clouds and their
+and draws its smoke and fire (375; their shadow on the scene, 381), rainbows (376), sky atmosphere, clouds and their
 shadows (378), its bloom, light shafts, lens flare, local exposure, white balance and lens effects (379), and with
 `post/exposure/mobile` the auto exposure stock Godot leaves to Forward+ (380). Other GPUs are checked by simulating
 them (`FELLOW_VULKAN_PROFILE`: Android's baselines, Intel, AMD, older NVIDIA, Apple M1), the Windows and Linux arm64

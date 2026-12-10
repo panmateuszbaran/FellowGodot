@@ -85,7 +85,7 @@
 			Decision 0422: how far the blades lean out of their tuft (their tips' offset as a share of their height, each blade a random part of it).
 		</member>
 		<member name="strand_range" type="float" setter="set_strand_range" getter="get_strand_range" default="0.0">
-			Decision 0422: within this distance of the camera each instance is drawn as a tuft of grass blades by FellowEngine's strand rasterizer instead of the mesh: lines of their true width whose coverage builds up in each pixel, lit as hair strands are (every light, its shadows, the sky, the fog), swaying in the scene's [FellowWind3D], with motion vectors. Over the last fifth of it (at most 4 m) the blades thin out and the meshes come in, dithered; within it the meshes only cast the shadows (with [member cast_shadows]). 0: off. Forward+ only (the meshes elsewhere). Up to [member impostor_distance] when there is an impostor.
+			Decision 0422: within this distance of the camera each instance is drawn as a tuft of grass blades by FellowEngine's strand rasterizer instead of the mesh: lines of their true width whose coverage builds up in each pixel, lit as hair strands are (every light, its shadows, the sky, the fog), swaying in the scene's [FellowWind3D], with motion vectors. Over the last fifth of it (at most 4 m) the blades thin out and the meshes come in, dithered; within it the meshes only cast the shadows (with [member cast_shadows]). 0: off. Forward+ and, from milestone 382, Mobile (the meshes on Compatibility). Up to [member impostor_distance] when there is an impostor.
 		</member>
 		<member name="strand_root_color" type="Color" setter="set_strand_root_color" getter="get_strand_root_color" default="Color(0.06, 0.13, 0.035, 1)">
 			Decision 0422: the blades' colour at their roots.

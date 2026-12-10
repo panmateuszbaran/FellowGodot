@@ -105,6 +105,7 @@ FellowStrands::FellowStrands() {
 	{
 		Vector<String> depth_modes;
 		depth_modes.push_back("\n");
+		depth_modes.push_back("\n#define MODE_COLOR\n"); // milestone 382: the composite into a colour attachment (Mobile)
 		depth_shader.initialize(depth_modes);
 		depth_version = depth_shader.version_create();
 		RD::PipelineDepthStencilState dss;
@@ -472,7 +473,7 @@ bool FellowStrands::begin_frame(const FrameParams &p_frame) {
 	return true;
 }
 
-void FellowStrands::render(RID p_color, RID p_depth) {
+void FellowStrands::render(RID p_color, RID p_depth, RID p_color_framebuffer, float p_luminance_multiplier) {
 	if (!frame_active) {
 		return;
 	}
@@ -697,7 +698,32 @@ void FellowStrands::render(RID p_color, RID p_depth) {
 	}
 	segments_drawn = drawn;
 	RENDER_TIMESTAMP("FellowEngine Strands Composite");
-	{
+	if (p_color_framebuffer.is_valid()) {
+		// Milestone 382 (decision 0539): drawn into the colour attachment (the Mobile renderer), the light divided by its
+		// luminance multiplier; no motion vectors (that renderer has none).
+		RID color_sh = depth_shader.version_get_shader(depth_version, 1);
+		if (color_sh.is_valid()) {
+			struct {
+				int32_t rect[4];
+				float projection[4];
+				float min_optical_depth;
+				float inv_luminance_multiplier;
+				float pad[2];
+			} pc = {};
+			pc.rect[0] = frame_rect.position.x;
+			pc.rect[1] = frame_rect.position.y;
+			pc.rect[2] = frame_rect.size.x;
+			pc.rect[3] = frame_rect.size.y;
+			pc.inv_luminance_multiplier = 1.0f / MAX(p_luminance_multiplier, 1e-4f);
+			RD::Uniform u_accum(RD::UNIFORM_TYPE_STORAGE_BUFFER, 0, accum);
+			RD::DrawListID dl = rd->draw_list_begin(p_color_framebuffer, RD::DRAW_DEFAULT_ALL, Vector<Color>(), 1.0f, 0, Rect2(frame_rect));
+			rd->draw_list_bind_render_pipeline(dl, color_blend.get_pipeline(color_sh, p_color_framebuffer, FellowRasterBlend::BLEND_OVER));
+			rd->draw_list_bind_uniform_set(dl, UniformSetCacheRD::get_singleton()->get_cache(color_sh, 0, u_accum), 0);
+			rd->draw_list_set_push_constant(dl, &pc, sizeof(pc));
+			rd->draw_list_draw(dl, false, 1, 3);
+			rd->draw_list_end();
+		}
+	} else {
 		RD::ComputeListID list = rd->compute_list_begin();
 		rd->compute_list_bind_compute_pipeline(list, pipelines[MODE_COMPOSITE]);
 		rd->compute_list_bind_uniform_set(list, frame_set(MODE_COMPOSITE), 0);

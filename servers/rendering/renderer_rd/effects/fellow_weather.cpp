@@ -360,6 +360,23 @@ RID FellowWeather::get_uniform_buffer() {
 				bounds[3] = MAX(bounds[3], cz + reach);
 			}
 		}
+		// Milestone 381 (decision 0538): the smoke's sun map.
+		if (is_gas_shadowing()) {
+			const GasShadowState &g = gas_shadow;
+			const Vector3 axes[2] = { g.axis_u, g.axis_v };
+			for (int a = 0; a < 2; a++) {
+				const Vector3 k = axes[a] / MAX(axes[a].length_squared(), 1e-6f);
+				u.gas_shadow[a][0] = k.x;
+				u.gas_shadow[a][1] = k.y;
+				u.gas_shadow[a][2] = k.z;
+				u.gas_shadow[a][3] = -g.origin.dot(k);
+			}
+			u.gas_shadow[2][0] = g.direction.x;
+			u.gas_shadow[2][1] = g.direction.y;
+			u.gas_shadow[2][2] = g.direction.z;
+			u.gas_shadow[2][3] = -g.origin.dot(g.direction);
+			u.gas_shadow[3][0] = 1.0f;
+		}
 		// Decision 0520: the trampled plants (the clock read every frame while some lie down).
 		if (trampled) {
 			u.trample[0] = 1.0f;
@@ -381,6 +398,15 @@ void FellowWeather::set_cloud_shadow(const CloudShadowState &p_shadow) {
 		ubo_dirty = true;
 	}
 	cloud_shadow = p_shadow;
+}
+
+void FellowWeather::set_gas_shadow(const GasShadowState &p_shadow) {
+	const GasShadowState &g = gas_shadow;
+	if (g.active != p_shadow.active || g.texture != p_shadow.texture || g.origin != p_shadow.origin || g.axis_u != p_shadow.axis_u ||
+			g.axis_v != p_shadow.axis_v || g.direction != p_shadow.direction) {
+		ubo_dirty = true;
+	}
+	gas_shadow = p_shadow;
 }
 
 FellowWeather::FellowWeather() {

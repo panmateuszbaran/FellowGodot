@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 381 — the smoke's shadow on Mobile (2026-12-10)
+
+- Decision 0538: a gas volume's smoke shades the sun on the Mobile renderer's surfaces, as on Forward+. Forward+ marches
+  its depth pre-pass towards the sun; Mobile has none, so `FellowGas::process_sun_map()` draws the shadow-casting
+  volumes seen from the sun into a 256 × 256 map (the optical depth halfway down and at the end of the stretch they
+  cover, and where it starts and ends), and Mobile's scene shader multiplies the first directional light by it under
+  the clouds' shadow's specialization bit. Mobile's gas frame now begins before the opaque pass. The fire scene on
+  lavapipe against Forward+'s golden: 428 → 0 pixels more than 16 levels off. `mobile/fire` re-blessed; Forward+
+  exact.
+
 ## Milestone 380 — auto exposure on Mobile (2026-12-10)
 
 - Decision 0537: `post/exposure/mobile` (off) makes the Mobile renderer apply the camera attributes' auto exposure, which

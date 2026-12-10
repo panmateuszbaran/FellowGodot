@@ -134,6 +134,7 @@ FellowGas::FellowGas() {
 	render_modes.push_back("\n#define MODE_TRACE\n");
 	render_modes.push_back("\n#define MODE_TRACE\n#define FELLOW_RADIANCE_ARRAY\n");
 	render_modes.push_back("\n#define MODE_COMPOSITE\n");
+	render_modes.push_back("\n#define MODE_SUN_MAP\n"); // milestone 381
 	const uint32_t max_directional = RendererRD::LightStorage::get_singleton() ? RendererRD::LightStorage::get_singleton()->get_max_directional_lights() : 8;
 	render_shader.initialize(render_modes, "\n#define MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS " + itos(max_directional) + "\n");
 	render_version = render_shader.version_create();
@@ -206,7 +207,7 @@ FellowGas::~FellowGas() {
 	if (burn_ready) {
 		burn_shader.version_free(burn_version);
 	}
-	RID rids[] = { render_ubo, seen_buffer, dummy_3d, linear_sampler, linear_mip_sampler, nearest_sampler };
+	RID rids[] = { render_ubo, seen_buffer, dummy_3d, sun_map_texture, linear_sampler, linear_mip_sampler, nearest_sampler };
 	for (RID r : rids) {
 		if (r.is_valid()) {
 			RD::get_singleton()->free_rid(r);
@@ -1269,6 +1270,86 @@ bool FellowGas::frame_has_shadows() const {
 		}
 	}
 	return false;
+}
+
+bool FellowGas::process_sun_map(SunMap &r_map) {
+	if (!frame_has_shadows()) {
+		return false;
+	}
+	// The plane: facing the sun, above every volume casting shadows; its axes across the light's way.
+	const Vector3 cam = frame.camera_position;
+	const Vector3 w = -frame.sun_direction.normalized();
+	const Vector3 up = Math::abs(w.y) < 0.99f ? Vector3(0, 1, 0) : Vector3(1, 0, 0);
+	const Vector3 u = up.cross(w).normalized();
+	const Vector3 v = w.cross(u);
+	Vector3 lo(1e30, 1e30, 1e30);
+	Vector3 hi(-1e30, -1e30, -1e30);
+	for (uint32_t id : frame_volumes) {
+		const Volume &vol = volumes[id];
+		if (!vol.render.casts_shadows) {
+			continue;
+		}
+		const Vector3 n = Vector3(vol.res);
+		for (int c = 0; c < 8; c++) {
+			const Vector3 g((c & 1) ? n.x : 0.0f, (c & 2) ? n.y : 0.0f, (c & 4) ? n.z : 0.0f);
+			const Vector3 p = vol.render.grid_to_world.xform(g) - cam;
+			const Vector3 q(p.dot(u), p.dot(v), p.dot(w));
+			lo = lo.min(q);
+			hi = hi.max(q);
+		}
+	}
+	if (lo.x > hi.x) {
+		return false;
+	}
+	// A texel's margin round the volumes, so that the shadow's edge fades inside the map.
+	const float margin = MAX(hi.x - lo.x, hi.y - lo.y) / float(SUN_MAP_SIZE - 2);
+	lo -= Vector3(margin, margin, 0.0f);
+	hi += Vector3(margin, margin, 0.0f);
+	const Vector3 origin_rel = u * lo.x + v * lo.y + w * lo.z;
+	const Vector3 axis_u = u * (hi.x - lo.x);
+	const Vector3 axis_v = v * (hi.y - lo.y);
+
+	if (sun_map_texture.is_null()) {
+		RD::TextureFormat tf;
+		tf.format = RD::DATA_FORMAT_R16G16B16A16_SFLOAT;
+		tf.width = SUN_MAP_SIZE;
+		tf.height = SUN_MAP_SIZE;
+		tf.usage_bits = RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT;
+		sun_map_texture = RD::get_singleton()->texture_create(tf, RD::TextureView());
+	}
+	RENDER_TIMESTAMP("FellowEngine Gas Sun Map");
+	RD::get_singleton()->draw_command_begin_label("FellowEngine Gas Sun Map");
+	RID shader = render_shader.version_get_shader(render_version, RENDER_SUN_MAP);
+	Vector<RID> lights;
+	for (int i = 0; i < MAX_RENDERED; i++) {
+		lights.push_back(linear_sampler);
+		lights.push_back(i < int(frame_volumes.size()) ? volumes[frame_volumes[i]].light : dummy_3d);
+	}
+	LocalVector<RD::Uniform> uniforms;
+	uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, render_ubo));
+	uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 1, lights));
+	uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 2, sun_map_texture));
+	RID set = UniformSetCacheRD::get_singleton()->get_cache_vec(shader, 0, uniforms);
+	// (camera-relative, as the volumes in the render UBO)
+	float push[16] = {
+		origin_rel.x, origin_rel.y, origin_rel.z, float(SUN_MAP_SIZE),
+		axis_u.x, axis_u.y, axis_u.z, 0.0f,
+		axis_v.x, axis_v.y, axis_v.z, 0.0f,
+		w.x, w.y, w.z, hi.z - lo.z
+	};
+	RD::ComputeListID list = RD::get_singleton()->compute_list_begin();
+	RD::get_singleton()->compute_list_bind_compute_pipeline(list, render_pipelines[RENDER_SUN_MAP]);
+	RD::get_singleton()->compute_list_bind_uniform_set(list, set, 0);
+	RD::get_singleton()->compute_list_set_push_constant(list, push, sizeof(push));
+	RD::get_singleton()->compute_list_dispatch_threads(list, SUN_MAP_SIZE, SUN_MAP_SIZE, 1);
+	RD::get_singleton()->compute_list_end();
+	RD::get_singleton()->draw_command_end_label();
+	r_map.texture = sun_map_texture;
+	r_map.origin = origin_rel + cam;
+	r_map.axis_u = axis_u;
+	r_map.axis_v = axis_v;
+	r_map.direction = w;
+	return true;
 }
 
 void FellowGas::apply_shadow(RID p_mask, bool p_multiply, RID p_depth) {

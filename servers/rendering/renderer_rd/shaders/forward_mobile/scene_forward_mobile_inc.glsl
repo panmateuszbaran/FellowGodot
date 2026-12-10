@@ -453,6 +453,9 @@ layout(set = 1, binding = 26, std140) uniform FellowWeatherBlock {
 	vec4 pushers_bounds_prev;
 	vec4 trample;
 	vec4 pushers[48];
+	// Milestone 381 (decision 0538): the smoke's sun map (binding 34): uv = dot(p, [0].xyz) + [0].w, dot(p, [1].xyz) +
+	// [1].w; the distance down the light's way dot(p, [2].xyz) + [2].w; [3].x 1 while on.
+	vec4 gas_shadow[4];
 }
 fellow_weather;
 layout(set = 1, binding = 27) uniform texture2D fellow_wind_gusts;
@@ -466,6 +469,9 @@ layout(set = 1, binding = 32) uniform texture2DArray fellow_weathering_layers;
 // FellowEngine cloud shadows (milestone 379): the sun's transmittance through the cloud layer over the ground (Forward+'s
 // binding 54; white while there is none).
 layout(set = 1, binding = 33) uniform texture2D fellow_cloud_shadow;
+// FellowEngine gas volumes' shadow (milestone 381): the smoke seen from the sun (FellowGas's sun map: the optical depth at
+// the middle and end of the volumes' stretch down the light's way, its start and end; white while there is none).
+layout(set = 1, binding = 34) uniform texture2D fellow_gas_shadow;
 
 /* Set 2 Skeleton & Instancing (can change per item) */
 

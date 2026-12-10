@@ -119,8 +119,11 @@ the node places at the fire lights the scene. Without such a node nothing of it 
 **The Mobile renderer** (milestone 375, decision 0532) draws the volumes too: the same trace (a compute pass), its
 composite drawn into the colour attachment (Mobile's colour buffer is not a storage image) after the opaque pass and the
 sky, before the transparent pass — a frame with volumes ends the opaque pass there instead of merging the transparent
-pass into it. Not on Mobile: the smoke's shadow on the scene (Forward+ puts it in the depth pre-pass's shadow mask;
-Mobile has none). Compatibility neither simulates nor draws gas (a configuration warning).
+pass into it. The smoke's shadow on the scene (milestone 381, decision 0538): Forward+ puts it in the depth pre-pass's
+shadow mask, which Mobile does not have; Mobile draws the volumes seen from the sun into a map (256 x 256: the smoke's
+optical depth halfway down and at the end of the stretch the volumes cover, and where it starts and ends) before its
+opaque pass, and its scene shader multiplies the first directional light by it. Compatibility neither simulates nor
+draws gas (a configuration warning).
 
 | property (node) | what it does |
 |---|---|
@@ -1183,8 +1186,10 @@ decision 0419: one tap of their shadow maps) and the environment's ambient light
 on, milestone 284, decision 0424), fogged as the scene shader
 fogs a surface (milestone 281, decision 0421: the environment's fog and the volumetric fog); motion vectors written
 about the strands, and their depth where they cover half a pixel or more (milestone 280, decision 0420: the gas
-volumes, the transparent pass, TAA and the depth of field see the hair); the ribbons then only cast the shadows. Forward+ only,
-without the viewport's 3D MSAA or XR (otherwise the ribbons, with a configuration warning). `get_stats()` adds
+volumes, the transparent pass, TAA and the depth of field see the hair); the ribbons then only cast the shadows. Forward+ and,
+from milestone 382 (decision 0539), Mobile — there the composite is drawn into the colour attachment, without SDFGI's
+probes, the volumetric fog, motion vectors or the virtual shadow map, which that renderer does not have — without the
+viewport's 3D MSAA or XR (otherwise the ribbons, with a configuration warning). `get_stats()` adds
 `strands_drawn`. `hair_check.gd --render_mode=strands`, the regression scene `hair_strands`. Milestone 286 (decision
 0426): `hold_distance` (m, 0: off) — each guide's points from the root on, while their styled shape lies within it of
 the scalp's sphere, move with the head (hair tied, pinned or lying on it); the next three blend into the simulation.

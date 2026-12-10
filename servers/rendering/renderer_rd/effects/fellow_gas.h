@@ -348,6 +348,7 @@ private:
 		RENDER_TRACE,
 		RENDER_TRACE_ARRAY, // the sky's radiance in an octahedral map array
 		RENDER_COMPOSITE,
+		RENDER_SUN_MAP, // milestone 381: the volumes' shadow seen from the sun (the Mobile renderer)
 		RENDER_MAX,
 	};
 
@@ -468,6 +469,7 @@ private:
 	RID _composite_pipeline(RID p_framebuffer);
 	RID render_ubo;
 	RID dummy_3d;
+	RID sun_map_texture; // milestone 381: RGBA16F, SUN_MAP_SIZE square, made at its first use
 	RID linear_sampler; // clamped in u, v and w
 	RID linear_mip_sampler;
 	RID nearest_sampler;
@@ -580,6 +582,20 @@ public:
 	bool begin_frame(const FrameParams &p_frame);
 	bool frame_has_shadows() const;
 	void apply_shadow(RID p_mask, bool p_multiply, RID p_depth);
+	// Milestone 381 (decision 0538), for a renderer without a depth pre-pass (Mobile): the frame's volumes that cast
+	// shadows seen from the sun, on a plane facing it above them. Each texel of the map holds, along the light's way down
+	// through the volumes, the optical depth (times each volume's scene shadow factor) at the middle and at the end of
+	// the stretch they cover, and that stretch's start and end (m from the plane). The scene's shader finds a point's
+	// texel from its position (uv = dot(p, axis) / |axis|^2 from the origin; t along direction), and interpolates.
+	static constexpr int SUN_MAP_SIZE = 256;
+	struct SunMap {
+		RID texture;
+		Vector3 origin; // world: the map's corner on the plane
+		Vector3 axis_u; // world: the map's sides (their length the extent, m)
+		Vector3 axis_v;
+		Vector3 direction; // the light's direction (down from the sun), unit
+	};
+	bool process_sun_map(SunMap &r_map);
 	// p_trace (RGBA16F) and p_trace_depth (R32F): the viewport's half-resolution targets (trace_size()).
 	// The frame's volumes traced and composited over p_color (a storage image: Forward+). With p_color_framebuffer (a
 	// framebuffer of p_color alone: the Mobile renderer, milestone 375) the composite is drawn into it, the light divided
