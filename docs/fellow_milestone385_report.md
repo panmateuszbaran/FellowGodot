@@ -30,7 +30,8 @@ The scene: 0.3 m boxes standing for grass, blades within 12 m, the boxes on to 3
   * A new scene, `blades`, for Forward+ and Mobile; each draws the same picture on a second run.
   * Mobile against Forward+: 2.07 levels. That is mostly the bare ground, which stock's two renderers shade
     differently.
-  * The whole suite passes: 95 scenes, 93 identical, the two `gi_cover` pictures 1 level off in 0.08 % and 0.7 % of their pixels, within their known tolerance; 24 minutes.
+  * The whole suite passes: 95 scenes, 93 identical, the two `gi_cover` pictures 1 level off in 0.08 % and 0.7 % of
+    their pixels, within their known tolerance; 24 minutes.
 * **The warning** is given on Compatibility and not on Mobile (`fellow_agent.py check`).
 
 ## Next

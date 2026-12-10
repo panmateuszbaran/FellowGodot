@@ -60,7 +60,8 @@ the missing normal buffer, gave 1.214 levels and 3 143 px.
   * A new scene, `impostors`: the foliage kind on a sunlit terrain, in the base and Mobile groups. Mobile is 0.941
     levels and 378 px from Forward+, all in the band.
   * `geometry` (an HLOD town and a MultiMesh of 4 000) is now in the Mobile group too.
-  * The whole suite passes: 93 scenes, 92 identical, `sdfgi_gather/gi_cover` 1 level off in 0.1 % of its pixels, within its known tolerance; 23 minutes.
+  * The whole suite passes: 93 scenes, 92 identical, `sdfgi_gather/gi_cover` 1 level off in 0.1 % of its pixels, within
+    its known tolerance; 23 minutes.
 * **The cost is not measured.** That needs a GPU, which is not used by the owner's decision.
   * A drawn MultiMesh with a range runs every instance's vertices, with a few operations more per vertex.
   * Other MultiMeshes pay one read and a branch per vertex; other meshes pay nothing.

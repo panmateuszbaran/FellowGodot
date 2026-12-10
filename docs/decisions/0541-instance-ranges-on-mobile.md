@@ -107,7 +107,8 @@ the HLOD's configuration warning is gone on Mobile (1 → 0) and stays on Compat
   Forward+: 0.941 levels, 378 pixels (the band).
 * `geometry` is now in the Mobile group: 0.856 levels and 1 pixel from Forward+. This is the same picture Mobile drew
   when its proxies' instances were all drawn (milestone 382): the proxies are the meshes they replace.
-* The whole suite: 93 scenes, 92 identical, `sdfgi_gather/gi_cover` 1 level off in 0.1 % of its pixels, within its known tolerance; 23 minutes.
+* The whole suite: 93 scenes, 92 identical, `sdfgi_gather/gi_cover` 1 level off in 0.1 % of its pixels, within its known
+  tolerance; 23 minutes.
 
 **The cost is not measured.** Measuring it needs a GPU, which is not used by the owner's decision.
 * For a drawn MultiMesh with a range, every instance's vertices run. The shader adds two reads (the same for the whole

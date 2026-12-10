@@ -56,7 +56,8 @@ range. Each renderer's build after 60 frames:
 
 (The "before" row is what the code did: the same choices as Forward+'s, with nothing to apply the ranges.)
 
-* **Forward+'s images are exact.** The whole suite passes (90 scenes, 89 identical, `base/gi_cover` 1 level off in 0.08 % of its pixels, within its known tolerance; 21 minutes).
+* **Forward+'s images are exact.** The whole suite passes (90 scenes, 89 identical, `base/gi_cover` 1 level off in 0.08
+  % of its pixels, within its known tolerance; 21 minutes).
 * **The foliage's range.** The cell's visibility range was not measured in pictures: the terrain check builds its
   cells on worker threads, so two runs of one build differ (Forward+ against itself: 17 levels mean in its low view,
   where one run had drawn no foliage yet). The rule follows from the cells' size and Godot's documented measure.

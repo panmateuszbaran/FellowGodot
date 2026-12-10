@@ -46,7 +46,8 @@ On Mobile the boxes near the camera are gone and the blades stand in their place
 * Mobile against Forward+: 2.07 levels, 284 pixels. Most of it is the bare ground's shading (rings of 1-3 levels),
   which stock's two renderers draw differently.
 * `fellow_agent.py check`: the warning is given on Compatibility and not on Mobile.
-* The whole suite: 95 scenes, 93 identical, the two `gi_cover` pictures 1 level off in 0.08 % and 0.7 % of their pixels, within their known tolerance; 24 minutes.
+* The whole suite: 95 scenes, 93 identical, the two `gi_cover` pictures 1 level off in 0.08 % and 0.7 % of their pixels,
+  within their known tolerance; 24 minutes.
 
 ## Decision
 

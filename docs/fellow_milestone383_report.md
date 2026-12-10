@@ -57,7 +57,8 @@ The nodes now ask `Fellow::instance_ranges()`, which is false on those renderers
   | Compatibility | 1 → 0 | 0 → 1 | 2 720 → 0 |
 
   `fellow_agent.py check` reports the HLOD's warning on Mobile and not on Forward+.
-* **The whole suite passes** (90 scenes, 89 identical, `base/gi_cover` 1 level off in 0.08 % of its pixels, within its known tolerance; 21 minutes).
+* **The whole suite passes** (90 scenes, 89 identical, `base/gi_cover` 1 level off in 0.08 % of its pixels, within its
+  known tolerance; 21 minutes).
 
 ## Next
 
