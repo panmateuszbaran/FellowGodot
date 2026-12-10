@@ -47,13 +47,16 @@ bool FellowProjectors::_prepare() {
 	shader.initialize();
 	shader_version = shader.version_create();
 	// (compiled now, not at the first copy)
-	if (!shader.version_bind_shader(shader_version, FellowProjectorsShaderGLES3::MODE_DEFAULT)) {
+	if (!shader.version_bind_shader(shader_version, FellowProjectorsShaderGLES3::MODE_DEFAULT) || (area && !shader.version_bind_shader(shader_version, FellowProjectorsShaderGLES3::MODE_BLUR))) {
 		failed = true;
 		return false;
 	}
 	glUseProgram(0);
 
 	glGenTextures(1, &texture);
+	if (area) {
+		glGenTextures(1, &raw);
+	}
 	glGenFramebuffers(1, &framebuffer);
 	// The sources are read through a sampler object (linear, clamped): their own filter state, which the renderer caches
 	// per texture, is left as it is.
@@ -77,32 +80,49 @@ bool FellowProjectors::_prepare() {
 	return true;
 }
 
-void FellowProjectors::_allocate(int p_size, int p_layers) {
-	size = p_size;
+void FellowProjectors::_allocate(int p_width, int p_height, int p_layers) {
+	width = p_width;
+	height = p_height;
 	layers = p_layers;
 	levels = 0;
-	for (int s = size; s > 0; s >>= 1) {
+	for (int s = MAX(width, height); s > 0; s >>= 1) {
 		levels++;
+	}
+	if (area) {
+		levels = MIN(levels, AREA_MIPMAPS);
 	}
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D_ARRAY, texture);
 	for (int l = 0; l < levels; l++) {
-		const int s = MAX(size >> l, 1);
-		glTexImage3D(GL_TEXTURE_2D_ARRAY, l, GL_RGBA8, s, s, layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+		glTexImage3D(GL_TEXTURE_2D_ARRAY, l, GL_RGBA8, MAX(width >> l, 1), MAX(height >> l, 1), layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 	}
 	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_BASE_LEVEL, 0);
 	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, levels - 1);
-	// u wraps (an omni light's panorama round the light); a spot light's picture is clamped by the scene shader.
-	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
+	// A projector's u wraps (an omni light's panorama round the light; a spot light's picture is clamped by the scene
+	// shader); an area texture is clamped, as the other renderers' sampler.
+	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, area ? GL_CLAMP_TO_EDGE : GL_REPEAT);
 	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	_set_filter();
+	if (area) {
+		glBindTexture(GL_TEXTURE_2D_ARRAY, raw);
+		for (int l = 0; l < levels; l++) {
+			glTexImage3D(GL_TEXTURE_2D_ARRAY, l, GL_RGBA8, MAX(width >> l, 1), MAX(height >> l, 1), layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+		}
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_BASE_LEVEL, 0);
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, levels - 1);
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	}
 	glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
 }
 
-// rendering/textures/light_projectors/filter, as the RenderingDevice renderers' projector sampler.
+// rendering/textures/light_projectors/filter, as the RenderingDevice renderers' projector sampler; an area texture's
+// trilinear, as theirs.
 void FellowProjectors::_set_filter() {
 	const Config *config = Config::get_singleton();
-	const int filter = GLOBAL_GET("rendering/textures/light_projectors/filter");
+	const int filter = area ? int(RSE::LIGHT_PROJECTOR_FILTER_LINEAR_MIPMAPS) : int(GLOBAL_GET("rendering/textures/light_projectors/filter"));
 	GLenum pmin = GL_LINEAR_MIPMAP_LINEAR;
 	GLenum pmag = GL_LINEAR;
 	float anisotropy = 1.0f;
@@ -125,7 +145,7 @@ void FellowProjectors::_set_filter() {
 			anisotropy = config->anisotropic_level;
 			[[fallthrough]];
 		default: {
-			pmin = config->use_nearest_mip_filter ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_LINEAR;
+			pmin = (config->use_nearest_mip_filter && !area) ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_LINEAR;
 		} break;
 	}
 	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, pmin);
@@ -135,38 +155,120 @@ void FellowProjectors::_set_filter() {
 	}
 }
 
+float FellowProjectors::get_max_mipmap() const {
+	// The area light atlas's: min(floor(log2(the place's shorter side)), its mipmaps) - 1.
+	const int side = MAX(MIN(width, height), 1);
+	return float(MIN(int(Math::floor(Math::log2(float(side)))), AREA_MIPMAPS)) - 1.0f;
+}
+
+// One texture into a layer's level 0 of p_target (the shader bound, the framebuffer and the screen triangle too).
+void FellowProjectors::_copy(GLuint p_target, int p_layer, RID p_source, bool p_decode) {
+	TextureStorage *texture_storage = TextureStorage::get_singleton();
+	glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, p_target, 0, p_layer);
+	glViewport(0, 0, width, height);
+	const Texture *t = texture_storage->get_texture(p_source);
+	float taps = 1.0f;
+	glActiveTexture(GL_TEXTURE0);
+	if (t && t->tex_id != 0 && t->target == GL_TEXTURE_2D) {
+		glBindTexture(GL_TEXTURE_2D, t->tex_id);
+		if (!area) {
+			// A source larger than the layer averaged over taps x taps points of each layer texel (at most 4 x 4).
+			const float ratio = float(MAX(t->width, t->height)) / float(width);
+			taps = CLAMP(Math::ceil(ratio), 1.0f, 4.0f);
+		}
+	} else {
+		const Texture *white = texture_storage->get_texture(texture_storage->texture_gl_get_default(DEFAULT_GL_TEXTURE_WHITE));
+		glBindTexture(GL_TEXTURE_2D, white ? white->tex_id : 0); // (not a 2D texture: the light as it is)
+	}
+	shader.version_set_uniform(FellowProjectorsShaderGLES3::PARAMS, 1.0f / float(width), 1.0f / float(height), taps, p_decode ? 1.0f : 0.0f, shader_version, FellowProjectorsShaderGLES3::MODE_DEFAULT);
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+// An area texture's layer's mip levels 1 and up, as the other renderers make them: the texture as stored blurred level by
+// level (each a Gaussian of the level above at half its size, in the raw chain), each level then decoded to linear into
+// the array (their copy into the atlas decodes it). A level is read through its texture's base and maximum levels set to
+// it alone, while another is drawn.
+void FellowProjectors::_blur(int p_layer) {
+	glActiveTexture(GL_TEXTURE1);
+	glBindTexture(GL_TEXTURE_2D_ARRAY, raw);
+	for (int l = 1; l < levels; l++) {
+		const int w = MAX(width >> l, 1);
+		const int h = MAX(height >> l, 1);
+		glViewport(0, 0, w, h);
+		// The raw chain's level l from its level l - 1.
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_BASE_LEVEL, l - 1);
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, l - 1);
+		glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, raw, l, p_layer);
+		shader.version_set_uniform(FellowProjectorsShaderGLES3::PARAMS, 1.0f / float(w), 1.0f / float(h), float(p_layer), 0.0f, shader_version, FellowProjectorsShaderGLES3::MODE_BLUR);
+		glDrawArrays(GL_TRIANGLES, 0, 3);
+		// The array's level l, that level decoded.
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_BASE_LEVEL, l);
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, l);
+		glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, texture, l, p_layer);
+		shader.version_set_uniform(FellowProjectorsShaderGLES3::PARAMS, 1.0f / float(w), 1.0f / float(h), float(p_layer), 1.0f, shader_version, FellowProjectorsShaderGLES3::MODE_BLUR);
+		glDrawArrays(GL_TRIANGLES, 0, 3);
+	}
+	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_BASE_LEVEL, 0);
+	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, levels - 1);
+	glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+	glActiveTexture(GL_TEXTURE0);
+}
+
+// A texture's place in the area light atlas, each side: a power of two below 128 (the atlas's border), a multiple of it
+// above.
+static int fellow_area_place(int p_side) {
+	const int border = 1 << (FellowProjectors::AREA_MIPMAPS - 1);
+	if (p_side < border) {
+		return int(Math::nearest_power_of_2_templated(uint32_t(MAX(p_side, 1))));
+	}
+	return int(Math::ceil(float(p_side) / float(border))) * border;
+}
+
 void FellowProjectors::update(bool p_dynamic_copies) {
 	TextureStorage *texture_storage = TextureStorage::get_singleton();
-	const HashMap<RID, int> &textures = texture_storage->fellow_get_projector_textures();
-	if (textures.is_empty() || !_prepare()) {
+	const FellowLightTextures &textures = texture_storage->fellow_get_light_textures(area);
+	if (textures.users.is_empty() || !_prepare()) {
 		return;
 	}
 	LocalVector<int> copies;
-	if (version != texture_storage->fellow_get_projectors_version()) {
-		// The set of projectors or one of them changed: the layers given out again (in the order the lights took them),
+	if (version != textures.version) {
+		// The set of textures or one of them changed: the layers given out again (in the order the lights took them),
 		// all copied.
-		version = texture_storage->fellow_get_projectors_version();
+		version = textures.version;
 		order.clear();
 		layer_of.clear();
-		int largest = 16;
-		for (const KeyValue<RID, int> &E : textures) {
+		int w = 16;
+		int h = 16;
+		for (const KeyValue<RID, int> &E : textures.users) {
 			layer_of.insert(E.key, int(order.size()));
 			copies.push_back(int(order.size()));
 			order.push_back(E.key);
 			const Texture *t = texture_storage->get_texture(E.key);
-			if (t) {
-				largest = MAX(largest, MAX(t->width, t->height));
+			if (!t) {
+				continue;
+			}
+			if (area) {
+				w = MAX(w, fellow_area_place(t->width));
+				h = MAX(h, fellow_area_place(t->height));
+			} else {
+				w = MAX(w, MAX(t->width, t->height));
 			}
 		}
-		int side = 16;
-		while (side < largest && side < MAX_SIZE) {
-			side <<= 1;
+		if (area) {
+			w = MIN(w, AREA_MAX_SIZE);
+			h = MIN(h, AREA_MAX_SIZE);
+		} else {
+			int side = 16;
+			while (side < w && side < MAX_SIZE) {
+				side <<= 1;
+			}
+			w = h = side;
 		}
-		if (side != size || int(order.size()) != layers) {
-			_allocate(side, int(order.size()));
+		if (w != width || h != height || int(order.size()) != layers) {
+			_allocate(w, h, int(order.size()));
 		}
-	} else if (p_dynamic_copies && Fellow::decal_atlas_dynamic_textures()) {
-		// Decision 0471's ViewportTextures and AnimatedTextures (proxies), this view's picture.
+	} else if (p_dynamic_copies && (area ? Fellow::area_light_atlas_dynamic_textures() : Fellow::decal_atlas_dynamic_textures())) {
+		// Decisions 0471's and 0472's ViewportTextures and AnimatedTextures (proxies), this view's picture.
 		for (uint32_t i = 0; i < order.size(); i++) {
 			const Texture *t = texture_storage->get_texture(order[i]); // (what a proxy points to)
 			if (t && (texture_storage->fellow_is_proxy(order[i]) || t->is_render_target)) {
@@ -185,38 +287,41 @@ void FellowProjectors::update(bool p_dynamic_copies) {
 	glDisable(GL_SCISSOR_TEST);
 	glDisable(GL_STENCIL_TEST);
 	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+	glBindVertexArray(screen_triangle_array);
+	glBindSampler(0, sampler);
 	if (!shader.version_bind_shader(shader_version, FellowProjectorsShaderGLES3::MODE_DEFAULT)) {
+		glBindSampler(0, 0);
+		glBindVertexArray(0);
+		glBindFramebuffer(GL_FRAMEBUFFER, TextureStorage::system_fbo);
 		return;
 	}
-	const Texture *white = texture_storage->get_texture(texture_storage->texture_gl_get_default(DEFAULT_GL_TEXTURE_WHITE));
-	glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-	glViewport(0, 0, size, size);
-	glBindVertexArray(screen_triangle_array);
-	glActiveTexture(GL_TEXTURE0);
-	glBindSampler(0, sampler);
 	for (const int layer : copies) {
-		glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, texture, 0, layer);
-		const Texture *t = texture_storage->get_texture(order[layer]);
-		float taps = 1.0f;
-		if (t && t->tex_id != 0 && t->target == GL_TEXTURE_2D) {
-			glBindTexture(GL_TEXTURE_2D, t->tex_id);
-			// A source larger than the layer averaged over taps x taps points of each layer texel (at most 4 x 4).
-			const float ratio = float(MAX(t->width, t->height)) / float(size);
-			taps = CLAMP(Math::ceil(ratio), 1.0f, 4.0f);
+		if (area) {
+			_copy(texture, layer, order[layer], true); // (level 0 decoded, as their copy through the sRGB view)
+			_copy(raw, layer, order[layer], false);
 		} else {
-			glBindTexture(GL_TEXTURE_2D, white ? white->tex_id : 0); // (not a 2D texture: the light as it is)
+			_copy(texture, layer, order[layer], false);
 		}
-		shader.version_set_uniform(FellowProjectorsShaderGLES3::PARAMS, 1.0f / float(size), taps, 0.0f, 0.0f, shader_version, FellowProjectorsShaderGLES3::MODE_DEFAULT);
-		glDrawArrays(GL_TRIANGLES, 0, 3);
 	}
 	glBindSampler(0, 0);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	if (area) {
+		if (shader.version_bind_shader(shader_version, FellowProjectorsShaderGLES3::MODE_BLUR)) {
+			for (const int layer : copies) {
+				_blur(layer);
+			}
+		}
+	}
 	glBindVertexArray(0);
 	glUseProgram(0);
 	glBindFramebuffer(GL_FRAMEBUFFER, TextureStorage::system_fbo);
-	glBindTexture(GL_TEXTURE_2D, 0);
-	glBindTexture(GL_TEXTURE_2D_ARRAY, texture);
-	glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
-	glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+	if (!area) {
+		glBindTexture(GL_TEXTURE_2D_ARRAY, texture);
+		glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+		glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+	}
 }
 
 FellowProjectors::~FellowProjectors() {
@@ -228,6 +333,9 @@ FellowProjectors::~FellowProjectors() {
 		glDeleteFramebuffers(1, &framebuffer);
 		glDeleteTextures(1, &texture);
 		glDeleteSamplers(1, &sampler);
+	}
+	if (raw) {
+		glDeleteTextures(1, &raw);
 	}
 	if (shader_version.is_valid()) {
 		shader.version_free(shader_version);

@@ -1435,25 +1435,40 @@ void RasterizerSceneGLES3::_fellow_snow_tracks_update() {
 // FellowEngine (milestone 399, decision 0556): the projector array brought up to the lights' projectors at the scene's
 // start (before its framebuffers are bound): copied when they change, the ViewportTextures and AnimatedTextures again for
 // each view (not for a reflection probe's faces); the effect made with the first projector.
+// Milestone 400 (decision 0557): the area lights' textures' array too, with its blurred mip levels.
 void RasterizerSceneGLES3::_fellow_projectors_update(bool p_reflection_probe) {
-	if (!Fellow::compatibility_projectors() || GLES3::TextureStorage::get_singleton()->fellow_get_projector_textures().is_empty()) {
-		return;
+	const GLES3::TextureStorage *texture_storage = GLES3::TextureStorage::get_singleton();
+	bool used = false;
+	if (Fellow::compatibility_projectors() && !texture_storage->fellow_get_light_textures(false).users.is_empty()) {
+		if (!fellow_projectors) {
+			fellow_projectors = memnew(GLES3::FellowProjectors(false));
+		}
+		fellow_projectors->update(!p_reflection_probe);
+		used = true;
 	}
-	if (!fellow_projectors) {
-		fellow_projectors = memnew(GLES3::FellowProjectors);
+	if (Fellow::compatibility_area_textures() && !texture_storage->fellow_get_light_textures(true).users.is_empty()) {
+		if (!fellow_area_textures) {
+			fellow_area_textures = memnew(GLES3::FellowProjectors(true));
+		}
+		fellow_area_textures->update(!p_reflection_probe);
+		used = true;
 	}
-	fellow_projectors->update(!p_reflection_probe);
-	scene_state.reset_gl_state();
+	if (used) {
+		scene_state.reset_gl_state();
+	}
 }
 
-// The array on the sixth unit from the top of both stages' range (decision 0547), while a light this render has a
-// projector.
+// The arrays on the sixth and seventh units from the top of both stages' range (decision 0547), while a light this render
+// has a projector or an area texture.
 void RasterizerSceneGLES3::_fellow_projectors_bind() {
-	if (!scene_state.fellow_projectors) {
-		return;
+	if (scene_state.fellow_projectors) {
+		glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(6)); // (scene.glsl's -1030)
+		glBindTexture(GL_TEXTURE_2D_ARRAY, fellow_projectors->get_texture());
 	}
-	glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(6)); // (scene.glsl's -1030)
-	glBindTexture(GL_TEXTURE_2D_ARRAY, fellow_projectors->get_texture());
+	if (scene_state.fellow_area_textures) {
+		glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(7)); // (scene.glsl's -1031)
+		glBindTexture(GL_TEXTURE_2D_ARRAY, fellow_area_textures->get_texture());
+	}
 	glActiveTexture(GL_TEXTURE0);
 }
 
@@ -1960,6 +1975,9 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 	// FellowEngine (milestone 399, decision 0556): projectors, when the array is there.
 	const bool fellow_projectors_on = Fellow::compatibility_projectors() && fellow_projectors && fellow_projectors->get_texture() != 0;
 	scene_state.fellow_projectors = false;
+	// Milestone 400 (decision 0557): area lights' textures, when their array is there.
+	const bool fellow_area_textures_on = Fellow::compatibility_area_textures() && fellow_area_textures && fellow_area_textures->get_texture() != 0;
+	scene_state.fellow_area_textures = false;
 
 	int num_lights = lights.size();
 
@@ -2293,6 +2311,15 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 			light_data.area_height[1] = area_vec_b.y;
 			light_data.area_height[2] = area_vec_b.z;
 			light_data.inv_spot_attenuation = 1.0f / (radius + area_size.length() / 2.0f); // center range
+			if (fellow_area_textures_on) {
+				// FellowEngine (milestone 400, decision 0557): its texture's layer + 1 (0: none) and highest mip level, in
+				// the vectors' fourth components (padding).
+				const RID area_texture = light->area_texture;
+				const int layer = area_texture.is_valid() ? fellow_area_textures->get_layer(area_texture) : -1;
+				light_data.area_width[3] = float(layer + 1);
+				light_data.area_height[3] = fellow_area_textures->get_max_mipmap();
+				scene_state.fellow_area_textures = scene_state.fellow_area_textures || layer >= 0;
+			}
 
 			if (light->area_normalize_energy) {
 				// normalization to make larger lights output same amount of light as smaller lights with same energy
@@ -3988,6 +4015,18 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 						spec_constants |= SceneShaderGLES3::FELLOW_PROJECTORS;
 					}
 				}
+				// Milestone 400 (decision 0557): with area lights, their textures, where a further unit is left.
+				if (scene_state.fellow_area_textures && shader->fellow_weather_textures >= 0 && !(spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA)) {
+					int units = shader->fellow_weather_textures + 2 + 2; // (the radiance and the shadows; the area lights' tables)
+					units += (spec_constants & SceneShaderGLES3::USE_LIGHTMAP) ? 2 : 0;
+					units += (spec_constants & SceneShaderGLES3::DISABLE_REFLECTION_PROBE) ? 0 : ((spec_constants & SceneShaderGLES3::SECOND_REFLECTION_PROBE) ? 2 : 1);
+					units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
+					units += (spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0;
+					units += (spec_constants & SceneShaderGLES3::FELLOW_PROJECTORS) ? 1 : 0;
+					if (units + 1 <= GLES3::Config::get_singleton()->max_texture_image_units) {
+						spec_constants |= SceneShaderGLES3::FELLOW_AREA_TEXTURES;
+					}
+				}
 			}
 
 			if (prev_shader != shader || prev_variant != instance_variant || spec_constants != prev_spec_constants) {
@@ -5166,6 +5205,10 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	if (fellow_projectors) { // FellowEngine (milestone 399)
 		memdelete(fellow_projectors);
 		fellow_projectors = nullptr;
+	}
+	if (fellow_area_textures) { // FellowEngine (milestone 400)
+		memdelete(fellow_area_textures);
+		fellow_area_textures = nullptr;
 	}
 
 	singleton = nullptr;

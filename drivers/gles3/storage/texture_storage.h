@@ -418,6 +418,50 @@ struct RenderTarget {
 	}
 };
 
+// FellowEngine (milestones 399, 400): the textures lights use as projectors or area textures, with their users (this
+// renderer has neither atlas). The version changes as one is added, removed, replaced or updated.
+struct FellowLightTextures {
+	HashMap<RID, int> users;
+	uint64_t version = 1;
+
+	void add(RID p_texture) {
+		int *u = users.getptr(p_texture);
+		if (u) {
+			(*u)++;
+			return;
+		}
+		users.insert(p_texture, 1);
+		version++;
+	}
+	void remove(RID p_texture) {
+		int *u = users.getptr(p_texture);
+		if (!u) {
+			return; // (freed already: see texture_free())
+		}
+		if (--(*u) <= 0) {
+			users.erase(p_texture);
+			version++;
+		}
+	}
+	void erase(RID p_texture) {
+		if (users.erase(p_texture)) {
+			version++;
+		}
+	}
+	void changed(const Texture *p_texture) {
+		if (users.is_empty() || !p_texture) {
+			return;
+		}
+		bool used = users.has(p_texture->self);
+		for (uint32_t i = 0; !used && i < p_texture->proxies.size(); i++) {
+			used = users.has(p_texture->proxies[i]);
+		}
+		if (used) {
+			version++;
+		}
+	}
+};
+
 class TextureStorage : public RendererTextureStorage {
 private:
 	static TextureStorage *singleton;
@@ -501,20 +545,12 @@ private:
 	GLuint tex_blit_quad;
 	GLuint tex_blit_quad_array;
 
-	// FellowEngine (milestone 399): the textures lights use as projectors, with their users.
-	HashMap<RID, int> fellow_projector_textures;
-	uint64_t fellow_projectors_version = 1;
-	void _fellow_projector_changed(const Texture *p_texture) {
-		if (fellow_projector_textures.is_empty() || !p_texture) {
-			return;
-		}
-		bool used = fellow_projector_textures.has(p_texture->self);
-		for (uint32_t i = 0; !used && i < p_texture->proxies.size(); i++) {
-			used = fellow_projector_textures.has(p_texture->proxies[i]);
-		}
-		if (used) {
-			fellow_projectors_version++;
-		}
+	// FellowEngine (milestone 399): the textures lights use as projectors; milestone 400, area lights' textures.
+	FellowLightTextures fellow_projector_textures;
+	FellowLightTextures fellow_area_textures;
+	void _fellow_light_texture_changed(const Texture *p_texture) {
+		fellow_projector_textures.changed(p_texture);
+		fellow_area_textures.changed(p_texture);
 	}
 
 public:
@@ -647,8 +683,8 @@ public:
 	void texture_atlas_remove_texture(RID p_texture);
 
 	/* AREA LIGHT ATLAS API */
-	virtual void texture_add_to_area_light_atlas(RID p_texture) override {}
-	virtual void texture_remove_from_area_light_atlas(RID p_texture) override {}
+	virtual void texture_add_to_area_light_atlas(RID p_texture) override { fellow_area_textures.add(p_texture); } // FellowEngine (milestone 400)
+	virtual void texture_remove_from_area_light_atlas(RID p_texture) override { fellow_area_textures.remove(p_texture); }
 
 	/* DECAL API */
 
@@ -670,12 +706,11 @@ public:
 	virtual uint32_t decal_get_cull_mask(RID p_decal) const override { return 0; }
 
 	// FellowEngine (milestone 399, decision 0556): this renderer has no decal atlas; the textures lights use as projectors
-	// are counted here, for the scene renderer's projector array (drivers/gles3/effects/fellow_projectors.h). The version
-	// changes as one is added, removed, replaced or updated.
-	virtual void texture_add_to_decal_atlas(RID p_texture, bool p_panorama_to_dp = false) override;
-	virtual void texture_remove_from_decal_atlas(RID p_texture, bool p_panorama_to_dp = false) override;
-	const HashMap<RID, int> &fellow_get_projector_textures() const { return fellow_projector_textures; }
-	uint64_t fellow_get_projectors_version() const { return fellow_projectors_version; }
+	// are counted here, for the scene renderer's projector array (drivers/gles3/effects/fellow_projectors.h).
+	virtual void texture_add_to_decal_atlas(RID p_texture, bool p_panorama_to_dp = false) override { fellow_projector_textures.add(p_texture); }
+	virtual void texture_remove_from_decal_atlas(RID p_texture, bool p_panorama_to_dp = false) override { fellow_projector_textures.remove(p_texture); }
+	// Milestone 400 (decision 0557): nor an area light atlas; area lights' textures counted the same way.
+	const FellowLightTextures &fellow_get_light_textures(bool p_area) const { return p_area ? fellow_area_textures : fellow_projector_textures; }
 	// A proxy (a ViewportTexture's, an AnimatedTexture's): get_texture() gives what it points to.
 	bool fellow_is_proxy(RID p_texture) const {
 		const Texture *t = texture_owner.get_or_null(p_texture);

@@ -42,6 +42,7 @@ LIGHTMAP_BICUBIC_FILTER = false
 RENDER_MOTION_VECTORS = false
 FELLOW_WETNESS = false
 FELLOW_PROJECTORS = false
+FELLOW_AREA_TEXTURES = false
 
 
 #[vertex]
@@ -2010,6 +2011,17 @@ void light_process_omni(uint idx, vec3 vertex, vec3 eye_vec, vec3 normal, vec3 f
 
 #if !defined(DISABLE_LIGHT_AREA)
 
+#if defined(FELLOW_AREA_TEXTURES) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED) && !defined(USE_VERTEX_LIGHTING)
+// FellowEngine (milestone 400, decision 0557): area lights' textures, which stock does not draw on this renderer, from the
+// renderer's array of them with blurred mip levels (drivers/gles3/effects/fellow_projectors.h) on the seventh unit from the
+// top of both stages' range (decision 0547). A light's layer + 1 (0: none) and its highest mip level, set before each
+// evaluation; the evaluation's texture colour (area_lights_inc.glsl, as the RenderingDevice renderers' ltc_evaluate()).
+#define FELLOW_AREA_TEXTURES_APPLIED
+uniform mediump sampler2DArray fellow_area_textures; // texunit:-1031
+vec2 fellow_area_texture = vec2(0.0);
+vec3 fellow_area_tex_color = vec3(1.0);
+#endif
+
 #include "area_lights_inc.glsl"
 
 // implementation of area lights with Linearly Transformed Cosines (LTC): https://eheitzresearch.wordpress.com/415-2/
@@ -2061,8 +2073,21 @@ void light_process_area(uint idx, vec3 vertex, vec3 eye_vec, vec3 normal, vec3 f
 	float ltc_diffuse = 0.0;
 	float ltc_specular = 0.0;
 	vec2 ltc_fresnel = vec2(0.0);
+#ifdef FELLOW_AREA_TEXTURES_APPLIED
+	fellow_area_texture = vec2(area_lights[idx].area_width.w, area_lights[idx].area_height.w);
+#endif
 	ltc_evaluate(normal, eye_vec, mat3(1), points, ltc_diffuse);
+#ifdef FELLOW_AREA_TEXTURES_APPLIED
+	vec3 fellow_diffuse_tex_color = fellow_area_tex_color;
+#else
+	vec3 fellow_diffuse_tex_color = vec3(1.0);
+#endif
 	ltc_evaluate_specular(normal, eye_vec, roughness, points, ltc_lut1, ltc_lut2, ltc_specular, ltc_fresnel);
+#ifdef FELLOW_AREA_TEXTURES_APPLIED
+	vec3 fellow_specular_tex_color = fellow_area_tex_color;
+#else
+	vec3 fellow_specular_tex_color = vec3(1.0);
+#endif
 
 	float f90 = clamp(dot(f0, vec3(50.0 * 0.33)), metallic, 1.0);
 	vec3 fresnel_color = f0 * max(ltc_fresnel.x, 0.0) + (f90 - f0) * max(ltc_fresnel.y, 0.0);
@@ -2087,8 +2112,8 @@ void light_process_area(uint idx, vec3 vertex, vec3 eye_vec, vec3 normal, vec3 f
 	vec3 view = eye_vec;
 
 	bool is_area = true;
-	vec3 area_diffuse = vec3(ltc_diffuse);
-	vec3 area_specular = ltc_specular * fresnel_color;
+	vec3 area_diffuse = vec3(ltc_diffuse) * fellow_diffuse_tex_color;
+	vec3 area_specular = ltc_specular * fresnel_color * fellow_specular_tex_color;
 	float attenuation = light_attenuation_ltc;
 
 	/* clang-format off */
@@ -2109,9 +2134,14 @@ void light_process_area(uint idx, vec3 vertex, vec3 eye_vec, vec3 normal, vec3 f
 	float cc_specular_ltc = 0.0;
 	vec2 cc_fresnel = vec2(0.0);
 	ltc_evaluate_specular(vertex_normal, eye_vec, sqrt(mix(0.001, 0.1, float(clearcoat_roughness))), points, ltc_lut1, ltc_lut2, cc_specular_ltc, cc_fresnel);
+#ifdef FELLOW_AREA_TEXTURES_APPLIED
+	vec3 fellow_cc_tex_color = fellow_area_tex_color;
+#else
+	vec3 fellow_cc_tex_color = vec3(1.0);
+#endif
 	float Fr = (0.04 * max(cc_fresnel.x, 0.0) + (1.0 - 0.04) * max(cc_fresnel.y, 0.0)) * clearcoat;
 	cc_attenuation = 1.0 - Fr;
-	specular_light += cc_specular_ltc * Fr * light_color * light_attenuation_ltc * specular_amount;
+	specular_light += cc_specular_ltc * fellow_cc_tex_color * Fr * light_color * light_attenuation_ltc * specular_amount;
 #endif // LIGHT_CLEARCOAT_USED
 
 	if (metallic < 1.0) {
@@ -2122,7 +2152,7 @@ void light_process_area(uint idx, vec3 vertex, vec3 eye_vec, vec3 normal, vec3 f
 		float diffuse_brdf_NL = smoothstep(-roughness, max(roughness, 0.01), NdotL) * (1.0 / M_PI);
 		diffuse_light += diffuse_brdf_NL * light_color * area * light_attenuation * cc_attenuation;
 #else
-		diffuse_light += ltc_diffuse * light_color * light_attenuation_ltc * cc_attenuation;
+		diffuse_light += ltc_diffuse * fellow_diffuse_tex_color * light_color * light_attenuation_ltc * cc_attenuation;
 #endif // DIFFUSE_TOON
 
 #if defined(LIGHT_BACKLIGHT_USED)
@@ -2143,11 +2173,11 @@ void light_process_area(uint idx, vec3 vertex, vec3 eye_vec, vec3 normal, vec3 f
 
 	float RdotV = ltc_specular / (max(solid_angle, 0.001) / (M_PI));
 	float intensity = smoothstep(mid - roughness * 0.5, mid + roughness * 0.5, RdotV) * mid; // should we use specular tex color here?? or diffuse? or white?
-	diffuse_light += intensity * light_color * area * light_attenuation * specular_amount; // write to diffuse_light, as in toon shading you generally want no reflection
+	diffuse_light += intensity * fellow_specular_tex_color * light_color * area * light_attenuation * specular_amount; // write to diffuse_light, as in toon shading you generally want no reflection
 #elif defined(SPECULAR_DISABLED)
 	// do nothing
 #else
-	vec3 spec = ltc_specular * light_color * fresnel_color;
+	vec3 spec = ltc_specular * fellow_specular_tex_color * light_color * fresnel_color;
 	specular_light += spec * specular_amount * light_attenuation_ltc * cc_attenuation;
 #endif // SPECULAR_TOON
 #endif // LIGHT_CODE_USED

@@ -500,6 +500,12 @@ inline bool compatibility_default_material() {
 inline bool compatibility_projectors() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_projectors");
 }
+// lights/compatibility_area_textures (milestone 400, decision 0557): AreaLight3D's textures drawn by the Compatibility
+// renderer, which stock does not (it has no area light atlas): a texture array with blurred mip levels, read as the other
+// renderers read their atlas. Read every frame; changes the image of a scene with textured area lights; off by default.
+inline bool compatibility_area_textures() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_area_textures");
+}
 // post/local_exposure/* (decision 0106): Unreal-style local exposure in the tone mapping pass (a visual feature, off by
 // default).
 inline bool local_exposure_enabled() {
