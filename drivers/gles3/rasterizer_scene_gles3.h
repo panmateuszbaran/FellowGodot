@@ -799,7 +799,7 @@ private:
 	void _fellow_light_function_bind(); // (milestone 401)
 	// Milestone 402 (decision 0559): every light of the opaque pass summed in linear light.
 	GLES3::FellowLightAccum *fellow_light_accum = nullptr;
-	bool _fellow_light_accum_begin(const RenderDataGLES3 *p_render_data, Ref<RenderSceneBuffersGLES3> p_render_buffers, bool p_reflection_probe);
+	bool _fellow_light_accum_begin(const RenderDataGLES3 *p_render_data, Ref<RenderSceneBuffersGLES3> p_render_buffers, GLuint p_fbo, bool p_reflection_probe);
 	void _fellow_light_accum_end(const RenderDataGLES3 *p_render_data, bool p_apply_environment_effects_in_post);
 	void _render_shadows(const RenderDataGLES3 *p_render_data, const Size2i &p_viewport_size = Size2i(1, 1));
 	// FellowEngine (decision 0543): a 3D MultiMesh's instance range (decision 0122), applied by the vertex shader.

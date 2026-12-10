@@ -1502,10 +1502,11 @@ void RasterizerSceneGLES3::_fellow_light_function_bind() {
 
 // FellowEngine (milestone 402, decision 0559): the opaque pass's light accumulation attached to its framebuffer, cleared,
 // when the frame's opaque draws have lights after their first (passes of their own) and the pass can have it — not a
-// reflection probe's face, multiview, MSAA or a transparent background. Needs decision 0552's sum of the first.
-bool RasterizerSceneGLES3::_fellow_light_accum_begin(const RenderDataGLES3 *p_render_data, Ref<RenderSceneBuffersGLES3> p_render_buffers, bool p_reflection_probe) {
+// reflection probe's face, multiview, MSAA, a transparent background or the window's own framebuffer (a viewport drawn
+// straight to the screen). Needs decision 0552's sum of the first.
+bool RasterizerSceneGLES3::_fellow_light_accum_begin(const RenderDataGLES3 *p_render_data, Ref<RenderSceneBuffersGLES3> p_render_buffers, GLuint p_fbo, bool p_reflection_probe) {
 	scene_state.fellow_light_accum = false;
-	if (!Fellow::compatibility_linear_sum_all() || !Fellow::compatibility_linear_light_sum() || p_reflection_probe || p_render_data->transparent_bg || p_render_buffers.is_null() || p_render_buffers->get_view_count() > 1 || p_render_buffers->get_msaa_3d() != RSE::VIEWPORT_MSAA_DISABLED) {
+	if (!Fellow::compatibility_linear_sum_all() || !Fellow::compatibility_linear_light_sum() || p_reflection_probe || p_render_data->transparent_bg || p_fbo == 0 || p_fbo == GLES3::TextureStorage::system_fbo || p_render_buffers.is_null() || p_render_buffers->get_view_count() > 1 || p_render_buffers->get_msaa_3d() != RSE::VIEWPORT_MSAA_DISABLED) {
 		return false;
 	}
 	bool further = false;
@@ -3273,7 +3274,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 	// Render Opaque Objects.
 	RenderListParameters render_list_params(render_list[RENDER_LIST_OPAQUE].elements.ptr(), render_list[RENDER_LIST_OPAQUE].elements.size(), reverse_cull, spec_constant_base_flags, use_wireframe);
 
-	const bool fellow_accum = _fellow_light_accum_begin(&render_data, rb, is_reflection_probe); // FellowEngine (milestone 402)
+	const bool fellow_accum = _fellow_light_accum_begin(&render_data, rb, fbo, is_reflection_probe); // FellowEngine (milestone 402)
 	_render_list_template<PASS_MODE_COLOR>(&render_list_params, &render_data, 0, render_list[RENDER_LIST_OPAQUE].elements.size());
 	if (fellow_accum) {
 		_fellow_light_accum_end(&render_data, apply_environment_effects_in_post);
