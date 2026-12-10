@@ -59,12 +59,16 @@ public:
 		RID gust_texture; // the RenderingServer's texture (the gust field's tiling noise, r)
 	};
 
-	// Milestone 391: the weather on surfaces, as FellowRain3D gives RendererRD::FellowWeather its State (no ripples and
-	// no tracks: those textures come from compute kernels).
+	// Milestone 391: the weather on surfaces, as FellowRain3D gives RendererRD::FellowWeather its State (no tracks: their
+	// texture comes from a compute kernel). Milestone 393: the ripples' rain, clock and tile, for the renderer's pass.
 	struct Surfaces {
 		bool enabled = false;
 		float wetness = 0.0f;
 		float puddles = 0.0f;
+		float rain = 0.0f; // 0..1: the drops' rate (the ripples)
+		float time = 0.0f; // s
+		float ripple_tile = 1.5f; // m
+		float ripple_strength = 1.0f;
 		float snow = 0.0f;
 		float snow_sparkle = 0.0f;
 		float freeze = 0.0f;
@@ -130,8 +134,9 @@ public:
 	static RID get_gust_texture() { return wind.enabled ? wind.gust_texture : RID(); }
 	// Changes whenever the block would (the renderer updates its buffer then).
 	static uint64_t get_version() { return version; }
-	// p_occlusion: the heightfield's texture is there to read (its part of the block left zero otherwise: no shelter).
-	static void fill(Block &r_block, bool p_gusts, bool p_occlusion = false);
+	// p_occlusion: the heightfield's texture is there to read (its part of the block left zero otherwise: no shelter);
+	// p_ripples: the ripples' texture (milestone 393; without it the puddles lie still).
+	static void fill(Block &r_block, bool p_gusts, bool p_occlusion = false, bool p_ripples = false);
 
 	// Milestone 391: the weather on surfaces from the rain node p_owner (on the render thread); cleared by the same node.
 	static void set_surfaces(const Surfaces &p_surfaces, ObjectID p_owner);

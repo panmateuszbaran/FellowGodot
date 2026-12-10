@@ -37,6 +37,7 @@
 #include "drivers/gles3/effects/copy_effects.h"
 #include "drivers/gles3/effects/cubemap_filter.h"
 #include "drivers/gles3/effects/feed_effects.h"
+#include "drivers/gles3/effects/fellow_ripples.h"
 #include "drivers/gles3/effects/fellow_trample.h"
 #include "drivers/gles3/effects/post_effects.h"
 #include "drivers/gles3/rasterizer_util_gles3.h"
@@ -1298,13 +1299,14 @@ void RasterizerSceneGLES3::_fellow_wind_bind() {
 	if (surfaces.enabled && surfaces.occlusion_collider.is_valid()) {
 		occlusion = GLES3::ParticlesStorage::get_singleton()->fellow_particles_collision_get_heightfield_texture(surfaces.occlusion_collider);
 	}
-	const uint64_t version = FellowCompatibilityWind::get_version() * 4 + (gusts ? 1 : 0) + (occlusion ? 2 : 0);
+	const GLuint ripples = fellow_ripples ? fellow_ripples->get_texture() : 0; // (milestone 393)
+	const uint64_t version = FellowCompatibilityWind::get_version() * 8 + (gusts ? 1 : 0) + (occlusion ? 2 : 0) + (ripples ? 4 : 0);
 	// Milestone 368: while plants lie down the block carries the renderer's clock: written every time, and once more as
 	// they have all stood up.
 	const bool trampled = _fellow_trampled();
 	if (scene_state.fellow_wind_buffer == 0 || version != scene_state.fellow_wind_version || trampled || trampled != scene_state.fellow_wind_trampled) {
 		FellowCompatibilityWind::Block block;
-		FellowCompatibilityWind::fill(block, gusts != nullptr, occlusion != 0);
+		FellowCompatibilityWind::fill(block, gusts != nullptr, occlusion != 0, ripples != 0);
 		if (trampled) {
 			block.trample[0] = 1.0f;
 			block.trample[1] = float(Math::fmod(RSG::rasterizer->get_total_time(), 4096.0));
@@ -1356,14 +1358,37 @@ void RasterizerSceneGLES3::_fellow_wind_bind() {
 		}
 		glBindSampler(unit, scene_state.fellow_occlusion_sampler);
 		glActiveTexture(GL_TEXTURE0 + unit);
-		if (occlusion) {
-			glBindTexture(GL_TEXTURE_2D, occlusion);
-		} else {
-			GLES3::Texture *black = texture_storage->get_texture(texture_storage->texture_gl_get_default(GLES3::DEFAULT_GL_TEXTURE_BLACK));
-			glBindTexture(GL_TEXTURE_2D, black ? black->tex_id : 0);
-		}
+		GLES3::Texture *black = texture_storage->get_texture(texture_storage->texture_gl_get_default(GLES3::DEFAULT_GL_TEXTURE_BLACK));
+		glBindTexture(GL_TEXTURE_2D, occlusion ? occlusion : (black ? black->tex_id : 0));
+		// Milestone 393: the ripples (black: none, read only while the block's rain says they are there).
+		glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(4)); // (-1028)
+		glBindTexture(GL_TEXTURE_2D, ripples ? ripples : (black ? black->tex_id : 0));
 	}
 	glActiveTexture(GL_TEXTURE0);
+}
+
+// FellowEngine (milestone 393, decision 0550): FellowRain3D's ripples — its kernel as a pass, at the scene's start, once for
+// each step of the rain's clock (a frame's viewports and reflection probes share it) while it rains, and once more as it
+// stops (the water still); the effect made with the first rain.
+void RasterizerSceneGLES3::_fellow_ripples_update() {
+	const FellowCompatibilityWind::Surfaces &surfaces = FellowCompatibilityWind::get_surfaces();
+	const float rain = surfaces.enabled && Fellow::fluid_enabled() ? surfaces.rain : 0.0f;
+	if (rain <= 0.0f && fellow_ripples_rain <= 0.0f) {
+		return;
+	}
+	if (rain == fellow_ripples_rain && surfaces.time == fellow_ripples_time) {
+		return;
+	}
+	if (!fellow_ripples) {
+		fellow_ripples = memnew(GLES3::FellowRipples);
+	}
+	fellow_ripples_rain = rain;
+	fellow_ripples_time = surfaces.time;
+	if (!fellow_ripples->prepare()) {
+		return; // (without float colour targets the puddles lie still)
+	}
+	fellow_ripples->update(surfaces.time, rain, surfaces.ripple_tile);
+	scene_state.reset_gl_state();
 }
 
 bool RasterizerSceneGLES3::_fellow_trampled() const {
@@ -2550,6 +2575,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 	GLES3::Config *config = GLES3::Config::get_singleton();
 	RENDER_TIMESTAMP("Setup 3D Scene");
 	_fellow_trample_update(); // FellowEngine (milestone 368)
+	_fellow_ripples_update(); // FellowEngine (milestone 393)
 
 	bool apply_environment_effects_in_post = false;
 	bool is_reflection_probe = p_reflection_probe.is_valid();
@@ -3844,7 +3870,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 
 			// FellowEngine weather on surfaces (milestone 391, decision 0548): the opaque colour passes' lit materials, where
 			// their textures and stock's samplers in this draw (radiance, shadows, lightmap, probes, area lights' tables,
-			// screen textures) leave a unit of the fragment stage for the heightfield's.
+			// screen textures) leave two units of the fragment stage, for the heightfield and (milestone 393) the ripples.
 			if constexpr (p_pass_mode == PASS_MODE_COLOR) {
 				if (scene_state.fellow_wet && shader->fellow_weather_textures >= 0) {
 					int units = shader->fellow_weather_textures + 2; // (the radiance and the shadows, counted always)
@@ -3852,7 +3878,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 					units += (spec_constants & SceneShaderGLES3::DISABLE_REFLECTION_PROBE) ? 0 : ((spec_constants & SceneShaderGLES3::SECOND_REFLECTION_PROBE) ? 2 : 1);
 					units += (spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA) ? 0 : 2;
 					units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
-					if (units + 1 <= GLES3::Config::get_singleton()->max_texture_image_units) {
+					if (units + 2 <= GLES3::Config::get_singleton()->max_texture_image_units) {
 						spec_constants |= SceneShaderGLES3::FELLOW_WETNESS;
 					}
 				}
@@ -5014,6 +5040,10 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	if (fellow_trample) { // FellowEngine (milestone 368)
 		memdelete(fellow_trample);
 		fellow_trample = nullptr;
+	}
+	if (fellow_ripples) { // FellowEngine (milestone 393)
+		memdelete(fellow_ripples);
+		fellow_ripples = nullptr;
 	}
 
 	singleton = nullptr;

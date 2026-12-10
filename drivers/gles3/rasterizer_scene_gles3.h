@@ -44,6 +44,7 @@
 
 namespace GLES3 {
 class FellowTrample; // FellowEngine (milestone 368): drivers/gles3/effects/fellow_trample.h
+class FellowRipples; // FellowEngine (milestone 393): drivers/gles3/effects/fellow_ripples.h
 } // namespace GLES3
 
 class RenderSceneBuffersGLES3;
@@ -766,6 +767,11 @@ private:
 	float fellow_trample_cell = 0.25f;
 	void _fellow_trample_update();
 	bool _fellow_trampled() const;
+	// Milestone 393 (decision 0550): the rain's ripples, drawn once a frame while it rains (and once as it stops).
+	GLES3::FellowRipples *fellow_ripples = nullptr;
+	float fellow_ripples_time = -1.0f;
+	float fellow_ripples_rain = 0.0f;
+	void _fellow_ripples_update();
 	void _render_shadows(const RenderDataGLES3 *p_render_data, const Size2i &p_viewport_size = Size2i(1, 1));
 	// FellowEngine (decision 0543): a 3D MultiMesh's instance range (decision 0122), applied by the vertex shader.
 	static bool _fellow_has_instance_range(const RenderGeometryInstanceBase *p_instance);

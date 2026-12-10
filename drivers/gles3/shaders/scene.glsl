@@ -1341,15 +1341,18 @@ scene_data_block;
 
 #if defined(FELLOW_WETNESS) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
 // FellowEngine weather on surfaces (milestone 391, decision 0548): the RenderingDevice renderers' code
-// (renderer_rd/shaders/fellow_weather_surface_inc.glsl) with this renderer's reads — wet surfaces, puddles, ice,
-// hoarfrost, slush and snow, sheltered by the rain's heightfield. Without the ripples and the snow's tracks (their
-// textures come from compute kernels) and the weathering. Its block is FellowCompatibilityWind's.
+// (renderer_rd/shaders/fellow_weather_surface_inc.glsl) with this renderer's reads — wet surfaces, puddles and (milestone
+// 393) their ripples, ice, hoarfrost, slush and snow, sheltered by the rain's heightfield. Without the snow's tracks
+// (their texture comes from a compute kernel) and the weathering. Its block is FellowCompatibilityWind's.
 #define FELLOW_WETNESS_APPLIED
 #include "fellow_weather_block_inc.glsl"
 
 // The rain's heightfield (a depth texture, which OpenGL ES does not filter: read through a nearest sampler object and
 // interpolated here), on the third unit from the top of both stages' range (decision 0547).
 uniform highp sampler2D fellow_rain_occlusion; // texunit:-1027
+// Milestone 393 (decision 0550): the rain's ripples (FellowRain3D's kernel as the renderer's pass,
+// drivers/gles3/effects/fellow_ripples.h), on the fourth unit from the top.
+uniform highp sampler2D fellow_rain_ripples; // texunit:-1028
 
 float fellow_wx_occlusion(highp vec2 p_uv) {
 	ivec2 size = textureSize(fellow_rain_occlusion, 0);
@@ -1389,7 +1392,7 @@ float fellow_wx_value_noise(highp vec2 p_uv, float p_lod) {
 }
 
 #define FELLOW_WX_NOISE(m_uv, m_lod) fellow_wx_value_noise(m_uv, m_lod)
-#define FELLOW_WX_RIPPLES(m_uv, m_lod) vec2(0.0)
+#define FELLOW_WX_RIPPLES(m_uv, m_lod) textureLod(fellow_rain_ripples, m_uv, m_lod).rg
 #define FELLOW_WX_OCCLUSION(m_uv) fellow_wx_occlusion(m_uv)
 #define FELLOW_WX_TRACKS(m_uv) 0.0
 #define FELLOW_WX_TRACKS_SIZE() vec2(1.0)

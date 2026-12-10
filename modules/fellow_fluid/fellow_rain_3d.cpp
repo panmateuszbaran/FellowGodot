@@ -587,6 +587,7 @@ void FellowRain3D::add_track_stamp(const TrackStamp &p_stamp) {
 
 void FellowRain3D::set_tracks(bool p_enable) {
 	tracks = p_enable;
+	update_configuration_warnings(); // (milestone 393: the Compatibility renderer's)
 	for (FellowSnowTracker3D *t : FellowSnowTracker3D::get_trackers()) {
 		t->update_configuration_warnings();
 	}
@@ -608,8 +609,8 @@ PackedStringArray FellowRain3D::get_configuration_warnings() const {
 	}
 	if (!Fellow::fluid_enabled()) {
 		warnings.push_back(RTR("FellowEngine's fluids are off in the Project Settings (Rendering > Fellow > Enabled, or Rendering > Fellow > Fluid > Enabled): only the falling drops are drawn."));
-	} else if (FellowWarnings::compatibility()) {
-		warnings.push_back(RTR("The puddles' ripples and the snow's tracks are drawn only with the Forward+ and Mobile renderers: with this one the surfaces are wet, frosted and snowed on (sheltered by the occlusion heightfield) without them."));
+	} else if (FellowWarnings::compatibility() && tracks) {
+		warnings.push_back(RTR("The snow's tracks are drawn only with the Forward+ and Mobile renderers: with this one the snow lies without them."));
 	}
 	return warnings;
 }
@@ -898,7 +899,7 @@ void FellowRain3D::_rt_create() {
 	rd = RS::get_singleton()->get_rendering_device();
 	if (!rd) {
 		gpu_failed = true;
-		WARN_PRINT("FellowRain3D needs a RenderingDevice renderer (Forward+ or Mobile) for its ripples and the snow's tracks: with the Compatibility renderer the surfaces are wet, frosted and snowed on without them.");
+		WARN_PRINT("FellowRain3D needs a RenderingDevice renderer (Forward+ or Mobile) for the snow's tracks: with the Compatibility renderer the snow lies without them.");
 		return;
 	}
 	if (shader_file.is_null()) {
@@ -991,7 +992,8 @@ void FellowRain3D::_rt_disable() {
 }
 
 // Milestone 391 (decision 0548): the Compatibility renderer (no RenderingDevice) wets, frosts and snows on its surfaces
-// from the same state, without the ripples and the snow's tracks (their textures come from compute kernels).
+// from the same state, without the snow's tracks (their texture comes from a compute kernel); milestone 393: its own
+// pass draws the ripples.
 void FellowRain3D::_rt_update_compatibility(bool p_enabled, const PackedByteArray &p_state) {
 	if (p_state.size() != int64_t(sizeof(RendererRD::FellowWeather::State))) {
 		return;
@@ -1002,6 +1004,10 @@ void FellowRain3D::_rt_update_compatibility(bool p_enabled, const PackedByteArra
 	s.enabled = p_enabled;
 	s.wetness = st.wetness;
 	s.puddles = st.puddles;
+	s.rain = st.rain;
+	s.time = st.time;
+	s.ripple_tile = st.ripple_tile;
+	s.ripple_strength = st.ripple_strength;
 	s.snow = st.snow;
 	s.snow_sparkle = st.snow_sparkle;
 	s.freeze = st.freeze;
