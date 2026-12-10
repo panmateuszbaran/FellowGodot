@@ -384,6 +384,26 @@ float value_noise(vec2 p) {
 vec2 unpack_normal(vec4 t, float strength) {
 	return (t.xy * 2.0 - 1.0) * strength;
 }
+
+// Milestone 396 (decision 0553): the albedo worked out in linear light on every renderer. The Compatibility renderer
+// reads source_color textures undecoded and takes ALBEDO as sRGB (its scene shader converts it to linear after the
+// material's code): there the layers' texels are decoded here and the result encoded back.
+vec4 albedo_texel(vec4 t) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return vec4(mix(t.rgb / 12.92, pow((t.rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), t.rgb)), t.a);
+#else
+	return t;
+#endif
+}
+
+vec3 albedo_out(vec3 c) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	c = max(c, vec3(0.0));
+	return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+#else
+	return c;
+#endif
+}
 )";
 	if (p_vt) {
 		code += R"(
@@ -443,7 +463,7 @@ void layer_#(vec3 pl, vec3 dpdx, vec3 dpdy, vec3 nw, vec3 blend, out vec4 r_albe
 			vec2 u = vec2(pl.z * sgn.x, -pl.y) * s;
 			vec2 gx = vec2(dpdx.z * sgn.x, -dpdx.y) * s;
 			vec2 gy = vec2(dpdy.z * sgn.x, -dpdy.y) * s;
-			a += (f.x > 0.5 ? textureGrad(albedo_#, u, gx, gy) : vec4(1.0)) * blend.x;
+			a += (f.x > 0.5 ? albedo_texel(textureGrad(albedo_#, u, gx, gy)) : vec4(1.0)) * blend.x;
 			vec2 t = f.y > 0.5 ? unpack_normal(textureGrad(normal_#, u, gx, gy), strength) : vec2(0.0);
 			t.x *= sgn.x;
 			n += vec3(nw.x, t.y + nw.y, t.x + nw.z) * blend.x;
@@ -453,7 +473,7 @@ void layer_#(vec3 pl, vec3 dpdx, vec3 dpdy, vec3 nw, vec3 blend, out vec4 r_albe
 			vec2 u = vec2(pl.x, -pl.z) * s;
 			vec2 gx = vec2(dpdx.x, -dpdx.z) * s;
 			vec2 gy = vec2(dpdy.x, -dpdy.z) * s;
-			a += (f.x > 0.5 ? textureGrad(albedo_#, u, gx, gy) : vec4(1.0)) * blend.y;
+			a += (f.x > 0.5 ? albedo_texel(textureGrad(albedo_#, u, gx, gy)) : vec4(1.0)) * blend.y;
 			vec2 t = f.y > 0.5 ? unpack_normal(textureGrad(normal_#, u, gx, gy), strength) : vec2(0.0);
 			n += vec3(t.x + nw.x, nw.y, t.y + nw.z) * blend.y;
 			wsum += blend.y;
@@ -462,7 +482,7 @@ void layer_#(vec3 pl, vec3 dpdx, vec3 dpdy, vec3 nw, vec3 blend, out vec4 r_albe
 			vec2 u = vec2(-pl.x * sgn.z, -pl.y) * s;
 			vec2 gx = vec2(-dpdx.x * sgn.z, -dpdx.y) * s;
 			vec2 gy = vec2(-dpdy.x * sgn.z, -dpdy.y) * s;
-			a += (f.x > 0.5 ? textureGrad(albedo_#, u, gx, gy) : vec4(1.0)) * blend.z;
+			a += (f.x > 0.5 ? albedo_texel(textureGrad(albedo_#, u, gx, gy)) : vec4(1.0)) * blend.z;
 			vec2 t = f.y > 0.5 ? unpack_normal(textureGrad(normal_#, u, gx, gy), strength) : vec2(0.0);
 			t.x *= -sgn.z;
 			n += vec3(t.x + nw.x, t.y + nw.y, nw.z) * blend.z;
@@ -474,7 +494,7 @@ void layer_#(vec3 pl, vec3 dpdx, vec3 dpdy, vec3 nw, vec3 blend, out vec4 r_albe
 		vec2 u = vec2(pl.x, -pl.z) * s;
 		vec2 gx = vec2(dpdx.x, -dpdx.z) * s;
 		vec2 gy = vec2(dpdy.x, -dpdy.z) * s;
-		r_albedo = f.x > 0.5 ? textureGrad(albedo_#, u, gx, gy) : vec4(1.0);
+		r_albedo = f.x > 0.5 ? albedo_texel(textureGrad(albedo_#, u, gx, gy)) : vec4(1.0);
 		vec2 t = f.y > 0.5 ? unpack_normal(textureGrad(normal_#, u, gx, gy), strength) : vec2(0.0);
 		r_normal = normalize(vec3(t.x + nw.x, nw.y, t.y + nw.z));
 	}
@@ -485,8 +505,8 @@ void layer_#(vec3 pl, vec3 dpdx, vec3 dpdy, vec3 nw, vec3 blend, out vec4 r_albe
 )";
 		if (!(p_sampled & (1u << i))) {
 			// (milestone 392: no albedo texture — the flag's constant)
-			f = f.replace("(f.x > 0.5 ? textureGrad(albedo_#, u, gx, gy) : vec4(1.0))", "vec4(1.0)");
-			f = f.replace("f.x > 0.5 ? textureGrad(albedo_#, u, gx, gy) : vec4(1.0)", "vec4(1.0)");
+			f = f.replace("(f.x > 0.5 ? albedo_texel(textureGrad(albedo_#, u, gx, gy)) : vec4(1.0))", "vec4(1.0)");
+			f = f.replace("f.x > 0.5 ? albedo_texel(textureGrad(albedo_#, u, gx, gy)) : vec4(1.0)", "vec4(1.0)");
 		}
 		if (!(p_sampled & (1u << (16 + i)))) {
 			f = f.replace("f.y > 0.5 ? unpack_normal(textureGrad(normal_#, u, gx, gy), strength) : vec2(0.0)", "vec2(0.0)");
@@ -637,7 +657,7 @@ void fragment() {
 		int l0 = int(floor(v_lod));
 		albedo = mix(pal[l0 % 6], pal[(l0 + 1) % 6], fract(v_lod));
 	}
-	ALBEDO = albedo;
+	ALBEDO = albedo_out(albedo);
 	ROUGHNESS = rough;
 	NORMAL = normalize((VIEW_MATRIX * vec4(nf, 0.0)).xyz);
 )";
