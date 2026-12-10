@@ -484,6 +484,26 @@
    "scenes": [
     "sun_function"
    ]
+  },
+  "compatibility_all": {
+   "comment": "Milestone 402 (decision 0559): the Compatibility renderer with every FellowEngine option that brings it to Forward+'s picture — compatibility_linear's two, decisions 0556-0558's projectors, area textures and light function, and rendering/fellow/lights/compatibility_linear_sum_all (every light of the opaque pass summed in linear light: a half-float accumulation resolved where a draw's further shadowed lights added theirs). Scenes with several shadowed lights on a surface: `lights`, `soft_lights`, `spot_shadows`, `ies_lights`; and `materials`, `shadows`.",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true
+   },
+   "scenes": [
+    "lights",
+    "soft_lights",
+    "spot_shadows",
+    "ies_lights",
+    "materials",
+    "shadows"
+   ]
   }
  },
  "renderer_known_errors_comment": "regression.py renderers (milestone 369): a renderer's own limits a scene meets — errors containing the text, reported and not failed.",

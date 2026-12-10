@@ -512,6 +512,13 @@ inline bool compatibility_area_textures() {
 inline bool compatibility_light_function() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_light_function");
 }
+// lights/compatibility_linear_sum_all (milestone 402, decision 0559): with lights/compatibility_linear_sum, the
+// Compatibility renderer's opaque pass sums every light in linear light (a half-float accumulation tone mapped once where
+// lights after a draw's first added theirs); stock encodes each further light's pass to sRGB and adds them. Read every
+// frame; changes the image of a scene with several shadowed lights on a draw; off by default.
+inline bool compatibility_linear_sum_all() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_linear_sum_all");
+}
 // post/local_exposure/* (decision 0106): Unreal-style local exposure in the tone mapping pass (a visual feature, off by
 // default).
 inline bool local_exposure_enabled() {

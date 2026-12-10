@@ -47,6 +47,7 @@ class FellowTrample; // FellowEngine (milestone 368): drivers/gles3/effects/fell
 class FellowRipples; // FellowEngine (milestone 393): drivers/gles3/effects/fellow_ripples.h
 class FellowSnowTracks; // FellowEngine (milestone 394): drivers/gles3/effects/fellow_snow_tracks.h
 class FellowProjectors; // FellowEngine (milestone 399): drivers/gles3/effects/fellow_projectors.h
+class FellowLightAccum; // FellowEngine (milestone 402): drivers/gles3/effects/fellow_light_accum.h
 } // namespace GLES3
 
 class RenderSceneBuffersGLES3;
@@ -507,6 +508,10 @@ private:
 		// Milestone 401 (decision 0558): a directional light's light function this render, its entries as worked out and
 		// as last written into FellowEngine's block.
 		bool fellow_light_function = false;
+		// Milestone 402 (decision 0559): the opaque pass accumulating its light in linear light, and which of the two
+		// attachments the draws write (0: both, a base pass; 1: the accumulation alone, a further light's pass).
+		bool fellow_light_accum = false;
+		int fellow_accum_draw = 0;
 		float fellow_lf[12] = {};
 		float fellow_lf_written[12] = {};
 
@@ -792,6 +797,10 @@ private:
 	void _fellow_projectors_update(bool p_reflection_probe);
 	void _fellow_projectors_bind();
 	void _fellow_light_function_bind(); // (milestone 401)
+	// Milestone 402 (decision 0559): every light of the opaque pass summed in linear light.
+	GLES3::FellowLightAccum *fellow_light_accum = nullptr;
+	bool _fellow_light_accum_begin(const RenderDataGLES3 *p_render_data, Ref<RenderSceneBuffersGLES3> p_render_buffers, GLuint p_fbo, bool p_reflection_probe);
+	void _fellow_light_accum_end(const RenderDataGLES3 *p_render_data, bool p_apply_environment_effects_in_post);
 	void _render_shadows(const RenderDataGLES3 *p_render_data, const Size2i &p_viewport_size = Size2i(1, 1));
 	// FellowEngine (decision 0543): a 3D MultiMesh's instance range (decision 0122), applied by the vertex shader.
 	static bool _fellow_has_instance_range(const RenderGeometryInstanceBase *p_instance);

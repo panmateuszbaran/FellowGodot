@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 402 — every light in linear light on Compatibility (2026-12-11)
+
+- Decision 0559: `rendering/fellow/lights/compatibility_linear_sum_all` (off, with `lights/compatibility_linear_sum`).
+  The Compatibility renderer's opaque pass sums every light in linear light. Stock adds each further shadowed light's
+  pass after encoding it to sRGB. The pass now also renders into a half-float attachment: the base pass's light before
+  tone mapping, each further light added by the blending. A full-screen pass then tone maps and encodes the sum once
+  where further lights added theirs. Against Forward+: `ies_lights` 18.885 → 0.343 levels mean, `soft_lights` 38.463 →
+  1.588, `pos_cache` 7.910 → 0.707, `lights` 8.397 → 5.290. With every Compatibility option on, 35 of the 49 base scenes
+  are within 8 levels of Forward+ (29 before) and 7 within 2. New suite group `compatibility_all`.
+
 ## Milestone 401 — the sun's light function on Compatibility (2026-12-10)
 
 - Decision 0558: `rendering/fellow/lights/compatibility_light_function` (off). The Compatibility renderer draws a

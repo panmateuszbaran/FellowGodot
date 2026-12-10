@@ -44,6 +44,7 @@ FELLOW_WETNESS = false
 FELLOW_PROJECTORS = false
 FELLOW_AREA_TEXTURES = false
 FELLOW_LIGHT_FUNCTION = false
+FELLOW_LIGHT_ACCUM = false
 
 
 #[vertex]
@@ -1756,6 +1757,12 @@ layout(location = 3) out vec4 emission_output_buffer;
 #ifndef RENDER_MOTION_VECTORS
 // Normal color rendering.
 layout(location = 0) out vec4 frag_color;
+#ifdef FELLOW_LIGHT_ACCUM
+// FellowEngine (milestone 402, decision 0559): the opaque pass's light in linear light, before tone mapping — a base pass's
+// whole (alpha 0), each further light's pass its own (alpha 1, added by the blending) — for the renderer to tone map and
+// encode once where further lights added theirs (drivers/gles3/effects/fellow_light_accum.h).
+layout(location = 1) out vec4 fellow_accum;
+#endif
 #else
 layout(location = 0) out vec4 motion_vectors;
 #endif // !RENDER_MOTION_VECTORS
@@ -3111,6 +3118,9 @@ void main() {
 #else
 	// Tonemap before writing as we are writing to an sRGB framebuffer
 	frag_color.rgb *= exposure;
+#ifdef FELLOW_LIGHT_ACCUM
+	fellow_accum = vec4(frag_color.rgb, 0.0); // (milestone 402)
+#endif
 #ifdef APPLY_TONEMAPPING
 	frag_color.rgb = apply_tonemapping(frag_color.rgb);
 #endif
@@ -3119,6 +3129,9 @@ void main() {
 
 #else // !BASE_PASS
 	frag_color = vec4(0.0, 0.0, 0.0, alpha);
+#ifdef FELLOW_LIGHT_ACCUM
+	fellow_accum = vec4(0.0); // (milestone 402: set below)
+#endif
 #endif // !BASE_PASS
 
 /* ADDITIVE LIGHTING PASS */
@@ -3386,6 +3399,9 @@ void main() {
 	// FellowEngine (milestone 395): the base pass's light and this one's summed, then tone mapped and encoded once
 	// (stock adds the two after each is encoded: sRGB(a) + sRGB(b) is brighter than sRGB(a + b)).
 	additive_light_color = (fellow_base_linear + additive_light_color) * exposure;
+#ifdef FELLOW_LIGHT_ACCUM
+	fellow_accum = vec4(additive_light_color, 0.0); // (milestone 402)
+#endif
 #ifdef APPLY_TONEMAPPING
 	additive_light_color = apply_tonemapping(additive_light_color);
 #endif
@@ -3393,6 +3409,9 @@ void main() {
 #else
 	// Tonemap before writing as we are writing to an sRGB framebuffer
 	additive_light_color *= exposure;
+#ifdef FELLOW_LIGHT_ACCUM
+	fellow_accum = vec4(additive_light_color, 1.0); // (milestone 402: a further light, summed by the blending)
+#endif
 #ifdef APPLY_TONEMAPPING
 	additive_light_color = apply_tonemapping(additive_light_color);
 #endif
