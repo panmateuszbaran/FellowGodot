@@ -429,6 +429,10 @@ private:
 	// Milestone 381: the gas's frame begun before the opaque pass (its light volumes, the sun map of its shadow), drawn
 	// after it.
 	bool _fellow_begin_gas(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers);
+	RID _fellow_radiance_now(const RenderDataRD *p_render_data);
+	// Milestone 382: FellowStrands' frame (FellowHair3D's strands), begun before the passes' split.
+	bool _fellow_begin_strands(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers);
+	bool fellow_strands_frame = false;
 	void _fellow_process_gas_shadow(const RenderDataRD *p_render_data, bool p_gas_frame);
 	bool fellow_gas_shadow_frame = false;
 	void _fellow_render_gas(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers);

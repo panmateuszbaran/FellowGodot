@@ -36,6 +36,7 @@
 #include "core/templates/hash_map.h"
 #include "core/templates/local_vector.h"
 #include "core/templates/safe_refcount.h"
+#include "servers/rendering/renderer_rd/effects/fellow_raster_blend.h"
 #include "servers/rendering/renderer_rd/pipeline_cache_rd.h"
 #include "servers/rendering/renderer_rd/shaders/effects/fellow_strands.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/effects/fellow_strands_depth.glsl.gen.h"
@@ -186,6 +187,7 @@ private:
 	FellowStrandsDepthShaderRD depth_shader; // decision 0420
 	RID depth_version;
 	PipelineCacheRD depth_pipeline;
+	FellowRasterBlend color_blend; // milestone 382: the composite's pipelines (depth_shader's MODE_COLOR), per format
 	RID pipelines[MODE_MAX];
 	RID frame_ubo;
 	RID accum;
@@ -242,7 +244,10 @@ public:
 
 	// The frame's sets in view and their screen rectangle; false when none is.
 	bool begin_frame(const FrameParams &p_frame);
-	void render(RID p_color, RID p_depth);
+	// p_color a storage image (Forward+: composited by a compute pass, the motion vectors written), or with
+	// p_color_framebuffer (a framebuffer of p_color alone: the Mobile renderer, milestone 382) drawn into it, the light
+	// divided by p_luminance_multiplier.
+	void render(RID p_color, RID p_depth, RID p_color_framebuffer = RID(), float p_luminance_multiplier = 1.0f);
 	uint64_t get_segments_drawn() const { return segments_drawn; }
 
 	~FellowStrands();
