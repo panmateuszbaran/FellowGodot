@@ -168,8 +168,8 @@ void FellowProjectors::update(bool p_dynamic_copies) {
 	} else if (p_dynamic_copies && Fellow::decal_atlas_dynamic_textures()) {
 		// Decision 0471's ViewportTextures and AnimatedTextures (proxies), this view's picture.
 		for (uint32_t i = 0; i < order.size(); i++) {
-			const Texture *t = texture_storage->get_texture(order[i]);
-			if (t && (t->is_proxy || t->is_render_target)) {
+			const Texture *t = texture_storage->get_texture(order[i]); // (what a proxy points to)
+			if (t && (texture_storage->fellow_is_proxy(order[i]) || t->is_render_target)) {
 				copies.push_back(int(i));
 			}
 		}

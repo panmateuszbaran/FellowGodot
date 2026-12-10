@@ -676,6 +676,11 @@ public:
 	virtual void texture_remove_from_decal_atlas(RID p_texture, bool p_panorama_to_dp = false) override;
 	const HashMap<RID, int> &fellow_get_projector_textures() const { return fellow_projector_textures; }
 	uint64_t fellow_get_projectors_version() const { return fellow_projectors_version; }
+	// A proxy (a ViewportTexture's, an AnimatedTexture's): get_texture() gives what it points to.
+	bool fellow_is_proxy(RID p_texture) const {
+		const Texture *t = texture_owner.get_or_null(p_texture);
+		return t && t->is_proxy;
+	}
 
 	/* DECAL INSTANCE */
 
