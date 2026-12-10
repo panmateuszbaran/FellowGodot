@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 400 — area lights' textures on Compatibility (2026-12-10)
+
+- Decision 0557: `rendering/fellow/lights/compatibility_area_textures` (off). The Compatibility renderer draws
+  AreaLight3D's textures, which stock does not draw there (its `light_area_set_texture()` was not implemented). They go
+  into a texture array with up to 8 mip levels made as the other renderers make their area light atlas's: their Gaussian
+  on the stored values, each level decoded. The textures are copied again when they change and, for proxies, for each
+  view. The shader works out the texture's colour as theirs does, where a draw leaves a texture unit. `screen_light`
+  against Forward+, with decisions 0552 and 0555: 57.851 → 2.266 levels mean (79 296 → 1 658 pixels more than 16 off).
+  New suite groups `compatibility_area_textures` and `compatibility_area_textures_units`.
+
 ## Milestone 399 — light projectors on Compatibility (2026-12-10)
 
 - Decision 0556: `rendering/fellow/lights/compatibility_projectors` (off). The Compatibility renderer draws omni and
