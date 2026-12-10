@@ -74,6 +74,7 @@ game's project is before it runs on a template. On the cloud's two CPUs a run ta
 | `compatibility_area_textures_units` | `compatibility_area_textures` at 16 texture units (`rendering/fellow/debug/gl_texture_units`), the same picture | `screen_light` (milestone 400) |
 | `compatibility_light_function` | the Compatibility renderer with `compatibility_linear`'s settings and `rendering/fellow/lights/compatibility_light_function` (a directional light's FellowLightFunction3D) | `sun_function` (milestone 401, decision 0558) |
 | `compatibility_light_function_units` | `compatibility_light_function` at 16 texture units (`rendering/fellow/debug/gl_texture_units`), the same picture | `sun_function` (milestone 401) |
+| `compatibility_all` | the Compatibility renderer with every option that brings it to Forward+'s picture (`compatibility_linear`'s, the projectors, area textures and light function, and `rendering/fellow/lights/compatibility_linear_sum_all`: every light of the opaque pass summed in linear light) | `lights`, `soft_lights`, `spot_shadows`, `ies_lights`, `materials`, `shadows` (milestone 402, decision 0559) |
 
 Pictures are 512 × 288, not a quarter of 1080p: at widths like 480, 960 and 1920 stock leaves the last column of
 SSAO's and SSIL's output unwritten (decision 0067; FellowEngine writes it), so stock's frame is not defined there and

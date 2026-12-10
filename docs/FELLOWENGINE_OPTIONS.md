@@ -1705,6 +1705,15 @@ takes the texture's colour as theirs does. `screen_light` goes from 57.9 to 2.3 
 `rendering/fellow/lights/compatibility_light_function` (milestone 401, decision 0558, off, read every frame) has the
 Compatibility renderer draw a directional light's FellowLightFunction3D, as Forward+ and Mobile draw it.
 `sun_function` goes from 24.2 to 0.8 levels from Forward+.
+`rendering/fellow/lights/compatibility_linear_sum_all` (milestone 402, decision 0559, off, read every frame; with
+`lights/compatibility_linear_sum`) sums every light of Compatibility's opaque pass in linear light. Stock adds each
+further shadowed light's pass after encoding it to sRGB, which washes out where shadowed lights overlap. With it, a
+frame whose opaque draws have such passes renders the opaque pass into a half-float attachment too and tone maps the
+sum once. It needs float colour targets, and does not apply with MSAA, multiview or a transparent background.
+`soft_lights` goes from 38.5 to 1.6 levels from Forward+, `ies_lights` from 18.9 to 0.3.
+
+With all six Compatibility options on, 35 of the suite's 49 base scenes are within 8 levels of Forward+'s pictures and
+7 within 2. The rest is what Compatibility does not draw: GI, volumetric fog, the FFT water's waves.
 
 ## Terrain (milestone 57)
 
