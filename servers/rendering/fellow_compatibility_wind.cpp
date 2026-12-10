@@ -114,11 +114,13 @@ void FellowCompatibilityWind::set_pushers(const float *p_now, int p_count, const
 
 // As RendererRD::FellowWeather fills its block's wind and pushers (decisions 0125, 0515) and (milestone 391) the weather
 // on surfaces (decisions 0124, 0128, 0136-0140).
-void FellowCompatibilityWind::fill(Block &r_block, bool p_gusts, bool p_occlusion) {
+void FellowCompatibilityWind::fill(Block &r_block, bool p_gusts, bool p_occlusion, bool p_ripples) {
 	memset(&r_block, 0, sizeof(Block));
 	const Surfaces &st = surfaces;
 	r_block.params[0] = st.enabled ? CLAMP(st.wetness, 0.0f, 1.0f) : 0.0f;
 	r_block.params[1] = CLAMP(st.puddles, 0.0f, 1.0f);
+	r_block.params[2] = p_ripples ? CLAMP(st.rain, 0.0f, 1.0f) : 0.0f;
+	r_block.params[3] = st.time;
 	if (p_occlusion && st.enabled) {
 		const Vector3 e = st.occlusion_extents;
 		if (e.x > 0.0f && e.y > 0.0f && e.z > 0.0f) {
@@ -132,7 +134,8 @@ void FellowCompatibilityWind::fill(Block &r_block, bool p_gusts, bool p_occlusio
 			r_block.occlusion2[3] = st.occlusion_bias;
 		}
 	}
-	r_block.ripples[0] = 1.0f;
+	r_block.ripples[0] = 1.0f / MAX(st.ripple_tile, 0.01f);
+	r_block.ripples[1] = st.ripple_strength;
 	r_block.snow[0] = st.enabled ? CLAMP(st.snow, 0.0f, 1.0f) : 0.0f;
 	r_block.snow[1] = CLAMP(st.snow_sparkle, 0.0f, 1.0f);
 	r_block.snow[2] = MAX(0.001f, st.snow_depth);
