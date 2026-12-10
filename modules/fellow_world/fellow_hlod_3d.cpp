@@ -46,6 +46,8 @@
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/rendering_server.h"
 
+#include "modules/fellow_fluid/fellow_node_warnings.h"
+
 // The vertex attributes a merged surface carries (a surface is merged only with surfaces of the same set).
 enum {
 	HLOD_NORMAL = 1,
@@ -413,7 +415,8 @@ void FellowHLOD3D::build() {
 	generation++;
 	const uint64_t t0 = OS::get_singleton()->get_ticks_usec();
 	// Impostors (decision 0122): baked one view per frame by an internal baker; applied when done.
-	const bool impostors = impostor_distance > 0.0 && Fellow::multimesh_culling() && merged_bake_directory.is_empty();
+	// (milestone 383: where the renderer applies the instances' ranges — Forward+; elsewhere the merged proxies)
+	const bool impostors = impostor_distance > 0.0 && Fellow::instance_ranges() && merged_bake_directory.is_empty();
 	int impostor_bakes = 0;
 	int impostors_loaded = 0;
 	LocalVector<Pair<Ref<ArrayMesh>, uint32_t>> ready;
@@ -443,7 +446,7 @@ void FellowHLOD3D::build() {
 	// settings), with materials the GPU can cull one by one, while MultiMesh culling is on.
 	LocalVector<MeshInstance3D *> rest;
 	int instanced_members = 0, instanced_groups = 0;
-	if (instancing && Fellow::multimesh_culling()) {
+	if (instancing && Fellow::instance_ranges()) {
 		HashMap<String, LocalVector<MeshInstance3D *>> groups;
 		LocalVector<String> order;
 		for (MeshInstance3D *mi : candidates) {
@@ -1107,6 +1110,19 @@ int FellowHLOD3D::get_min_meshes() const {
 
 void FellowHLOD3D::set_instancing(bool p_enable) {
 	instancing = p_enable;
+	update_configuration_warnings();
+}
+
+PackedStringArray FellowHLOD3D::get_configuration_warnings() const {
+	PackedStringArray warnings = Node3D::get_configuration_warnings();
+	// Milestone 383 (decision 0540): the instanced proxies and the impostors hand instances over by their ranges, which
+	// only Forward+ applies (the GPU's MultiMesh culling).
+	if ((instancing || impostor_distance > 0.0) && (FellowWarnings::mobile() || FellowWarnings::compatibility())) {
+		warnings.push_back(RTR("Instancing and impostors need the Forward+ renderer (the instances' ranges are applied on the GPU): here every mesh is merged per cell, and no impostors are drawn."));
+	} else if ((instancing || impostor_distance > 0.0) && !Fellow::multimesh_culling()) {
+		warnings.push_back(RTR("Instancing and impostors need rendering/fellow/geometry/multimesh_culling: every mesh is merged per cell, and no impostors are drawn."));
+	}
+	return warnings;
 }
 
 bool FellowHLOD3D::get_instancing() const {
@@ -1150,6 +1166,7 @@ FellowHLOD3D::ShadowMode FellowHLOD3D::get_shadow_mode() const {
 
 void FellowHLOD3D::set_impostor_distance(real_t p_distance) {
 	impostor_distance = MAX((real_t)0.0, p_distance);
+	update_configuration_warnings();
 	if (built) {
 		_apply_roles();
 	}
