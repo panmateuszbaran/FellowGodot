@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 380 — auto exposure on Mobile (2026-12-10)
+
+- Decision 0537: `post/exposure/mobile` (off) makes the Mobile renderer apply the camera attributes' auto exposure, which
+  Godot documents as Forward+ only. Stock Mobile measures the scene's luminance anyway (and leaves its post-processing
+  subpass for it), then its tone mapper ignores the result. `tonemap_mobile.glsl` now reads it (specialization constant
+  24). Stock's raster reduction, used for the first time, read only a quarter of each block and a quarter of the screen
+  in its last pass; it now reads them whole. With `post/exposure/histogram` the histogram adapts a texture of its own on
+  Mobile. A dim room with a bright opening on lavapipe against Forward+: 74.84 → 2.95 levels mean (the histogram 7.48).
+  Three new suite groups; Forward+ exact. `benchmarks/tools/mobile_cost` measures milestones 375-380's effects on
+  Mobile on a GPU (not run on one yet).
+
 ## Milestone 379 — bloom, light shafts, local exposure and the lens effects on Mobile (2026-12-10)
 
 - Decision 0536: the Mobile renderer draws FellowEngine's post settings as Forward+ does — the bloom, light shafts, lens

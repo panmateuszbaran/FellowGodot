@@ -107,7 +107,8 @@ private:
 		TONEMAP_MOBILE_FLAG_FELLOW_LOCAL_EXPOSURE = (1 << 21),
 		TONEMAP_MOBILE_FLAG_FELLOW_LENS_DIRT = (1 << 22),
 		TONEMAP_MOBILE_FLAG_FELLOW_GRADE = (1 << 23),
-		TONEMAP_MOBILE_ADRENO_BUG = (1 << 24), // Needs to be last so we force the pipeline cache to specify specializations for all variants.
+		TONEMAP_MOBILE_FLAG_FELLOW_AUTO_EXPOSURE = (1 << 24), // milestone 380, decision 0537
+		TONEMAP_MOBILE_ADRENO_BUG = (1 << 25), // Needs to be last so we force the pipeline cache to specify specializations for all variants.
 	};
 
 	struct TonemapPushConstant {

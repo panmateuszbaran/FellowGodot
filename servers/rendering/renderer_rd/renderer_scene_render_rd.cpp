@@ -686,6 +686,10 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
 	const bool fellow_exposure_ok = can_use_effects && can_use_storage && Fellow::enabled() && rb->get_view_count() == 1 && !use_upscaled_texture;
 	const bool fellow_local_exposure = can_use_effects && Fellow::enabled() && rb->get_view_count() == 1 && !use_upscaled_texture && Fellow::local_exposure_enabled();
 	bool fellow_local_done = false;
+	// The Mobile renderer's auto exposure from the histogram (post/exposure/mobile, milestone 380): stock's luminance
+	// buffers are render targets there, so the histogram adapts a 1 x 1 texture of its own, which the tone mapper reads.
+	const bool fellow_mobile_histogram = can_use_effects && !can_use_storage && Fellow::exposure_mobile() && Fellow::exposure_histogram() && rb->get_view_count() == 1 && !use_upscaled_texture;
+	RID fellow_mobile_exposure;
 
 	if (can_use_effects && RSG::camera_attributes->camera_attributes_uses_auto_exposure(p_render_data->camera_attributes)) {
 		RENDER_TIMESTAMP("Auto exposure");
@@ -701,18 +705,26 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
 		double step = RSG::camera_attributes->camera_attributes_get_auto_exposure_adjust_speed(p_render_data->camera_attributes) * time_step;
 		float auto_exposure_min_sensitivity = RSG::camera_attributes->camera_attributes_get_auto_exposure_min_sensitivity(p_render_data->camera_attributes);
 		float auto_exposure_max_sensitivity = RSG::camera_attributes->camera_attributes_get_auto_exposure_max_sensitivity(p_render_data->camera_attributes);
-		if (fellow_exposure_ok && Fellow::exposure_histogram()) {
+		if ((fellow_exposure_ok && Fellow::exposure_histogram()) || fellow_mobile_histogram) {
 			// The average luminance from a histogram between two percentiles, adapted with Unreal's speeds (decision 0105);
 			// written where stock's reduction writes it. Local exposure's grid is built in the same pass over the image.
 			if (!fellow_exposure) {
 				fellow_exposure = memnew(RendererRD::FellowExposure);
+			}
+			if (fellow_mobile_histogram) {
+				const StringName scope = SNAME("fellow_exposure");
+				if (!rb->has_texture(scope, SNAME("current"))) {
+					rb->create_texture(scope, SNAME("current"), RD::DATA_FORMAT_R32_SFLOAT, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT, RD::TEXTURE_SAMPLES_1, Size2i(1, 1));
+					RD::get_singleton()->texture_clear(rb->get_texture(scope, SNAME("current")), Color(0, 0, 0, 0), 0, 1, 0, 1); // 0: adapt at once
+				}
+				fellow_mobile_exposure = rb->get_texture(scope, SNAME("current"));
 			}
 			RendererRD::FellowExposure::Params ep;
 			ep.source = fellow_post_source.is_valid() ? fellow_post_source : rb->get_internal_texture();
 			ep.size = rb->get_internal_size();
 			ep.luminance_multiplier = rb->get_luminance_multiplier();
 			ep.histogram = true;
-			ep.current = luminance_buffers->current;
+			ep.current = fellow_mobile_histogram ? fellow_mobile_exposure : luminance_buffers->current;
 			ep.low_percent = Fellow::exposure_low_percent() * 0.01f;
 			ep.high_percent = Fellow::exposure_high_percent() * 0.01f;
 			ep.speed_up = Fellow::exposure_speed_up();
@@ -909,7 +921,7 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
 
 		bool using_hdr = texture_storage->render_target_is_using_hdr(render_target);
 
-		tonemap.exposure_texture = luminance->get_current_luminance_buffer(rb);
+		tonemap.exposure_texture = fellow_mobile_exposure.is_valid() ? fellow_mobile_exposure : luminance->get_current_luminance_buffer(rb);
 		if (can_use_effects && RSG::camera_attributes->camera_attributes_uses_auto_exposure(p_render_data->camera_attributes) && tonemap.exposure_texture.is_valid()) {
 			tonemap.use_auto_exposure = true;
 			tonemap.auto_exposure_scale = auto_exposure_scale;

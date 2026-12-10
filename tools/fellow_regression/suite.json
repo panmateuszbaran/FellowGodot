@@ -284,6 +284,36 @@
     "sky"
    ]
   },
+  "exposure": {
+   "comment": "Milestone 380 (decision 0537): the camera attributes' auto exposure in a dim room with a bright opening (Forward+, stock's reduction), as mobile_exposure's reference.",
+   "settings": {},
+   "scenes": [
+    "exposure"
+   ]
+  },
+  "mobile_exposure": {
+   "comment": "Milestone 380 (decision 0537): post/exposure/mobile — Mobile applies the auto exposure (stock's raster reduction, which now reads its whole blocks).",
+   "settings": {
+    "rendering/renderer/rendering_method": "mobile",
+    "rendering/fellow/debug/mobile_full_precision": true,
+    "rendering/fellow/post/exposure/mobile": true
+   },
+   "scenes": [
+    "exposure"
+   ]
+  },
+  "mobile_exposure_histogram": {
+   "comment": "Milestone 380 (decision 0537): post/exposure/mobile with the histogram (post/exposure/histogram), into a texture of its own on Mobile.",
+   "settings": {
+    "rendering/renderer/rendering_method": "mobile",
+    "rendering/fellow/debug/mobile_full_precision": true,
+    "rendering/fellow/post/exposure/mobile": true,
+    "rendering/fellow/post/exposure/histogram": true
+   },
+   "scenes": [
+    "exposure"
+   ]
+  },
   "compatibility": {
    "comment": "Decision 0522: the Compatibility renderer (OpenGL, llvmpipe under xvfb) — the wind's plants bending, swaying, pushed aside and (decision 0525) trampled by the same code; milestone 371 (decision 0528): lights and materials too.",
    "settings": {

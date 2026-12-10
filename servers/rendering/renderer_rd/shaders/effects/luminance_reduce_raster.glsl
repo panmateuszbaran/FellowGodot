@@ -37,30 +37,29 @@ layout(set = 1, binding = 0) uniform sampler2D prev_luminance;
 layout(location = 0) out highp float luminance;
 
 void main() {
-	ivec2 dest_pos = ivec2(uv_interp * settings.dest_size);
-	ivec2 src_pos = ivec2(uv_interp * settings.source_size);
+	// FellowEngine (milestone 380, decision 0537): each destination pixel averages its whole block of the source, and the
+	// first pass the brightest channel of each pixel, as the compute reduction (luminance_reduce.glsl) does. Stock read
+	// each block from its centre on (uv_interp is the pixel's centre): a quarter of it, and in the last pass a quarter
+	// of the screen. Nothing read the result before post/exposure/mobile (Mobile's tone mapper had no auto exposure).
+	ivec2 dest_pos = ivec2(gl_FragCoord.xy);
+	ivec2 src_pos = dest_pos * settings.source_size / settings.dest_size;
 
 	ivec2 next_pos = (dest_pos + ivec2(1)) * settings.source_size / settings.dest_size;
 	next_pos = max(next_pos, src_pos + ivec2(1)); //so it at least reads one pixel
 
-	highp vec3 source_color = vec3(0.0);
+	highp float sum = 0.0;
 	for (int i = src_pos.x; i < next_pos.x; i++) {
 		for (int j = src_pos.y; j < next_pos.y; j++) {
-			source_color += texelFetch(source_exposure, ivec2(i, j), 0).rgb;
+#ifdef FIRST_PASS
+			highp vec3 c = texelFetch(source_exposure, ivec2(i, j), 0).rgb;
+			sum += max(c.r, max(c.g, c.b));
+#else
+			sum += texelFetch(source_exposure, ivec2(i, j), 0).r;
+#endif
 		}
 	}
 
-	source_color /= float((next_pos.x - src_pos.x) * (next_pos.y - src_pos.y));
-
-#ifdef FIRST_PASS
-	luminance = max(source_color.r, max(source_color.g, source_color.b));
-
-	// This formula should be more "accurate" but gave an overexposed result when testing.
-	// Leaving it here so we can revisit it if we want.
-	// luminance = source_color.r * 0.21 + source_color.g * 0.71 + source_color.b * 0.07;
-#else
-	luminance = source_color.r;
-#endif
+	luminance = sum / float((next_pos.x - src_pos.x) * (next_pos.y - src_pos.y));
 
 #ifdef FINAL_PASS
 	// Obtain our target luminance

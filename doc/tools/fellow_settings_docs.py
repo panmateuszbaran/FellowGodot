@@ -75,6 +75,7 @@ D = {
     "post/exposure/high_percent": "The share of the pixels below the brightest ones the histogram ignores (90: the brightest 10 %).",
     "post/exposure/speed_up": "How fast the exposure rises (in stops per second) when the scene gets darker.",
     "post/exposure/speed_down": "How fast the exposure falls (in stops per second) when the scene gets brighter.",
+    "post/exposure/mobile": "With auto exposure on (the camera attributes): the Mobile renderer applies it too. Stock Godot measures the scene's luminance there but its Mobile tone mapper ignores it; with post/exposure/histogram, the histogram's. Changes the image. Milestone 380, decision 0537.",
     "post/local_exposure/enabled": "Local exposure (Unreal 5's): large-scale contrast compressed around middle grey, local detail kept. Decision 0106.",
     "post/local_exposure/highlight_contrast": "The contrast kept above middle grey (below 1 compresses the highlights).",
     "post/local_exposure/shadow_contrast": "The contrast kept below middle grey (below 1 lifts the shadows).",

@@ -44,7 +44,8 @@ Before, Mobile ignored them without a word.
 * **`mobile_post/sky` re-blessed.** `mobile_lens/sky` is new: Mobile's subpass with the vignette and grain.
 * **Forward+'s goldens are exact.** The shared uniform-buffer code and the thresholds (divided by 1 there) change
   nothing.
-* **The whole suite passes** (86 scenes, 23.7 min; `base/gi_cover` 1 level off in 0.08 % of its pixels, its known flake, within its tolerance).
+* **The whole suite passes** (86 scenes, 23.7 min; `base/gi_cover` 1 level off in 0.08 % of its pixels, its known
+  flake, within its tolerance).
 
 ## Next
 
