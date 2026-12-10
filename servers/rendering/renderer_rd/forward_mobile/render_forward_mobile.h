@@ -426,7 +426,12 @@ private:
 	RID fellow_weather_default_ubo; // milestone 364: the weather's block without a weather (zeros)
 	RID fellow_weather_frame_ubo; // milestone 367: the weather's block, written before the frame's first draw list
 	// Milestone 375: FellowGasVolume3D's smoke and fire traced and drawn over the opaque pass, before the transparent one.
-	void _fellow_render_gas(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, RID p_radiance_texture);
+	// Milestone 381: the gas's frame begun before the opaque pass (its light volumes, the sun map of its shadow), drawn
+	// after it.
+	bool _fellow_begin_gas(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers);
+	void _fellow_process_gas_shadow(const RenderDataRD *p_render_data, bool p_gas_frame);
+	bool fellow_gas_shadow_frame = false;
+	void _fellow_render_gas(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers);
 	RendererRD::FellowRainbow *fellow_rainbow = nullptr; // milestone 376: drawn (raster), decision 0134's bows
 	bool fellow_cloud_shadow_seen = false; // milestone 379: the clouds' shadow has been on (stable scene bits)
 

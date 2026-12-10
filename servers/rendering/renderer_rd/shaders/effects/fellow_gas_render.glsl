@@ -228,6 +228,75 @@ void main() {
 }
 #endif
 
+#ifdef MODE_SUN_MAP
+// Milestone 381 (decision 0538): the volumes' shadow seen from the sun, for a renderer without a depth pre-pass (the
+// Mobile renderer's scene shader reads it). Per texel of a plane facing the sun above the volumes: the optical depth
+// along the light's way down (MODE_SHADOW's, times each volume's scene shadow factor) at the middle and at the end of
+// the stretch the volumes cover, and the stretch's start and end (m from the plane); zeros where no volume is.
+layout(set = 0, binding = 1) uniform sampler3D light_tex[MAX_VOLUMES];
+layout(rgba16f, set = 0, binding = 2) uniform restrict writeonly image2D sun_map;
+
+layout(push_constant, std430) uniform Push {
+	vec4 origin; // the plane's corner (camera-relative); w: the map's side (texels)
+	vec4 axis_u; // its sides (m)
+	vec4 axis_v;
+	vec4 direction; // down from the sun (unit); w: the depth the volumes span (m)
+}
+push;
+
+// The optical depth from the sun down to the distance p_t along the way, in volume p_i (crossed between p_t0 and p_t1).
+float sun_map_tau(int p_i, vec3 p_o, vec3 p_d, vec2 p_t, float p_at) {
+	if (p_at <= p_t.x) {
+		return 0.0;
+	}
+	vec3 e = p_o + p_d * min(p_at, p_t.y);
+	return textureLod(light_tex[p_i], e / vec3(params.volumes[p_i].size.xyz), 0.0).r * params.volumes[p_i].misc.z;
+}
+
+void main() {
+	ivec2 pos = ivec2(gl_GlobalInvocationID.xy);
+	int n = int(push.origin.w);
+	if (any(greaterThanEqual(pos, ivec2(n)))) {
+		return;
+	}
+	vec2 uv = (vec2(pos) + 0.5) / float(n);
+	vec3 p = push.origin.xyz + push.axis_u.xyz * uv.x + push.axis_v.xyz * uv.y;
+	vec3 w = push.direction.xyz;
+	float top = 1e30;
+	float bottom = -1e30;
+	for (int i = 0; i < params.counts.x; i++) {
+		if ((params.volumes[i].size.w & 1) == 0) {
+			continue;
+		}
+		vec2 t = slab(to_grid(i, p), dir_to_grid(i, w), vec3(params.volumes[i].size.xyz));
+		if (t.x < t.y) {
+			top = min(top, t.x);
+			bottom = max(bottom, t.y);
+		}
+	}
+	if (!(top < bottom)) {
+		imageStore(sun_map, pos, vec4(0.0));
+		return;
+	}
+	float mid = 0.5 * (top + bottom);
+	float tau_mid = 0.0;
+	float tau_end = 0.0;
+	for (int i = 0; i < params.counts.x; i++) {
+		if ((params.volumes[i].size.w & 1) == 0) {
+			continue;
+		}
+		vec3 o = to_grid(i, p);
+		vec3 d = dir_to_grid(i, w);
+		vec2 t = slab(o, d, vec3(params.volumes[i].size.xyz));
+		if (t.x < t.y) {
+			tau_mid += sun_map_tau(i, o, d, t, mid);
+			tau_end += sun_map_tau(i, o, d, t, bottom);
+		}
+	}
+	imageStore(sun_map, pos, vec4(tau_mid, tau_end, top, bottom));
+}
+#endif
+
 #ifdef MODE_TRACE
 // Textures and one sampler, not combined samplers: 3 x MAX_VOLUMES of those are beyond the 16 a stage of some
 // devices (Apple's through MoltenVK, Android's baselines); decision 0150.

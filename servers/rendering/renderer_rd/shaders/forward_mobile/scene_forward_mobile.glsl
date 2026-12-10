@@ -2250,6 +2250,21 @@ void main() {
 				fellow_cloud = mix(fellow_cloud, fellow_weather.data.cloud_shadow3.x, smoothstep(0.4, 0.5, fellow_edge));
 				shadow *= half(mix(1.0, fellow_cloud, fellow_weather.data.cloud_shadow.w));
 			}
+			// FellowEngine gas volumes' shadow (milestone 381, decision 0538; Forward+'s through its contact shadow mask,
+			// decision 0118): the first directional light through the smoke above this point, from the volumes' sun map —
+			// none above the stretch they cover, all of it below, the optical depth interpolated within.
+			if (sc_fellow_cloud_shadow() && i == 0u && fellow_weather.gas_shadow[3].x > 0.0) {
+				mat4 fellow_inv_view = transpose(mat4(scene_data.inv_view_matrix[0], scene_data.inv_view_matrix[1], scene_data.inv_view_matrix[2], vec4(0.0, 0.0, 0.0, 1.0)));
+				vec3 fellow_wp = (fellow_inv_view * vec4(vertex, 1.0)).xyz;
+				vec2 fellow_uv = vec2(dot(fellow_wp, fellow_weather.gas_shadow[0].xyz) + fellow_weather.gas_shadow[0].w, dot(fellow_wp, fellow_weather.gas_shadow[1].xyz) + fellow_weather.gas_shadow[1].w);
+				if (all(greaterThan(fellow_uv, vec2(0.0))) && all(lessThan(fellow_uv, vec2(1.0)))) {
+					vec4 fellow_m = textureLod(sampler2D(fellow_gas_shadow, SAMPLER_LINEAR_CLAMP), fellow_uv, 0.0);
+					float fellow_t = dot(fellow_wp, fellow_weather.gas_shadow[2].xyz) + fellow_weather.gas_shadow[2].w;
+					float fellow_mid = 0.5 * (fellow_m.z + fellow_m.w);
+					float fellow_tau = fellow_t <= fellow_m.z ? 0.0 : (fellow_t < fellow_mid ? fellow_m.x * (fellow_t - fellow_m.z) / max(fellow_mid - fellow_m.z, 1e-4) : mix(fellow_m.x, fellow_m.y, clamp((fellow_t - fellow_mid) / max(fellow_m.w - fellow_mid, 1e-4), 0.0, 1.0)));
+					shadow *= half(mix(1.0, exp(-fellow_tau), directional_lights.data[i].shadow_opacity));
+				}
+			}
 #endif
 			blur_shadow(shadow);
 

@@ -119,8 +119,11 @@ the node places at the fire lights the scene. Without such a node nothing of it 
 **The Mobile renderer** (milestone 375, decision 0532) draws the volumes too: the same trace (a compute pass), its
 composite drawn into the colour attachment (Mobile's colour buffer is not a storage image) after the opaque pass and the
 sky, before the transparent pass — a frame with volumes ends the opaque pass there instead of merging the transparent
-pass into it. Not on Mobile: the smoke's shadow on the scene (Forward+ puts it in the depth pre-pass's shadow mask;
-Mobile has none). Compatibility neither simulates nor draws gas (a configuration warning).
+pass into it. The smoke's shadow on the scene (milestone 381, decision 0538): Forward+ puts it in the depth pre-pass's
+shadow mask, which Mobile does not have; Mobile draws the volumes seen from the sun into a map (256 x 256: the smoke's
+optical depth halfway down and at the end of the stretch the volumes cover, and where it starts and ends) before its
+opaque pass, and its scene shader multiplies the first directional light by it. Compatibility neither simulates nor
+draws gas (a configuration warning).
 
 | property (node) | what it does |
 |---|---|

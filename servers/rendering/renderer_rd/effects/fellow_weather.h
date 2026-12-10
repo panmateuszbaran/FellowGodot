@@ -131,6 +131,17 @@ public:
 		float sky_cover = 0.0f; // 0..1: how grey the sky's light is under the clouds (its ambient light, its reflections)
 	};
 
+	// Milestone 381 (decision 0538): the smoke's shadow on the Mobile renderer's surfaces — FellowGas's sun map (its
+	// SunMap) for the first directional light, which has shadows.
+	struct GasShadowState {
+		bool active = false;
+		RID texture; // RGBA16F: the optical depth at the middle and end of the volumes' stretch, its start and end (m)
+		Vector3 origin; // world: the map's corner
+		Vector3 axis_u; // world: its sides (m)
+		Vector3 axis_v;
+		Vector3 direction; // down from the sun
+	};
+
 	// Weathering (decision 0332): years of weather on every opaque surface of the instances in `cull_mask` — a patina,
 	// dark streaks hanging from the ledges above, damp at the foot of the walls — from the scene's shape seen from above
 	// in layers: a stack of heightfields `layer_height` tall each, so that a sill under a cornice is seen in its own
@@ -198,6 +209,10 @@ public:
 		// Three a pusher: (centre, radius), (its trail's end, strength), (the centre x, z and the square of the radius of
 		// the circle its sphere and trail reach); this frame's, then the previous frame's from 3 x MAX.
 		float pushers[FOLIAGE_PUSHERS_MAX * 6][4];
+		// Milestone 381 (decision 0538): the smoke's sun map (Mobile's scene shader; after the pushers, so that no other
+		// field moves): uv = dot(p, gas_shadow[0].xyz) + w, dot(p, gas_shadow[1].xyz) + w; the distance down the light's
+		// way dot(p, gas_shadow[2].xyz) + w; gas_shadow[3].x: 1 while on.
+		float gas_shadow[4][4];
 	};
 
 private:
@@ -208,6 +223,7 @@ private:
 	LightningState lightning;
 	SkyState sky;
 	CloudShadowState cloud_shadow;
+	GasShadowState gas_shadow;
 	WeatheringState weathering;
 	// Decision 0515: each pusher's (centre, radius) and (its trail's end, strength), this frame's and the last one's.
 	float foliage_pushers[FOLIAGE_PUSHERS_MAX * 2][4] = {};
@@ -245,7 +261,7 @@ public:
 	void set_state(const State &p_state);
 	// Once per frame while a FellowWind3D is active; the previous call's state becomes the previous frame's.
 	void set_wind_state(const WindState &p_wind);
-	bool is_active() const { return state.enabled || wind.enabled || cloud_shadow.active || weathering.enabled || foliage_pusher_count > 0 || foliage_pusher_prev_count > 0 || is_trampled(); }
+	bool is_active() const { return state.enabled || wind.enabled || cloud_shadow.active || gas_shadow.active || weathering.enabled || foliage_pusher_count > 0 || foliage_pusher_prev_count > 0 || is_trampled(); }
 	// Decision 0515: the plants' pushers this frame and the last (two vec4 each: centre and radius, the trail's end and
 	// strength; at most FOLIAGE_PUSHERS_MAX), whenever they change (FellowFoliagePusher3D).
 	void set_foliage_pushers(const float *p_now, int p_count, const float *p_prev, int p_prev_count);
@@ -281,6 +297,9 @@ public:
 	void set_cloud_shadow(const CloudShadowState &p_shadow);
 	const CloudShadowState &get_cloud_shadow() const { return cloud_shadow; }
 	RID get_cloud_shadow_texture() const { return cloud_shadow.active ? cloud_shadow.texture : RID(); }
+	void set_gas_shadow(const GasShadowState &p_shadow);
+	RID get_gas_shadow_texture() const { return gas_shadow.active ? gas_shadow.texture : RID(); }
+	bool is_gas_shadowing() const { return gas_shadow.active && gas_shadow.texture.is_valid(); }
 	// The clouds shade the sun this frame (their map, at some strength).
 	bool is_cloud_shadowing() const { return cloud_shadow.active && cloud_shadow.texture.is_valid() && cloud_shadow.strength > 0.0f; }
 	static void set_rain_here(float p_rain);

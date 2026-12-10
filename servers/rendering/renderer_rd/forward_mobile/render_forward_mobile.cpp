@@ -789,6 +789,9 @@ RID RenderForwardMobile::_setup_render_pass_uniform_set(RenderListType p_render_
 		// fellow_cloud_shadow.
 		const RID cloud_shadow = (weather && fellow_cloud_shadow_frame) ? weather->get_cloud_shadow_texture() : RID();
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 33, cloud_shadow.is_valid() ? cloud_shadow : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE)));
+		// The smoke's sun map (milestone 381), read by colour passes specialized with fellow_cloud_shadow.
+		const RID gas_shadow = (weather && fellow_gas_shadow_frame) ? weather->get_gas_shadow_texture() : RID();
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 34, gas_shadow.is_valid() ? gas_shadow : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE)));
 	}
 
 	return UniformSetCacheRD::get_singleton()->get_cache_vec(scene_shader.default_shader_rd, RENDER_PASS_UNIFORM_SET, uniforms);
@@ -918,6 +921,17 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	// under them, in the weather's block written below.
 	_fellow_process_cloud_shadow(p_render_data, rb.is_valid() && rb->get_view_count() == 1 && !is_reflection_probe && is_environment(p_render_data->environment) && get_debug_draw_mode() != RSE::VIEWPORT_DEBUG_DRAW_OVERDRAW);
 
+	// FellowEngine gas volumes (milestone 375): as Forward+ draws them (one view, no MSAA, not a reflection probe). Their
+	// frame begins here, before the opaque pass as on Forward+ (milestone 381): the light volumes, and the sun map of
+	// their shadow for the weather's block written below.
+	bool fellow_gas_wanted = false;
+	if (RendererRD::FellowGas::rendering_enabled() && rb_data.is_valid() && rb->get_msaa_3d() == RSE::VIEWPORT_MSAA_DISABLED && rb->get_view_count() == 1) {
+		RendererRD::FellowGas *gas = RendererRD::FellowGas::get_singleton_if_exists();
+		fellow_gas_wanted = gas != nullptr && gas->has_volumes();
+	}
+	const bool fellow_gas_frame = fellow_gas_wanted && _fellow_begin_gas(p_render_data, rb);
+	_fellow_process_gas_shadow(p_render_data, fellow_gas_frame);
+
 	// FellowEngine (milestone 367): the weather's block for the wind's plants written now, before any draw list.
 	if (RendererRD::FellowWeather *weather = RendererRD::FellowWeather::get_singleton_if_exists()) {
 		if (weather->is_active()) {
@@ -965,12 +979,6 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	RSE::ViewportMSAA msaa = rb->get_msaa_3d();
 	bool use_msaa = msaa != RSE::VIEWPORT_MSAA_DISABLED;
 	bool resolve_depth_buffer = (use_msaa && has_depth_texture_override); // We'll check more conditions later.
-	// FellowEngine gas volumes (milestone 375): as Forward+ draws them (one view, no MSAA, not a reflection probe).
-	bool fellow_gas_wanted = false;
-	if (RendererRD::FellowGas::rendering_enabled() && rb_data.is_valid() && !use_msaa && rb->get_view_count() == 1) {
-		RendererRD::FellowGas *gas = RendererRD::FellowGas::get_singleton_if_exists();
-		fellow_gas_wanted = gas != nullptr && gas->has_volumes();
-	}
 	// The sky atmosphere's aerial perspective and the volumetric clouds (milestone 378): drawn there too, as on Forward+
 	// (the clouds over the sky's pixels of a sky background).
 	const bool fellow_sky_view = rb_data.is_valid() && !use_msaa && rb->get_view_count() == 1 && Fellow::enabled();
@@ -1100,7 +1108,7 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 
 		// FellowEngine gas volumes (milestone 375), rainbows (376), aerial perspective and clouds (378): drawn after the
 		// opaque pass, before the transparent one.
-		if (fellow_gas_wanted || fellow_rainbow_wanted || fellow_aerial_wanted || fellow_clouds_wanted) {
+		if (fellow_gas_frame || fellow_rainbow_wanted || fellow_aerial_wanted || fellow_clouds_wanted) {
 			merge_transparent_pass = false;
 			using_subpass_post_process = false;
 		}
@@ -1325,10 +1333,11 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	// scene bits, decision 0161, once it has been on: zero strength and a white map while off).
 	{
 		RendererRD::FellowWeather *weather = RendererRD::FellowWeather::get_singleton_if_exists();
-		if (fellow_cloud_shadow_frame) {
+		// (milestone 381: the smoke's shadow under the same bit, its own switch in the weather's block)
+		if (fellow_cloud_shadow_frame || fellow_gas_shadow_frame) {
 			fellow_cloud_shadow_seen = true;
 		}
-		const bool cloud_shadow = fellow_cloud_shadow_frame || (Fellow::frame_stable_scene_bits() && weather && fellow_cloud_shadow_seen);
+		const bool cloud_shadow = fellow_cloud_shadow_frame || fellow_gas_shadow_frame || (Fellow::frame_stable_scene_bits() && weather && fellow_cloud_shadow_seen);
 		base_specialization.fellow_cloud_shadow = cloud_shadow;
 		fellow_opaque_specialization.fellow_cloud_shadow = cloud_shadow;
 	}
@@ -1496,8 +1505,8 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 			if (fellow_rainbow_wanted) {
 				_fellow_draw_rainbow(fellow_rainbow, true, p_render_data, rb, p_render_data->scene_data->cam_projection, fellow_color_fb);
 			}
-			if (fellow_gas_wanted) {
-				_fellow_render_gas(p_render_data, rb, radiance_texture);
+			if (fellow_gas_frame) {
+				_fellow_render_gas(p_render_data, rb);
 			}
 
 			if (scene_state.used_screen_texture || global_surface_data.screen_texture_used) {
@@ -3897,15 +3906,24 @@ void RenderForwardMobile::fellow_create_versions_for_baking() {
 	fellow_clouds->make_raster_version();
 }
 
-void RenderForwardMobile::_fellow_render_gas(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, RID p_radiance_texture) {
+bool RenderForwardMobile::_fellow_begin_gas(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers) {
 	RendererRD::FellowGas *gas = RendererRD::FellowGas::get_singleton_if_exists();
 	if (!gas) {
-		return;
+		return false;
 	}
 	// Forward+'s frame parameters (RenderForwardClustered::_fellow_begin_gas): no jitter (no TAA here), no virtual shadow
-	// map, no shadow of the smoke on the scene (there is no depth pre-pass to put it in).
+	// map; the smoke's shadow on the scene through its sun map (milestone 381; Forward+ puts it in its contact shadow
+	// mask, from the depth pre-pass this renderer does not have). Begun before the opaque pass, so before the sky's
+	// radiance is updated for this frame: its texture as it stands (none before the sky's first frame).
+	RID radiance;
+	if (is_environment(p_render_data->environment)) {
+		RID sky_rid = environment_get_sky(p_render_data->environment);
+		if (sky_rid.is_valid()) {
+			radiance = sky.sky_get_radiance_texture_rd(sky_rid);
+		}
+	}
 	FellowRTLighting lighting;
-	_fellow_rt_lighting(p_render_data, p_render_buffers, p_radiance_texture, lighting);
+	_fellow_rt_lighting(p_render_data, p_render_buffers, radiance, lighting);
 	RendererRD::FellowGas::FrameParams fp;
 	Projection correction;
 	correction.set_depth_correction(true, true, false);
@@ -3930,7 +3948,40 @@ void RenderForwardMobile::_fellow_render_gas(const RenderDataRD *p_render_data, 
 	fp.sun_shadow = lighting.has_sun && lighting.sun_shadow && Fellow::enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/fluid/gas_scene_shadows");
 	fp.directional_lights = RendererRD::LightStorage::get_singleton()->get_directional_light_buffer();
 	fp.shadow_atlas = RendererRD::LightStorage::get_singleton()->directional_shadow_get_texture();
-	if (!gas->begin_frame(fp)) {
+	return gas->begin_frame(fp);
+}
+
+void RenderForwardMobile::_fellow_process_gas_shadow(const RenderDataRD *p_render_data, bool p_gas_frame) {
+	// Milestone 381 (decision 0538): Forward+'s conditions (RenderForwardClustered::_fellow_gas_shadow) — volumes that
+	// cast shadows, and a first directional light with shadows.
+	RendererRD::FellowWeather::GasShadowState gs;
+	RendererRD::FellowGas *gas = RendererRD::FellowGas::get_singleton_if_exists();
+	if (p_gas_frame && gas && gas->frame_has_shadows()) {
+		RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
+		RID light_instance = _fellow_first_directional_light(p_render_data);
+		RID light = light_instance.is_valid() ? light_storage->light_instance_get_base_light(light_instance) : RID();
+		if (light.is_valid() && light_storage->light_has_shadow(light) && light_storage->light_get_param(light, RSE::LIGHT_PARAM_SHADOW_OPACITY) > 0.001f) {
+			RendererRD::FellowGas::SunMap map;
+			if (gas->process_sun_map(map)) {
+				gs.active = true;
+				gs.texture = map.texture;
+				gs.origin = map.origin;
+				gs.axis_u = map.axis_u;
+				gs.axis_v = map.axis_v;
+				gs.direction = map.direction;
+			}
+		}
+	}
+	RendererRD::FellowWeather *weather = gs.active ? RendererRD::FellowWeather::get_singleton() : RendererRD::FellowWeather::get_singleton_if_exists();
+	if (weather) {
+		weather->set_gas_shadow(gs);
+	}
+	fellow_gas_shadow_frame = gs.active;
+}
+
+void RenderForwardMobile::_fellow_render_gas(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers) {
+	RendererRD::FellowGas *gas = RendererRD::FellowGas::get_singleton_if_exists();
+	if (!gas) {
 		return;
 	}
 	RENDER_TIMESTAMP("FellowEngine Gas");
