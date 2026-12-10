@@ -9,6 +9,18 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 390 — FellowEngine's samplers above a stage's texture units (2026-12-10)
+
+- Decision 0547: on the Compatibility renderer, FellowEngine's samplers take the top of the texture units both stages
+  share (`GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS`, at least 32), above either stage's own limit. The wind's two were stock's
+  `-12` and `-13`, a 16-unit device's units 4 and 3: a material's fourth and fifth textures. With a normal map and AO a
+  plant's material reached them, and the wind read the gust field from its AO texture. Five-texture plants in the wind
+  with 16 units against the driver's units (llvmpipe): 3.806 → 0.000 levels mean, 6 525 → 0 pixels more than 16 off.
+- `rendering/fellow/debug/gl_texture_units` (0, start-up): the Compatibility renderer limited to a web browser's or a
+  phone's texture units (16 a stage, 32 in all), to check on a desktop what such a device draws. New suite scene
+  `wind_textured` and group `compatibility_units`, whose pictures must equal `compatibility`'s.
+- Found: FellowTerrain3D's material (22 samplers without its virtual texture) is more than a 16-unit device has.
+
 ## Milestone 389 — positional lights in Mobile's volumetric fog (2026-12-10)
 
 - Decision 0546: with `post/volumetric_fog/mobile`, the omni, spot and area lights light the fog too. Mobile has no
