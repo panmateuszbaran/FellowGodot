@@ -214,10 +214,14 @@ private:
 	// Milestone 258: placeholders for the virtual shadow map's bindings where it is not in use (made when first needed).
 	RID fellow_vsm_dummy_pool;
 	RID fellow_vsm_dummy_buffer;
-	// Milestone 388 (decision 0545): a renderer without light clusters (Mobile): an empty cluster (no positional light,
-	// every froxel reading the first cluster), and without GI's render buffers, no VoxelGI.
-	RID fellow_empty_cluster;
-	uint32_t fellow_empty_cluster_div_32 = 0;
+	// Milestone 388 (decision 0545): a renderer without light clusters (Mobile): one cluster that every froxel reads (since
+	// milestone 389, decision 0546, holding the frame's positional lights that reach the fog's stretch of the view), and
+	// without GI's render buffers, no VoxelGI.
+	RID fellow_light_cluster;
+	uint32_t fellow_light_cluster_div_32 = 0;
+	LocalVector<uint32_t> fellow_light_cluster_data;
+	LocalVector<Vector4> fellow_light_spheres;
+	LocalVector<uint32_t> fellow_light_masks;
 	RID fellow_empty_voxel_gi;
 
 	Vector3i _point_get_position_in_froxel_volume(const Vector3 &p_point, float fog_end, const Vector2 &fog_near_size, const Vector2 &fog_far_size, float volumetric_fog_detail_spread, const Vector3 &fog_size, const Transform3D &p_cam_transform);

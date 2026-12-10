@@ -3791,7 +3791,7 @@
 			Contrast-adaptive sharpening (RCAS) of the TAA output, in the tone mapping pass; only with TAA. 0: off. Decision 0110.
 		</member>
 		<member name="rendering/fellow/post/volumetric_fog/mobile" type="bool" setter="" getter="" default="false">
-			The environment's volumetric fog on the Mobile renderer too (stock Godot draws it on Forward+ only): the same froxel volume and its temporal reprojection, lit by the directional lights (with their shadows), the sky and the FogVolumes' own light; positional lights are not in it (Mobile has no light clusters). Applied by Mobile's scene shader and the sky. Changes the image. Read at start-up. Milestone 388, decision 0545.
+			The environment's volumetric fog on the Mobile renderer too (stock Godot draws it on Forward+ only): the same froxel volume and its temporal reprojection, lit by the directional lights (with their shadows), the sky, the FogVolumes' own light and (milestone 389) the omni, spot and area lights, every froxel walking the frame's lights that reach the fog (Mobile has no light clusters). Applied by Mobile's scene shader and the sky. Changes the image. Read at start-up. Milestone 388, decision 0545.
 		</member>
 		<member name="rendering/fellow/post/white_balance/temperature" type="float" setter="" getter="" default="6500.0">
 			White balance in kelvin, as a camera's: 6500 K is neutral, 8000 K warms a sky-lit scene, 5000 K cools it. Decision 0114.

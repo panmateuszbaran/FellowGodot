@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 389 — positional lights in Mobile's volumetric fog (2026-12-10)
+
+- Decision 0546: with `post/volumetric_fog/mobile`, the omni, spot and area lights light the fog too. Mobile has no
+  light clusters; the one cluster every froxel reads now holds the frame's lights whose sphere reaches the fog's
+  stretch of the view, written each frame, and the fog shader walks it as a cluster. `ies_fog` on Mobile against
+  Forward+ (lavapipe): 7.607 → 0.807 levels mean, 19 175 → 0 pixels more than 16 levels off. Forward+ exact.
+
 ## Milestone 388 — volumetric fog on Mobile (2026-12-10)
 
 - Decision 0545: `rendering/fellow/post/volumetric_fog/mobile` (off, read at start-up) — the environment's volumetric
