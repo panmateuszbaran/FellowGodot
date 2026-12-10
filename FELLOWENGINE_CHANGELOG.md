@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 394 — the snow's tracks on Compatibility (2026-12-10)
+
+- Decision 0551: the snow's tracks on the Compatibility renderer — FellowRain3D's kernel as a full-screen pass over its
+  world-anchored, wrapping R16F texture, ping-ponged, the stamps in batches of 64, the trackers' contact through the
+  heightfield; its work (window, refill, stamps) handed through `FellowCompatibilityWind`; read by wet materials on
+  decision 0547's units. The tracks' warnings on Compatibility are gone. New suite scene `snow_tracks` (a tracker walked
+  through deep snow, a stamped groove): 3 579 of Forward+'s 3 606 changed pixels changed on Compatibility too, the two
+  effects correlated at 0.998.
+
 ## Milestone 393 — the rain's ripples on Compatibility (2026-12-10)
 
 - Decision 0550: the rain's ripples on the Compatibility renderer — FellowRain3D's kernel as a full-screen pass into a
