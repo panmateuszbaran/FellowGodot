@@ -213,6 +213,9 @@ public:
 		// field moves): uv = dot(p, gas_shadow[0].xyz) + w, dot(p, gas_shadow[1].xyz) + w; the distance down the light's
 		// way dot(p, gas_shadow[2].xyz) + w; gas_shadow[3].x: 1 while on.
 		float gas_shadow[4][4];
+		// Milestone 388 (decision 0545): the environment's volumetric fog on Mobile (its scene shader reads the froxel
+		// volume, binding 35): 1 while on, 1 / its length (1/m), its detail spread's exponent, -.
+		float volumetric_fog[4];
 	};
 
 private:
@@ -224,6 +227,7 @@ private:
 	SkyState sky;
 	CloudShadowState cloud_shadow;
 	GasShadowState gas_shadow;
+	float volumetric_fog[3] = {}; // milestone 388: on (1), 1 / length, detail spread's exponent
 	WeatheringState weathering;
 	// Decision 0515: each pusher's (centre, radius) and (its trail's end, strength), this frame's and the last one's.
 	float foliage_pushers[FOLIAGE_PUSHERS_MAX * 2][4] = {};
@@ -261,7 +265,7 @@ public:
 	void set_state(const State &p_state);
 	// Once per frame while a FellowWind3D is active; the previous call's state becomes the previous frame's.
 	void set_wind_state(const WindState &p_wind);
-	bool is_active() const { return state.enabled || wind.enabled || cloud_shadow.active || gas_shadow.active || weathering.enabled || foliage_pusher_count > 0 || foliage_pusher_prev_count > 0 || is_trampled(); }
+	bool is_active() const { return state.enabled || wind.enabled || cloud_shadow.active || gas_shadow.active || volumetric_fog[0] > 0.0f || weathering.enabled || foliage_pusher_count > 0 || foliage_pusher_prev_count > 0 || is_trampled(); }
 	// Decision 0515: the plants' pushers this frame and the last (two vec4 each: centre and radius, the trail's end and
 	// strength; at most FOLIAGE_PUSHERS_MAX), whenever they change (FellowFoliagePusher3D).
 	void set_foliage_pushers(const float *p_now, int p_count, const float *p_prev, int p_prev_count);
@@ -298,6 +302,8 @@ public:
 	const CloudShadowState &get_cloud_shadow() const { return cloud_shadow; }
 	RID get_cloud_shadow_texture() const { return cloud_shadow.active ? cloud_shadow.texture : RID(); }
 	void set_gas_shadow(const GasShadowState &p_shadow);
+	// Milestone 388 (decision 0545): Mobile's volumetric fog this frame (p_on false: none).
+	void set_volumetric_fog(bool p_on, float p_inv_length, float p_detail_spread);
 	RID get_gas_shadow_texture() const { return gas_shadow.active ? gas_shadow.texture : RID(); }
 	bool is_gas_shadowing() const { return gas_shadow.active && gas_shadow.texture.is_valid(); }
 	// The clouds shade the sun this frame (their map, at some strength).

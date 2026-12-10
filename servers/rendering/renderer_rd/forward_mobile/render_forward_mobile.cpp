@@ -37,6 +37,7 @@
 #include "servers/rendering/renderer_rd/effects/fellow_rainbow.h"
 #include "servers/rendering/renderer_rd/effects/fellow_strands.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
+#include "servers/rendering/renderer_rd/environment/fog.h"
 #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
 #include "servers/rendering/renderer_rd/storage_rd/mesh_storage.h"
@@ -793,6 +794,8 @@ RID RenderForwardMobile::_setup_render_pass_uniform_set(RenderListType p_render_
 		// The smoke's sun map (milestone 381), read by colour passes specialized with fellow_cloud_shadow.
 		const RID gas_shadow = (weather && fellow_gas_shadow_frame) ? weather->get_gas_shadow_texture() : RID();
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 34, gas_shadow.is_valid() ? gas_shadow : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE)));
+		// The environment's volumetric fog (milestone 388), read while the weather's block says it is on.
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 35, fellow_volumetric_fog_texture.is_valid() ? fellow_volumetric_fog_texture : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_3D_BLACK)));
 	}
 
 	return UniformSetCacheRD::get_singleton()->get_cache_vec(scene_shader.default_shader_rd, RENDER_PASS_UNIFORM_SET, uniforms);
@@ -933,6 +936,16 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	const bool fellow_gas_frame = fellow_gas_wanted && _fellow_begin_gas(p_render_data, rb);
 	fellow_strands_frame = false; // (begun below, with the passes' split, milestone 382)
 	_fellow_process_gas_shadow(p_render_data, fellow_gas_frame);
+
+	// FellowEngine volumetric fog (milestone 388): the froxel volume made before the sky's setup reads it, its
+	// parameters in the weather's block written below, the volume filled once the shadows are drawn.
+	const bool fellow_vfog = _fellow_volumetric_fog_buffers(p_render_data, rb, is_volumetric_supported() && Fellow::volumetric_fog_mobile() && rb_data.is_valid() && !is_reflection_probe && rb->get_view_count() == 1 && is_environment(p_render_data->environment) && environment_get_volumetric_fog_enabled(p_render_data->environment));
+	fellow_volumetric_fog_texture = RID();
+	if (fellow_vfog || RendererRD::FellowWeather::get_singleton_if_exists()) {
+		const float fog_end = environment_get_volumetric_fog_length(p_render_data->environment);
+		const float spread = environment_get_volumetric_fog_detail_spread(p_render_data->environment);
+		RendererRD::FellowWeather::get_singleton()->set_volumetric_fog(fellow_vfog, fog_end > 0.0001f ? 1.0f / fog_end : 1.0f, spread > 0.0001f ? 1.0f / spread : 1.0f);
+	}
 
 	// FellowEngine (milestone 367): the weather's block for the wind's plants written now, before any draw list.
 	if (RendererRD::FellowWeather *weather = RendererRD::FellowWeather::get_singleton_if_exists()) {
@@ -1220,7 +1233,7 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 				clear_color.r *= bg_energy_multiplier;
 				clear_color.g *= bg_energy_multiplier;
 				clear_color.b *= bg_energy_multiplier;
-				if (!p_render_data->transparent_bg && environment_get_fog_enabled(p_render_data->environment)) {
+				if (!p_render_data->transparent_bg && (rb->has_custom_data(RB_SCOPE_FOG) || environment_get_fog_enabled(p_render_data->environment))) { // FellowEngine (milestone 388): or the volumetric fog, as Forward+
 					draw_sky_fog_only = true;
 					RendererRD::MaterialStorage::get_singleton()->material_set_param(sky.sky_scene_state.fog_material, "clear_color", Variant(clear_color.srgb_to_linear()));
 				}
@@ -1230,7 +1243,7 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 				clear_color.r *= bg_energy_multiplier;
 				clear_color.g *= bg_energy_multiplier;
 				clear_color.b *= bg_energy_multiplier;
-				if (!p_render_data->transparent_bg && environment_get_fog_enabled(p_render_data->environment)) {
+				if (!p_render_data->transparent_bg && (rb->has_custom_data(RB_SCOPE_FOG) || environment_get_fog_enabled(p_render_data->environment))) { // FellowEngine (milestone 388): or the volumetric fog, as Forward+
 					draw_sky_fog_only = true;
 					RendererRD::MaterialStorage::get_singleton()->material_set_param(sky.sky_scene_state.fog_material, "clear_color", Variant(clear_color.srgb_to_linear()));
 				}
@@ -1292,6 +1305,10 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	_process_compositor_effects(RSE::COMPOSITOR_EFFECT_CALLBACK_TYPE_PRE_OPAQUE, p_render_data);
 
 	_pre_opaque_render(p_render_data);
+
+	if (fellow_vfog) {
+		_fellow_update_volumetric_fog(p_render_data, rb); // milestone 388: after the shadows it reads
+	}
 
 	SceneShaderForwardMobile::ShaderSpecialization base_specialization = scene_shader.default_specialization;
 
@@ -2307,6 +2324,62 @@ void RenderForwardMobile::SceneState::grow_instance_buffer(RenderListType p_rend
 
 bool RenderForwardMobile::_fellow_has_instance_range(const RenderGeometryInstanceBase *p_instance) {
 	return (p_instance->fellow_instance_range_begin > 0.0f || p_instance->fellow_instance_range_end > 0.0f) && (p_instance->base_flags & (INSTANCE_DATA_FLAG_MULTIMESH | INSTANCE_DATA_FLAG_PARTICLES | INSTANCE_DATA_FLAG_MULTIMESH_FORMAT_2D)) == INSTANCE_DATA_FLAG_MULTIMESH;
+}
+
+bool RenderForwardMobile::_fellow_volumetric_fog_buffers(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, bool p_wanted) {
+	// As Forward+'s _update_volumetric_fog(): the volume's size from the project's, the viewport's aspect; made again when
+	// they change, dropped when it is not wanted (then stock's sky reads no fog either).
+	const Size2i size = p_render_buffers->get_internal_size();
+	const float ratio = float(size.x) / float(MAX((size.x + size.y) / 2, 1));
+	const uint32_t target_width = uint32_t(float(get_volumetric_fog_size()) * ratio);
+	const uint32_t target_height = uint32_t(float(get_volumetric_fog_size()) / ratio);
+	if (p_render_buffers->has_custom_data(RB_SCOPE_FOG)) {
+		Ref<RendererRD::Fog::VolumetricFog> fog = p_render_buffers->get_custom_data(RB_SCOPE_FOG);
+		if (!p_wanted || fog->width != target_width || fog->height != target_height || fog->depth != get_volumetric_fog_depth()) {
+			p_render_buffers->set_custom_data(RB_SCOPE_FOG, Ref<RenderBufferCustomDataRD>());
+		}
+	}
+	if (!p_wanted) {
+		return false;
+	}
+	if (!p_render_buffers->has_custom_data(RB_SCOPE_FOG)) {
+		Ref<RendererRD::Fog::VolumetricFog> fog;
+		fog.instantiate();
+		fog->init(Vector3i(target_width, target_height, get_volumetric_fog_depth()), sky.sky_shader.default_shader_rd);
+		p_render_buffers->set_custom_data(RB_SCOPE_FOG, fog);
+	}
+	return true;
+}
+
+void RenderForwardMobile::_fellow_update_volumetric_fog(RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers) {
+	// Forward+'s volumetric fog update without its light clusters and GI (decision 0545): the directional lights and their
+	// shadows, the sky's light and the FogVolumes'.
+	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
+	Ref<RendererRD::Fog::VolumetricFog> fog = p_render_buffers->get_custom_data(RB_SCOPE_FOG);
+	RENDER_TIMESTAMP("FellowEngine Volumetric Fog");
+	RendererRD::Fog::VolumetricFogSettings settings;
+	settings.rb_size = p_render_buffers->get_internal_size();
+	settings.time = time;
+	settings.is_using_radiance_octmap_array = is_using_radiance_octmap_array();
+	settings.max_cluster_elements = light_storage->get_max_cluster_elements();
+	settings.volumetric_fog_filter_active = get_volumetric_fog_filter_active();
+	settings.shadow_sampler = scene_shader.shadow_sampler;
+	settings.shadow_atlas_depth = light_storage->owns_shadow_atlas(p_render_data->shadow_atlas) ? light_storage->shadow_atlas_get_texture(p_render_data->shadow_atlas) : RID();
+	settings.omni_light_buffer = light_storage->get_omni_light_buffer();
+	settings.spot_light_buffer = light_storage->get_spot_light_buffer();
+	settings.area_light_buffer = light_storage->get_area_light_buffer();
+	settings.area_light_atlas = RendererRD::TextureStorage::get_singleton()->area_light_atlas_get_texture();
+	settings.directional_shadow_depth = light_storage->directional_shadow_get_texture();
+	settings.directional_light_buffer = light_storage->get_directional_light_buffer();
+	settings.vfog = fog;
+	settings.cluster_builder = nullptr;
+	settings.gi = nullptr;
+	settings.env = p_render_data->environment;
+	settings.sky = &sky;
+	const uint32_t directional_light_count = p_render_data->directional_light_count;
+	const bool directional_shadows = light_storage->has_directional_shadows(directional_light_count);
+	RendererRD::Fog::get_singleton()->volumetric_fog_update(settings, p_render_data->scene_data->cam_projection, p_render_data->scene_data->cam_transform, p_render_data->scene_data->prev_cam_transform.affine_inverse(), p_render_data->shadow_atlas, directional_light_count, directional_shadows, 0, 0, *p_render_data->fog_volumes);
+	fellow_volumetric_fog_texture = fog->fog_map;
 }
 
 void RenderForwardMobile::_fill_instance_data(RenderListType p_render_list, uint32_t p_offset, int32_t p_max_elements, bool p_update_buffer) {
@@ -3832,7 +3905,12 @@ bool RenderForwardMobile::is_dynamic_gi_supported() const {
 }
 
 bool RenderForwardMobile::is_volumetric_supported() const {
-	return false;
+	// FellowEngine (milestone 388, decision 0545): with post/volumetric_fog/mobile (read once: the fog's shaders are made
+	// at the renderer's start and freed at its end on the same answer).
+	if (fellow_volumetric_fog_supported < 0) {
+		fellow_volumetric_fog_supported = Fellow::volumetric_fog_mobile() ? 1 : 0;
+	}
+	return fellow_volumetric_fog_supported == 1;
 }
 
 uint32_t RenderForwardMobile::get_max_elements() const {

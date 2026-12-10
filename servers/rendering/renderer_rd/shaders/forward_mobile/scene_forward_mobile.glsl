@@ -1572,6 +1572,23 @@ void main() {
 		fog = fog_process(vertex);
 	}
 
+	// FellowEngine (milestone 388, decision 0545): the environment's volumetric fog, as Forward+ reads and blends it
+	// (premultiplied in-scattering, transmittance), then in this renderer's form (a colour mixed in by an amount).
+	if (fellow_weather.volumetric_fog.x > 0.0) {
+		vec3 fellow_fog_pos = vec3(screen_uv, -vertex.z * fellow_weather.volumetric_fog.y);
+		vec4 fellow_vfog = vec4(0.0, 0.0, 0.0, 1.0);
+		if (fellow_fog_pos.z >= 0.0) {
+			if (fellow_fog_pos.z < 1.0) {
+				fellow_fog_pos.z = pow(fellow_fog_pos.z, fellow_weather.volumetric_fog.z);
+			}
+			fellow_vfog = texture(sampler3D(fellow_volumetric_fog, SAMPLER_LINEAR_CLAMP), fellow_fog_pos);
+		}
+		vec4 fellow_fixed = vec4(vec3(fog.rgb) * float(fog.a), 1.0 - float(fog.a));
+		vec4 fellow_res = vec4(fellow_fixed.rgb * fellow_vfog.a + fellow_vfog.rgb, fellow_fixed.a * fellow_vfog.a);
+		float fellow_amount = 1.0 - fellow_res.a;
+		fog = hvec4(fellow_amount > 0.0 ? fellow_res.rgb / fellow_amount : vec3(0.0), fellow_amount);
+	}
+
 #endif //!CUSTOM_FOG_USED
 
 #endif //!FOG_DISABLED

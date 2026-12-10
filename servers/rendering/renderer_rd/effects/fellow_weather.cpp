@@ -377,6 +377,10 @@ RID FellowWeather::get_uniform_buffer() {
 			u.gas_shadow[2][3] = -g.origin.dot(g.direction);
 			u.gas_shadow[3][0] = 1.0f;
 		}
+		// Milestone 388 (decision 0545): Mobile's volumetric fog.
+		u.volumetric_fog[0] = volumetric_fog[0];
+		u.volumetric_fog[1] = volumetric_fog[1];
+		u.volumetric_fog[2] = volumetric_fog[2];
 		// Decision 0520: the trampled plants (the clock read every frame while some lie down).
 		if (trampled) {
 			u.trample[0] = 1.0f;
@@ -407,6 +411,16 @@ void FellowWeather::set_gas_shadow(const GasShadowState &p_shadow) {
 		ubo_dirty = true;
 	}
 	gas_shadow = p_shadow;
+}
+
+void FellowWeather::set_volumetric_fog(bool p_on, float p_inv_length, float p_detail_spread) {
+	const float v[3] = { p_on ? 1.0f : 0.0f, p_on ? p_inv_length : 0.0f, p_on ? p_detail_spread : 0.0f };
+	if (v[0] != volumetric_fog[0] || v[1] != volumetric_fog[1] || v[2] != volumetric_fog[2]) {
+		ubo_dirty = true;
+	}
+	volumetric_fog[0] = v[0];
+	volumetric_fog[1] = v[1];
+	volumetric_fog[2] = v[2];
 }
 
 FellowWeather::FellowWeather() {

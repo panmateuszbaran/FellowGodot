@@ -297,6 +297,19 @@
     "exposure"
    ]
   },
+  "mobile_fog": {
+   "comment": "Milestone 388 (decision 0545): post/volumetric_fog/mobile — the environment's volumetric fog on the Mobile renderer: the sun's shafts through a canopy's light function, the materials scene's haze over the sky, and the IES lights' fog (lit by the sky and ambient only: no positional lights in Mobile's fog yet).",
+   "settings": {
+    "rendering/renderer/rendering_method": "mobile",
+    "rendering/fellow/debug/mobile_full_precision": true,
+    "rendering/fellow/post/volumetric_fog/mobile": true
+   },
+   "scenes": [
+    "sun_shafts",
+    "materials",
+    "ies_fog"
+   ]
+  },
   "mobile_exposure": {
    "comment": "Milestone 380 (decision 0537): post/exposure/mobile — Mobile applies the auto exposure (stock's raster reduction, which now reads its whole blocks).",
    "settings": {

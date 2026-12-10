@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 388 — volumetric fog on Mobile (2026-12-10)
+
+- Decision 0545: `rendering/fellow/post/volumetric_fog/mobile` (off, read at start-up) — the environment's volumetric
+  fog on the Mobile renderer, which stock leaves to Forward+. Forward+'s froxel update runs without light clusters or GI
+  (every froxel reads one empty cluster): the directional lights with their shadows and a sun's light function, the
+  sky and the FogVolumes light it, positional lights do not yet. Mobile's scene shader reads the volume and blends it as
+  Forward+ does; stock's sky draws it over the sky and a coloured background. Against Forward+ (lavapipe):
+  `sun_shafts` 25.195 → 1.116 levels mean, 81 737 → 0 pixels more than 16 off; `materials` 13.149 → 0.863; `ies_fog`
+  9.025 → 7.607. New suite group `mobile_fog`; Forward+ and Mobile without the option exact.
+
 ## Milestone 387 — the kit's weather and fire as play (2026-12-10)
 
 - Decision 0544: `tools/fellow_agent/proto_beacons/`, the prototyping kit's sixth example (148 lines): five beacons on

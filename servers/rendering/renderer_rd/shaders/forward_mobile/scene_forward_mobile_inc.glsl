@@ -456,6 +456,9 @@ layout(set = 1, binding = 26, std140) uniform FellowWeatherBlock {
 	// Milestone 381 (decision 0538): the smoke's sun map (binding 34): uv = dot(p, [0].xyz) + [0].w, dot(p, [1].xyz) +
 	// [1].w; the distance down the light's way dot(p, [2].xyz) + [2].w; [3].x 1 while on.
 	vec4 gas_shadow[4];
+	// Milestone 388 (decision 0545): the environment's volumetric fog (binding 35): x 1 while on, y 1 / its length, z its
+	// detail spread's exponent.
+	vec4 volumetric_fog;
 }
 fellow_weather;
 layout(set = 1, binding = 27) uniform texture2D fellow_wind_gusts;
@@ -472,6 +475,9 @@ layout(set = 1, binding = 33) uniform texture2D fellow_cloud_shadow;
 // FellowEngine gas volumes' shadow (milestone 381): the smoke seen from the sun (FellowGas's sun map: the optical depth at
 // the middle and end of the volumes' stretch down the light's way, its start and end; white while there is none).
 layout(set = 1, binding = 34) uniform texture2D fellow_gas_shadow;
+// FellowEngine volumetric fog (milestone 388, post/volumetric_fog/mobile): Forward+'s froxel volume (its binding 33), the
+// light scattered towards the camera and the transmittance up to each depth.
+layout(set = 1, binding = 35) uniform texture3D fellow_volumetric_fog;
 
 /* Set 2 Skeleton & Instancing (can change per item) */
 

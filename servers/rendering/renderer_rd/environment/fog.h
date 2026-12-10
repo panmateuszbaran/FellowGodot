@@ -214,6 +214,11 @@ private:
 	// Milestone 258: placeholders for the virtual shadow map's bindings where it is not in use (made when first needed).
 	RID fellow_vsm_dummy_pool;
 	RID fellow_vsm_dummy_buffer;
+	// Milestone 388 (decision 0545): a renderer without light clusters (Mobile): an empty cluster (no positional light,
+	// every froxel reading the first cluster), and without GI's render buffers, no VoxelGI.
+	RID fellow_empty_cluster;
+	uint32_t fellow_empty_cluster_div_32 = 0;
+	RID fellow_empty_voxel_gi;
 
 	Vector3i _point_get_position_in_froxel_volume(const Vector3 &p_point, float fog_end, const Vector2 &fog_near_size, const Vector2 &fog_far_size, float volumetric_fog_detail_spread, const Vector3 &fog_size, const Transform3D &p_cam_transform);
 
@@ -390,7 +395,7 @@ public:
 
 		// Objects related to our render buffer
 		Ref<VolumetricFog> vfog;
-		ClusterBuilderRD *cluster_builder;
+		ClusterBuilderRD *cluster_builder; // FellowEngine (milestone 388): null on Mobile (no positional lights in the fog)
 		GI *gi;
 		Ref<GI::SDFGI> sdfgi;
 		Ref<GI::RenderBuffersGI> rbgi;
