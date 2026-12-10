@@ -289,6 +289,15 @@ def main():
     rc, d = tool("play", "--project", race, "--steps", os.path.join(race, "tests", "play.json"), "--headless", "--quiet", "--out", os.path.join(out, "play_racing"))
     expect("the racing example played: off the line past 25 km/h, three laps through the gates, win, restart, put back on its wheels", rc == 0 and d.get("ok") and d.get("problems") == 0, json.dumps(d.get("steps"))[:400])
 
+    # Milestone 387: the weather and fire example (P.weather raised into a storm, P.fire on each beacon lit).
+    beacons = os.path.join(out, "proto_beacons")
+    shutil.copytree(os.path.join(HERE, "proto_beacons"), beacons, ignore=shutil.ignore_patterns(".godot", "proto", "AGENTS.md", "*.uid"))
+    rc, d = tool("init", "--project", beacons, "--proto")
+    rc2, d2 = tool("check", "--project", beacons)
+    expect("the beacons example: every script and scene loads and runs", rc == 0 and rc2 == 0 and d2.get("summary", {}).get("scripts_failed") == 0 and d2.get("summary", {}).get("scenes_failed") == 0, json.dumps(d2.get("summary"))[:300])
+    rc, d = tool("play", "--project", beacons, "--steps", os.path.join(beacons, "tests", "play.json"), "--headless", "--quiet", "--out", os.path.join(out, "play_beacons"))
+    expect("the beacons example played: a beacon lit from beside it (none from afar), the storm grown, all five lit, restart, the storm breaking", rc == 0 and d.get("ok") and d.get("problems") == 0, json.dumps(d.get("steps"))[:400])
+
     # Milestone 349: the 2D example (a platformer level from text, its character and walkers).
     hop = os.path.join(out, "proto_platformer")
     shutil.copytree(os.path.join(HERE, "proto_platformer"), hop, ignore=shutil.ignore_patterns(".godot", "proto", "AGENTS.md", "*.uid"))

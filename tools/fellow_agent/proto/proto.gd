@@ -589,7 +589,8 @@ static func weather(parent: Node, preset := "rain", wind_yaw := 30.0) -> Node3D:
 ## A fire (milestone 377): FellowEngine's flames and smoke simulated in a box standing on `position` — "campfire" (knee
 ## high), "torch" (a flame for a pole's top), "bonfire" (a big one), "smoke" (a smouldering heap: smoke, no flame) — that
 ## lights the scene round it (its own light, flickering with the flames) and is heard (synthesised crackle and roar).
-## Forward+ and Mobile draw it; Compatibility neither simulates nor draws it (the node's warning says so). The returned
+## Forward+ and Mobile draw it; Compatibility neither simulates nor draws it (the node's warning says so), and there a
+## glow and a light stand in for the flames (milestone 387; not for "smoke"). The returned
 ## FellowGasVolume3D ("Fire") has the child "Emitter" (FellowGasEmitter3D: `emitting = false` puts it out). Null without
 ## FellowEngine.
 static func fire(parent: Node, position: Vector3, preset := "campfire") -> Node3D:
@@ -624,6 +625,10 @@ static func fire(parent: Node, position: Vector3, preset := "campfire") -> Node3
 	e.set("smoke", f[5])
 	e.set("temperature", f[6])
 	volume.add_child(e)
+	if f[4] > 0.0 and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		# (milestone 387: the flames' stand-in where the volume is not drawn — a glow over the emitter and a light)
+		glow(volume, Color(1.0, 0.5, 0.18), f[2] * 5.0, 2.0, Vector3(0, f[3] + f[2] * 1.6, 0))
+		omni(volume, Vector3(0, f[3] + f[2] * 2.5, 0), Color(1.0, 0.6, 0.3), 1.5, f[2] * 20.0)
 	parent.add_child(volume)
 	return volume
 

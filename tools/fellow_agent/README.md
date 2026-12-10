@@ -134,8 +134,11 @@ boulders rolling down a ramp that knock whoever they meet — a hard knock a hea
 eight coins, three hearts); `proto_racing/` a car round a track (milestones 360-362, 152 lines: `P.car()` — FellowEngine's
 vehicle driven by the movement actions — on a road from `P.path()` and `P.road()`, tyre walls, six gates in turn, three
 laps against three rivals that drive themselves, the player's place, a camera that chases behind it); `proto_platformer/` a 2D one (107 lines: a level drawn as 15 rows of text, coins, two
-walkers to stomp, spikes, water, a pit, a flag). The five play the same on the Mobile and Compatibility renderers (the web's;
-milestone 367: their `play` steps pass drawn on both), where the presets that light with SDFGI on Forward+ take a dim
+walkers to stomp, spikes, water, a pit, a flag); `proto_beacons/` the weather and fire as play (milestone 387, 150 lines:
+five beacons on the hilltops at dusk to light with F before a drizzle builds into a storm — `P.weather()`'s rain and wind
+raised over two and a half minutes, lightning at the end, `P.fire()` on each beacon lit). The six play the same on the
+Mobile and Compatibility renderers (the web's; milestone 367: their `play` steps pass drawn on both; Compatibility draws
+no fire, `P.fire()` puts a glow and a light in its place), where the presets that light with SDFGI on Forward+ take a dim
 fill of the sky's colour instead of the whole sky. `games/swietliki` was rewritten on it (914 lines by hand → 302, with
 pause and a gamepad besides). A preload, not a `class_name`: a project never opened in the editor has no global class
 cache.

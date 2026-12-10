@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 387 — the kit's weather and fire as play (2026-12-10)
+
+- Decision 0544: `tools/fellow_agent/proto_beacons/`, the prototyping kit's sixth example (148 lines): five beacons on
+  the hilltops at dusk to light with F before a drizzle builds into a storm — `P.weather()`'s rain, wetness and wind
+  raised over two and a half minutes, lightning at the end, `P.fire()` on each beacon lit. Its play steps pass on
+  Forward+, Mobile, Compatibility and headless; the selftest plays it (67 of 67).
+- `P.fire()` on Compatibility, which neither simulates nor draws the gas: a glow and a light stand in for the flames.
+
 ## Milestone 386 — MultiMesh instance ranges on Compatibility (2026-12-10)
 
 - Decision 0543: the Compatibility renderer applies a MultiMesh's per-instance ranges in its vertex shader, as Mobile

@@ -63,7 +63,8 @@ passer-by, shoved aside — `proto_square/`; with `avoidance` a crowd steps asid
 `P.environment(self, "overcast")`: wet streets and puddles, or snow that keeps the people's footprints and the cars' and
 balls' grooves (Forward+ and Mobile; the drops and flakes everywhere).
 `P.fire(self, position, "campfire")` is FellowEngine's simulated fire ("torch", "bonfire", "smoke"): flames and smoke that
-light and are heard round them (Forward+ and Mobile); `.get_node("Emitter").emitting = false` puts it out.
+light and are heard round them (Forward+ and Mobile; on Compatibility a glow and a light stand in);
+`.get_node("Emitter").emitting = false` puts it out. Weather that builds and fires lit as play: `proto_beacons/`.
 `P.car(self, position, color)` is a car (FellowEngine's vehicle) driven by the same actions — set it as `player`, and a
 `P.FollowCamera` with `chase = true`; `P.path(points)` and `P.road(self, frames)` lay a road (`proto_racing/`); a car with
 `route = frames` and `autopilot = true` drives itself along it (rivals, traffic), `progress()` how far round.
