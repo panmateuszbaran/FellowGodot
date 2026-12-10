@@ -48,5 +48,4 @@ stretch of the view.
 ## Decision
 
 KEEP. A per-tile list built on the GPU, as Forward+'s clusters are, would bound the cost with many lights. That waits
-for
-a measurement on a phone.
+for a measurement on a phone.

@@ -1316,7 +1316,7 @@ void RasterizerSceneGLES3::_fellow_wind_bind() {
 	glBindBufferBase(GL_UNIFORM_BUFFER, SCENE_FELLOW_WIND_UNIFORM_LOCATION, scene_state.fellow_wind_buffer);
 	glBindBuffer(GL_UNIFORM_BUFFER, 0);
 
-	glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->max_texture_image_units - 12);
+	glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(1)); // (milestone 390: scene.glsl's -1025)
 	if (gusts) {
 		glBindTexture(GL_TEXTURE_2D, gusts->tex_id);
 		gusts->gl_set_filter(RSE::CANVAS_ITEM_TEXTURE_FILTER_LINEAR);
@@ -1326,7 +1326,7 @@ void RasterizerSceneGLES3::_fellow_wind_bind() {
 		glBindTexture(GL_TEXTURE_2D, white ? white->tex_id : 0);
 	}
 	// Milestone 368: the trampled plants (black: none, read only while the block says they lie down).
-	glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->max_texture_image_units - 13);
+	glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(2)); // (-1026)
 	if (trampled) {
 		glBindTexture(GL_TEXTURE_2D, fellow_trample->get_texture());
 	} else {

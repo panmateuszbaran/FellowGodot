@@ -54,6 +54,10 @@ protected:
 		const char *name;
 		int index;
 	};
+	// FellowEngine (milestone 390, decision 0547): a sampler's `texunit:` below this counts down from the top of
+	// the units both stages share (-1025: the top one), above a stage's own limit, where a material's textures counted
+	// up from zero do not reach.
+	static constexpr int FELLOW_TEXUNIT_COMBINED = -1024;
 
 	struct UBOPair {
 		const char *name;
@@ -142,6 +146,7 @@ private:
 	bool shader_cache_dir_valid = false;
 
 	GLint max_image_units = 0;
+	GLint fellow_max_combined_units = 0; // FellowEngine (milestone 390)
 
 	enum StageType {
 		STAGE_TYPE_VERTEX,

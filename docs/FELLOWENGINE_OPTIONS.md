@@ -1666,6 +1666,13 @@ For checking the Mobile renderer on lavapipe: `rendering/fellow/debug/mobile_ful
 half-precision variants lose the sun's light in materials with Burley diffuse, GGX specular and the sky's ambient light
 together; the full-precision ones match Forward+'s look. Whether a GPU's half precision does the same is not known.
 
+For checking the Compatibility renderer as a web browser or a phone runs it: `rendering/fellow/debug/gl_texture_units`
+(milestone 390, decision 0547, 0, start-up) — 16 limits the fragment and vertex stages to 16 texture units and both
+together to 32 (WebGL 2's usual limits; llvmpipe has 32, 32 and 192). Stock counts its samplers down from a stage's
+limit, a material's textures count up from zero; FellowEngine's samplers sit at the top of the units both stages share,
+above either stage's own. FellowTerrain3D's material (22 samplers without its virtual texture) is more than such a
+device has.
+
 ## Terrain (milestone 57)
 
 A `FellowTerrain3D` node (module `fellow_world`) draws `heightmap` (an `Image` of heights in metres, `FORMAT_RF`, one

@@ -117,6 +117,19 @@ Config::Config() {
 
 	glGetIntegerv(GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS, &max_vertex_texture_image_units);
 	glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &max_texture_image_units);
+	// FellowEngine (milestone 390, decision 0547): the units both stages share, whose top FellowEngine's samplers take;
+	// and, for checks on a desktop, a web browser's or a phone's limits (16 a stage, 32 in all).
+	glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &max_combined_texture_image_units);
+	{
+		const String fellow_units = "rendering/fellow/debug/gl_texture_units";
+		const int units = ProjectSettings::get_singleton()->has_setting(fellow_units) ? int(GLOBAL_GET(fellow_units)) : 0;
+		if (units > 0) {
+			max_texture_image_units = MIN(max_texture_image_units, MAX(units, 16));
+			max_vertex_texture_image_units = MIN(max_vertex_texture_image_units, MAX(units, 16));
+			max_combined_texture_image_units = MIN(max_combined_texture_image_units, MAX(units, 16) * 2);
+		}
+		print_verbose(vformat("FellowEngine: texture units %d a fragment stage, %d a vertex stage, %d in all.", max_texture_image_units, max_vertex_texture_image_units, max_combined_texture_image_units));
+	}
 	glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_texture_size);
 	glGetIntegerv(GL_MAX_VIEWPORT_DIMS, max_viewport_size);
 	glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, &max_vertex_attribs);

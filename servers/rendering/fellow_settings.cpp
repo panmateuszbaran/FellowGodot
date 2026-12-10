@@ -416,6 +416,9 @@ void Fellow::register_settings() {
 	// Milestone 367 (decision 0524): the Mobile renderer's scene shaders in full precision where the device has half
 	// (lavapipe's half-precision variants drop the sun's light in some materials). Start-up.
 	GLOBAL_DEF_RST("rendering/fellow/debug/mobile_full_precision", false);
+	// Milestone 390 (decision 0547): the Compatibility renderer's texture units limited to a web browser's or a phone's
+	// (16: a stage's 16, 32 in all; 0: the driver's), to check on a desktop what such a device draws. Start-up.
+	GLOBAL_DEF_RST(PropertyInfo(Variant::INT, "rendering/fellow/debug/gl_texture_units", PROPERTY_HINT_RANGE, "0,64,1"), 0);
 	// Decision 0270: a frame's fence not signalled within this many seconds is reported (what its submission waits on,
 	// the present thread's and transfer workers' state, the Vulkan driver's record of the queue operations) and then waited
 	// for as before (0: no report). The Vulkan driver's record of every queue operation, each semaphore wait matched with
