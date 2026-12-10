@@ -384,10 +384,11 @@
    ]
   },
   "compatibility_linear": {
-   "comment": "Milestone 395 (decision 0552): the Compatibility renderer with rendering/fellow/lights/compatibility_linear_sum — a draw's base pass and its first additive light (its first shadowed light) summed in linear light and tone mapped once, as Forward+ does, where stock adds the two after encoding each to sRGB.",
+   "comment": "Milestone 395 (decision 0552): the Compatibility renderer with rendering/fellow/lights/compatibility_linear_sum — a draw's base pass and its first additive light (its first shadowed light) summed in linear light and tone mapped once, as Forward+ does, where stock adds the two after encoding each to sRGB. Milestone 398 (decision 0555): with rendering/fellow/shading/compatibility_default_material too — the default material (a mesh without one) given the other renderers' albedo — and `shadows`, `geometry` and `lightning`, which draw mostly with it.",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility",
-    "rendering/fellow/lights/compatibility_linear_sum": true
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true
    },
    "scenes": [
     "meadow",
@@ -398,7 +399,10 @@
     "spot_shadows",
     "terrain",
     "impostors",
-    "interiors"
+    "interiors",
+    "shadows",
+    "geometry",
+    "lightning"
    ]
   }
  },
