@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 392 — the terrain on a 16-unit device (2026-12-10)
+
+- Decision 0549: on the Compatibility renderer FellowTerrain3D's material declares and reads only the layer textures the
+  terrain has (4 maps and one sampler a texture, where every layer's two made 22), one shared shader per set; a
+  configuration warning above 12. With a web browser's or a phone's 16 texture units the `terrain` scene drew a flat
+  grey ground, 10.997 levels mean from its picture with the driver's units; now 0.000 (`impostors` 13.048 → 0.000). The
+  pictures with the driver's units are unchanged; Forward+ and Mobile keep one shader.
+
 ## Milestone 391 — the weather on surfaces on Compatibility (2026-12-10)
 
 - Decision 0548: the Compatibility renderer wets, frosts and snows on its opaque lit materials under a `FellowRain3D`,

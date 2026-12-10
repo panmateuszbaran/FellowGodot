@@ -218,7 +218,7 @@
 			The heights in metres, one texel per vertex ([constant Image.FORMAT_RF]; another format is converted as [method heightmap_from_image] does with 0..1 metres). At least 2 × 2 texels.
 		</member>
 		<member name="layers" type="FellowTerrainLayer[]" setter="set_layers" getter="get_layers" default="[]">
-			The terrain's materials, at most 9: layer 0 is the base, layers 1 to 8 are weighted by [member splat_map] and [member splat_map_2].
+			The terrain's materials, at most 9: layer 0 is the base, layers 1 to 8 are weighted by [member splat_map] and [member splat_map_2]. With the Compatibility renderer the material reads only the textures the layers have (a web browser or a phone has 16 texture units: the four maps and up to about 8 layer textures fit beside the lighting's).
 		</member>
 		<member name="lod_distance" type="float" setter="set_lod_distance" getter="get_lod_distance" default="0.0">
 			The range of the finest level of detail in metres (each coarser level's twice the one before). 0: three times the finest level's node (two patches). At least two and a half times it.

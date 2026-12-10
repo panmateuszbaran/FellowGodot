@@ -4017,7 +4017,7 @@ PackedStringArray FellowTerrain3D::get_configuration_warnings() const {
 			samplers++;
 		}
 		if (samplers > 12) {
-			warnings.push_back(vformat(RTR("The layers' textures and the terrain's maps make %d textures to read: more than a web browser or a phone holds beside the lighting's with the Compatibility renderer (12). Fewer layers with textures, or without normal maps, keep it drawn there."), samplers));
+			warnings.push_back(vformat(RTR("The layers' textures and the terrain's maps make %d textures to read. With the Compatibility renderer a web browser or a phone has room for 12 beside the lighting's (16 texture units in all): fewer layers with textures, or without normal maps, keep the terrain drawn there."), samplers));
 		}
 	}
 	if (_vt_wanted() && RenderingServer::get_singleton()->get_rendering_device() == nullptr) {
