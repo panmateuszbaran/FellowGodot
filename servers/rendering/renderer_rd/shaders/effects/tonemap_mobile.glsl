@@ -67,10 +67,13 @@ layout(set = 0, binding = 6, std140) uniform FellowLocalExposure {
 	vec4 contrast; // highlight contrast, shadow contrast, detail, blurred blend
 	vec4 grid; // grid scale x, y
 	vec4 extra; // x: sharpening (unused here), y: lens dirt intensity, z: bloom intensity, w: lens flare intensity
-	vec4 grade; // x: 1 white balance, y: lens dirt on the bloom (intensity), z: light shafts' intensity
+	vec4 grade; // x: 1 white balance, y: lens dirt on the bloom (intensity), z: light shafts' intensity, w: auto exposure's scale
 	vec4 white_balance[3]; // the white balance's matrix (linear sRGB), columns
 }
 fellow_local;
+// FellowEngine auto exposure on Mobile (milestone 380, decision 0537): the scene's average luminance, as tonemap.glsl's
+// source_auto_exposure (stock's raster reduction's, or FellowEngine's histogram's).
+layout(set = 0, binding = 10) uniform sampler2D source_auto_exposure;
 layout(set = 0, binding = 4) uniform sampler3D fellow_local_grid;
 layout(set = 0, binding = 5) uniform sampler2D fellow_local_blurred;
 layout(set = 0, binding = 7) uniform sampler2D fellow_bloom;
@@ -104,6 +107,7 @@ layout(constant_id = 20) const bool sc_lens_film_grain = false;
 layout(constant_id = 21) const bool sc_local_exposure = false;
 layout(constant_id = 22) const bool sc_lens_dirt_additive = false;
 layout(constant_id = 23) const bool sc_fellow_grade = false;
+layout(constant_id = 24) const bool sc_auto_exposure = false; // milestone 380: post/exposure/mobile
 
 layout(push_constant, std430) uniform Params {
 	vec3 bcs;
@@ -806,6 +810,13 @@ void main() {
 
 	float exposure = params.exposure;
 
+#ifndef SUBPASS
+	if (sc_auto_exposure) {
+		// FellowEngine (milestone 380): auto exposure as tonemap.glsl's, from the measured average luminance.
+		exposure *= 1.0 / (texelFetch(source_auto_exposure, ivec2(0, 0), 0).r * params.luminance_multiplier / fellow_local.grade.w);
+	}
+#endif
+
 #if !defined(SUBPASS) && !defined(USE_MULTIVIEW)
 	if (sc_local_exposure) {
 		// FellowEngine local exposure (decision 0106), as tonemap.glsl's: the pixel's log luminance split into a base (its
@@ -831,7 +842,7 @@ void main() {
 	// Single-pass FXAA and pre-tonemap glow.
 	if (use_fxaa) {
 		// FXAA must be performed before glow to preserve the "bleed" effect of glow.
-		color.rgb = do_fxaa(color.rgb, params.exposure, uv_interp);
+		color.rgb = do_fxaa(color.rgb, exposure, uv_interp);
 	}
 
 	if (use_glow && !glow_mode_softlight) {

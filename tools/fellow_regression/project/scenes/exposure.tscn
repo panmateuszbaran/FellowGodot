@@ -1,0 +1,83 @@
+[gd_scene format=3]
+
+[sub_resource type="PlaneMesh" id="Ground"]
+size = Vector2(200, 200)
+
+[sub_resource type="BoxMesh" id="Wall"]
+size = Vector3(12, 6, 0.4)
+
+[sub_resource type="BoxMesh" id="Side"]
+size = Vector3(0.4, 6, 12)
+
+[sub_resource type="BoxMesh" id="Roof"]
+size = Vector3(12.8, 0.4, 12.8)
+
+[sub_resource type="BoxMesh" id="Pillar"]
+size = Vector3(4, 6, 0.4)
+
+[sub_resource type="BoxMesh" id="Crate"]
+size = Vector3(1.5, 1.5, 1.5)
+
+[sub_resource type="StandardMaterial3D" id="Red"]
+albedo_color = Color(0.7, 0.15, 0.1, 1)
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
+
+[sub_resource type="Sky" id="Sky"]
+sky_material = SubResource("SkyMat")
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 2
+sky = SubResource("Sky")
+tonemap_mode = 2
+
+[sub_resource type="CameraAttributesPractical" id="Attributes"]
+auto_exposure_enabled = true
+auto_exposure_speed = 4.0
+auto_exposure_min_sensitivity = 0.0
+auto_exposure_max_sensitivity = 1600.0
+
+[node name="Exposure" type="Node3D"]
+
+[node name="Env" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+camera_attributes = SubResource("Attributes")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.94, -0.087, 0.33, 0, 0.966, 0.259, -0.342, -0.24, 0.906, 0, 10, 0)
+shadow_enabled = true
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("Ground")
+
+[node name="Back" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 6)
+mesh = SubResource("Wall")
+
+[node name="Left" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 3, 0)
+mesh = SubResource("Side")
+
+[node name="Right" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 3, 0)
+mesh = SubResource("Side")
+
+[node name="Roof" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.2, 0)
+mesh = SubResource("Roof")
+
+[node name="FrontLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 3, -6)
+mesh = SubResource("Pillar")
+
+[node name="FrontRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 3, -6)
+mesh = SubResource("Pillar")
+
+[node name="Crate" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.94, 0, 0.34, 0, 1, 0, -0.34, 0, 0.94, -2, 0.75, 1)
+mesh = SubResource("Crate")
+surface_material_override/0 = SubResource("Red")
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.996, 0.087, 0, -0.087, 0.996, 0, 1.8, 5)

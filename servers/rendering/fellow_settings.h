@@ -467,6 +467,11 @@ inline float exposure_speed_up() {
 inline float exposure_speed_down() {
 	return GLOBAL_GET_CACHED(float, "rendering/fellow/post/exposure/speed_down");
 }
+// post/exposure/mobile (milestone 380, decision 0537): the camera attributes' auto exposure on the Mobile renderer too,
+// which stock measures there but does not apply (the histogram's with post/exposure/histogram).
+inline bool exposure_mobile() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/exposure/mobile");
+}
 // post/local_exposure/* (decision 0106): Unreal-style local exposure in the tone mapping pass (a visual feature, off by
 // default).
 inline bool local_exposure_enabled() {

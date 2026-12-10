@@ -309,6 +309,7 @@ void ToneMapper::_fellow_local_ubo(const TonemapSettings &p_settings, bool p_upd
 	data[12] = (p_grade && p_settings.fellow_white_balance) ? 1.0f : 0.0f;
 	data[13] = bloom ? p_settings.fellow_bloom_dirt : 0.0f;
 	data[14] = shafts ? p_settings.fellow_shafts_intensity : 0.0f;
+	data[15] = p_settings.auto_exposure_scale; // the Mobile tone mapper's (milestone 380); Forward+'s is a push constant
 	for (int c = 0; c < 3; c++) {
 		for (int r = 0; r < 3; r++) {
 			data[16 + c * 4 + r] = p_settings.fellow_white_balance_matrix[c * 3 + r];
@@ -400,6 +401,9 @@ void ToneMapper::tonemapper_mobile(RID p_source_color, RID p_dst_framebuffer, co
 	if (p_settings.use_glow && p_settings.fellow_lens_dirt > 0.0f && p_settings.glow_map.is_valid() && p_settings.view_count == 1) {
 		spec_constant |= TONEMAP_MOBILE_FLAG_FELLOW_LENS_DIRT; // additive lens dirt (decision 0111)
 	}
+	if (p_settings.use_auto_exposure && p_settings.exposure_texture.is_valid() && Fellow::exposure_mobile()) {
+		spec_constant |= TONEMAP_MOBILE_FLAG_FELLOW_AUTO_EXPOSURE; // auto exposure (post/exposure/mobile, milestone 380)
+	}
 
 	int mode = p_settings.use_1d_color_correction ? TONEMAP_MOBILE_MODE_1D_LUT : TONEMAP_MOBILE_MODE_NORMAL;
 
@@ -442,7 +446,8 @@ void ToneMapper::tonemapper_mobile(RID p_source_color, RID p_dst_framebuffer, co
 	const bool fellow_bloom = fellow_grade && p_settings.fellow_bloom.is_valid() && p_settings.fellow_bloom_intensity > 0.0f;
 	const bool fellow_flare = fellow_grade && p_settings.fellow_flare.is_valid() && p_settings.fellow_flare_intensity > 0.0f;
 	const bool fellow_shafts = fellow_grade && p_settings.fellow_shafts.is_valid() && p_settings.fellow_shafts_intensity > 0.0f;
-	_fellow_local_ubo(p_settings, spec_constant & (TONEMAP_MOBILE_FLAG_FELLOW_LOCAL_EXPOSURE | TONEMAP_MOBILE_FLAG_FELLOW_LENS_DIRT | TONEMAP_MOBILE_FLAG_FELLOW_GRADE), fellow_grade);
+	const bool fellow_auto_exposure = (spec_constant & TONEMAP_MOBILE_FLAG_FELLOW_AUTO_EXPOSURE) != 0;
+	_fellow_local_ubo(p_settings, spec_constant & (TONEMAP_MOBILE_FLAG_FELLOW_LOCAL_EXPOSURE | TONEMAP_MOBILE_FLAG_FELLOW_LENS_DIRT | TONEMAP_MOBILE_FLAG_FELLOW_GRADE | TONEMAP_MOBILE_FLAG_FELLOW_AUTO_EXPOSURE), fellow_grade);
 	TextureStorage *texture_storage = TextureStorage::get_singleton();
 	const RID white = texture_storage->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_WHITE);
 	RD::Uniform u_local_grid(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 4, Vector<RID>({ default_sampler, fellow_local ? p_settings.fellow_local_grid : texture_storage->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_3D_WHITE) }));
@@ -451,10 +456,11 @@ void ToneMapper::tonemapper_mobile(RID p_source_color, RID p_dst_framebuffer, co
 	RD::Uniform u_bloom(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 7, Vector<RID>({ default_sampler, fellow_bloom ? p_settings.fellow_bloom : white }));
 	RD::Uniform u_flare(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 8, Vector<RID>({ default_sampler, fellow_flare ? p_settings.fellow_flare : white }));
 	RD::Uniform u_shafts(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 9, Vector<RID>({ default_sampler, fellow_shafts ? p_settings.fellow_shafts : white }));
+	RD::Uniform u_exposure(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 10, Vector<RID>({ default_sampler, fellow_auto_exposure ? p_settings.exposure_texture : white }));
 
 	RD::DrawListID draw_list = RD::get_singleton()->draw_list_begin(p_dst_framebuffer);
 	RD::get_singleton()->draw_list_bind_render_pipeline(draw_list, tonemap_mobile.pipelines[mode].get_render_pipeline(RD::INVALID_ID, RD::get_singleton()->framebuffer_get_format(p_dst_framebuffer), false, RD::get_singleton()->draw_list_get_current_pass(), spec_constant));
-	RD::get_singleton()->draw_list_bind_uniform_set(draw_list, uniform_set_cache->get_cache(shader, 0, u_source_color, u_glow_texture, u_glow_map, u_color_correction_texture, u_local_grid, u_local_blurred, u_local_params, u_bloom, u_flare, u_shafts), 0);
+	RD::get_singleton()->draw_list_bind_uniform_set(draw_list, uniform_set_cache->get_cache(shader, 0, u_source_color, u_glow_texture, u_glow_map, u_color_correction_texture, u_local_grid, u_local_blurred, u_local_params, u_bloom, u_flare, u_shafts, u_exposure), 0);
 	RD::get_singleton()->draw_list_set_push_constant(draw_list, &tonemap_mobile.push_constant, sizeof(TonemapPushConstantMobile));
 	RD::get_singleton()->draw_list_draw(draw_list, false, 1u, 3u);
 	RD::get_singleton()->draw_list_end();
