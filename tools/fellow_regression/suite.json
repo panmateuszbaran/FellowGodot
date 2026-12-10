@@ -335,7 +335,7 @@
    ]
   },
   "compatibility": {
-   "comment": "Decision 0522: the Compatibility renderer (OpenGL, llvmpipe under xvfb) — the wind's plants bending, swaying, pushed aside and (decision 0525) trampled by the same code; milestone 371 (decision 0528): lights and materials too. Milestone 386 (decision 0543): MultiMesh instance ranges applied by the vertex shader — the terrain's foliage handing over to its impostors, the geometry scene's FellowHLOD3D with instanced proxies. Milestone 390 (decision 0547): FellowEngine's samplers at the top of the units both stages share — `wind_textured`, plants in the wind with five textures. Milestone 391 (decision 0548): the weather on surfaces — `rain` (wet ground, puddles, dry under the roof) and `snow_patches` (thin snow in patches and hoarfrost on dark stone).",
+   "comment": "Decision 0522: the Compatibility renderer (OpenGL, llvmpipe under xvfb) — the wind's plants bending, swaying, pushed aside and (decision 0525) trampled by the same code; milestone 371 (decision 0528): lights and materials too. Milestone 386 (decision 0543): MultiMesh instance ranges applied by the vertex shader — the terrain's foliage handing over to its impostors, the geometry scene's FellowHLOD3D with instanced proxies. Milestone 390 (decision 0547): FellowEngine's samplers at the top of the units both stages share — `wind_textured`, plants in the wind with five textures. Milestone 391 (decision 0548): the weather on surfaces — `rain` (wet ground, puddles, dry under the roof) and `snow_patches` (thin snow in patches and hoarfrost on dark stone). Milestone 392 (decision 0549): FellowTerrain3D's material reading only the layer textures it has — `terrain`, `terrain_holes`.",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility"
    },
@@ -347,11 +347,13 @@
     "impostors",
     "wind_textured",
     "rain",
-    "snow_patches"
+    "snow_patches",
+    "terrain",
+    "terrain_holes"
    ]
   },
   "compatibility_units": {
-   "comment": "Milestone 390 (decision 0547): the Compatibility renderer with a web browser's or a phone's texture units (16 a stage, 32 in all: rendering/fellow/debug/gl_texture_units), drawing what it draws with the driver's (llvmpipe's 32 and 192): FellowEngine's samplers do not take a material's units. Not `impostors`: FellowTerrain3D's material has 22 samplers (4 maps and 9 layers' two), more than such a device has.",
+   "comment": "Milestone 390 (decision 0547): the Compatibility renderer with a web browser's or a phone's texture units (16 a stage, 32 in all: rendering/fellow/debug/gl_texture_units), drawing what it draws with the driver's (llvmpipe's 32 and 192): FellowEngine's samplers do not take a material's units. Milestone 392 (decision 0549): the terrains too (`impostors`, `terrain`, `terrain_holes`), their materials reading only the layer textures they have (before, 22 samplers).",
    "same_as": "compatibility",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility",
@@ -364,7 +366,10 @@
     "geometry",
     "wind_textured",
     "rain",
-    "snow_patches"
+    "snow_patches",
+    "impostors",
+    "terrain",
+    "terrain_holes"
    ]
   }
  },

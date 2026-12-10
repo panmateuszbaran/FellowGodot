@@ -489,6 +489,7 @@ private:
 	void _build_normals(Ref<Image> &r_normals) const;
 	void _build_mesh();
 	void _update_material();
+	uint32_t _sampled_layer_textures() const; // milestone 392: the layers' textures the shader declares
 	void _update_collision();
 	Dictionary _collision_region_data(int p_x0, int p_z0, int p_w, int p_d) const;
 	void _free_collision();
