@@ -1700,7 +1700,8 @@ culling culls them one by one. Up to 9 `layers` (`FellowTerrainLayer`: albedo an
 `splat_map` and `splat_map_2` the weights of layers 1-4 and 5-8; `height_blend` (0.3), `macro_variation` (0.15). On
 the Compatibility renderer (milestone 392, decision 0549) its material reads only the layer textures it has: 4 maps and
 one sampler a texture, which a web browser's or a phone's 16 texture units hold up to 12 of (a configuration warning
-above that). `collision_enabled` (on): height map shapes of `collision_region_size` cells (256), the finest level's triangles.
+above that); it decodes the layers' texels and encodes its albedo to sRGB there, as that renderer expects (milestone 396,
+decision 0553). `collision_enabled` (on): height map shapes of `collision_region_size` cells (256), the finest level's triangles.
 `get_height()`, `get_normal()`, `get_layer_weights()`; `update_heightmap()` after editing the images in place;
 `debug_view` colours the levels of detail. FellowEngine's weather (wetness, snow cover) reaches it as any material. In
 the editor the levels follow the 3D view's camera. Nothing changes without the node. Decision 0158; bench

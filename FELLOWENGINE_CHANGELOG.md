@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 396 — the terrain's albedo on Compatibility (2026-12-10)
+
+- Decision 0553: FellowTerrain3D's albedo on the Compatibility renderer, which takes a material's ALBEDO as sRGB and
+  reads `source_color` textures undecoded: the terrain's shader decodes its layers' texels and encodes its linear sum
+  there (`#if CURRENT_RENDERER == RENDERER_COMPATIBILITY`; identities on Forward+ and Mobile). A terrain beside a plane
+  of the same colour (`terrain_albedo`, new): the terrain 66.2, 59.7, 61.7 → 88.3, 79.8, 77.6 on Compatibility against
+  Forward+'s 88.7, 80.1, 78.5. With decision 0552's option the suite's terrain scenes come within about 5 levels of
+  Forward+ (`terrain` 16.214 → 5.058, `impostors` 27.179 → 5.527); without it they are as bright as the scene's other
+  materials, all too bright by stock's sRGB sum.
+
 ## Milestone 395 — Compatibility's first light summed in linear light (2026-12-10)
 
 - Decision 0552: `rendering/fellow/lights/compatibility_linear_sum` (off, start-up). Stock's Compatibility scene shader
