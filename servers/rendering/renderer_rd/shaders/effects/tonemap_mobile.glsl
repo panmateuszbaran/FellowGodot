@@ -60,6 +60,24 @@ layout(set = 0, binding = 3) uniform sampler2D source_color_correction;
 layout(set = 0, binding = 3) uniform sampler3D source_color_correction;
 #endif
 
+#ifndef SUBPASS
+// FellowEngine (milestone 379, decision 0536): the Forward+ tone mapper's local exposure, bloom, lens flare, light shafts
+// and white balance (tonemap.glsl's set 4, decisions 0106, 0111-0116) on set 0 as the rest; not in the subpass.
+layout(set = 0, binding = 6, std140) uniform FellowLocalExposure {
+	vec4 contrast; // highlight contrast, shadow contrast, detail, blurred blend
+	vec4 grid; // grid scale x, y
+	vec4 extra; // x: sharpening (unused here), y: lens dirt intensity, z: bloom intensity, w: lens flare intensity
+	vec4 grade; // x: 1 white balance, y: lens dirt on the bloom (intensity), z: light shafts' intensity
+	vec4 white_balance[3]; // the white balance's matrix (linear sRGB), columns
+}
+fellow_local;
+layout(set = 0, binding = 4) uniform sampler3D fellow_local_grid;
+layout(set = 0, binding = 5) uniform sampler2D fellow_local_blurred;
+layout(set = 0, binding = 7) uniform sampler2D fellow_bloom;
+layout(set = 0, binding = 8) uniform sampler2D fellow_flare;
+layout(set = 0, binding = 9) uniform sampler2D fellow_shafts;
+#endif
+
 layout(constant_id = 0) const bool use_bcs = false;
 layout(constant_id = 1) const bool use_glow = false;
 layout(constant_id = 2) const bool use_glow_map = false;
@@ -78,6 +96,14 @@ layout(constant_id = 14) const bool glow_mode_screen = false;
 layout(constant_id = 15) const bool glow_mode_softlight = false;
 layout(constant_id = 16) const bool glow_mode_replace = false;
 layout(constant_id = 17) const bool glow_mode_mix = false;
+// FellowEngine (milestone 379): the lens effects (decision 0079), local exposure (0106), additive lens dirt (0111) and
+// grading (0112-0116), as in tonemap.glsl; one view only.
+layout(constant_id = 18) const bool sc_lens_chromatic_aberration = false;
+layout(constant_id = 19) const bool sc_lens_vignette = false;
+layout(constant_id = 20) const bool sc_lens_film_grain = false;
+layout(constant_id = 21) const bool sc_local_exposure = false;
+layout(constant_id = 22) const bool sc_lens_dirt_additive = false;
+layout(constant_id = 23) const bool sc_fellow_grade = false;
 
 layout(push_constant, std430) uniform Params {
 	vec3 bcs;
@@ -94,7 +120,9 @@ layout(push_constant, std430) uniform Params {
 	vec4 tonemapper_params;
 
 	float output_max_value;
-	float pad[3];
+	uint fellow_lens_a; // FellowEngine: half2 chromatic aberration, vignette intensity (decision 0079)
+	uint fellow_lens_b; // half2 vignette smoothness, film grain
+	float fellow_grain_seed;
 }
 params;
 
@@ -736,12 +764,68 @@ void main() {
 	vec4 color = textureLod(source_color, vec3(uv_interp, ViewIndex), 0.0f);
 #else
 	vec4 color = textureLod(source_color, uv_interp, 0.0f);
+	if (sc_lens_chromatic_aberration) {
+		// FellowEngine lens effect (decision 0079): red and blue magnified differently about the centre.
+		float ca = unpackHalf2x16(params.fellow_lens_a).x;
+		vec2 d = uv_interp - 0.5;
+		color.r = textureLod(source_color, 0.5 + d * (1.0 + ca), 0.0f).r;
+		color.b = textureLod(source_color, 0.5 + d * (1.0 - ca), 0.0f).b;
+	}
+#endif
+#if !defined(SUBPASS) && !defined(USE_MULTIVIEW)
+	if (sc_fellow_grade) {
+		// FellowEngine grading (milestone 379), as tonemap.glsl's.
+		if (fellow_local.grade.x > 0.0) {
+			// White balance (decision 0114): the scene's white (its temperature and tint) adapted to D65.
+			color.rgb = mat3(fellow_local.white_balance[0].xyz, fellow_local.white_balance[1].xyz, fellow_local.white_balance[2].xyz) * color.rgb;
+		}
+		if (fellow_local.extra.z > 0.0) {
+			// Bloom (decision 0112): the image mixed with its energy-conserving blur; lens dirt (0111) lit by it.
+			vec3 bloom = textureLod(fellow_bloom, uv_interp, 0.0).rgb;
+			if (fellow_local.grade.x > 0.0) {
+				bloom = mat3(fellow_local.white_balance[0].xyz, fellow_local.white_balance[1].xyz, fellow_local.white_balance[2].xyz) * bloom;
+			}
+			color.rgb = mix(color.rgb, bloom, fellow_local.extra.z);
+			if (fellow_local.grade.y > 0.0) {
+				color.rgb += texture(glow_map, uv_interp).rgb * bloom * fellow_local.grade.y;
+			}
+		}
+		if (fellow_local.extra.w > 0.0) {
+			// Lens flare (decision 0113): ghosts and halo of the bright sources.
+			color.rgb += textureLod(fellow_flare, uv_interp, 0.0).rgb * fellow_local.extra.w;
+		}
+		if (fellow_local.grade.z > 0.0) {
+			// Light shafts (decision 0116): the bright sky around the sun streaked towards it.
+			color.rgb += textureLod(fellow_shafts, uv_interp, 0.0).rgb * fellow_local.grade.z;
+		}
+	}
 #endif
 	color.rgb *= params.luminance_multiplier;
 
 	// Exposure
 
-	color.rgb *= params.exposure;
+	float exposure = params.exposure;
+
+#if !defined(SUBPASS) && !defined(USE_MULTIVIEW)
+	if (sc_local_exposure) {
+		// FellowEngine local exposure (decision 0106), as tonemap.glsl's: the pixel's log luminance split into a base (its
+		// neighbourhood's, from the bilateral grid at its own luminance, mixed with the wide blur) and detail; the base's
+		// distance from middle grey scaled by the highlight or shadow contrast, the detail by the detail strength.
+		float lum = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
+		float l = log2(clamp(lum, 1.0 / 65536.0, 65504.0));
+		vec2 guv = uv_interp * fellow_local.grid.xy;
+		vec2 g = textureLod(fellow_local_grid, vec3(guv, (clamp(l, -16.0, 15.999) + 16.0) / 32.0), 0.0).rg;
+		float blurred = textureLod(fellow_local_blurred, guv, 0.0).r - 16.0;
+		float bilateral = g.y > 1e-4 ? g.x / g.y - 16.0 : blurred;
+		float base = mix(bilateral, blurred, fellow_local.contrast.w);
+		float middle = log2(0.18 / max(exposure, 1e-20));
+		float contrast = base > middle ? fellow_local.contrast.x : fellow_local.contrast.y;
+		float new_l = middle + (base - middle) * contrast + (l - base) * fellow_local.contrast.z;
+		color.rgb *= exp2(new_l - l);
+	}
+#endif
+
+	color.rgb *= exposure;
 
 #ifndef SUBPASS
 	// Single-pass FXAA and pre-tonemap glow.
@@ -752,7 +836,10 @@ void main() {
 
 	if (use_glow && !glow_mode_softlight) {
 		vec3 glow = gather_glow() * params.glow_intensity;
-		if (use_glow_map) {
+		if (sc_lens_dirt_additive) {
+			// FellowEngine lens dirt (decision 0111): the glow map lights up where the glow is, on top of it.
+			glow += texture(glow_map, uv_interp).rgb * glow * fellow_local.extra.y;
+		} else if (use_glow_map) {
 			glow = mix(glow, texture(glow_map, uv_interp).rgb * glow, params.glow_map_strength);
 		}
 
@@ -783,6 +870,16 @@ void main() {
 		color.rgb = apply_glow(color.rgb, glow, params.white);
 	}
 #endif
+
+	if (sc_lens_vignette) {
+		// FellowEngine lens effect (decision 0079): darkening towards the corners (radius 1 at a corner).
+		vec2 ab = unpackHalf2x16(params.fellow_lens_a);
+		float smoothness = unpackHalf2x16(params.fellow_lens_b).x;
+		float aspect = params.src_pixel_size.y / params.src_pixel_size.x;
+		vec2 d = (uv_interp - 0.5) * vec2(aspect, 1.0);
+		float r = length(d) / length(vec2(aspect, 1.0) * 0.5);
+		color.rgb *= 1.0 - ab.y * smoothstep(1.0 - max(smoothness, 0.01), 1.0, r);
+	}
 
 	// Additional effects.
 
@@ -819,6 +916,15 @@ void main() {
 		}
 	} else if (convert_to_srgb) {
 		color.rgb = linear_to_srgb(color.rgb); // Regular linear -> SRGB conversion.
+	}
+
+	if (sc_lens_film_grain) {
+		// FellowEngine lens effect (decision 0079): film grain, a new pattern every frame, strongest in the mid-tones.
+		float grain = unpackHalf2x16(params.fellow_lens_b).y;
+		vec2 p = gl_FragCoord.xy + vec2(params.fellow_grain_seed * 113.0, params.fellow_grain_seed * 71.0);
+		float n = fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+		float l = clamp(dot(color.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+		color.rgb += n * grain * (0.25 + 3.0 * l * (1.0 - l));
 	}
 
 	// Debanding should be done at the end of tonemapping, but before writing to the LDR buffer.

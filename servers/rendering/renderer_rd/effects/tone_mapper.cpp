@@ -258,36 +258,12 @@ void ToneMapper::tonemapper(RID p_source_color, RID p_dst_framebuffer, const Ton
 
 	// Set 4 (decision 0106): the local exposure's grid, blurred luminance and parameters; bound for every pipeline (the
 	// shader declares them), white textures when unused.
-	if (fellow_local_ubo.is_null()) {
-		Vector<uint8_t> zeros;
-		zeros.resize(FELLOW_LOCAL_UBO_SIZE);
-		zeros.fill(0);
-		fellow_local_ubo = RD::get_singleton()->uniform_buffer_create(FELLOW_LOCAL_UBO_SIZE, zeros);
-	}
 	const bool fellow_local = (fellow_spec & (1u << 27)) != 0;
 	const bool fellow_grade = (fellow_spec & (1u << 30)) != 0;
 	const bool fellow_bloom = fellow_grade && p_settings.fellow_bloom.is_valid() && p_settings.fellow_bloom_intensity > 0.0f;
 	const bool fellow_flare = fellow_grade && p_settings.fellow_flare.is_valid() && p_settings.fellow_flare_intensity > 0.0f;
 	const bool fellow_shafts = fellow_grade && p_settings.fellow_shafts.is_valid() && p_settings.fellow_shafts_intensity > 0.0f;
-	if (fellow_spec & ((1u << 27) | (1u << 28) | (1u << 29) | (1u << 30))) {
-		float data[FELLOW_LOCAL_UBO_SIZE / 4] = {};
-		for (int i = 0; i < 8; i++) {
-			data[i] = p_settings.fellow_local_params[i];
-		}
-		data[8] = p_settings.fellow_sharpen;
-		data[9] = p_settings.fellow_lens_dirt;
-		data[10] = fellow_bloom ? p_settings.fellow_bloom_intensity : 0.0f;
-		data[11] = fellow_flare ? p_settings.fellow_flare_intensity : 0.0f;
-		data[12] = (fellow_grade && p_settings.fellow_white_balance) ? 1.0f : 0.0f;
-		data[13] = fellow_bloom ? p_settings.fellow_bloom_dirt : 0.0f;
-		data[14] = fellow_shafts ? p_settings.fellow_shafts_intensity : 0.0f;
-		for (int c = 0; c < 3; c++) {
-			for (int r = 0; r < 3; r++) {
-				data[16 + c * 4 + r] = p_settings.fellow_white_balance_matrix[c * 3 + r];
-			}
-		}
-		RD::get_singleton()->buffer_update(fellow_local_ubo, 0, FELLOW_LOCAL_UBO_SIZE, data);
-	}
+	_fellow_local_ubo(p_settings, fellow_spec & ((1u << 27) | (1u << 28) | (1u << 29) | (1u << 30)), fellow_grade);
 	TextureStorage *texture_storage = TextureStorage::get_singleton();
 	RD::Uniform u_local_grid(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 0, Vector<RID>({ default_sampler, fellow_local ? p_settings.fellow_local_grid : texture_storage->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_3D_WHITE) }));
 	RD::Uniform u_local_blurred(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 1, Vector<RID>({ default_sampler, fellow_local ? p_settings.fellow_local_blurred : texture_storage->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_WHITE) }));
@@ -307,6 +283,67 @@ void ToneMapper::tonemapper(RID p_source_color, RID p_dst_framebuffer, const Ton
 	RD::get_singleton()->draw_list_set_push_constant(draw_list, &tonemap.push_constant, sizeof(TonemapPushConstant));
 	RD::get_singleton()->draw_list_draw(draw_list, false, 1u, 3u);
 	RD::get_singleton()->draw_list_end();
+}
+
+void ToneMapper::_fellow_local_ubo(const TonemapSettings &p_settings, bool p_update, bool p_grade) {
+	if (fellow_local_ubo.is_null()) {
+		Vector<uint8_t> zeros;
+		zeros.resize(FELLOW_LOCAL_UBO_SIZE);
+		zeros.fill(0);
+		fellow_local_ubo = RD::get_singleton()->uniform_buffer_create(FELLOW_LOCAL_UBO_SIZE, zeros);
+	}
+	if (!p_update) {
+		return;
+	}
+	const bool bloom = p_grade && p_settings.fellow_bloom.is_valid() && p_settings.fellow_bloom_intensity > 0.0f;
+	const bool flare = p_grade && p_settings.fellow_flare.is_valid() && p_settings.fellow_flare_intensity > 0.0f;
+	const bool shafts = p_grade && p_settings.fellow_shafts.is_valid() && p_settings.fellow_shafts_intensity > 0.0f;
+	float data[FELLOW_LOCAL_UBO_SIZE / 4] = {};
+	for (int i = 0; i < 8; i++) {
+		data[i] = p_settings.fellow_local_params[i];
+	}
+	data[8] = p_settings.fellow_sharpen;
+	data[9] = p_settings.fellow_lens_dirt;
+	data[10] = bloom ? p_settings.fellow_bloom_intensity : 0.0f;
+	data[11] = flare ? p_settings.fellow_flare_intensity : 0.0f;
+	data[12] = (p_grade && p_settings.fellow_white_balance) ? 1.0f : 0.0f;
+	data[13] = bloom ? p_settings.fellow_bloom_dirt : 0.0f;
+	data[14] = shafts ? p_settings.fellow_shafts_intensity : 0.0f;
+	for (int c = 0; c < 3; c++) {
+		for (int r = 0; r < 3; r++) {
+			data[16 + c * 4 + r] = p_settings.fellow_white_balance_matrix[c * 3 + r];
+		}
+	}
+	RD::get_singleton()->buffer_update(fellow_local_ubo, 0, FELLOW_LOCAL_UBO_SIZE, data);
+}
+
+uint32_t ToneMapper::_fellow_mobile_bits(const TonemapSettings &p_settings, bool p_textures) {
+	// FellowEngine (milestone 379, decision 0536): the Forward+ tone mapper's lens effects (decision 0079) and grading
+	// (0112-0116) and local exposure (0106) on the Mobile renderer, one view only; in the post-processing subpass
+	// (p_textures false) the effects that need neither other pixels nor the uniform buffer (which cannot be written while
+	// the subpass's draw list is open): the vignette and film grain.
+	tonemap_mobile.push_constant.fellow_lens_a = 0;
+	tonemap_mobile.push_constant.fellow_lens_b = 0;
+	tonemap_mobile.push_constant.fellow_grain_seed = 0.0f;
+	if (p_settings.view_count != 1) {
+		return 0;
+	}
+	tonemap_mobile.push_constant.fellow_lens_a = Math::make_half_float(p_settings.fellow_chromatic_aberration) | (uint32_t(Math::make_half_float(p_settings.fellow_vignette)) << 16);
+	tonemap_mobile.push_constant.fellow_lens_b = Math::make_half_float(p_settings.fellow_vignette_smoothness) | (uint32_t(Math::make_half_float(p_settings.fellow_film_grain)) << 16);
+	tonemap_mobile.push_constant.fellow_grain_seed = p_settings.fellow_grain_seed;
+	uint32_t bits = 0;
+	bits |= p_settings.fellow_vignette > 0.0f ? TONEMAP_MOBILE_FLAG_FELLOW_VIGNETTE : 0u;
+	bits |= p_settings.fellow_film_grain > 0.0f ? TONEMAP_MOBILE_FLAG_FELLOW_FILM_GRAIN : 0u;
+	if (p_textures) {
+		bits |= p_settings.fellow_white_balance ? TONEMAP_MOBILE_FLAG_FELLOW_GRADE : 0u;
+		bits |= p_settings.fellow_chromatic_aberration != 0.0f ? TONEMAP_MOBILE_FLAG_FELLOW_CHROMATIC_ABERRATION : 0u;
+		bits |= (p_settings.fellow_local_exposure && p_settings.fellow_local_grid.is_valid() && p_settings.fellow_local_blurred.is_valid()) ? TONEMAP_MOBILE_FLAG_FELLOW_LOCAL_EXPOSURE : 0u;
+		const bool bloom = p_settings.fellow_bloom.is_valid() && p_settings.fellow_bloom_intensity > 0.0f;
+		const bool flare = p_settings.fellow_flare.is_valid() && p_settings.fellow_flare_intensity > 0.0f;
+		const bool shafts = p_settings.fellow_shafts.is_valid() && p_settings.fellow_shafts_intensity > 0.0f;
+		bits |= (bloom || flare || shafts) ? TONEMAP_MOBILE_FLAG_FELLOW_GRADE : 0u;
+	}
+	return bits;
 }
 
 void ToneMapper::tonemapper_mobile(RID p_source_color, RID p_dst_framebuffer, const TonemapSettings &p_settings) {
@@ -358,6 +395,11 @@ void ToneMapper::tonemapper_mobile(RID p_source_color, RID p_dst_framebuffer, co
 	spec_constant |= p_settings.glow_mode == RSE::ENV_GLOW_BLEND_MODE_SOFTLIGHT ? TONEMAP_MOBILE_FLAG_GLOW_MODE_SOFTLIGHT : 0;
 	spec_constant |= p_settings.glow_mode == RSE::ENV_GLOW_BLEND_MODE_REPLACE ? TONEMAP_MOBILE_FLAG_GLOW_MODE_REPLACE : 0;
 	spec_constant |= p_settings.glow_mode == RSE::ENV_GLOW_BLEND_MODE_MIX ? TONEMAP_MOBILE_FLAG_GLOW_MODE_MIX : 0;
+	const uint32_t fellow_bits = _fellow_mobile_bits(p_settings, true);
+	spec_constant |= fellow_bits;
+	if (p_settings.use_glow && p_settings.fellow_lens_dirt > 0.0f && p_settings.glow_map.is_valid() && p_settings.view_count == 1) {
+		spec_constant |= TONEMAP_MOBILE_FLAG_FELLOW_LENS_DIRT; // additive lens dirt (decision 0111)
+	}
 
 	int mode = p_settings.use_1d_color_correction ? TONEMAP_MOBILE_MODE_1D_LUT : TONEMAP_MOBILE_MODE_NORMAL;
 
@@ -393,9 +435,26 @@ void ToneMapper::tonemapper_mobile(RID p_source_color, RID p_dst_framebuffer, co
 	RID shader = tonemap_mobile.shader.version_get_shader(tonemap_mobile.shader_version, mode);
 	ERR_FAIL_COND(shader.is_null());
 
+	// FellowEngine (milestone 379): the local exposure's, bloom's, flare's and shafts' textures (white when unused) and the
+	// uniforms, on set 0 as the rest (tonemap_mobile.glsl).
+	const bool fellow_local = (spec_constant & TONEMAP_MOBILE_FLAG_FELLOW_LOCAL_EXPOSURE) != 0;
+	const bool fellow_grade = (spec_constant & TONEMAP_MOBILE_FLAG_FELLOW_GRADE) != 0;
+	const bool fellow_bloom = fellow_grade && p_settings.fellow_bloom.is_valid() && p_settings.fellow_bloom_intensity > 0.0f;
+	const bool fellow_flare = fellow_grade && p_settings.fellow_flare.is_valid() && p_settings.fellow_flare_intensity > 0.0f;
+	const bool fellow_shafts = fellow_grade && p_settings.fellow_shafts.is_valid() && p_settings.fellow_shafts_intensity > 0.0f;
+	_fellow_local_ubo(p_settings, spec_constant & (TONEMAP_MOBILE_FLAG_FELLOW_LOCAL_EXPOSURE | TONEMAP_MOBILE_FLAG_FELLOW_LENS_DIRT | TONEMAP_MOBILE_FLAG_FELLOW_GRADE), fellow_grade);
+	TextureStorage *texture_storage = TextureStorage::get_singleton();
+	const RID white = texture_storage->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_WHITE);
+	RD::Uniform u_local_grid(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 4, Vector<RID>({ default_sampler, fellow_local ? p_settings.fellow_local_grid : texture_storage->texture_rd_get_default(TextureStorage::DEFAULT_RD_TEXTURE_3D_WHITE) }));
+	RD::Uniform u_local_blurred(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 5, Vector<RID>({ default_sampler, fellow_local ? p_settings.fellow_local_blurred : white }));
+	RD::Uniform u_local_params(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 6, Vector<RID>({ fellow_local_ubo }));
+	RD::Uniform u_bloom(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 7, Vector<RID>({ default_sampler, fellow_bloom ? p_settings.fellow_bloom : white }));
+	RD::Uniform u_flare(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 8, Vector<RID>({ default_sampler, fellow_flare ? p_settings.fellow_flare : white }));
+	RD::Uniform u_shafts(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 9, Vector<RID>({ default_sampler, fellow_shafts ? p_settings.fellow_shafts : white }));
+
 	RD::DrawListID draw_list = RD::get_singleton()->draw_list_begin(p_dst_framebuffer);
 	RD::get_singleton()->draw_list_bind_render_pipeline(draw_list, tonemap_mobile.pipelines[mode].get_render_pipeline(RD::INVALID_ID, RD::get_singleton()->framebuffer_get_format(p_dst_framebuffer), false, RD::get_singleton()->draw_list_get_current_pass(), spec_constant));
-	RD::get_singleton()->draw_list_bind_uniform_set(draw_list, uniform_set_cache->get_cache(shader, 0, u_source_color, u_glow_texture, u_glow_map, u_color_correction_texture), 0);
+	RD::get_singleton()->draw_list_bind_uniform_set(draw_list, uniform_set_cache->get_cache(shader, 0, u_source_color, u_glow_texture, u_glow_map, u_color_correction_texture, u_local_grid, u_local_blurred, u_local_params, u_bloom, u_flare, u_shafts), 0);
 	RD::get_singleton()->draw_list_set_push_constant(draw_list, &tonemap_mobile.push_constant, sizeof(TonemapPushConstantMobile));
 	RD::get_singleton()->draw_list_draw(draw_list, false, 1u, 3u);
 	RD::get_singleton()->draw_list_end();
@@ -448,6 +507,7 @@ void ToneMapper::tonemapper_subpass(RD::DrawListID p_subpass_draw_list, RID p_so
 	//spec_constant |= p_settings.glow_mode == RSE::ENV_GLOW_BLEND_MODE_SOFTLIGHT ? TONEMAP_MOBILE_FLAG_GLOW_MODE_SOFTLIGHT : 0;
 	//spec_constant |= p_settings.glow_mode == RSE::ENV_GLOW_BLEND_MODE_REPLACE ? TONEMAP_MOBILE_FLAG_GLOW_MODE_REPLACE : 0;
 	//spec_constant |= p_settings.glow_mode == RSE::ENV_GLOW_BLEND_MODE_MIX ? TONEMAP_MOBILE_FLAG_GLOW_MODE_MIX : 0;
+	spec_constant |= _fellow_mobile_bits(p_settings, false); // FellowEngine: vignette and film grain (milestone 379).
 
 	int mode = p_settings.use_1d_color_correction ? TONEMAP_MOBILE_MODE_SUBPASS_1D_LUT : TONEMAP_MOBILE_MODE_SUBPASS;
 	if (p_settings.view_count > 1) {
