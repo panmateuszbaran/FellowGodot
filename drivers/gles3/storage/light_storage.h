@@ -69,6 +69,11 @@ struct Light {
 	Vector2 area_size = Vector2(1, 1);
 	bool area_normalize_energy = true;
 	RID area_texture;
+	// FellowEngine (milestone 401, decision 0558): a directional light's light function (decision 0473).
+	RID fellow_function_texture;
+	Vector2 fellow_function_size = Vector2(40, 40);
+	Vector2 fellow_function_scroll;
+	float fellow_function_strength = 1.0f;
 	uint64_t version = 0;
 
 	Dependency dependency;
@@ -351,6 +356,7 @@ public:
 	virtual bool light_area_get_normalize_energy(RID p_light) const override;
 	virtual void light_area_set_texture(RID p_light, RID p_texture) override;
 	virtual RID light_area_get_texture(RID p_light) const override;
+	virtual void fellow_light_set_function(RID p_light, RID p_texture, const Vector2 &p_size, const Vector2 &p_scroll, float p_strength) override; // FellowEngine (milestone 401)
 
 	virtual RSE::LightDirectionalShadowMode light_directional_get_shadow_mode(RID p_light) override;
 	virtual RSE::LightOmniShadowMode light_omni_get_shadow_mode(RID p_light) override;

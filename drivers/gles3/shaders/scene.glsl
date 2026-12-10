@@ -43,6 +43,7 @@ RENDER_MOTION_VECTORS = false
 FELLOW_WETNESS = false
 FELLOW_PROJECTORS = false
 FELLOW_AREA_TEXTURES = false
+FELLOW_LIGHT_FUNCTION = false
 
 
 #[vertex]
@@ -1341,13 +1342,39 @@ layout(std140) uniform SceneDataBlock { // ubo:2
 }
 scene_data_block;
 
+#if (defined(FELLOW_WETNESS) || defined(FELLOW_LIGHT_FUNCTION)) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
+// FellowEngine's block (FellowCompatibilityWind's), read by the weather on surfaces and (milestone 401) the light function.
+#include "fellow_weather_block_inc.glsl"
+#endif
+
+#if defined(FELLOW_LIGHT_FUNCTION) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED) && !defined(USE_VERTEX_LIGHTING)
+// FellowEngine (milestone 401, decision 0558): a directional light's light function (FellowLightFunction3D, decision
+// 0473), which stock does not draw: its texture repeated over the light's plane, as the RenderingDevice renderers read it
+// (scene_forward_clustered.glsl), on the eighth unit from the top of both stages' range (decision 0547). The block holds
+// the plane's axes, the light's index and its layer of the renderer's sRGB array of light functions (decoded before
+// filtering, as their read through the texture's sRGB view).
+#define FELLOW_LIGHT_FUNCTION_APPLIED
+uniform mediump sampler2DArray fellow_light_function; // texunit:-1032
+
+vec3 fellow_light_function_at(uint p_index, highp vec3 p_vertex) {
+	if (float(p_index) != fellow_weather.light_function[2].x) {
+		return vec3(1.0);
+	}
+	highp vec2 uv = vec2(dot(p_vertex, fellow_weather.light_function[0].xyz) + fellow_weather.light_function[0].w, dot(p_vertex, fellow_weather.light_function[1].xyz) + fellow_weather.light_function[1].w);
+	vec3 c = texture(fellow_light_function, vec3(uv, fellow_weather.light_function[2].z)).rgb;
+	return mix(vec3(1.0), c, fellow_weather.light_function[2].y);
+}
+#define FELLOW_LIGHT_FUNCTION_COLOR(m_index) fellow_light_function_at(m_index, vertex)
+#else
+#define FELLOW_LIGHT_FUNCTION_COLOR(m_index) vec3(1.0)
+#endif
+
 #if defined(FELLOW_WETNESS) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
 // FellowEngine weather on surfaces (milestone 391, decision 0548): the RenderingDevice renderers' code
 // (renderer_rd/shaders/fellow_weather_surface_inc.glsl) with this renderer's reads — wet surfaces, puddles and (milestone
 // 393) their ripples, ice, hoarfrost, slush and snow with (milestone 394) its tracks, sheltered by the rain's
 // heightfield. Without the weathering. Its block is FellowCompatibilityWind's.
 #define FELLOW_WETNESS_APPLIED
-#include "fellow_weather_block_inc.glsl"
 
 // The rain's heightfield (a depth texture, which OpenGL ES does not filter: read through a nearest sampler object and
 // interpolated here), on the third unit from the top of both stages' range (decision 0547).
@@ -2908,7 +2935,7 @@ void main() {
 			continue;
 		}
 #endif
-		light_compute(normal, normalize(directional_lights[i].direction), normalize(view), directional_lights[i].size, directional_lights[i].color * directional_lights[i].energy, true, 1.0, f0, roughness, metallic, directional_lights[i].specular, albedo, alpha, screen_uv,
+		light_compute(normal, normalize(directional_lights[i].direction), normalize(view), directional_lights[i].size, directional_lights[i].color * directional_lights[i].energy * FELLOW_LIGHT_FUNCTION_COLOR(i), true, 1.0, f0, roughness, metallic, directional_lights[i].specular, albedo, alpha, screen_uv,
 #ifdef LIGHT_BACKLIGHT_USED
 				backlight,
 #endif
@@ -3255,7 +3282,7 @@ void main() {
 
 #ifndef USE_VERTEX_LIGHTING
 	if (bool(directional_lights[directional_shadow_index].mask & layer_mask)) {
-		light_compute(normal, normalize(directional_lights[directional_shadow_index].direction), normalize(view), directional_lights[directional_shadow_index].size, directional_lights[directional_shadow_index].color * directional_lights[directional_shadow_index].energy, true, directional_shadow, f0, roughness, metallic, directional_lights[directional_shadow_index].specular, albedo, alpha, screen_uv,
+		light_compute(normal, normalize(directional_lights[directional_shadow_index].direction), normalize(view), directional_lights[directional_shadow_index].size, directional_lights[directional_shadow_index].color * directional_lights[directional_shadow_index].energy * FELLOW_LIGHT_FUNCTION_COLOR(directional_shadow_index), true, directional_shadow, f0, roughness, metallic, directional_lights[directional_shadow_index].specular, albedo, alpha, screen_uv,
 #ifdef LIGHT_BACKLIGHT_USED
 				backlight,
 #endif

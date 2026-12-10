@@ -1003,8 +1003,9 @@ void TextureStorage::texture_free(RID p_texture) {
 	ERR_FAIL_NULL(t);
 	ERR_FAIL_COND(t->is_render_target);
 
-	fellow_projector_textures.erase(p_texture); // FellowEngine (milestones 399, 400): freed before its light
+	fellow_projector_textures.erase(p_texture); // FellowEngine (milestones 399-401): freed before its light
 	fellow_area_textures.erase(p_texture);
+	fellow_function_textures.erase(p_texture);
 
 	if (t->canvas_texture) {
 		memdelete(t->canvas_texture);

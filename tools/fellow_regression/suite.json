@@ -458,6 +458,32 @@
    "scenes": [
     "screen_light"
    ]
+  },
+  "compatibility_light_function": {
+   "comment": "Milestone 401 (decision 0558): the Compatibility renderer with rendering/fellow/lights/compatibility_light_function — a directional light's FellowLightFunction3D, which stock's renderers do not have: `sun_function` (a canopy's dappled shadow over a floor, posts and a wall, the sun with its shadows). With compatibility_linear's two settings.",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_light_function": true
+   },
+   "scenes": [
+    "sun_function"
+   ]
+  },
+  "compatibility_light_function_units": {
+   "comment": "Milestone 401 (decision 0558): compatibility_light_function at a web browser's or a phone's texture units (rendering/fellow/debug/gl_texture_units 16): the light function's texture on a unit above a stage's own, the same picture.",
+   "same_as": "compatibility_light_function",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/debug/gl_texture_units": 16
+   },
+   "scenes": [
+    "sun_function"
+   ]
   }
  },
  "renderer_known_errors_comment": "regression.py renderers (milestone 369): a renderer's own limits a scene meets — errors containing the text, reported and not failed.",

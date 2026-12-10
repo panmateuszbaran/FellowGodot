@@ -34,6 +34,7 @@
 
 #include "core/config/project_settings.h"
 #include "core/math/math_funcs.h"
+#include "drivers/gles3/rasterizer_util_gles3.h"
 #include "drivers/gles3/storage/config.h"
 #include "drivers/gles3/storage/texture_storage.h"
 #include "servers/rendering/fellow_settings.h"
@@ -94,14 +95,14 @@ void FellowProjectors::_allocate(int p_width, int p_height, int p_layers) {
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D_ARRAY, texture);
 	for (int l = 0; l < levels; l++) {
-		glTexImage3D(GL_TEXTURE_2D_ARRAY, l, GL_RGBA8, MAX(width >> l, 1), MAX(height >> l, 1), layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+		glTexImage3D(GL_TEXTURE_2D_ARRAY, l, function ? GL_SRGB8_ALPHA8 : GL_RGBA8, MAX(width >> l, 1), MAX(height >> l, 1), layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 	}
 	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_BASE_LEVEL, 0);
 	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, levels - 1);
 	// A projector's u wraps (an omni light's panorama round the light; a spot light's picture is clamped by the scene
-	// shader); an area texture is clamped, as the other renderers' sampler.
+	// shader); an area texture is clamped, as the other renderers' sampler; a light function repeats both ways.
 	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, area ? GL_CLAMP_TO_EDGE : GL_REPEAT);
-	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, function ? GL_REPEAT : GL_CLAMP_TO_EDGE);
 	_set_filter();
 	if (area) {
 		glBindTexture(GL_TEXTURE_2D_ARRAY, raw);
@@ -122,7 +123,7 @@ void FellowProjectors::_allocate(int p_width, int p_height, int p_layers) {
 // trilinear, as theirs.
 void FellowProjectors::_set_filter() {
 	const Config *config = Config::get_singleton();
-	const int filter = area ? int(RSE::LIGHT_PROJECTOR_FILTER_LINEAR_MIPMAPS) : int(GLOBAL_GET("rendering/textures/light_projectors/filter"));
+	const int filter = (area || function) ? int(RSE::LIGHT_PROJECTOR_FILTER_LINEAR_MIPMAPS) : int(GLOBAL_GET("rendering/textures/light_projectors/filter"));
 	GLenum pmin = GL_LINEAR_MIPMAP_LINEAR;
 	GLenum pmag = GL_LINEAR;
 	float anisotropy = 1.0f;
@@ -145,7 +146,7 @@ void FellowProjectors::_set_filter() {
 			anisotropy = config->anisotropic_level;
 			[[fallthrough]];
 		default: {
-			pmin = (config->use_nearest_mip_filter && !area) ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_LINEAR;
+			pmin = (config->use_nearest_mip_filter && !area && !function) ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_LINEAR;
 		} break;
 	}
 	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, pmin);
@@ -214,6 +215,30 @@ void FellowProjectors::_blur(int p_layer) {
 	glActiveTexture(GL_TEXTURE0);
 }
 
+// Whether the RenderingDevice renderers read a texture of this format through an sRGB view (decoded): the formats their
+// texture storage gives one (RendererRD::TextureStorage::_get_rd_format()); others (L8, R8, RG8, the float formats) they
+// read as stored.
+static bool fellow_srgb_view_format(Image::Format p_format) {
+	switch (p_format) {
+		case Image::FORMAT_RGB8:
+		case Image::FORMAT_RGBA8:
+		case Image::FORMAT_DXT1:
+		case Image::FORMAT_DXT3:
+		case Image::FORMAT_DXT5:
+		case Image::FORMAT_BPTC_RGBA:
+		case Image::FORMAT_ETC2_RGB8:
+		case Image::FORMAT_ETC2_RGBA8:
+		case Image::FORMAT_ETC2_RGB8A1:
+		case Image::FORMAT_ETC2_RA_AS_RG:
+		case Image::FORMAT_DXT5_RA_AS_RG:
+		case Image::FORMAT_ASTC_4x4:
+		case Image::FORMAT_ASTC_8x8:
+			return true;
+		default:
+			return false;
+	}
+}
+
 // A texture's place in the area light atlas, each side: a power of two below 128 (the atlas's border), a multiple of it
 // above.
 static int fellow_area_place(int p_side) {
@@ -226,7 +251,7 @@ static int fellow_area_place(int p_side) {
 
 void FellowProjectors::update(bool p_dynamic_copies) {
 	TextureStorage *texture_storage = TextureStorage::get_singleton();
-	const FellowLightTextures &textures = texture_storage->fellow_get_light_textures(area);
+	const FellowLightTextures &textures = texture_storage->fellow_get_light_textures(area ? TextureStorage::FELLOW_LIGHT_AREA_TEXTURES : (function ? TextureStorage::FELLOW_LIGHT_FUNCTIONS : TextureStorage::FELLOW_LIGHT_PROJECTORS));
 	if (textures.users.is_empty() || !_prepare()) {
 		return;
 	}
@@ -250,11 +275,14 @@ void FellowProjectors::update(bool p_dynamic_copies) {
 			if (area) {
 				w = MAX(w, fellow_area_place(t->width));
 				h = MAX(h, fellow_area_place(t->height));
+			} else if (function) {
+				w = MAX(w, t->width); // (its own size)
+				h = MAX(h, t->height);
 			} else {
 				w = MAX(w, MAX(t->width, t->height));
 			}
 		}
-		if (area) {
+		if (area || function) {
 			w = MIN(w, AREA_MAX_SIZE);
 			h = MIN(h, AREA_MAX_SIZE);
 		} else {
@@ -267,7 +295,7 @@ void FellowProjectors::update(bool p_dynamic_copies) {
 		if (w != width || h != height || int(order.size()) != layers) {
 			_allocate(w, h, int(order.size()));
 		}
-	} else if (p_dynamic_copies && (area ? Fellow::area_light_atlas_dynamic_textures() : Fellow::decal_atlas_dynamic_textures())) {
+	} else if (p_dynamic_copies && (function || (area ? Fellow::area_light_atlas_dynamic_textures() : Fellow::decal_atlas_dynamic_textures()))) {
 		// Decisions 0471's and 0472's ViewportTextures and AnimatedTextures (proxies), this view's picture.
 		for (uint32_t i = 0; i < order.size(); i++) {
 			const Texture *t = texture_storage->get_texture(order[i]); // (what a proxy points to)
@@ -296,13 +324,23 @@ void FellowProjectors::update(bool p_dynamic_copies) {
 		glBindFramebuffer(GL_FRAMEBUFFER, TextureStorage::system_fbo);
 		return;
 	}
+	if (function && RasterizerUtilGLES3::is_gles_over_gl()) {
+		glEnable(GL_FRAMEBUFFER_SRGB); // (desktop OpenGL: the decoded texture encoded again into the sRGB array)
+	}
 	for (const int layer : copies) {
 		if (area) {
 			_copy(texture, layer, order[layer], true); // (level 0 decoded, as their copy through the sRGB view)
 			_copy(raw, layer, order[layer], false);
+		} else if (function) {
+			// Decoded where the other renderers read it decoded, else as stored (encoded on writing, decoded on reading).
+			const Texture *t = TextureStorage::get_singleton()->get_texture(order[layer]);
+			_copy(texture, layer, order[layer], t && fellow_srgb_view_format(t->format));
 		} else {
 			_copy(texture, layer, order[layer], false);
 		}
+	}
+	if (function && RasterizerUtilGLES3::is_gles_over_gl()) {
+		glDisable(GL_FRAMEBUFFER_SRGB);
 	}
 	glBindSampler(0, 0);
 	glActiveTexture(GL_TEXTURE0);

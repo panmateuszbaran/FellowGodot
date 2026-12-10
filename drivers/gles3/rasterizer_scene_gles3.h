@@ -504,6 +504,11 @@ private:
 		// Milestone 399 (decision 0556): a light with a projector in this render (the colour passes' specialization).
 		bool fellow_projectors = false;
 		bool fellow_area_textures = false; // (milestone 400: an area light with a texture)
+		// Milestone 401 (decision 0558): a directional light's light function this render, its entries as worked out and
+		// as last written into FellowEngine's block.
+		bool fellow_light_function = false;
+		float fellow_lf[12] = {};
+		float fellow_lf_written[12] = {};
 
 		int prev_data_state = 0; // 0 = Motion vectors not used, 1 = use data (first frame only), 2 = use previous data
 
@@ -783,8 +788,10 @@ private:
 	// Milestone 399 (decision 0556): omni and spot lights' projectors.
 	GLES3::FellowProjectors *fellow_projectors = nullptr;
 	GLES3::FellowProjectors *fellow_area_textures = nullptr; // (milestone 400, decision 0557: area lights' textures)
+	GLES3::FellowProjectors *fellow_light_functions = nullptr; // (milestone 401, decision 0558: light functions)
 	void _fellow_projectors_update(bool p_reflection_probe);
 	void _fellow_projectors_bind();
+	void _fellow_light_function_bind(); // (milestone 401)
 	void _render_shadows(const RenderDataGLES3 *p_render_data, const Size2i &p_viewport_size = Size2i(1, 1));
 	// FellowEngine (decision 0543): a 3D MultiMesh's instance range (decision 0122), applied by the vertex shader.
 	static bool _fellow_has_instance_range(const RenderGeometryInstanceBase *p_instance);

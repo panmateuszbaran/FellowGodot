@@ -1310,6 +1310,7 @@ void RasterizerSceneGLES3::_fellow_wind_bind() {
 	if (scene_state.fellow_wind_buffer == 0 || version != scene_state.fellow_wind_version || trampled || trampled != scene_state.fellow_wind_trampled) {
 		FellowCompatibilityWind::Block block;
 		FellowCompatibilityWind::fill(block, gusts != nullptr, occlusion != 0, ripples != 0, snow_tracks != 0);
+		memcpy(block.light_function, scene_state.fellow_lf_written, sizeof(block.light_function)); // (milestone 401)
 		if (trampled) {
 			block.trample[0] = 1.0f;
 			block.trample[1] = float(Math::fmod(RSG::rasterizer->get_total_time(), 4096.0));
@@ -1439,18 +1440,26 @@ void RasterizerSceneGLES3::_fellow_snow_tracks_update() {
 void RasterizerSceneGLES3::_fellow_projectors_update(bool p_reflection_probe) {
 	const GLES3::TextureStorage *texture_storage = GLES3::TextureStorage::get_singleton();
 	bool used = false;
-	if (Fellow::compatibility_projectors() && !texture_storage->fellow_get_light_textures(false).users.is_empty()) {
+	if (Fellow::compatibility_projectors() && !texture_storage->fellow_get_light_textures(GLES3::TextureStorage::FELLOW_LIGHT_PROJECTORS).users.is_empty()) {
 		if (!fellow_projectors) {
-			fellow_projectors = memnew(GLES3::FellowProjectors(false));
+			fellow_projectors = memnew(GLES3::FellowProjectors(GLES3::TextureStorage::FELLOW_LIGHT_PROJECTORS));
 		}
 		fellow_projectors->update(!p_reflection_probe);
 		used = true;
 	}
-	if (Fellow::compatibility_area_textures() && !texture_storage->fellow_get_light_textures(true).users.is_empty()) {
+	if (Fellow::compatibility_area_textures() && !texture_storage->fellow_get_light_textures(GLES3::TextureStorage::FELLOW_LIGHT_AREA_TEXTURES).users.is_empty()) {
 		if (!fellow_area_textures) {
-			fellow_area_textures = memnew(GLES3::FellowProjectors(true));
+			fellow_area_textures = memnew(GLES3::FellowProjectors(GLES3::TextureStorage::FELLOW_LIGHT_AREA_TEXTURES));
 		}
 		fellow_area_textures->update(!p_reflection_probe);
+		used = true;
+	}
+	// Milestone 401 (decision 0558): the light functions' sRGB array.
+	if (Fellow::compatibility_light_function() && !texture_storage->fellow_get_light_textures(GLES3::TextureStorage::FELLOW_LIGHT_FUNCTIONS).users.is_empty()) {
+		if (!fellow_light_functions) {
+			fellow_light_functions = memnew(GLES3::FellowProjectors(GLES3::TextureStorage::FELLOW_LIGHT_FUNCTIONS));
+		}
+		fellow_light_functions->update(!p_reflection_probe);
 		used = true;
 	}
 	if (used) {
@@ -1469,6 +1478,24 @@ void RasterizerSceneGLES3::_fellow_projectors_bind() {
 		glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(7)); // (scene.glsl's -1031)
 		glBindTexture(GL_TEXTURE_2D_ARRAY, fellow_area_textures->get_texture());
 	}
+	glActiveTexture(GL_TEXTURE0);
+}
+
+// FellowEngine (milestone 401, decision 0558): the light function's entries written into FellowEngine's block when they
+// changed (the camera moved, the light turned), and the light functions' sRGB array on the eighth unit from the top of
+// both stages' range (decision 0547).
+void RasterizerSceneGLES3::_fellow_light_function_bind() {
+	if (!scene_state.fellow_light_function) {
+		return;
+	}
+	if (memcmp(scene_state.fellow_lf, scene_state.fellow_lf_written, sizeof(scene_state.fellow_lf)) != 0 && scene_state.fellow_wind_buffer != 0) {
+		glBindBuffer(GL_UNIFORM_BUFFER, scene_state.fellow_wind_buffer);
+		glBufferSubData(GL_UNIFORM_BUFFER, offsetof(FellowCompatibilityWind::Block, light_function), sizeof(scene_state.fellow_lf), scene_state.fellow_lf);
+		glBindBuffer(GL_UNIFORM_BUFFER, 0);
+		memcpy(scene_state.fellow_lf_written, scene_state.fellow_lf, sizeof(scene_state.fellow_lf));
+	}
+	glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(8)); // (scene.glsl's -1032)
+	glBindTexture(GL_TEXTURE_2D_ARRAY, fellow_light_functions->get_texture());
 	glActiveTexture(GL_TEXTURE0);
 }
 
@@ -1978,6 +2005,9 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 	// Milestone 400 (decision 0557): area lights' textures, when their array is there.
 	const bool fellow_area_textures_on = Fellow::compatibility_area_textures() && fellow_area_textures && fellow_area_textures->get_texture() != 0;
 	scene_state.fellow_area_textures = false;
+	// Milestone 401 (decision 0558): the first directional light with a light function.
+	const bool fellow_lf_on = Fellow::compatibility_light_function() && fellow_light_functions && fellow_light_functions->get_texture() != 0;
+	scene_state.fellow_light_function = false;
 
 	int num_lights = lights.size();
 
@@ -2039,6 +2069,34 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 
 				float size = light_storage->light_get_param(base, RSE::LIGHT_PARAM_SIZE);
 				light_data.size = 1.0 - Math::cos(Math::deg_to_rad(size)); //angle to cosine offset
+
+				// FellowEngine (milestone 401, decision 0558): its light function, as the RenderingDevice renderers set it
+				// up (decision 0473): the texture repeats over the light's plane (its +X and +Y); a point's place on it is
+				// its view-space position dotted with the axes carried into view space over the tile's size, plus the
+				// camera's place (wrapped in doubles) less the scroll. Its index in this renderer's directional lights.
+				if (fellow_lf_on && !scene_state.fellow_light_function) {
+					const GLES3::Light *light = light_storage->get_light(base);
+					const int lf_layer = light && light->fellow_function_texture.is_valid() ? fellow_light_functions->get_layer(light->fellow_function_texture) : -1;
+					if (lf_layer >= 0) {
+						const Basis lb = light_transform.basis.orthonormalized();
+						const Vector3 axes[2] = { lb.get_column(0), lb.get_column(1) };
+						const Vector2 lf_size = light->fellow_function_size.max(Vector2(0.01, 0.01));
+						const double t = RSG::rasterizer->get_total_time();
+						for (int k = 0; k < 2; k++) {
+							const Vector3 a = inverse_transform.basis.xform(axes[k]) / lf_size[k];
+							const double o = (double(p_render_data->cam_transform.origin.dot(axes[k])) - double(light->fellow_function_scroll[k]) * t) / double(lf_size[k]);
+							scene_state.fellow_lf[k * 4 + 0] = a.x;
+							scene_state.fellow_lf[k * 4 + 1] = a.y;
+							scene_state.fellow_lf[k * 4 + 2] = a.z;
+							scene_state.fellow_lf[k * 4 + 3] = float(o - Math::floor(o));
+						}
+						scene_state.fellow_lf[8] = float(index);
+						scene_state.fellow_lf[9] = CLAMP(light->fellow_function_strength, 0.0f, 1.0f);
+						scene_state.fellow_lf[10] = float(lf_layer);
+						scene_state.fellow_lf[11] = 0.0f;
+						scene_state.fellow_light_function = true;
+					}
+				}
 
 				light_data.specular = light_storage->light_get_param(base, RSE::LIGHT_PARAM_SPECULAR);
 
@@ -2864,6 +2922,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 
 	_setup_lights(&render_data, true, render_data.directional_light_count, render_data.omni_light_count, render_data.spot_light_count, render_data.area_light_count, render_data.directional_shadow_count);
 	_fellow_projectors_bind(); // FellowEngine (milestone 399)
+	_fellow_light_function_bind(); // FellowEngine (milestone 401)
 	_setup_environment(&render_data, is_reflection_probe, screen_size, flip_y, clear_color, false);
 
 	_fill_render_list(RENDER_LIST_OPAQUE, &render_data, PASS_MODE_COLOR);
@@ -4015,6 +4074,20 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 						spec_constants |= SceneShaderGLES3::FELLOW_PROJECTORS;
 					}
 				}
+				// Milestone 401 (decision 0558): with directional lights, the light function, where a further unit is left.
+				const bool directional = !(spec_constants & SceneShaderGLES3::DISABLE_LIGHT_DIRECTIONAL) || ((spec_constants & SceneShaderGLES3::USE_ADDITIVE_LIGHTING) && !(spec_constants & (SceneShaderGLES3::ADDITIVE_OMNI | SceneShaderGLES3::ADDITIVE_SPOT)));
+				if (scene_state.fellow_light_function && shader->fellow_weather_textures >= 0 && directional) {
+					int units = shader->fellow_weather_textures + 2; // (the radiance and the shadows, counted always)
+					units += (spec_constants & SceneShaderGLES3::USE_LIGHTMAP) ? 2 : 0;
+					units += (spec_constants & SceneShaderGLES3::DISABLE_REFLECTION_PROBE) ? 0 : ((spec_constants & SceneShaderGLES3::SECOND_REFLECTION_PROBE) ? 2 : 1);
+					units += (spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA) ? 0 : 2;
+					units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
+					units += (spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0;
+					units += (spec_constants & SceneShaderGLES3::FELLOW_PROJECTORS) ? 1 : 0;
+					if (units + 1 <= GLES3::Config::get_singleton()->max_texture_image_units) {
+						spec_constants |= SceneShaderGLES3::FELLOW_LIGHT_FUNCTION;
+					}
+				}
 				// Milestone 400 (decision 0557): with area lights, their textures, where a further unit is left.
 				if (scene_state.fellow_area_textures && shader->fellow_weather_textures >= 0 && !(spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA)) {
 					int units = shader->fellow_weather_textures + 2 + 2; // (the radiance and the shadows; the area lights' tables)
@@ -4023,6 +4096,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 					units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
 					units += (spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0;
 					units += (spec_constants & SceneShaderGLES3::FELLOW_PROJECTORS) ? 1 : 0;
+					units += (spec_constants & SceneShaderGLES3::FELLOW_LIGHT_FUNCTION) ? 1 : 0;
 					if (units + 1 <= GLES3::Config::get_singleton()->max_texture_image_units) {
 						spec_constants |= SceneShaderGLES3::FELLOW_AREA_TEXTURES;
 					}
@@ -5209,6 +5283,10 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	if (fellow_area_textures) { // FellowEngine (milestone 400)
 		memdelete(fellow_area_textures);
 		fellow_area_textures = nullptr;
+	}
+	if (fellow_light_functions) { // FellowEngine (milestone 401)
+		memdelete(fellow_light_functions);
+		fellow_light_functions = nullptr;
 	}
 
 	singleton = nullptr;

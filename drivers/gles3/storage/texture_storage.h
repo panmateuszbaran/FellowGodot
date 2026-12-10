@@ -548,9 +548,11 @@ private:
 	// FellowEngine (milestone 399): the textures lights use as projectors; milestone 400, area lights' textures.
 	FellowLightTextures fellow_projector_textures;
 	FellowLightTextures fellow_area_textures;
+	FellowLightTextures fellow_function_textures; // (milestone 401: directional lights' light functions)
 	void _fellow_light_texture_changed(const Texture *p_texture) {
 		fellow_projector_textures.changed(p_texture);
 		fellow_area_textures.changed(p_texture);
+		fellow_function_textures.changed(p_texture);
 	}
 
 public:
@@ -709,8 +711,16 @@ public:
 	// are counted here, for the scene renderer's projector array (drivers/gles3/effects/fellow_projectors.h).
 	virtual void texture_add_to_decal_atlas(RID p_texture, bool p_panorama_to_dp = false) override { fellow_projector_textures.add(p_texture); }
 	virtual void texture_remove_from_decal_atlas(RID p_texture, bool p_panorama_to_dp = false) override { fellow_projector_textures.remove(p_texture); }
-	// Milestone 400 (decision 0557): nor an area light atlas; area lights' textures counted the same way.
-	const FellowLightTextures &fellow_get_light_textures(bool p_area) const { return p_area ? fellow_area_textures : fellow_projector_textures; }
+	// Milestone 400 (decision 0557): nor an area light atlas; area lights' textures counted the same way. Milestone 401
+	// (decision 0558): directional lights' light functions too (LightStorage::fellow_light_set_function()).
+	enum FellowLightTextureKind {
+		FELLOW_LIGHT_PROJECTORS,
+		FELLOW_LIGHT_AREA_TEXTURES,
+		FELLOW_LIGHT_FUNCTIONS,
+	};
+	const FellowLightTextures &fellow_get_light_textures(FellowLightTextureKind p_kind) const { return p_kind == FELLOW_LIGHT_AREA_TEXTURES ? fellow_area_textures : (p_kind == FELLOW_LIGHT_FUNCTIONS ? fellow_function_textures : fellow_projector_textures); }
+	void fellow_add_light_function(RID p_texture) { fellow_function_textures.add(p_texture); }
+	void fellow_remove_light_function(RID p_texture) { fellow_function_textures.remove(p_texture); }
 	// A proxy (a ViewportTexture's, an AnimatedTexture's): get_texture() gives what it points to.
 	bool fellow_is_proxy(RID p_texture) const {
 		const Texture *t = texture_owner.get_or_null(p_texture);
