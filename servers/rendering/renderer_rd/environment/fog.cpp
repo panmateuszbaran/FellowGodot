@@ -348,9 +348,9 @@ void Fog::free_fog_shader() {
 		RD::get_singleton()->free_rid(fellow_vsm_dummy_buffer);
 		fellow_vsm_dummy_buffer = RID();
 	}
-	if (fellow_empty_cluster.is_valid()) {
-		RD::get_singleton()->free_rid(fellow_empty_cluster); // milestone 388
-		fellow_empty_cluster = RID();
+	if (fellow_light_cluster.is_valid()) {
+		RD::get_singleton()->free_rid(fellow_light_cluster); // milestone 388
+		fellow_light_cluster = RID();
 	}
 	if (fellow_empty_voxel_gi.is_valid()) {
 		RD::get_singleton()->free_rid(fellow_empty_voxel_gi);
@@ -823,22 +823,63 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 		RD::get_singleton()->compute_list_end();
 	}
 
-	// Milestone 388 (decision 0545): without light clusters (Mobile) an empty one, and an empty VoxelGI block.
+	// Milestone 388 (decision 0545): without light clusters (Mobile) one cluster that every froxel reads, and an empty
+	// VoxelGI block. Milestone 389 (decision 0546): the cluster holds the frame's omni and spot lights whose sphere reaches
+	// the fog's stretch of the view (in front of the camera, nearer than the fog's length), and its area lights; every
+	// froxel's loops walk them all, as a cluster's.
+	uint32_t fellow_area_lights = 0;
 	if (p_settings.cluster_builder == nullptr) {
 		const uint32_t div_32 = p_settings.max_cluster_elements / 32;
-		if (fellow_empty_cluster.is_null() || fellow_empty_cluster_div_32 != div_32) {
-			if (fellow_empty_cluster.is_valid()) {
-				RD::get_singleton()->free_rid(fellow_empty_cluster);
+		const uint32_t type_words = div_32 + 32;
+		if (fellow_light_cluster.is_null() || fellow_light_cluster_div_32 != div_32) {
+			if (fellow_light_cluster.is_valid()) {
+				RD::get_singleton()->free_rid(fellow_light_cluster);
 			}
-			// The omni, spot, area, probe and decal elements of one cluster: no bits, no ranges.
-			const uint32_t bytes = 5 * (div_32 + 32) * 4;
+			// The omni, spot, area, probe and decal elements of one cluster: each its bits, then 32 depth slices' ranges.
+			const uint32_t bytes = 5 * type_words * 4;
 			Vector<uint8_t> zeros;
 			zeros.resize(bytes);
 			zeros.fill(0);
-			fellow_empty_cluster = RD::get_singleton()->storage_buffer_create(bytes, zeros);
-			fellow_empty_cluster_div_32 = div_32;
+			fellow_light_cluster = RD::get_singleton()->storage_buffer_create(bytes, zeros);
+			fellow_light_cluster_div_32 = div_32;
 			fog->sync_gi_dependent_sets_validity(true);
 		}
+		RendererRD::LightStorage *ls = RendererRD::LightStorage::get_singleton();
+		const float fog_end = RendererSceneRenderRD::get_singleton()->environment_get_volumetric_fog_length(p_settings.env);
+		const uint32_t cap = div_32 * 32;
+		fellow_light_cluster_data.resize(3 * type_words);
+		memset(fellow_light_cluster_data.ptr(), 0, fellow_light_cluster_data.size() * sizeof(uint32_t));
+		for (int type = 0; type < 3; type++) {
+			const uint32_t count = MIN(ls->fellow_get_positional_light_count(type), cap);
+			if (type < 2) {
+				ls->fellow_get_positional_spheres(type == 1, fellow_light_spheres, fellow_light_masks);
+			}
+			uint32_t *words = fellow_light_cluster_data.ptr() + type * type_words;
+			uint32_t first = UINT32_MAX;
+			uint32_t last = 0;
+			for (uint32_t i = 0; i < count; i++) {
+				if (type < 2 && i < fellow_light_spheres.size()) {
+					const Vector4 &sphere = fellow_light_spheres[i]; // view space: in front is -z
+					if (sphere.z - sphere.w > 0.0f || sphere.z + sphere.w < -fog_end) {
+						continue;
+					}
+				}
+				words[i >> 5] |= 1u << (i & 31);
+				first = MIN(first, i);
+				last = i + 1;
+			}
+			if (last > 0) {
+				// Every depth slice: the elements from the first to the last.
+				const uint32_t range = (last << 16) | first;
+				for (uint32_t z = 0; z < 32; z++) {
+					words[div_32 + z] = range;
+				}
+				if (type == 2) {
+					fellow_area_lights = last - first;
+				}
+			}
+		}
+		RD::get_singleton()->buffer_update(fellow_light_cluster, 0, fellow_light_cluster_data.size() * sizeof(uint32_t), fellow_light_cluster_data.ptr());
 	}
 	if (p_settings.voxel_gi_buffer.is_null() && fellow_empty_voxel_gi.is_null()) {
 		Vector<uint8_t> zeros;
@@ -964,7 +1005,7 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 			RD::Uniform u;
 			u.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
 			u.binding = 7;
-			u.append_id(p_settings.cluster_builder ? p_settings.cluster_builder->get_cluster_buffer() : fellow_empty_cluster);
+			u.append_id(p_settings.cluster_builder ? p_settings.cluster_builder->get_cluster_buffer() : fellow_light_cluster);
 			uniforms.push_back(u);
 			copy_uniforms.push_back(u);
 		}
@@ -1275,7 +1316,7 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 	}
 
 	if (p_settings.cluster_builder == nullptr) {
-		// Milestone 388 (decision 0545): every froxel reads the one empty cluster.
+		// Milestone 388 (decision 0545): every froxel reads the one cluster.
 		params.cluster_shift = 31;
 		params.max_cluster_element_count_div_32 = p_settings.max_cluster_elements / 32;
 		params.cluster_type_size = params.max_cluster_element_count_div_32 + 32;
@@ -1340,7 +1381,7 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 		// FellowEngine (decision 0056): without the loops that would run no iteration this frame (no area light in the
 		// light cluster; no VoxelGI injected; no directional light).
 		uint32_t fellow_sc = 0;
-		if (p_settings.cluster_builder == nullptr || p_settings.cluster_builder->get_cluster_count_by_type(ClusterBuilderRD::ELEMENT_TYPE_AREA_LIGHT) == 0) {
+		if (p_settings.cluster_builder == nullptr ? fellow_area_lights == 0 : p_settings.cluster_builder->get_cluster_count_by_type(ClusterBuilderRD::ELEMENT_TYPE_AREA_LIGHT) == 0) {
 			fellow_sc |= 1u;
 		}
 		if (params.max_voxel_gi_instances == 0) {

@@ -935,6 +935,8 @@ public:
 	// reads it; without one that code draws as the hard shadows' does).
 	bool fellow_directional_sized = false;
 	bool fellow_get_directional_sized() const { return fellow_directional_sized; }
+	// Milestone 389 (decision 0546): the last update_light_buffers()' count of omni (0), spot (1) or area (2) lights.
+	uint32_t fellow_get_positional_light_count(int p_type) const { return p_type == 0 ? omni_light_count : (p_type == 1 ? spot_light_count : area_light_count); }
 	// Decision 0419: the last update_light_buffers()' omni (or spot) lights in their buffer's order — view-space position
 	// and range (w), and cull mask — for FellowStrands' lists of the lights near each hair.
 	void fellow_get_positional_spheres(bool p_spot, LocalVector<Vector4> &r_spheres, LocalVector<uint32_t> &r_masks) const {

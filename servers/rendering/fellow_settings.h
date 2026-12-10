@@ -474,9 +474,9 @@ inline bool exposure_mobile() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/exposure/mobile");
 }
 // post/volumetric_fog/mobile (milestone 388, decision 0545): the environment's volumetric fog on the Mobile renderer too,
-// which stock draws on Forward+ alone: the same froxel volume, without the light clusters (the sun's light, the sky's,
-// the FogVolumes' own; positional lights not), applied by Mobile's scene shader and the sky. Changes the image; off by
-// default.
+// which stock draws on Forward+ alone: the same froxel volume, without the light clusters (one cluster holding the
+// frame's lights that reach the fog: milestone 389, decision 0546), applied by Mobile's scene shader and the sky. Changes
+// the image; off by default.
 inline bool volumetric_fog_mobile() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/volumetric_fog/mobile");
 }

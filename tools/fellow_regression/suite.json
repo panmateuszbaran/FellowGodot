@@ -298,7 +298,7 @@
    ]
   },
   "mobile_fog": {
-   "comment": "Milestone 388 (decision 0545): post/volumetric_fog/mobile — the environment's volumetric fog on the Mobile renderer: the sun's shafts through a canopy's light function, the materials scene's haze over the sky, and the IES lights' fog (lit by the sky and ambient only: no positional lights in Mobile's fog yet).",
+   "comment": "Milestone 388 (decision 0545): post/volumetric_fog/mobile — the environment's volumetric fog on the Mobile renderer: the sun's shafts through a canopy's light function, the materials scene's haze over the sky, and the IES lights' fog (milestone 389, decision 0546: the positional lights in it, one cluster holding them all).",
    "settings": {
     "rendering/renderer/rendering_method": "mobile",
     "rendering/fellow/debug/mobile_full_precision": true,
