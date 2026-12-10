@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 393 — the rain's ripples on Compatibility (2026-12-10)
+
+- Decision 0550: the rain's ripples on the Compatibility renderer — FellowRain3D's kernel as a full-screen pass into a
+  256 x 256 half-float texture that tiles (mip levels by `glGenerateMipmap`), each cell's drop worked out on the CPU by
+  the kernel's expressions; once a step of the rain's clock while it rains and once as it stops; read by wet materials
+  on decision 0547's units. Needs float colour targets (`EXT_color_buffer_float` on OpenGL ES). New suite scene
+  `ripples` (a puddle close up): the rings in Forward+'s places, 1 598 of Forward+'s 1 738 changed pixels changed on
+  Compatibility too, the two effects correlated at 0.894.
+
 ## Milestone 392 — the terrain on a 16-unit device (2026-12-10)
 
 - Decision 0549: on the Compatibility renderer FellowTerrain3D's material declares and reads only the layer textures the
