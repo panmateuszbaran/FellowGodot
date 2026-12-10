@@ -26,11 +26,12 @@ void main() {
 // kernel's per-group values — each of the 3 x 5 x 5 cells' drop this frame and each layer's shift — come from the CPU
 // (drivers/gles3/effects/fellow_ripples.cpp), worked out by its expressions.
 
-uniform highp float rain; // 0..1
-uniform highp float tile; // m
-// Per cell (layer * 25 + y * 5 + x): its drop's age (s), 1 if one fell, its position's two hashes.
+// The drops' rate (0..1) and the tile's side (m). Per cell (layer * 25 + y * 5 + x): its drop's age (s), 1 if one fell,
+// its position's two hashes. Each layer's shift (xy, in cells). (The builder reads these lines: no comments on them.)
+uniform highp float rain;
+uniform highp float tile;
 uniform highp vec4 drops[75];
-uniform highp vec4 shifts[3]; // each layer's shift (xy, in cells)
+uniform highp vec4 shifts[3];
 
 layout(location = 0) out highp vec4 frag_color;
 
