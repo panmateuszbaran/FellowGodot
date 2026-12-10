@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 397 — the interiors' colours on Compatibility (2026-12-10)
+
+- Decision 0554: FellowInteriorMaterial3D's rooms on the Compatibility renderer. A shared snippet
+  (`FELLOW_COMPATIBILITY_COLOR_GLSL`: `FELLOW_COLOR_IN()`, `FELLOW_COLOR_OUT()`) decodes a shader's `source_color`
+  colours and encodes its linear results there, where that renderer passes colours undecoded and takes ALBEDO and
+  EMISSION as sRGB; identities elsewhere. The interior shader, a RenderingServer shader, now goes through the shader
+  preprocessor first. `interiors` against Forward+: 31.026 → 24.830 levels mean, with decision 0552's option 13.095 →
+  4.520. Forward+ unchanged.
+
 ## Milestone 396 — the terrain's albedo on Compatibility (2026-12-10)
 
 - Decision 0553: FellowTerrain3D's albedo on the Compatibility renderer, which takes a material's ALBEDO as sRGB and
