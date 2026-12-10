@@ -33,7 +33,8 @@ was 24.2 levels mean from Forward+ there: an even, unshaded sunlit floor.
 * **The plane goes into FellowEngine's block.** For the first directional light with a function, the scene renderer
   works out what the RenderingDevice renderers do: the plane's axes over the tile's size in view space, with the
   camera's place wrapped in doubles less the scroll. It also writes the light's index in this renderer's directional
-  array, the strength and the texture's layer. These go into FellowEngine's block (`FellowCompatibilityWind::Block`'s new
+  array, the strength and the texture's layer. These go into FellowEngine's block (`FellowCompatibilityWind::Block`'s
+  new
   `light_function`), rewritten when they change.
 * **The scene shader multiplies it in.** The specialization `FELLOW_LIGHT_FUNCTION` is set on a lit material's colour
   pass with directional lights, where a fragment-stage unit is left. The units are counted as for decisions 0548, 0556
@@ -55,13 +56,17 @@ Compatibility on llvmpipe, with decisions 0552's and 0555's options on, against 
 
 * **Without its light function** the scene is 0.74 levels from Forward+'s.
 * **The first two versions drew the canopy darker, with more contrast.** They decoded the NoiseTexture2D as sRGB. The
-  RenderingDevice renderers have no sRGB format for L8, so `texture_get_rd_texture(…, true)` gives them the stored values.
+  RenderingDevice renderers have no sRGB format for L8, so `texture_get_rd_texture(…, true)` gives them the stored
+  values.
   Decoding as they do took the scene from 18.5 to 0.8 levels.
 * **The suite.**
   * `compatibility_light_function` holds `sun_function`.
   * `compatibility_light_function_units` holds it at 16 texture units: the same picture.
   * Decisions 0556's and 0557's goldens are unchanged by the shared code.
-* **The whole suite:** SUITE_LINE
+* **The whole suite:** 147 scenes (`compatibility_light_function` and `compatibility_light_function_units` new), 146
+  identical, `gi_cover` 1 level off in 0.08 % of its pixels (its known variation), the units group's picture identical
+  to `compatibility_light_function`', no errors; decisions 0556's and 0557's groups and every other Compatibility group
+  unchanged; 29 minutes.
 * **Cost.** Not measured: there is no GPU here.
   * A copy of the texture and its mip levels when it changes.
   * A rewrite of 48 bytes of the block when the camera moves.

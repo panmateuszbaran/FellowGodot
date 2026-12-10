@@ -21,7 +21,10 @@ drifting over the ground. Forward+ and Mobile draw it; on Compatibility it did n
 * **The first two versions decoded the texture as sRGB** and drew the canopy too dark (18.5 levels). A NoiseTexture2D is
   L8, which the other renderers have no sRGB view for: they read it as stored. The array now follows their choice,
   format by format.
-* **The whole suite:** SUITE_LINE
+* **The whole suite:** 147 scenes (`compatibility_light_function` and `compatibility_light_function_units` new), 146
+  identical, `gi_cover` 1 level off in 0.08 % of its pixels (its known variation), the units group's picture identical
+  to `compatibility_light_function`', no errors; decisions 0556's and 0557's groups and every other Compatibility group
+  unchanged; 29 minutes.
 
 ## Next
 
