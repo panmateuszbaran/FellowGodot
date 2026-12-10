@@ -36,6 +36,27 @@
 class RDShaderFile;
 class Shader;
 
+// FellowEngine (milestone 397, decision 0554): for the shaders FellowEngine writes in the shading language, which work
+// out their colours in linear light. The Compatibility renderer passes `source_color` colours and textures undecoded and
+// takes ALBEDO and EMISSION as sRGB (its scene shader converts them after the material's code): there FELLOW_COLOR_IN
+// decodes a colour and FELLOW_COLOR_OUT encodes the result; elsewhere both leave it as it is. A string literal, to be
+// placed in a shader's code after its render_mode.
+#define FELLOW_COMPATIBILITY_COLOR_GLSL                                                                                \
+	"\n#if CURRENT_RENDERER == RENDERER_COMPATIBILITY\n"                                                               \
+	"vec3 fellow_color_in(vec3 c) {\n"                                                                                 \
+	"\treturn mix(c / 12.92, pow((max(c, vec3(0.0)) + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));\n"          \
+	"}\n"                                                                                                              \
+	"vec3 fellow_color_out(vec3 c) {\n"                                                                                \
+	"\tc = max(c, vec3(0.0));\n"                                                                                       \
+	"\treturn mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));\n"                    \
+	"}\n"                                                                                                              \
+	"#define FELLOW_COLOR_IN(m_c) fellow_color_in(m_c)\n"                                                              \
+	"#define FELLOW_COLOR_OUT(m_c) fellow_color_out(m_c)\n"                                                            \
+	"#else\n"                                                                                                          \
+	"#define FELLOW_COLOR_IN(m_c) (m_c)\n"                                                                             \
+	"#define FELLOW_COLOR_OUT(m_c) (m_c)\n"                                                                            \
+	"#endif\n"
+
 // FellowEngine (milestone 53): the shaders FellowEngine's nodes make from code, made once per session and shared by
 // every instance — a scene with several water bodies, or opened again in the editor, compiles each once. Before, each
 // instance compiled its material's shader (the shading language, then SPIR-V) and its compute kernels (glslang) anew:
