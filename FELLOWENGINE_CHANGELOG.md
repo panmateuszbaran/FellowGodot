@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 382 — hair strands on Mobile (2026-12-10)
+
+- Decision 0539: `FellowHair3D`'s `RENDER_MODE_STRANDS` (thin, dense hair drawn by the strand rasterizer) works on the
+  Mobile renderer too; it fell back to the ribbons there. The rasterizer's last step, a compute pass compositing into
+  the colour buffer as a storage image, is drawn on Mobile as a fragment shader blended into the colour attachment
+  (`fellow_strands_depth.glsl`'s new `MODE_COLOR`). The strands' depth is written as on Forward+. Mobile begins the
+  strands' frame before deciding whether to merge its passes. The `hair_strands` scene on lavapipe against Forward+'s
+  golden: 1.386 → 0.716 levels mean, 2 525 → 0 pixels more than 16 levels off. `mobile/hair_strands` new; Forward+
+  exact. The terrain's grass blades stay Forward+'s: they hide the meshes within their range through per-instance
+  MultiMesh ranges that only Forward+'s culling applies.
+
 ## Milestone 381 — the smoke's shadow on Mobile (2026-12-10)
 
 - Decision 0538: a gas volume's smoke shades the sun on the Mobile renderer's surfaces, as on Forward+. Forward+ marches

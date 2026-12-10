@@ -35,6 +35,7 @@
 #include "servers/rendering/fellow_settings_look.h"
 #include "servers/rendering/renderer_rd/effects/fellow_gas.h"
 #include "servers/rendering/renderer_rd/effects/fellow_rainbow.h"
+#include "servers/rendering/renderer_rd/effects/fellow_strands.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
 #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
@@ -930,6 +931,7 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 		fellow_gas_wanted = gas != nullptr && gas->has_volumes();
 	}
 	const bool fellow_gas_frame = fellow_gas_wanted && _fellow_begin_gas(p_render_data, rb);
+	fellow_strands_frame = false; // (begun below, with the passes' split, milestone 382)
 	_fellow_process_gas_shadow(p_render_data, fellow_gas_frame);
 
 	// FellowEngine (milestone 367): the weather's block for the wind's plants written now, before any draw list.
@@ -1106,9 +1108,10 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 			using_subpass_post_process = false;
 		}
 
-		// FellowEngine gas volumes (milestone 375), rainbows (376), aerial perspective and clouds (378): drawn after the
-		// opaque pass, before the transparent one.
-		if (fellow_gas_frame || fellow_rainbow_wanted || fellow_aerial_wanted || fellow_clouds_wanted) {
+		// FellowEngine gas volumes (milestone 375), rainbows (376), aerial perspective and clouds (378), strands (382):
+		// drawn after the opaque pass, before the transparent one.
+		fellow_strands_frame = !use_msaa && rb->get_view_count() == 1 && _fellow_begin_strands(p_render_data, rb);
+		if (fellow_gas_frame || fellow_rainbow_wanted || fellow_aerial_wanted || fellow_clouds_wanted || fellow_strands_frame) {
 			merge_transparent_pass = false;
 			using_subpass_post_process = false;
 		}
@@ -1504,6 +1507,11 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 			}
 			if (fellow_rainbow_wanted) {
 				_fellow_draw_rainbow(fellow_rainbow, true, p_render_data, rb, p_render_data->scene_data->cam_projection, fellow_color_fb);
+			}
+			if (fellow_strands_frame) {
+				// FellowEngine strands (milestone 382, decision 0539): FellowHair3D's strands composited into the colour
+				// attachment; their depth written where they cover half a pixel.
+				RendererRD::FellowStrands::get_singleton_if_exists()->render(rb->get_internal_texture(), rb->get_depth_texture(), fellow_color_fb, rb->get_luminance_multiplier());
 			}
 			if (fellow_gas_frame) {
 				_fellow_render_gas(p_render_data, rb);
@@ -3906,6 +3914,83 @@ void RenderForwardMobile::fellow_create_versions_for_baking() {
 	fellow_clouds->make_raster_version();
 }
 
+RID RenderForwardMobile::_fellow_radiance_now(const RenderDataRD *p_render_data) {
+	// The sky's radiance texture as it stands (milestones 381, 382: for effects begun before the sky's update in the
+	// frame; none before the sky's first frame).
+	if (is_environment(p_render_data->environment)) {
+		RID sky_rid = environment_get_sky(p_render_data->environment);
+		if (sky_rid.is_valid()) {
+			return sky.sky_get_radiance_texture_rd(sky_rid);
+		}
+	}
+	return RID();
+}
+
+bool RenderForwardMobile::_fellow_begin_strands(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers) {
+	RendererRD::FellowStrands *strands = RendererRD::FellowStrands::get_singleton_if_exists();
+	if (!strands || !strands->has_sets()) {
+		return false;
+	}
+	// Milestone 382 (decision 0539): FellowHair3D's strands (the terrain's grass blades stay Forward+'s: they need the
+	// per-instance ranges of a MultiMesh, decision 0122, which this renderer does not cull by). Forward+'s frame
+	// parameters (RenderForwardClustered::_fellow_render_strands) without what this renderer does not have — the jitter
+	// and the motion vectors, SDFGI's probes, the volumetric fog, the virtual shadow map. Begun before the split of the
+	// opaque and transparent passes (after the lights' buffers), so that a frame without strands in view keeps them
+	// merged.
+	FellowRTLighting lighting;
+	_fellow_rt_lighting(p_render_data, p_render_buffers, _fellow_radiance_now(p_render_data), lighting);
+	RendererRD::FellowStrands::FrameParams fp;
+	Projection correction;
+	correction.set_depth_correction(true, true, false);
+	fp.projection = p_render_data->scene_data->cam_projection;
+	fp.view = p_render_data->scene_data->cam_transform.affine_inverse();
+	fp.view_projection = correction * fp.projection * Projection(fp.view);
+	fp.camera_position = p_render_data->scene_data->cam_transform.origin;
+	fp.depth_projection = correction * fp.projection;
+	fp.write_depth = true;
+	fp.ambient_color = lighting.ambient_color;
+	fp.use_ambient = lighting.use_ambient;
+	fp.use_sky = lighting.use_sky;
+	fp.sky_factor = lighting.sky_factor;
+	fp.sky_xform = lighting.sky_xform;
+	fp.radiance = lighting.radiance;
+	fp.radiance_border[0] = lighting.radiance_border[0];
+	fp.radiance_border[1] = lighting.radiance_border[1];
+	fp.radiance_level = lighting.radiance_level;
+	fp.size = p_render_buffers->get_internal_size();
+	fp.frame = uint32_t(RSG::rasterizer->get_frame_number());
+	fp.time = p_render_data->scene_data->time;
+	fp.time_step = p_render_data->scene_data->time_step;
+	fp.z_near = p_render_data->scene_data->z_near;
+	fp.z_far = p_render_data->scene_data->z_far;
+	RID env = p_render_data->environment;
+	if (env.is_valid() && environment_get_fog_enabled(env)) {
+		fp.fog_mode = environment_get_fog_mode(env) == RSE::EnvironmentFogMode::ENV_FOG_MODE_DEPTH ? 2 : 1;
+		const Color fog_color = environment_get_fog_light_color(env).srgb_to_linear();
+		const float fog_energy = environment_get_fog_light_energy(env);
+		fp.fog_light = Color(fog_color.r * fog_energy, fog_color.g * fog_energy, fog_color.b * fog_energy);
+		fp.fog_density = environment_get_fog_density(env);
+		fp.fog_height = environment_get_fog_height(env);
+		fp.fog_height_density = environment_get_fog_height_density(env);
+		fp.fog_sun_scatter = environment_get_fog_sun_scatter(env);
+		fp.fog_aerial_perspective = environment_get_fog_aerial_perspective(env);
+		fp.fog_depth_curve = environment_get_fog_depth_curve(env);
+		fp.fog_depth_end = environment_get_fog_depth_end(env) > 0.0f ? environment_get_fog_depth_end(env) : fp.z_far;
+		fp.fog_depth_begin = MIN(environment_get_fog_depth_begin(env), fp.fog_depth_end - 0.001f);
+	}
+	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
+	fp.directional_lights_count = p_render_data->directional_light_count;
+	fp.shadows = true;
+	fp.directional_lights = light_storage->get_directional_light_buffer();
+	fp.omni_lights = light_storage->get_omni_light_buffer();
+	fp.spot_lights = light_storage->get_spot_light_buffer();
+	if (light_storage->owns_shadow_atlas(p_render_data->shadow_atlas)) {
+		fp.positional_shadow_atlas = light_storage->shadow_atlas_get_texture(p_render_data->shadow_atlas);
+	}
+	fp.shadow_atlas = light_storage->directional_shadow_get_texture();
+	return strands->begin_frame(fp);
+}
+
 bool RenderForwardMobile::_fellow_begin_gas(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers) {
 	RendererRD::FellowGas *gas = RendererRD::FellowGas::get_singleton_if_exists();
 	if (!gas) {
@@ -3915,15 +4000,8 @@ bool RenderForwardMobile::_fellow_begin_gas(const RenderDataRD *p_render_data, c
 	// map; the smoke's shadow on the scene through its sun map (milestone 381; Forward+ puts it in its contact shadow
 	// mask, from the depth pre-pass this renderer does not have). Begun before the opaque pass, so before the sky's
 	// radiance is updated for this frame: its texture as it stands (none before the sky's first frame).
-	RID radiance;
-	if (is_environment(p_render_data->environment)) {
-		RID sky_rid = environment_get_sky(p_render_data->environment);
-		if (sky_rid.is_valid()) {
-			radiance = sky.sky_get_radiance_texture_rd(sky_rid);
-		}
-	}
 	FellowRTLighting lighting;
-	_fellow_rt_lighting(p_render_data, p_render_buffers, radiance, lighting);
+	_fellow_rt_lighting(p_render_data, p_render_buffers, _fellow_radiance_now(p_render_data), lighting);
 	RendererRD::FellowGas::FrameParams fp;
 	Projection correction;
 	correction.set_depth_correction(true, true, false);

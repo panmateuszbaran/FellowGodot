@@ -1231,8 +1231,9 @@ PackedStringArray FellowHair3D::get_configuration_warnings() const {
 	}
 	// Decision 0418.
 	if (render_mode == RENDER_MODE_STRANDS) {
-		if (FellowWarnings::compatibility() || FellowWarnings::mobile()) {
-			warnings.push_back(RTR("Render Mode Strands needs the Forward+ renderer: the hair is drawn as ribbons."));
+		if (FellowWarnings::compatibility()) {
+			// (the Mobile renderer draws them too from milestone 382)
+			warnings.push_back(RTR("Render Mode Strands needs the Forward+ or Mobile renderer: the hair is drawn as ribbons."));
 		} else if (is_inside_tree() && get_viewport() && (get_viewport()->get_msaa_3d() != Viewport::MSAA_DISABLED || get_viewport()->is_using_xr())) {
 			warnings.push_back(RTR("Render Mode Strands is not drawn with the viewport's 3D MSAA or in XR: the hair is drawn as ribbons."));
 		}
@@ -1391,7 +1392,9 @@ void FellowHair3D::_update_lod() {
 // ------------------------------------------------------------------ decision 0418: the strand rasterizer
 
 bool FellowHair3D::_strands_active() const {
-	if (render_mode != RENDER_MODE_STRANDS || OS::get_singleton()->get_current_rendering_method() != "forward_plus") {
+	// (Forward+, and from milestone 382 the Mobile renderer: decision 0539)
+	const String method = OS::get_singleton()->get_current_rendering_method();
+	if (render_mode != RENDER_MODE_STRANDS || (method != "forward_plus" && method != "mobile")) {
 		return false;
 	}
 	// (FellowStrands draws without MSAA and into a single view, as the gas volumes)
