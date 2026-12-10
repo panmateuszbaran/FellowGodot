@@ -16,12 +16,16 @@ Stock's Compatibility renderer does not implement it, so on the web the screen l
 
 ## Checks
 
-* **`screen_light`** against Forward+ (Compatibility with milestones 395's and 398's options): 57.9 → **2.3** levels mean
+* **`screen_light`** against Forward+ (Compatibility with milestones 395's and 398's options): 57.9 → **2.3** levels
+  mean
   (79 296 → 1 658 pixels more than 16 off).
 * **Without its texture** the area light was already 0.3 levels from Forward+.
 * **The first version** left the mip levels encoded (33.7 levels). Reading the other renderers' copy again showed that
   it decodes each level.
-* **The whole suite:** SUITE_LINE
+* **The whole suite:** 145 scenes (`compatibility_area_textures` and `compatibility_area_textures_units` new), 143
+  identical, `gi_cover` 1 level off in 0.08 % and 0.10 % of its pixels in `base` and `sdfgi_gather` (its known
+  variation), the units group's picture identical to `compatibility_area_textures`', no errors; decision 0556's
+  projector groups and every other Compatibility group unchanged; 28 minutes.
 
 ## The light on Compatibility, milestones 395-400
 

@@ -1,8 +1,10 @@
 # 0557 — area lights' textures on the Compatibility renderer
 
 Status: **KEEP** (`lights/compatibility_area_textures`, off) · Branch `fellow/geometry` · Code:
-`drivers/gles3/effects/fellow_projectors.{h,cpp}` (its area mode), `drivers/gles3/shaders/effects/fellow_projectors.glsl`
-(`mode_blur`), `drivers/gles3/shaders/area_lights_inc.glsl`, `drivers/gles3/shaders/scene.glsl` (`FELLOW_AREA_TEXTURES`),
+`drivers/gles3/effects/fellow_projectors.{h,cpp}` (its area mode),
+`drivers/gles3/shaders/effects/fellow_projectors.glsl`
+(`mode_blur`), `drivers/gles3/shaders/area_lights_inc.glsl`, `drivers/gles3/shaders/scene.glsl`
+(`FELLOW_AREA_TEXTURES`),
 `drivers/gles3/storage/light_storage.cpp`, `drivers/gles3/storage/texture_storage.{h,cpp}` · Check: the regression
 suite's `compatibility_area_textures` and `compatibility_area_textures_units` groups
 
@@ -24,7 +26,8 @@ lights the room white: `screen_light` was 57.9 levels mean from Forward+ on Comp
   * **Layer size.** A layer has the size the other renderers give the texture's place in their atlas: a power of two
     below 128, a multiple of 128 above, the largest texture's (at most 1024).
   * **Mip levels.** Up to 8, made as theirs are:
-    * level 0 is the texture decoded to linear, texel by texel before the filtering, as their copy through its sRGB view;
+    * level 0 is the texture decoded to linear, texel by texel before the filtering, as their copy through its sRGB
+      view;
     * each further level is the texture as stored, blurred level by level with their Gaussian (7 × 7 at the new
       level's texels, their weights), then decoded into the array, as their copy into the atlas decodes it.
   * **When copied.** When the textures change. With `area_light_atlas/dynamic_textures` (decision 0472, on by default),
@@ -60,7 +63,10 @@ Compatibility on llvmpipe, with decisions 0552's and 0555's options on, against 
   * `compatibility_area_textures` holds `screen_light`.
   * `compatibility_area_textures_units` holds it at 16 texture units: the same picture.
   * Decision 0556's projector goldens are unchanged by the shared code's area mode.
-* **The whole suite:** SUITE_LINE
+* **The whole suite:** 145 scenes (`compatibility_area_textures` and `compatibility_area_textures_units` new), 143
+  identical, `gi_cover` 1 level off in 0.08 % and 0.10 % of its pixels in `base` and `sdfgi_gather` (its known
+  variation), the units group's picture identical to `compatibility_area_textures`', no errors; decision 0556's
+  projector groups and every other Compatibility group unchanged; 28 minutes.
 * **Cost.** Not measured: there is no GPU here. A texture's copy is two passes into level 0, then two passes for each of
   its 7 further levels (each smaller by four). That happens when the textures change, and for each view for a
   ViewportTexture. Each lit fragment pays two array reads per textured area light and evaluation: diffuse, specular and
