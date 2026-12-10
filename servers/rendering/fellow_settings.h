@@ -31,6 +31,7 @@
 #pragma once
 
 #include "core/config/project_settings.h"
+#include "core/os/os.h"
 #include "core/templates/safe_refcount.h"
 #include "servers/rendering/fellow_autotune.h"
 
@@ -1105,6 +1106,18 @@ inline bool contribution_cull_thin_instances() {
 // drawn whole); MultiMeshes with at least geometry/multimesh_cull_min_instances instances. Read every frame.
 inline bool multimesh_culling() {
 	return geometry_enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/geometry/multimesh_culling");
+}
+// Milestone 383 (decision 0540): the renderer culls a MultiMesh's instances one by one, and so applies their ranges
+// (RenderingServer::fellow_instance_set_instance_range, decision 0122) — Forward+ with multimesh_culling on. The Mobile
+// and Compatibility renderers draw every instance of a MultiMesh in view: the nodes that hand instances over by range
+// (FellowTerrain3D's foliage and impostors, FellowHLOD3D's instanced proxies and impostors) fall back without it.
+// (Headless, the dummy renderer, keeps Forward+'s choices: what a build bakes there is what Forward+ draws.)
+inline bool instance_ranges() {
+	if (!multimesh_culling() || !OS::get_singleton()) {
+		return false;
+	}
+	const String method = OS::get_singleton()->get_current_rendering_method();
+	return method != "mobile" && method != "gl_compatibility";
 }
 // Per-instance LOD for culled MultiMeshes (docs/decisions/0035-multimesh-instance-lod.md): in the camera's passes each
 // instance gets the detail level stock's mesh LOD rule gives a node of its own (instead of the level of the MultiMesh's

@@ -117,6 +117,7 @@ protected:
 	static void _bind_methods();
 
 public:
+	PackedStringArray get_configuration_warnings() const override; // milestone 383
 	void set_distance(real_t p_distance);
 	real_t get_distance() const;
 	void set_margin(real_t p_margin);

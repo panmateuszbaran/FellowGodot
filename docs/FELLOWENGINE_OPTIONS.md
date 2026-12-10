@@ -191,7 +191,9 @@ when the node is ready (or by `build()`):
   instance settings becomes one MultiMesh per kind, culled instance by instance on the GPU and drawn only from
   `distance` on (each mesh node up to it). The same mesh, material and transform either way: City Lab gives the same
   image bit for bit (lavapipe) with the render thread 23-42 % shorter. Needs `geometry/multimesh_culling` (on by
-  default) and materials the GPU can cull (`BaseMaterial3D` without billboard, grow, point or fixed size);
+  default), the Forward+ renderer (milestone 383, decision 0540: Mobile and Compatibility draw every instance of a
+  MultiMesh in view, so there the meshes are merged per cell, with a configuration warning) and materials the GPU can
+  cull (`BaseMaterial3D` without billboard, grow, point or fixed size);
 * **merged proxies** for the rest: per cell (`cell_size`, 50 m) and material, one mesh with generated LODs
   (`generate_lods`), switching per cell with `margin` as hysteresis. They pay for unique meshes; repeated ones are
   better instanced (merging undoes Godot's instancing: City Lab's 18 800 meshes as 2 300 merged surfaces drew 1 500
@@ -1707,7 +1709,9 @@ out**: `FellowTerrainFoliage.fade_distance` (metres, 0: they stop at the range, 
 `range` the instances shrink to nothing, scaled one by one by FellowEngine's MultiMesh culling on the GPU (the renderer's
 `fellow_instance_set_instance_range_fade()`). **Impostors baked into files**: `FellowTerrainFoliage.impostor` (a
 `Mesh`) and `impostor_distance` (0: none): the meshes up to the distance, the impostors from it to the range, each
-instance on the GPU, the shadows per directional cascade as an HLOD's; needs `geometry/multimesh_culling`.
+instance on the GPU, the shadows per directional cascade as an HLOD's; needs `geometry/multimesh_culling` and the
+Forward+ renderer (milestone 383, decision 0540: on Mobile and Compatibility, which draw every instance of a MultiMesh
+in view, no impostors, and each cell ends whole at its kind's range plus a cell, by Godot's visibility range).
 `FellowTerrain3D.bake_foliage_impostors(directory, frames, resolution)` renders each kind with a distance from
 `frames` × `frames` directions (octahedral, decision 0122's baker), saves it as `.res` (the quad mesh, its material,
 its atlases lossless) and sets it; signal `foliage_impostors_baked`. In the editor: the terrain toolbar's Bake

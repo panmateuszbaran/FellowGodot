@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 383 — where Mobile and Compatibility stand; instance ranges fall back (2026-12-10)
+
+- The 43 regression scenes on Mobile and Compatibility against Forward+'s goldens: Mobile within 2.2 levels in 35 (all
+  FellowEngine features milestones 364-382 brought there), the rest stock Forward+-only features (volumetric fog,
+  SDFGI and VoxelGI, SSR, SSAO, SSIL). Compatibility differs everywhere, mostly in its stock tone mapping.
+- Decision 0540: `FellowTerrain3D`'s foliage impostors and `FellowHLOD3D`'s instanced proxies hand instances over by
+  per-instance ranges, which only Forward+ applies; on Mobile and Compatibility the impostors were drawn near the
+  camera too and the proxies on top of the originals. `Fellow::instance_ranges()` makes them fall back there: no
+  foliage impostors (each cell ended whole by Godot's visibility range), merged HLOD proxies (a configuration warning).
+  Forward+ and headless unchanged.
+
 ## Milestone 382 — hair strands on Mobile (2026-12-10)
 
 - Decision 0539: `FellowHair3D`'s `RENDER_MODE_STRANDS` (thin, dense hair drawn by the strand rasterizer) works on the
