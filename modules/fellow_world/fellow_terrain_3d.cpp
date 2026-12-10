@@ -1861,8 +1861,10 @@ void FellowTerrain3D::_update_foliage_kinds() {
 				// (Decision 0257: the band neither reaching the ground nor the range's end.)
 				k.impostor_fade = MIN(f->get_impostor_fade(), MIN(k.impostor_distance, k.range - k.impostor_distance) * 0.5f);
 			}
-			// Decision 0422: the blades (Forward+: FellowStrands draws them), up to the meshes' or impostors' start.
-			if (f->get_strand_range() > 0.0f && OS::get_singleton()->get_current_rendering_method() == "forward_plus") {
+			// Decision 0422: the blades (FellowStrands draws them), up to the meshes' or impostors' start; where the
+			// renderer applies the meshes' instance ranges, which hide the meshes within the blades' range (Forward+ with
+			// MultiMesh culling; Mobile, milestone 385, decision 0542).
+			if (f->get_strand_range() > 0.0f && Fellow::instance_ranges()) {
 				k.strand_range = MIN(f->get_strand_range(), k.impostor.is_valid() ? k.impostor_distance : k.range);
 				k.strand_band = MIN(k.strand_range * 0.2f, 4.0f);
 				k.strand_blades = f->get_strand_blades();
@@ -3971,6 +3973,10 @@ PackedStringArray FellowTerrain3D::get_configuration_warnings() const {
 	}
 	for (int i = 0; i < foliage.size(); i++) {
 		Ref<FellowTerrainFoliage> f = foliage[i];
+		if (f.is_valid() && f->get_strand_range() > 0.0f && !Fellow::instance_ranges()) {
+			// Milestone 385 (decision 0542): the blades hide the meshes within their range by the instances' ranges.
+			warnings.push_back(vformat(RTR("Foliage kind %d's grass blades need the Forward+ renderer with rendering/fellow/geometry/multimesh_culling, or the Mobile renderer (which apply the instances' ranges): its meshes are drawn instead."), i));
+		}
 		if (f.is_null() || f->get_impostor_distance() <= 0.0f) {
 			continue;
 		}

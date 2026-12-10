@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 385 — the terrain's grass blades on Mobile (2026-12-10)
+
+- Decision 0542: `FellowTerrainFoliage.strand_range`'s grass blades are drawn wherever the renderer applies the meshes'
+  instance ranges (Forward+ with MultiMesh culling, and Mobile since milestone 384), instead of on Forward+ by name.
+  On Mobile the blades are drawn (the meshes switching on at the middle of their band); Forward+ with MultiMesh culling
+  off draws the meshes (it drew the blades under them); a configuration warning where the blades cannot be drawn. A
+  grass scene on Mobile against Forward+ (lavapipe): 2.695 → 0.650 levels mean, 22 280 → 451 pixels more than 16 levels
+  off. New suite scene `blades` (Forward+ and Mobile).
+
 ## Milestone 384 — MultiMesh instance ranges on Mobile (2026-12-10)
 
 - Decision 0541: the Mobile renderer applies a MultiMesh's per-instance ranges (decision 0122) in its vertex shader:
