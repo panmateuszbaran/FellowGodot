@@ -33,6 +33,9 @@
 #include "core/object/class_db.h"
 #include "servers/rendering/rendering_server.h"
 
+#include "modules/fellow_fluid/fellow_shared_shaders.h"
+#include "servers/rendering/shader_preprocessor.h"
+
 Mutex FellowInteriorMaterial3D::shader_mutex;
 RID FellowInteriorMaterial3D::shader;
 
@@ -42,6 +45,7 @@ const char *FellowInteriorMaterial3D::get_shader_code() {
 shader_type spatial;
 // No direct specular: the sun's disc mirrored in old panes whitened whole windows; the sky's reflection stays.
 render_mode diffuse_burley, specular_disabled;
+)" FELLOW_COMPATIBILITY_COLOR_GLSL R"(
 
 uniform bool rooms_from_uv2 = true;
 uniform vec3 room_size = vec3(3.6, 3.6, 4.5);
@@ -289,9 +293,9 @@ void fragment() {
 		// A shop's or a door's room (its glass's vertex alpha under 0.5) deeper in shade: an arch's whole room is seen, not
 		// the bright strip by a window.
 		float deep = mix(0.55, 1.0, step(0.5, COLOR.a));
-		vec3 lit = daylight_color.rgb * (daylight * deep * mix(0.1, 1.0, exp(-h.z / (0.3 * R.z))) * facing * ao);
+		vec3 lit = FELLOW_COLOR_IN(daylight_color.rgb) * (daylight * deep * mix(0.1, 1.0, exp(-h.z / (0.3 * R.z))) * facing * ao);
 		if (lamp) {
-			lit += lamp_color.rgb * lamp_energy / (1.0 + 1.2 * dot(h - lp, h - lp)) * mix(0.6, 1.0, min(facing, 1.0));
+			lit += FELLOW_COLOR_IN(lamp_color.rgb) * lamp_energy / (1.0 + 1.2 * dot(h - lp, h - lp)) * mix(0.6, 1.0, min(facing, 1.0));
 		}
 		room = alb * lit;
 
@@ -362,9 +366,9 @@ void fragment() {
 				}
 			}
 			if (f > 0.0) {
-				vec3 flit = daylight_color.rgb * (daylight * deep * mix(0.1, 1.0, exp(-zp / (0.3 * R.z))) * 0.85 * (0.6 + 0.4 * smoothstep(0.0, 0.4, hp.y)));
+				vec3 flit = FELLOW_COLOR_IN(daylight_color.rgb) * (daylight * deep * mix(0.1, 1.0, exp(-zp / (0.3 * R.z))) * 0.85 * (0.6 + 0.4 * smoothstep(0.0, 0.4, hp.y)));
 				if (lamp) {
-					flit += lamp_color.rgb * lamp_energy / (1.0 + 1.2 * dot(hp - lp, hp - lp)) * 0.7;
+					flit += FELLOW_COLOR_IN(lamp_color.rgb) * lamp_energy / (1.0 + 1.2 * dot(hp - lp, hp - lp)) * 0.7;
 				}
 				room = mix(room, c * flit, f);
 			}
@@ -377,7 +381,7 @@ void fragment() {
 			float wl = px * (dist + tc) / dist;
 			float shade = fi_step(dl, 0.185, max(wl, 0.03)) * fi_step(pc.y, lp.y + 0.12, wl);
 			float flex = fi_step(abs(pc.x - lp.x), 0.012, wl) * fi_step(lp.y, pc.y, wl) * smoothstep(0.3, 0.0, abs(pc.z - lp.z));
-			vec3 sc = lamp ? lamp_color.rgb * lamp_energy * 2.5 : daylight_color.rgb * daylight * 0.35 * vec3(0.8, 0.7, 0.5);
+			vec3 sc = lamp ? FELLOW_COLOR_IN(lamp_color.rgb) * lamp_energy * 2.5 : FELLOW_COLOR_IN(daylight_color.rgb) * daylight * 0.35 * vec3(0.8, 0.7, 0.5);
 			room = mix(room, sc, max(shade, flex * 0.8));
 		}
 
@@ -398,10 +402,10 @@ void fragment() {
 				cc = mix(cc, vec3(0.78, 0.74, 0.62), step(0.9, r3));
 				// Lit from the window; darker in the folds and towards the drape's outer edge.
 				float shade = (0.72 + 0.28 * wave) * (1.0 - 0.25 * smoothstep(open, open + 0.5, abs(cw.x)));
-				room = mix(room, cc * shade * daylight * daylight_color.rgb * 1.2, drape);
+				room = mix(room, cc * shade * daylight * FELLOW_COLOR_IN(daylight_color.rgb) * 1.2, drape);
 			} else {
 				// A net: sheer, its folds soft.
-				room = mix(room, vec3(0.85, 0.83, 0.78) * (0.85 + 0.15 * wave) * daylight * daylight_color.rgb * 0.9, 0.3);
+				room = mix(room, vec3(0.85, 0.83, 0.78) * (0.85 + 0.15 * wave) * daylight * FELLOW_COLOR_IN(daylight_color.rgb) * 0.9, 0.3);
 			}
 		}
 	}
@@ -414,9 +418,9 @@ void fragment() {
 		vec2 wob = (vec2(fi_h21(pane + key.xy), fi_h21(pane + key.yx + 5.0)) - 0.5) * 0.03;
 		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(wob.x, wob.y, 0.0, 0.0)).xyz);
 	}
-	EMISSION = room * glass_tint.rgb * (1.0 - fres) * (1.0 - 0.6 * dirt);
+	EMISSION = FELLOW_COLOR_OUT(room * FELLOW_COLOR_IN(glass_tint.rgb) * (1.0 - fres) * (1.0 - 0.6 * dirt));
 	// (Its film lit by the sun is faint: a dusty albedo had hazed the rooms over in the golden hour's light.)
-	ALBEDO = vec3(0.06, 0.055, 0.05) * dirt;
+	ALBEDO = FELLOW_COLOR_OUT(vec3(0.06, 0.055, 0.05) * dirt);
 	ROUGHNESS = mix(glass_roughness, 0.7, dirt);
 	SPECULAR = 0.5;
 	// The street's other houses hide most of the sky a window would mirror.
@@ -527,11 +531,22 @@ RID FellowInteriorMaterial3D::get_rid() const {
 	return _get_material();
 }
 
+// The code with its preprocessor's directives resolved (milestone 397: FELLOW_COMPATIBILITY_COLOR_GLSL's renderer test):
+// RenderingServer::shader_set_code() takes preprocessed code, as a Shader resource hands it.
+static String _interior_shader_code() {
+	String code;
+	ShaderPreprocessor preprocessor;
+	if (preprocessor.preprocess(FellowInteriorMaterial3D::get_shader_code(), String(), code) != OK) {
+		return String(FellowInteriorMaterial3D::get_shader_code());
+	}
+	return code;
+}
+
 void FellowInteriorMaterial3D::_update_shader() {
 	MutexLock shader_lock(shader_mutex);
 	if (shader.is_null()) {
 		shader = RS::get_singleton()->shader_create();
-		RS::get_singleton()->shader_set_code(shader, get_shader_code());
+		RS::get_singleton()->shader_set_code(shader, _interior_shader_code());
 	}
 }
 
@@ -544,7 +559,7 @@ void FellowInteriorMaterial3D::cleanup_shader() {
 }
 
 void FellowInteriorMaterial3D::fellow_bake_shader_codes(Vector<String> &r_codes) {
-	r_codes.push_back(get_shader_code());
+	r_codes.push_back(_interior_shader_code());
 }
 
 void FellowInteriorMaterial3D::_bind_methods() {

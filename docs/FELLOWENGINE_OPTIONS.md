@@ -1859,7 +1859,8 @@ furniture on two planes across the room, a hanging lamp, curtains just behind th
 or a door's glass: the glass's vertex colour's alpha under 0.5) — lit by the day through the window and, in some rooms,
 their lamp, seen through glass with Fresnel's law, grime, the sky's reflection and old panes out of true. Every
 pattern is filtered over the pixel's footprint (no flicker under TAA). One shader for every instance, made once and
-baked with the project's shaders.
+baked with the project's shaders. On the Compatibility renderer (milestone 397, decision 0554)
+its colours are decoded and its result encoded, as that renderer takes them.
 
 | property | default | what it does |
 |---|---|---|
