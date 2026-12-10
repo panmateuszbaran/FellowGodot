@@ -473,6 +473,13 @@ inline float exposure_speed_down() {
 inline bool exposure_mobile() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/exposure/mobile");
 }
+// post/volumetric_fog/mobile (milestone 388, decision 0545): the environment's volumetric fog on the Mobile renderer too,
+// which stock draws on Forward+ alone: the same froxel volume, without the light clusters (the sun's light, the sky's,
+// the FogVolumes' own; positional lights not), applied by Mobile's scene shader and the sky. Changes the image; off by
+// default.
+inline bool volumetric_fog_mobile() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/volumetric_fog/mobile");
+}
 // post/local_exposure/* (decision 0106): Unreal-style local exposure in the tone mapping pass (a visual feature, off by
 // default).
 inline bool local_exposure_enabled() {

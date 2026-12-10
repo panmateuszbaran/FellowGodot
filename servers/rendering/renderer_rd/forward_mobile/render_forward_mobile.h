@@ -435,6 +435,12 @@ private:
 	bool fellow_strands_frame = false;
 	// Decision 0541: a 3D MultiMesh with an instance range (decision 0122), applied by the vertex shader.
 	static bool _fellow_has_instance_range(const RenderGeometryInstanceBase *p_instance);
+	// Milestone 388 (decision 0545): the environment's volumetric fog (post/volumetric_fog/mobile): its froxel volume made
+	// (or dropped) before the sky is set up, filled after the shadows, read by the scene shader (binding 35).
+	bool _fellow_volumetric_fog_buffers(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers, bool p_wanted);
+	void _fellow_update_volumetric_fog(RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers);
+	RID fellow_volumetric_fog_texture; // this frame's froxel volume, or none
+	mutable int fellow_volumetric_fog_supported = -1; // the setting as the renderer started (-1: not read yet)
 	void _fellow_process_gas_shadow(const RenderDataRD *p_render_data, bool p_gas_frame);
 	bool fellow_gas_shadow_frame = false;
 	void _fellow_render_gas(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers);

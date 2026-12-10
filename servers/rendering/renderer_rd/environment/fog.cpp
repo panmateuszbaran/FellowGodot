@@ -348,6 +348,14 @@ void Fog::free_fog_shader() {
 		RD::get_singleton()->free_rid(fellow_vsm_dummy_buffer);
 		fellow_vsm_dummy_buffer = RID();
 	}
+	if (fellow_empty_cluster.is_valid()) {
+		RD::get_singleton()->free_rid(fellow_empty_cluster); // milestone 388
+		fellow_empty_cluster = RID();
+	}
+	if (fellow_empty_voxel_gi.is_valid()) {
+		RD::get_singleton()->free_rid(fellow_empty_voxel_gi);
+		fellow_empty_voxel_gi = RID();
+	}
 	for (int i = 0; i < VolumetricFogShader::VOLUMETRIC_FOG_PROCESS_SHADER_MAX; i++) {
 		volumetric_fog.process_pipelines[i].free();
 		for (int j = 0; j < 8; j++) {
@@ -815,6 +823,30 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 		RD::get_singleton()->compute_list_end();
 	}
 
+	// Milestone 388 (decision 0545): without light clusters (Mobile) an empty one, and an empty VoxelGI block.
+	if (p_settings.cluster_builder == nullptr) {
+		const uint32_t div_32 = p_settings.max_cluster_elements / 32;
+		if (fellow_empty_cluster.is_null() || fellow_empty_cluster_div_32 != div_32) {
+			if (fellow_empty_cluster.is_valid()) {
+				RD::get_singleton()->free_rid(fellow_empty_cluster);
+			}
+			// The omni, spot, area, probe and decal elements of one cluster: no bits, no ranges.
+			const uint32_t bytes = 5 * (div_32 + 32) * 4;
+			Vector<uint8_t> zeros;
+			zeros.resize(bytes);
+			zeros.fill(0);
+			fellow_empty_cluster = RD::get_singleton()->storage_buffer_create(bytes, zeros);
+			fellow_empty_cluster_div_32 = div_32;
+			fog->sync_gi_dependent_sets_validity(true);
+		}
+	}
+	if (p_settings.voxel_gi_buffer.is_null() && fellow_empty_voxel_gi.is_null()) {
+		Vector<uint8_t> zeros;
+		zeros.resize(sizeof(GI::VoxelGIData) * GI::MAX_VOXEL_GI_INSTANCES);
+		zeros.fill(0);
+		fellow_empty_voxel_gi = RD::get_singleton()->uniform_buffer_create(zeros.size(), zeros);
+	}
+
 	// Milestone 258: the virtual shadow map's pages and table (placeholders when it is not in use); the process sets made
 	// again when they change.
 	const bool fellow_vsm_on = p_settings.fellow_vsm_active && p_settings.fellow_vsm_pool.is_valid() && p_settings.fellow_vsm_buffer.is_valid();
@@ -932,7 +964,7 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 			RD::Uniform u;
 			u.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
 			u.binding = 7;
-			u.append_id(p_settings.cluster_builder->get_cluster_buffer());
+			u.append_id(p_settings.cluster_builder ? p_settings.cluster_builder->get_cluster_buffer() : fellow_empty_cluster);
 			uniforms.push_back(u);
 			copy_uniforms.push_back(u);
 		}
@@ -984,7 +1016,7 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 			RD::Uniform u;
 			u.uniform_type = RD::UNIFORM_TYPE_UNIFORM_BUFFER;
 			u.binding = 12;
-			u.append_id(p_settings.voxel_gi_buffer);
+			u.append_id(p_settings.voxel_gi_buffer.is_valid() ? p_settings.voxel_gi_buffer : fellow_empty_voxel_gi);
 			uniforms.push_back(u);
 			copy_uniforms.push_back(u);
 		}
@@ -994,7 +1026,7 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 			u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
 			u.binding = 13;
 			for (int i = 0; i < RendererRD::GI::MAX_VOXEL_GI_INSTANCES; i++) {
-				u.append_id(p_settings.rbgi->voxel_gi_textures[i]);
+				u.append_id(p_settings.rbgi.is_valid() ? p_settings.rbgi->voxel_gi_textures[i] : texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_3D_WHITE));
 			}
 			uniforms.push_back(u);
 			copy_uniforms.push_back(u);
@@ -1242,7 +1274,17 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 		params.sky_border_size[1] = 1.0f - uv_border_size * 2.0f;
 	}
 
-	{
+	if (p_settings.cluster_builder == nullptr) {
+		// Milestone 388 (decision 0545): every froxel reads the one empty cluster.
+		params.cluster_shift = 31;
+		params.max_cluster_element_count_div_32 = p_settings.max_cluster_elements / 32;
+		params.cluster_type_size = params.max_cluster_element_count_div_32 + 32;
+		params.cluster_width = 1;
+		params.screen_size[0] = p_settings.rb_size.x;
+		params.screen_size[1] = p_settings.rb_size.y;
+		params.fellow_cluster_z_near = 0.0f;
+		params.fellow_half_rate = Fellow::fog_half_rate() && params.use_temporal_reprojection ? (0x100u | uint32_t(RSG::rasterizer->get_frame_number() & 31)) : 0u;
+	} else {
 		uint32_t cluster_size = p_settings.cluster_builder->get_cluster_size();
 		params.cluster_shift = Math::get_shift_from_power_of_2(cluster_size);
 
@@ -1298,7 +1340,7 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 		// FellowEngine (decision 0056): without the loops that would run no iteration this frame (no area light in the
 		// light cluster; no VoxelGI injected; no directional light).
 		uint32_t fellow_sc = 0;
-		if (p_settings.cluster_builder != nullptr && p_settings.cluster_builder->get_cluster_count_by_type(ClusterBuilderRD::ELEMENT_TYPE_AREA_LIGHT) == 0) {
+		if (p_settings.cluster_builder == nullptr || p_settings.cluster_builder->get_cluster_count_by_type(ClusterBuilderRD::ELEMENT_TYPE_AREA_LIGHT) == 0) {
 			fellow_sc |= 1u;
 		}
 		if (params.max_voxel_gi_instances == 0) {

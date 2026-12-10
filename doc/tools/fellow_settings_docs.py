@@ -76,6 +76,7 @@ D = {
     "post/exposure/speed_up": "How fast the exposure rises (in stops per second) when the scene gets darker.",
     "post/exposure/speed_down": "How fast the exposure falls (in stops per second) when the scene gets brighter.",
     "post/exposure/mobile": "With auto exposure on (the camera attributes): the Mobile renderer applies it too. Stock Godot measures the scene's luminance there but its Mobile tone mapper ignores it; with post/exposure/histogram, the histogram's. Changes the image. Milestone 380, decision 0537.",
+    "post/volumetric_fog/mobile": "The environment's volumetric fog on the Mobile renderer too (stock Godot draws it on Forward+ only): the same froxel volume and its temporal reprojection, lit by the directional lights (with their shadows), the sky and the FogVolumes' own light; positional lights are not in it (Mobile has no light clusters). Applied by Mobile's scene shader and the sky. Changes the image. " + STARTUP + " Milestone 388, decision 0545.",
     "post/local_exposure/enabled": "Local exposure (Unreal 5's): large-scale contrast compressed around middle grey, local detail kept. Decision 0106.",
     "post/local_exposure/highlight_contrast": "The contrast kept above middle grey (below 1 compresses the highlights).",
     "post/local_exposure/shadow_contrast": "The contrast kept below middle grey (below 1 lifts the shadows).",
