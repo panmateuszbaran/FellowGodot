@@ -9,7 +9,8 @@ regression suite's `compatibility_all` group
 
 The Compatibility renderer draws an opaque draw's shadowed lights in passes:
 * **The first pass** is the base pass with its first shadowed light.
-* **Each further shadowed light** gets a pass of its own. That pass is exposed, tone mapped, encoded to sRGB and added to
+* **Each further shadowed light** gets a pass of its own. That pass is exposed, tone mapped, encoded to sRGB and added
+  to
   the picture by the blending.
 
 Decision 0552 summed the first light with the base pass in linear light. Further lights still add encoded colours, and
@@ -78,7 +79,9 @@ decisions 0552 and 0555 on (with 0556 for `ies_lights`):
 **The suite.** Group `compatibility_all` has every option on: `lights`, `soft_lights`, `spot_shadows`, `ies_lights`,
 `materials`, `shadows`.
 
-**The whole suite:** SUITE_LINE
+**The whole suite:** 153 scenes (`compatibility_all`'s six new), 152 identical, `gi_cover` 1 level off in 0.08 % of its
+pixels (its known variation), no errors; `compatibility_linear` and every other Compatibility group unchanged (the
+option off, or no further light pass: stock's frame); 28 minutes.
 
 **Cost.** Not measured: there is no GPU here. In a frame with further light passes, the opaque pass has:
 * a second, half-float attachment (8 bytes a pixel);

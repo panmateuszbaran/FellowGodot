@@ -25,7 +25,9 @@ light.
 Levels mean from Forward+, with milestones 395, 398 and (for `ies_lights`) 399 on.
 
 * **The other 44 base scenes are unchanged.**
-* **The whole suite:** SUITE_LINE
+* **The whole suite:** 153 scenes (`compatibility_all`'s six new), 152 identical, `gi_cover` 1 level off in 0.08 % of
+  its pixels (its known variation), no errors; `compatibility_linear` and every other Compatibility group unchanged (the
+  option off, or no further light pass: stock's frame); 28 minutes.
 
 ## Compatibility after milestones 386-402
 
