@@ -487,6 +487,12 @@ inline bool volumetric_fog_mobile() {
 inline bool compatibility_linear_light_sum() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_linear_sum");
 }
+// shading/compatibility_default_material (milestone 398, decision 0555): the Compatibility renderer's default material
+// (a mesh without one) drawn with the other renderers' albedo: stock writes ALBEDO = 0.6, which that renderer takes as
+// sRGB (0.32 in linear light, against their 0.6). Read at start-up; changes the image; off by default.
+inline bool compatibility_default_material() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_default_material");
+}
 // post/local_exposure/* (decision 0106): Unreal-style local exposure in the tone mapping pass (a visual feature, off by
 // default).
 inline bool local_exposure_enabled() {
