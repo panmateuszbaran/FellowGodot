@@ -1,0 +1,45 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/snow_tracks.gd" id="1"]
+
+[sub_resource type="PlaneMesh" id="Ground"]
+size = Vector2(30, 30)
+
+[sub_resource type="StandardMaterial3D" id="Stone"]
+albedo_color = Color(0.3, 0.28, 0.26, 1)
+roughness = 0.8
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.55, 0.6, 0.68, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.15, 0.16, 0.19, 1)
+tonemap_mode = 2
+
+[node name="SnowTracks" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Env" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 10, 0)
+light_energy = 0.25
+shadow_enabled = true
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.766044, 0.642788, 0, -0.642788, 0.766044, 0, 3, 3.5)
+fov = 60.0
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("Ground")
+surface_material_override/0 = SubResource("Stone")
+
+[node name="Weather" type="FellowRain3D" parent="."]
+precipitation = 1
+rain = 0.0
+snow = 1.0
+tracks = true
+
+[node name="Tracker" type="FellowSnowTracker3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -2.5, 0.0, 0.8)

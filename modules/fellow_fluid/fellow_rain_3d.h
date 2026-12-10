@@ -243,7 +243,7 @@ private:
 	void _rt_free_tracks();
 	bool _tracks_active() const;
 	void _rt_disable();
-	void _rt_update_compatibility(bool p_enabled, const PackedByteArray &p_state); // milestone 391
+	void _rt_update_compatibility(bool p_enabled, const PackedByteArray &p_state, const PackedByteArray &p_tracks); // milestone 391
 
 protected:
 	void _notification(int p_what);

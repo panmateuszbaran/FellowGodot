@@ -456,11 +456,11 @@ specialized under Forward+'s conditions (stock's free bit 19 of its first consta
 FellowWeathering3D Mobile's frame is unchanged (its goldens exact).
 
 **The Compatibility renderer** (milestone 391, decision 0548) wets, frosts and snows on its opaque lit materials with
-the same code, in every colour pass, sheltered by the heightfield. Its ripples (milestone 393, decision 0550) come from
-the kernel as a full-screen pass, where the device draws to half-float textures. It has no snow tracks and no
-weathering (their textures come from compute kernels): a configuration warning names the tracks when they are on. The puddles' noise is computed in the
+the same code, in every colour pass, sheltered by the heightfield. Its ripples and the snow's tracks (milestones 393 and
+394, decisions 0550 and 0551) come from their kernels as full-screen passes, where the device draws to half-float
+textures. It has no weathering (its layers are rendered with a rendering device). The puddles' noise is computed in the
 shader, not read. A draw stays dry where its material's textures and stock's samplers leave no fragment unit for the
-heightfield's and the ripples' (a 16-unit device: plain materials have room). Its scene shader's specialization `FELLOW_WETNESS` is on
+heightfield's, the ripples' and the tracks' (a 16-unit device: plain materials have room). Its scene shader's specialization `FELLOW_WETNESS` is on
 from the first rain node on. Without a FellowRain3D its frame is unchanged.
 
 ## Wind (milestone 26)
@@ -543,7 +543,7 @@ pushed). `foliage_push.gd --trample=1 [--trample_time=6]`.
 ## Snow (milestone 28)
 
 `FellowRain3D` snows with `precipitation` = Snow (Forward+; Mobile from milestone 373; Compatibility from milestone
-391, without tracks):
+391, its tracks from milestone 394):
 
 * **flakes** (`max_drops`, scaled by `rain`): soft camera-facing discs (`flake_size` 1.8 cm, `flake_color`) falling at
   `flake_speed` (1.1 m/s) and swinging about their paths (`flake_flutter`, 12 cm), in a box of `area` around the
