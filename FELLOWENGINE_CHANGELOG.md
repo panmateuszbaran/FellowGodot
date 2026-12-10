@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 386 — MultiMesh instance ranges on Compatibility (2026-12-10)
+
+- Decision 0543: the Compatibility renderer applies a MultiMesh's per-instance ranges in its vertex shader, as Mobile
+  does (decision 0541): two uniforms per instanced draw in the camera's passes, each instance's box centre measured from
+  the main camera, out of the range moved out of the view, near its end shrunk; MultiMeshes wholly out of range left
+  out. `FellowTerrain3D`'s foliage impostors and `FellowHLOD3D`'s instanced proxies and run-time impostors work on all
+  three renderers (the grass blades stay on Forward+ and Mobile). The foliage scene on Compatibility against Forward+
+  (llvmpipe, lavapipe): 6.896 → 0.648 levels mean, 11 773 → 605 pixels more than 16 levels off. `geometry` and
+  `impostors` added to the Compatibility group.
+
 ## Milestone 385 — the terrain's grass blades on Mobile (2026-12-10)
 
 - Decision 0542: `FellowTerrainFoliage.strand_range`'s grass blades are drawn wherever the renderer applies the meshes'

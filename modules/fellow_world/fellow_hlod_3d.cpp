@@ -46,8 +46,6 @@
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/rendering_server.h"
 
-#include "modules/fellow_fluid/fellow_node_warnings.h"
-
 // The vertex attributes a merged surface carries (a surface is merged only with surfaces of the same set).
 enum {
 	HLOD_NORMAL = 1,
@@ -415,7 +413,7 @@ void FellowHLOD3D::build() {
 	generation++;
 	const uint64_t t0 = OS::get_singleton()->get_ticks_usec();
 	// Impostors (decision 0122): baked one view per frame by an internal baker; applied when done.
-	// (milestone 383: where the renderer applies the instances' ranges — Forward+, Mobile; elsewhere the merged proxies)
+	// (milestone 383: where the renderer applies the instances' ranges; elsewhere the merged proxies)
 	const bool impostors = impostor_distance > 0.0 && Fellow::instance_ranges() && merged_bake_directory.is_empty();
 	int impostor_bakes = 0;
 	int impostors_loaded = 0;
@@ -1116,11 +1114,10 @@ void FellowHLOD3D::set_instancing(bool p_enable) {
 PackedStringArray FellowHLOD3D::get_configuration_warnings() const {
 	PackedStringArray warnings = Node3D::get_configuration_warnings();
 	// Milestone 383 (decision 0540): the instanced proxies and the impostors hand instances over by their ranges, which
-	// Forward+ (the GPU's MultiMesh culling) and Mobile (its vertex shader, milestone 384) apply.
-	if ((instancing || impostor_distance > 0.0) && FellowWarnings::compatibility()) {
-		warnings.push_back(RTR("Instancing and impostors need the Forward+ or Mobile renderer (which apply the instances' ranges): here every mesh is merged per cell, and no impostors are drawn."));
-	} else if ((instancing || impostor_distance > 0.0) && !Fellow::instance_ranges()) {
-		warnings.push_back(RTR("Instancing and impostors need rendering/fellow/geometry/multimesh_culling on Forward+ (and FellowEngine's geometry on): every mesh is merged per cell, and no impostors are drawn."));
+	// Forward+ (the GPU's MultiMesh culling), Mobile and Compatibility (their vertex shaders, milestones 384 and 386)
+	// apply.
+	if ((instancing || impostor_distance > 0.0) && !Fellow::instance_ranges()) {
+		warnings.push_back(RTR("Instancing and impostors need the instances' ranges: rendering/fellow/geometry/multimesh_culling on the Forward+ renderer (and FellowEngine's geometry on). Every mesh is merged per cell, and no impostors are drawn."));
 	}
 	return warnings;
 }

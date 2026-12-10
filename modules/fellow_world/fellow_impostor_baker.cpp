@@ -248,9 +248,10 @@ void FellowImpostorBaker::_start_next() {
 		cam->set_current(true);
 		return cam;
 	};
-	// Milestone 384 (decision 0541): only Forward+ draws a normal buffer. On Mobile the normal view draws the subject
-	// again, on a layer of its own, with a material that writes its view-space normal (unshaded, in a linear HDR
-	// viewport: the values as they are); the original material's normal map is not in it.
+	// Milestone 384 (decision 0541): only Forward+ draws a normal buffer. On Mobile (and Compatibility, milestone 386)
+	// the normal view draws the subject again, on a layer of its own, with a material that writes its view-space
+	// normal (unshaded, in a linear HDR viewport: the values as they are); the original material's normal map is not in
+	// it.
 	const bool normal_buffer = OS::get_singleton()->get_current_rendering_method() == "forward_plus";
 	vp_albedo = make_vp(Viewport::DEBUG_DRAW_UNSHADED);
 	vp_normal = make_vp(normal_buffer ? Viewport::DEBUG_DRAW_NORMAL_BUFFER : Viewport::DEBUG_DRAW_DISABLED);

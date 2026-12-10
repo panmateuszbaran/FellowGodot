@@ -509,6 +509,15 @@ uniform highp mat4 prev_world_transform;
 
 uniform highp uint model_flags;
 
+#ifdef USE_INSTANCING
+// FellowEngine (milestone 386, decision 0543): a MultiMesh's instance range (decision 0122) in the camera's passes: the
+// mesh's box's centre and the shrinking's distance (decision 0172), the range's squared start and end (0: none; both
+// 0: no range).
+uniform highp vec4 fellow_instance_range;
+uniform highp vec2 fellow_instance_range_ends;
+bool fellow_range_out = false;
+#endif
+
 #ifdef RENDER_MATERIAL
 uniform mediump vec2 uv_offset;
 #endif
@@ -643,7 +652,26 @@ void vertex_shader(vec4 vertex_angle_attrib_input,
 	highp mat4 model_matrix = world_transform_input;
 #ifdef USE_INSTANCING
 	highp mat4 m = mat4(instance_xform0_input, instance_xform1_input, instance_xform2_input, vec4(0.0, 0.0, 0.0, 1.0));
-	model_matrix = model_matrix * transpose(m);
+	highp mat4 fellow_instance = transpose(m);
+	fellow_range_out = false; // (the current frame's call decides: main() calls this for the previous one first)
+	if (fellow_instance_range_ends != vec2(0.0)) {
+		// Decision 0543: the instance's box's centre measured from the main camera, as Forward+'s culling measures it
+		// (decision 0541: Mobile's vertex shader): out of the range the instance is moved out of the view (main()),
+		// within the last metres before the end it shrinks about its origin.
+		highp vec3 fellow_center = (model_matrix * (fellow_instance * vec4(fellow_instance_range.xyz, 1.0))).xyz;
+		highp vec3 fellow_to = fellow_center - scene_data_block.data.main_cam_inv_view_matrix[3].xyz;
+		highp float fellow_d2 = dot(fellow_to, fellow_to);
+		if (fellow_d2 < fellow_instance_range_ends.x || (fellow_instance_range_ends.y > 0.0 && fellow_d2 >= fellow_instance_range_ends.y)) {
+			fellow_range_out = true;
+		} else if (fellow_instance_range.w > 0.0) {
+			highp float fellow_s = clamp((sqrt(fellow_instance_range_ends.y) - sqrt(fellow_d2)) / fellow_instance_range.w, 0.0, 1.0);
+			fellow_range_out = fellow_s < 0.01;
+			fellow_instance[0].xyz *= fellow_s;
+			fellow_instance[1].xyz *= fellow_s;
+			fellow_instance[2].xyz *= fellow_s;
+		}
+	}
+	model_matrix = model_matrix * fellow_instance;
 #endif
 
 #ifdef NORMAL_USED
@@ -1090,6 +1118,11 @@ void main() {
 			clip_position);
 
 	gl_Position = clip_position;
+#ifdef USE_INSTANCING
+	if (fellow_range_out) {
+		gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // decision 0543: outside the view and its depth range, clipped
+	}
+#endif
 }
 
 /* clang-format off */

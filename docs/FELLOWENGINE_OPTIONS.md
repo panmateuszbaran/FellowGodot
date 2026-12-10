@@ -191,10 +191,10 @@ when the node is ready (or by `build()`):
   instance settings becomes one MultiMesh per kind, culled instance by instance on the GPU and drawn only from
   `distance` on (each mesh node up to it). The same mesh, material and transform either way: City Lab gives the same
   image bit for bit (lavapipe) with the render thread 23-42 % shorter. Needs a renderer that applies the instances'
-  ranges: Forward+ with `geometry/multimesh_culling` (on by default), or Mobile, whose vertex shader applies them
-  (milestone 384, decision 0541; Compatibility draws every instance of a MultiMesh in view, so there the meshes are
-  merged per cell, with a configuration warning: decision 0540); and materials the GPU can cull (`BaseMaterial3D`
-  without billboard, grow, point or fixed size);
+  ranges: Forward+ with `geometry/multimesh_culling` (on by default), or Mobile and Compatibility, whose vertex shaders
+  apply them (milestones 384 and 386, decisions 0541 and 0543; without them the meshes are merged per cell, with a
+  configuration warning: decision 0540); and materials the GPU can cull (`BaseMaterial3D` without billboard, grow,
+  point or fixed size);
 * **merged proxies** for the rest: per cell (`cell_size`, 50 m) and material, one mesh with generated LODs
   (`generate_lods`), switching per cell with `margin` as hysteresis. They pay for unique meshes; repeated ones are
   better instanced (merging undoes Godot's instancing: City Lab's 18 800 meshes as 2 300 merged surfaces drew 1 500
@@ -1711,27 +1711,28 @@ out**: `FellowTerrainFoliage.fade_distance` (metres, 0: they stop at the range, 
 vertex shader, milestone 384; the renderer's `fellow_instance_set_instance_range_fade()`). **Impostors baked into
 files**: `FellowTerrainFoliage.impostor` (a `Mesh`) and `impostor_distance` (0: none): the meshes up to the distance,
 the impostors from it to the range, each instance on the GPU, the shadows per directional cascade as an HLOD's; needs
-Forward+ with `geometry/multimesh_culling`, or Mobile (milestone 384, decision 0541: its vertex shader applies the
-instances' ranges and shrinking, without the dithered bands: each instance switches at the distance). On Compatibility,
-which draws every instance of a MultiMesh in view, no impostors, and each cell ends whole at its kind's range plus a
-cell, by Godot's visibility range (milestone 383, decision 0540). `FellowTerrain3D.bake_foliage_impostors(directory,
-frames, resolution)` renders each kind with a distance from `frames` × `frames` directions (octahedral, decision 0122's
-baker), saves it as `.res` (the quad mesh, its material, its atlases lossless) and sets it; signal
-`foliage_impostors_baked` (on Mobile, which draws no normal buffer, the normals are the mesh's own, without its
-material's normal map: milestone 384). In the editor: the terrain toolbar's Bake Impostors button (next to the scene,
-`impostors/`, undoable). Bench `bench/terrain_holes_check.gd`. Milestone 133 (decision 0257): `impostor_fade` (metres,
-0: a switch): each instance's mesh and impostor dithered into each other over that on each side of `impostor_distance`,
-on the GPU (the renderer's `fellow_instance_set_instance_range_margins()`); resolved by TAA or FSR (Forward+; Mobile
-switches each instance at the distance). Milestone 282 (decision 0422), **grass blades**: `strand_range` (metres, 0:
-off; Forward+ with `geometry/multimesh_culling`, and Mobile from milestone 385, decision 0542: the renderers that apply
-the meshes' instance ranges; elsewhere the meshes, with a configuration warning) — within it each instance is a tuft of
-grass blades drawn by FellowEngine's strand rasterizer (the hair's, decision 0418): `strand_blades` (32) a tuft,
-`strand_height` (0.35 m at scale 1, each 55-100 % of it), `strand_spread` (the tuft's radius, 0.15 m), `strand_width` (4
-mm at the root, a third at the tip), `strand_lean` (0.35), `strand_bend` (0.3, milestone 283, decision 0423: the blades
-bend and sway in FellowEngine's wind as a `fellow_wind` material's plants — `WIND_BEND`, each tuft with the gust at its
-place), `strand_root_color`, `strand_tip_color`; lit as hair strands (every light and shadow, the sky, the fog), with
-motion vectors and their depth. Over the last fifth of the range (at most 4 m) the blades thin out and the meshes come
-in, dithered (on Mobile, without dithered fades, the meshes switch on at its middle); within it the meshes only cast the
+Forward+ with `geometry/multimesh_culling`, or Mobile or Compatibility (milestones 384 and 386, decisions 0541 and 0543:
+their vertex shaders apply the instances' ranges and shrinking, without the dithered bands: each instance switches at
+the distance). Without them (Forward+ without MultiMesh culling) no impostors, and each cell ends whole at its kind's
+range plus a cell, by Godot's visibility range (milestone 383, decision 0540).
+`FellowTerrain3D.bake_foliage_impostors(directory, frames, resolution)` renders each kind with a distance from `frames`
+× `frames` directions (octahedral, decision 0122's baker), saves it as `.res` (the quad mesh, its material, its atlases
+lossless) and sets it; signal `foliage_impostors_baked` (on Mobile, which draws no normal buffer, the normals are the
+mesh's own, without its material's normal map: milestone 384). In the editor: the terrain toolbar's Bake Impostors
+button (next to the scene, `impostors/`, undoable). Bench `bench/terrain_holes_check.gd`. Milestone 133 (decision 0257):
+`impostor_fade` (metres, 0: a switch): each instance's mesh and impostor dithered into each other over that on each side
+of `impostor_distance`, on the GPU (the renderer's `fellow_instance_set_instance_range_margins()`); resolved by TAA or
+FSR (Forward+; Mobile switches each instance at the distance). Milestone 282 (decision 0422), **grass blades**:
+`strand_range` (metres, 0: off; Forward+ with `geometry/multimesh_culling`, and Mobile from milestone 385, decision
+0542: the renderers that apply the meshes' instance ranges and have the strand rasterizer; elsewhere, Compatibility
+included, the meshes, with a configuration warning) — within it each instance is a tuft of grass blades drawn by
+FellowEngine's strand rasterizer (the hair's, decision 0418): `strand_blades` (32) a tuft, `strand_height` (0.35 m at
+scale 1, each 55-100 % of it), `strand_spread` (the tuft's radius, 0.15 m), `strand_width` (4 mm at the root, a third at
+the tip), `strand_lean` (0.35), `strand_bend` (0.3, milestone 283, decision 0423: the blades bend and sway in
+FellowEngine's wind as a `fellow_wind` material's plants — `WIND_BEND`, each tuft with the gust at its place),
+`strand_root_color`, `strand_tip_color`; lit as hair strands (every light and shadow, the sky, the fog), with motion
+vectors and their depth. Over the last fifth of the range (at most 4 m) the blades thin out and the meshes come in,
+dithered (on Mobile, without dithered fades, the meshes switch on at its middle); within it the meshes only cast the
 shadows. `bench/terrain_check.gd --foliage=1 --grass_strands=<m> [--grass_blades, --grass_width, --grass_spread,
 --grass_shadows=0, --grass_view=1, --wind=<m/s>]`, `bench/strands_bench.gd`.
 
