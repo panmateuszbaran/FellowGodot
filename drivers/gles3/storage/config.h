@@ -59,6 +59,10 @@ public:
 
 	GLint max_vertex_texture_image_units = 0;
 	GLint max_texture_image_units = 0;
+	// FellowEngine (milestone 390): the units of both stages; FellowEngine's samplers count down from the top of them
+	// (above a stage's own limit: stock's count down from the fragment stage's, materials' up from zero).
+	GLint max_combined_texture_image_units = 0;
+	int fellow_texunit(int p_from_top) const { return max_combined_texture_image_units - p_from_top; }
 	GLint max_texture_size = 0;
 	GLint max_viewport_size[2] = { 0, 0 };
 	GLint max_vertex_attribs = 0;

@@ -273,7 +273,9 @@ void ShaderGLES3::_get_uniform_locations(Version::Specialization &spec, Version 
 	for (int i = 0; i < texunit_pair_count; i++) {
 		GLint loc = glGetUniformLocation(spec.id, texunit_pairs[i].name);
 		if (loc >= 0) {
-			if (texunit_pairs[i].index < 0) {
+			if (texunit_pairs[i].index < FELLOW_TEXUNIT_COMBINED) {
+				glUniform1i(loc, fellow_max_combined_units - (FELLOW_TEXUNIT_COMBINED - texunit_pairs[i].index));
+			} else if (texunit_pairs[i].index < 0) {
 				glUniform1i(loc, max_image_units + texunit_pairs[i].index);
 			} else {
 				glUniform1i(loc, texunit_pairs[i].index);
@@ -809,6 +811,7 @@ void ShaderGLES3::initialize(const String &p_general_defines, int p_base_texture
 	GLES3::Config *config = GLES3::Config::get_singleton();
 	ERR_FAIL_NULL(config);
 	max_image_units = config->max_texture_image_units;
+	fellow_max_combined_units = config->max_combined_texture_image_units;
 }
 
 void ShaderGLES3::set_shader_cache_dir(const String &p_dir) {

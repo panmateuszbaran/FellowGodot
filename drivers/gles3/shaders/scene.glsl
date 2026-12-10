@@ -608,9 +608,11 @@ layout(std140) uniform FellowWeatherBlock { // ubo:15
 } fellow_weather;
 /* clang-format on */
 
-uniform highp sampler2D fellow_wind_gusts; // texunit:-12
+// Their samplers on the units at the top of both stages' range (milestone 390, decision 0547: -1025 is the top one,
+// shader_gles3.h): stock's -12 and -13 were a 16-unit device's 4 and 3, which a material's fourth and fifth textures take.
+uniform highp sampler2D fellow_wind_gusts; // texunit:-1025
 #define FELLOW_WIND_GUSTS_READ(m_uv) textureLod(fellow_wind_gusts, m_uv, 0.0)
-uniform highp sampler2D fellow_trample; // texunit:-13
+uniform highp sampler2D fellow_trample; // texunit:-1026
 #define FELLOW_WIND_TRAMPLE_READ(m_cell) texelFetch(fellow_trample, m_cell, 0)
 bool fellow_wind_prev = false; // (RENDER_MOTION_VECTORS: true in the previous frame's call)
 // The wind's sheen (decision 0125; milestone 366): how much brighter the bent plant looks (WIND_SHEEN x its bend).
