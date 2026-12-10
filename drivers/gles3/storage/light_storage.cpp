@@ -129,6 +129,7 @@ void LightStorage::area_light_initialize(RID p_rid) {
 void LightStorage::light_free(RID p_rid) {
 	light_set_projector(p_rid, RID()); //clear projector
 	light_area_set_texture(p_rid, RID()); // FellowEngine (milestone 400): clear the area texture
+	fellow_light_set_function(p_rid, RID(), Vector2(40, 40), Vector2(), 1.0f); // (milestone 401: and the light function)
 
 	// delete the texture
 	Light *light = light_owner.get_or_null(p_rid);
@@ -386,6 +387,26 @@ RID LightStorage::light_area_get_texture(RID p_light) const {
 	const Light *light = light_owner.get_or_null(p_light);
 	ERR_FAIL_NULL_V(light, RID());
 	return Fellow::compatibility_area_textures() ? light->area_texture : RID();
+}
+
+// FellowEngine (milestone 401, decision 0558): a directional light's light function kept (stock's renderers have none),
+// drawn with rendering/fellow/lights/compatibility_light_function.
+void LightStorage::fellow_light_set_function(RID p_light, RID p_texture, const Vector2 &p_size, const Vector2 &p_scroll, float p_strength) {
+	Light *light = light_owner.get_or_null(p_light);
+	ERR_FAIL_NULL(light);
+	TextureStorage *texture_storage = TextureStorage::get_singleton();
+	if (light->fellow_function_texture != p_texture) {
+		if (light->fellow_function_texture.is_valid() && texture_storage->owns_texture(light->fellow_function_texture)) {
+			texture_storage->fellow_remove_light_function(light->fellow_function_texture);
+		}
+		if (p_texture.is_valid() && texture_storage->owns_texture(p_texture)) {
+			texture_storage->fellow_add_light_function(p_texture);
+		}
+	}
+	light->fellow_function_texture = p_texture;
+	light->fellow_function_size = p_size;
+	light->fellow_function_scroll = p_scroll;
+	light->fellow_function_strength = p_strength;
 }
 
 RSE::LightBakeMode LightStorage::light_get_bake_mode(RID p_light) {

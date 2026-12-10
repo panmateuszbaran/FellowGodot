@@ -120,6 +120,9 @@ public:
 		float pushers_bounds_prev[4];
 		float trample[4]; // on (1), the renderer's clock (s, modulo 4096), the recovery (s), 1 / the cell (1/m)
 		float pushers[PUSHERS_MAX * 6][4];
+		// Milestone 401 (decision 0558): the frame's directional light function — its plane's axes over the tile's size
+		// (view space) with the camera's place, then the light's index and the strength; written by the scene renderer.
+		float light_function[3][4];
 	};
 
 private:

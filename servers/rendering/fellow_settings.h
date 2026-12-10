@@ -506,6 +506,12 @@ inline bool compatibility_projectors() {
 inline bool compatibility_area_textures() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_area_textures");
 }
+// lights/compatibility_light_function (milestone 401, decision 0558): a directional light's FellowLightFunction3D
+// (decision 0473) drawn by the Compatibility renderer, as Forward+ and Mobile draw it. Read every frame; changes the image
+// of a scene with a light function; off by default.
+inline bool compatibility_light_function() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_light_function");
+}
 // post/local_exposure/* (decision 0106): Unreal-style local exposure in the tone mapping pass (a visual feature, off by
 // default).
 inline bool local_exposure_enabled() {

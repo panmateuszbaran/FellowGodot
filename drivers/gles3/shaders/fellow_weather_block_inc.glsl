@@ -26,5 +26,6 @@ layout(std140) uniform FellowWeatherBlock { // ubo:15
 	vec4 pushers_bounds_prev;
 	vec4 trample;
 	vec4 pushers[48];
+	vec4 light_function[3]; // milestone 401: x and y (axes over the tile, offset), the light's index and strength
 } fellow_weather;
 /* clang-format on */

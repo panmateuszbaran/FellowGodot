@@ -35,6 +35,7 @@
 #include "core/templates/hash_map.h"
 #include "core/templates/local_vector.h"
 #include "drivers/gles3/shaders/effects/fellow_projectors.glsl.gen.h"
+#include "drivers/gles3/storage/texture_storage.h"
 
 namespace GLES3 {
 
@@ -53,6 +54,13 @@ namespace GLES3 {
 // decoded to linear, each further level a 7 x 7 Gaussian (their blur's weights) of the level above at half its size,
 // from the texture as stored (their mip levels hold its stored values, level 0 its decoded ones). Copied again with
 // rendering/fellow/area_light_atlas/dynamic_textures (decision 0472).
+//
+// Milestone 401 (decision 0558), FELLOW_LIGHT_FUNCTIONS: directional lights' light functions (FellowLightFunction3D) in
+// an sRGB array of their size, read as the RenderingDevice renderers read the texture: through its sRGB view (decoded
+// before filtering) where its format has one, as stored otherwise (L8, as a NoiseTexture2D's). The copy writes the
+// decoded texture, or the stored values, and the write encodes them (OpenGL ES always encodes a write to an sRGB
+// attachment; desktop OpenGL with GL_FRAMEBUFFER_SRGB, enabled for the copy): the read gives them back before filtering.
+// Trilinear and repeating, mip levels by glGenerateMipmap; proxies copied again for each view.
 class FellowProjectors {
 	FellowProjectorsShaderGLES3 shader;
 	RID shader_version;
@@ -63,6 +71,7 @@ class FellowProjectors {
 	GLuint screen_triangle = 0;
 	GLuint screen_triangle_array = 0;
 	bool area = false;
+	bool function = false;
 	int width = 0;
 	int height = 0;
 	int layers = 0;
@@ -96,8 +105,8 @@ public:
 	float get_max_mipmap() const;
 	GLuint get_texture() const { return ready ? texture : 0; }
 
-	explicit FellowProjectors(bool p_area = false) :
-			area(p_area) {}
+	explicit FellowProjectors(TextureStorage::FellowLightTextureKind p_kind) :
+			area(p_kind == TextureStorage::FELLOW_LIGHT_AREA_TEXTURES), function(p_kind == TextureStorage::FELLOW_LIGHT_FUNCTIONS) {}
 	~FellowProjectors();
 };
 

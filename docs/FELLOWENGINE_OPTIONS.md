@@ -1702,6 +1702,9 @@ Compatibility renderer draw AreaLight3D's textures (a picture, a SubViewport's s
 not draw there. They go into a texture array with up to 8 mip levels made as the other renderers' area light atlas's,
 again when one changes and with `area_light_atlas/dynamic_textures` a ViewportTexture's again for each view; the light
 takes the texture's colour as theirs does. `screen_light` goes from 57.9 to 2.3 levels from Forward+.
+`rendering/fellow/lights/compatibility_light_function` (milestone 401, decision 0558, off, read every frame) has the
+Compatibility renderer draw a directional light's FellowLightFunction3D, as Forward+ and Mobile draw it.
+`sun_function` goes from 24.2 to 0.8 levels from Forward+.
 
 ## Terrain (milestone 57)
 

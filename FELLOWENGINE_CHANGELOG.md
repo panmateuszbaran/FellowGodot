@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 401 — the sun's light function on Compatibility (2026-12-10)
+
+- Decision 0558: `rendering/fellow/lights/compatibility_light_function` (off). The Compatibility renderer draws a
+  directional light's FellowLightFunction3D (decision 0473), as Forward+ and Mobile do. Its texture goes into an sRGB
+  array, read as the other renderers read it: decoded where its format has an sRGB view, as stored where it has none (a
+  NoiseTexture2D's L8). The plane's axes go into FellowEngine's block. `sun_function` against Forward+, with decisions
+  0552 and 0555: 24.241 → 0.815 levels mean. The first versions decoded every format: 18.5. New suite groups
+  `compatibility_light_function` and `compatibility_light_function_units`.
+
 ## Milestone 400 — area lights' textures on Compatibility (2026-12-10)
 
 - Decision 0557: `rendering/fellow/lights/compatibility_area_textures` (off). The Compatibility renderer draws
