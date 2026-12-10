@@ -277,7 +277,13 @@ void FellowTerrainFoliage::_bind_methods() {
 // distances from `lod_camera` (CDLOD), and reads the height at the level plus the morph (a coarser mip as it morphs: the
 // distant ground smoothed like its grid, and the same height on both sides of a level's edge).
 
-static String _terrain_shader_code(bool p_holes = false, bool p_vt = false) {
+// Milestone 392 (decision 0549): p_sampled, the layers' textures declared and read — bit i a layer's albedo, bit 16 + i
+// its normal map. Every one but on the Compatibility renderer, where a web browser's or a phone's 16 texture units do not
+// hold nine layers' two (FellowTerrain3D::_sampled_layer_textures()); a layer without its texture reads the same
+// constant either way.
+static constexpr uint32_t TERRAIN_SAMPLED_ALL = 0x01ff01ffu;
+
+static String _terrain_shader_code(bool p_holes = false, bool p_vt = false, uint32_t p_sampled = TERRAIN_SAMPLED_ALL) {
 	String code = R"(shader_type spatial;
 render_mode cull_back;
 
@@ -317,8 +323,12 @@ uniform vec4 vt_params; // texels per metre, the table's mips, 1 / the atlas's t
 )";
 	} else {
 		for (int i = 0; i < FellowTerrain3D::MAX_LAYERS; i++) {
-			code += vformat("uniform sampler2D albedo_%d : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;\n", i);
-			code += vformat("uniform sampler2D normal_%d : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;\n", i);
+			if (p_sampled & (1u << i)) {
+				code += vformat("uniform sampler2D albedo_%d : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;\n", i);
+			}
+			if (p_sampled & (1u << (16 + i))) {
+				code += vformat("uniform sampler2D normal_%d : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;\n", i);
+			}
 		}
 	}
 	code += R"(
@@ -473,6 +483,14 @@ void layer_#(vec3 pl, vec3 dpdx, vec3 dpdy, vec3 nw, vec3 blend, out vec4 r_albe
 	}
 }
 )";
+		if (!(p_sampled & (1u << i))) {
+			// (milestone 392: no albedo texture — the flag's constant)
+			f = f.replace("(f.x > 0.5 ? textureGrad(albedo_#, u, gx, gy) : vec4(1.0))", "vec4(1.0)");
+			f = f.replace("f.x > 0.5 ? textureGrad(albedo_#, u, gx, gy) : vec4(1.0)", "vec4(1.0)");
+		}
+		if (!(p_sampled & (1u << (16 + i)))) {
+			f = f.replace("f.y > 0.5 ? unpack_normal(textureGrad(normal_#, u, gx, gy), strength) : vec2(0.0)", "vec2(0.0)");
+		}
 		code += f.replace("#", itos(i));
 	}
 	code += R"(
@@ -940,16 +958,40 @@ void FellowTerrain3D::_rebuild_data() {
 	update_configuration_warnings();
 }
 
+// Milestone 392 (decision 0549): every layer's two textures on the RenderingDevice renderers (one shader for every
+// terrain); on the Compatibility renderer only those the layers have, so that the material's samplers fit a 16-unit
+// device (4 maps and one per texture, where nine layers' two would be 22).
+uint32_t FellowTerrain3D::_sampled_layer_textures() const {
+	if (OS::get_singleton()->get_current_rendering_method() != "gl_compatibility") {
+		return TERRAIN_SAMPLED_ALL;
+	}
+	uint32_t mask = 0;
+	for (int i = 0; i < MIN(int(layers.size()), MAX_LAYERS); i++) {
+		Ref<FellowTerrainLayer> l = layers[i];
+		if (l.is_null()) {
+			continue;
+		}
+		if (l->get_albedo_texture().is_valid()) {
+			mask |= 1u << i;
+		}
+		if (l->get_normal_texture().is_valid()) {
+			mask |= 1u << (16 + i);
+		}
+	}
+	return mask;
+}
+
 void FellowTerrain3D::_update_material() {
 	material_dirty = false;
 	const bool vt_on = _vt_active();
+	const uint32_t sampled = _sampled_layer_textures();
 	if (material.is_null()) {
 		material.instantiate();
 		if (patch_mesh.is_valid()) {
 			patch_mesh->surface_set_material(0, material);
 		}
 	}
-	const Ref<Shader> shader = FellowSharedShaders::shader(_terrain_shader_code(false, vt_on));
+	const Ref<Shader> shader = FellowSharedShaders::shader(_terrain_shader_code(false, vt_on, sampled));
 	if (material->get_shader() != shader) {
 		material->set_shader(shader);
 	}
@@ -957,7 +999,7 @@ void FellowTerrain3D::_update_material() {
 		hole_material.instantiate();
 	}
 	if (hole_material.is_valid()) {
-		const Ref<Shader> hole_shader = FellowSharedShaders::shader(_terrain_shader_code(true, vt_on));
+		const Ref<Shader> hole_shader = FellowSharedShaders::shader(_terrain_shader_code(true, vt_on, sampled));
 		if (hole_material->get_shader() != hole_shader) {
 			hole_material->set_shader(hole_shader);
 		}
@@ -1105,7 +1147,7 @@ void FellowTerrain3D::_create_hole_instances() {
 	}
 	if (hole_material.is_null()) {
 		hole_material.instantiate();
-		hole_material->set_shader(FellowSharedShaders::shader(_terrain_shader_code(true)));
+		hole_material->set_shader(FellowSharedShaders::shader(_terrain_shader_code(true, _vt_active(), _sampled_layer_textures())));
 	}
 	material_dirty = true; // the hole material's parameters with the next frame
 	RenderingServer *rs = RenderingServer::get_singleton();
@@ -3966,6 +4008,17 @@ PackedStringArray FellowTerrain3D::get_configuration_warnings() const {
 	}
 	if (layers.size() > MAX_LAYERS) {
 		warnings.push_back(vformat(RTR("Only the first %d layers are used."), MAX_LAYERS));
+	}
+	if (FellowWarnings::compatibility()) {
+		// Milestone 392: a web browser's or a phone's 16 texture units hold the maps and about 8 layer textures beside
+		// stock's lighting (the sky, the shadows, a reflection probe) and the rain's shelter.
+		int samplers = 4 + (holes.is_empty() ? 0 : 1);
+		for (uint32_t m = _sampled_layer_textures(); m; m &= m - 1) {
+			samplers++;
+		}
+		if (samplers > 12) {
+			warnings.push_back(vformat(RTR("The layers' textures and the terrain's maps make %d textures to read: more than a web browser or a phone holds beside the lighting's with the Compatibility renderer (12). Fewer layers with textures, or without normal maps, keep it drawn there."), samplers));
+		}
 	}
 	if (_vt_wanted() && RenderingServer::get_singleton()->get_rendering_device() == nullptr) {
 		warnings.push_back(RTR("The virtual texture needs a rendering device (the Forward+ or Mobile renderer): the layers are drawn as without it."));
