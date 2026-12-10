@@ -1681,6 +1681,12 @@ limit, a material's textures count up from zero; FellowEngine's samplers sit at 
 above either stage's own. FellowTerrain3D's material (22 samplers without its virtual texture) is more than such a
 device has.
 
+For the Compatibility renderer to light a scene as Forward+ does: `rendering/fellow/lights/compatibility_linear_sum`
+(milestone 395, decision 0552, off, start-up). Stock tone maps and encodes a draw's base pass (ambient light, the sky's
+reflections, unshadowed lights) and its first shadowed light to sRGB separately and adds the two, so a sunlit scene with
+shadows and a sky draws too bright there (`snow_tracks`: 39.6 levels from Forward+'s picture, 0.16 with the option).
+On, the two are summed in linear light and tone mapped once. Lights after the first still blend in sRGB.
+
 ## Terrain (milestone 57)
 
 A `FellowTerrain3D` node (module `fellow_world`) draws `heightmap` (an `Image` of heights in metres, `FORMAT_RF`, one

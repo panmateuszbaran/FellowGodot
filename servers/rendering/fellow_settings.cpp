@@ -348,6 +348,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/lights/sphere_light_specular", true); // decision 0453 (changes the image)
 	GLOBAL_DEF("rendering/fellow/lights/sun_disk_specular", false); // decision 0455 (changes the image; measured off, then decided)
 	GLOBAL_DEF("rendering/fellow/lights/sphere_light_diffuse", true); // decision 0456 (changes the image)
+	GLOBAL_DEF_RST("rendering/fellow/lights/compatibility_linear_sum", false); // milestone 395, decision 0552 (changes the image)
 	GLOBAL_DEF("rendering/fellow/lights/projectors_in_fog", true); // decision 0468 (changes the image)
 	GLOBAL_DEF("rendering/fellow/lights/projectors_in_gi", true); // decision 0469 (changes the image)
 	GLOBAL_DEF("rendering/fellow/decal_atlas/dynamic_textures", true); // decision 0471 (light functions: ViewportTexture projectors)

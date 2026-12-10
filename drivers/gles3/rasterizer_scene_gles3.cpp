@@ -4871,6 +4871,11 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		if (!config->specular_occlusion) {
 			global_defines += "\n#define SPECULAR_OCCLUSION_DISABLED\n";
 		}
+		// FellowEngine (milestone 395, decision 0552): a draw's base pass and its first additive light (its first shadowed
+		// light) summed in linear light, then tone mapped once.
+		if (Fellow::compatibility_linear_light_sum()) {
+			global_defines += "\n#define FELLOW_LINEAR_LIGHT_SUM\n";
+		}
 		material_storage->shaders.scene_shader.initialize(global_defines);
 		scene_globals.shader_default_version = material_storage->shaders.scene_shader.version_create();
 		material_storage->shaders.scene_shader.version_bind_shader(scene_globals.shader_default_version, SceneShaderGLES3::MODE_COLOR);

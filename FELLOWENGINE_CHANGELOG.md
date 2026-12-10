@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 395 — Compatibility's first light summed in linear light (2026-12-10)
+
+- Decision 0552: `rendering/fellow/lights/compatibility_linear_sum` (off, start-up). Stock's Compatibility scene shader
+  tone maps and encodes a draw's base pass (ambient, sky, unshadowed lights) and its first additive light (its first
+  shadowed light, the sun with shadows) to sRGB separately and adds the two, which draws a sunlit scene with shadows and
+  a sky too bright. With the option the two are summed in linear light and tone mapped once, as Forward+ does. Against
+  Forward+'s goldens: `snow_tracks` 39.586 → 0.155 levels mean, `meadow` 15.470 → 4.570, `snow_patches` 31.939 → 10.428,
+  `rain` 41.021 → 15.615, `materials` 48.839 → 21.134; `terrain` 16.214 → 25.549, its material's own darkness on
+  Compatibility no longer hidden. New suite group `compatibility_linear`; off, the frame is stock's.
+
 ## Milestone 394 — the snow's tracks on Compatibility (2026-12-10)
 
 - Decision 0551: the snow's tracks on the Compatibility renderer — FellowRain3D's kernel as a full-screen pass over its

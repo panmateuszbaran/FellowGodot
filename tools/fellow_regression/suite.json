@@ -377,6 +377,21 @@
     "terrain",
     "terrain_holes"
    ]
+  },
+  "compatibility_linear": {
+   "comment": "Milestone 395 (decision 0552): the Compatibility renderer with rendering/fellow/lights/compatibility_linear_sum — a draw's base pass and its first additive light (its first shadowed light) summed in linear light and tone mapped once, as Forward+ does, where stock adds the two after encoding each to sRGB.",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true
+   },
+   "scenes": [
+    "meadow",
+    "materials",
+    "rain",
+    "snow_patches",
+    "snow_tracks",
+    "spot_shadows"
+   ]
   }
  },
  "renderer_known_errors_comment": "regression.py renderers (milestone 369): a renderer's own limits a scene meets — errors containing the text, reported and not failed.",

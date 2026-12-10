@@ -3517,6 +3517,9 @@
 		<member name="rendering/fellow/lights/cluster_pack_parallel" type="bool" setter="" getter="" default="true">
 			The cluster pack pass with one workgroup per tile. Exact: the same image or results as stock Godot. Decision 0014.
 		</member>
+		<member name="rendering/fellow/lights/compatibility_linear_sum" type="bool" setter="" getter="" default="false">
+			The Compatibility renderer adds a draw's first additive light (its first shadowed light: the sun with shadows, say) to its base pass in linear light and tone maps the sum once, as Forward+ and Mobile do. Stock tone maps and encodes each to sRGB and adds the two, which draws a sunlit scene with shadows brighter than the other renderers (sRGB(a) + sRGB(b) is more than sRGB(a + b)); further lights' passes are still blended that way. Changes the image. Read at start-up. Milestone 395, decision 0552.
+		</member>
 		<member name="rendering/fellow/lights/enabled" type="bool" setter="" getter="" default="true">
 			FellowEngine's light optimizations ([code]lights/*[/code]: the light cluster build, tile culling); off: stock's.
 		</member>
