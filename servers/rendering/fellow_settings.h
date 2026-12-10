@@ -480,6 +480,13 @@ inline bool exposure_mobile() {
 inline bool volumetric_fog_mobile() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/volumetric_fog/mobile");
 }
+// lights/compatibility_linear_sum (milestone 395, decision 0552): on the Compatibility renderer a draw's base pass and its
+// first additive light (its first shadowed light) summed in linear light and tone mapped once, as the other renderers
+// do; stock encodes each to sRGB and adds the two, which draws a sunlit scene with shadows brighter. Read at start-up;
+// changes the image; off by default.
+inline bool compatibility_linear_light_sum() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_linear_sum");
+}
 // post/local_exposure/* (decision 0106): Unreal-style local exposure in the tone mapping pass (a visual feature, off by
 // default).
 inline bool local_exposure_enabled() {

@@ -2989,12 +2989,18 @@ void main() {
 	frag_color.rgb = mix(frag_color.rgb, fog.rgb, fog.a);
 #endif // !FOG_DISABLED
 
+#if defined(FELLOW_LINEAR_LIGHT_SUM) && defined(USE_ADDITIVE_LIGHTING)
+	// FellowEngine (milestone 395, decision 0552): this pass adds its first light below; the sum is tone mapped and
+	// encoded once, in linear light, as the other renderers do.
+	vec3 fellow_base_linear = frag_color.rgb;
+#else
 	// Tonemap before writing as we are writing to an sRGB framebuffer
 	frag_color.rgb *= exposure;
 #ifdef APPLY_TONEMAPPING
 	frag_color.rgb = apply_tonemapping(frag_color.rgb);
 #endif
 	frag_color.rgb = linear_to_srgb(frag_color.rgb);
+#endif
 
 #else // !BASE_PASS
 	frag_color = vec4(0.0, 0.0, 0.0, alpha);
@@ -3261,6 +3267,15 @@ void main() {
 	additive_light_color *= (1.0 - fog.a);
 #endif // !FOG_DISABLED
 
+#if defined(FELLOW_LINEAR_LIGHT_SUM) && defined(BASE_PASS)
+	// FellowEngine (milestone 395): the base pass's light and this one's summed, then tone mapped and encoded once
+	// (stock adds the two after each is encoded: sRGB(a) + sRGB(b) is brighter than sRGB(a + b)).
+	additive_light_color = (fellow_base_linear + additive_light_color) * exposure;
+#ifdef APPLY_TONEMAPPING
+	additive_light_color = apply_tonemapping(additive_light_color);
+#endif
+	frag_color.rgb = linear_to_srgb(additive_light_color);
+#else
 	// Tonemap before writing as we are writing to an sRGB framebuffer
 	additive_light_color *= exposure;
 #ifdef APPLY_TONEMAPPING
@@ -3269,6 +3284,7 @@ void main() {
 	additive_light_color = linear_to_srgb(additive_light_color);
 
 	frag_color.rgb += additive_light_color;
+#endif
 #endif // USE_ADDITIVE_LIGHTING
 	frag_color.rgb *= scene_data_block.data.luminance_multiplier;
 
