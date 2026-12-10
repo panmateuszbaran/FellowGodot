@@ -9,6 +9,18 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 391 — the weather on surfaces on Compatibility (2026-12-10)
+
+- Decision 0548: the Compatibility renderer wets, frosts and snows on its opaque lit materials under a `FellowRain3D`,
+  with the RenderingDevice renderers' code (`fellow_weather_surface_inc.glsl`, its reads now macros): wet and darker
+  surfaces, puddles mirroring the sky, ice, hoarfrost, slush, snow in patches, dry under shelter (the heightfield, read
+  through a nearest sampler object on decision 0547's units) and slanted with the wind. The puddles' noise is computed
+  in the shader (the ripple kernel's value noise, its mip levels as falling contrast), so no sampler is added for it. No
+  ripples, tracks or weathering (compute kernels).
+- Against Forward+ (llvmpipe and lavapipe), each renderer's weather effect (with the rain node, less with the fluids
+  off): `rain` 25.741 → 8.971 levels mean apart, `snow_patches` 80.843 → 9.690. New suite scene `snow_patches` (base,
+  `compatibility`, `compatibility_units`); `rain` joins both Compatibility groups. Forward+ and Mobile exact.
+
 ## Milestone 390 — FellowEngine's samplers above a stage's texture units (2026-12-10)
 
 - Decision 0547: on the Compatibility renderer, FellowEngine's samplers take the top of the texture units both stages

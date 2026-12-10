@@ -404,7 +404,7 @@ The flames' heat release comes from the simulated fire (its emission, read back 
 ## Rain and wet surfaces (milestone 25)
 
 A `FellowRain3D` node (module `fellow_fluid`; one active at a time) makes it rain around the camera and wets the
-scene where the rain falls (Forward+; Mobile from milestone 373, below):
+scene where the rain falls (Forward+; Mobile from milestone 373 and Compatibility from milestone 391, below):
 
 * **drops**: GPU particles in a box of `area` around the camera (`max_drops`, `drop_speed`, `wind`, `drop_size`,
   `drop_color`), stopping on the scene as seen from above and splashing there (`splashes`); `rain` (0-1) scales them;
@@ -452,9 +452,15 @@ off. Decision record 0124; bench Rain Lab (`--scene=rain`, `--rain=on|dry|off`, 
 **The Mobile renderer** (milestone 373, decision 0530) wets, frosts, snows on (with the tracks) and weathers its opaque
 materials with Forward+'s code (`fellow_weather_surface_inc.glsl`, shared): in its colour pass only (it has no depth
 pre-pass; its puddles reflect the sky and reflection probes, there are no screen-space reflections), its pipelines
-specialized under Forward+'s conditions (stock's free bit 19 of its first constant word). The Compatibility renderer
-draws the drops alone (a configuration warning). Without a FellowRain3D or a FellowWeathering3D Mobile's frame is
-unchanged (its goldens exact).
+specialized under Forward+'s conditions (stock's free bit 19 of its first constant word). Without a FellowRain3D or a
+FellowWeathering3D Mobile's frame is unchanged (its goldens exact).
+
+**The Compatibility renderer** (milestone 391, decision 0548) wets, frosts and snows on its opaque lit materials with
+the same code, in every colour pass, sheltered by the heightfield. It has no ripples, no snow tracks and no weathering
+(their textures come from compute kernels): a configuration warning says so. The puddles' noise is computed in the
+shader, not read. A draw stays dry where its material's textures and stock's samplers leave no fragment unit for the
+heightfield's (a 16-unit device: plain materials have room). Its scene shader's specialization `FELLOW_WETNESS` is on
+from the first rain node on. Without a FellowRain3D its frame is unchanged.
 
 ## Wind (milestone 26)
 
@@ -535,7 +541,8 @@ pushed). `foliage_push.gd --trample=1 [--trample_time=6]`.
 
 ## Snow (milestone 28)
 
-`FellowRain3D` snows with `precipitation` = Snow (Forward+; Mobile from milestone 373):
+`FellowRain3D` snows with `precipitation` = Snow (Forward+; Mobile from milestone 373; Compatibility from milestone
+391, without tracks):
 
 * **flakes** (`max_drops`, scaled by `rain`): soft camera-facing discs (`flake_size` 1.8 cm, `flake_color`) falling at
   `flake_speed` (1.1 m/s) and swinging about their paths (`flake_flutter`, 12 cm), in a box of `area` around the
