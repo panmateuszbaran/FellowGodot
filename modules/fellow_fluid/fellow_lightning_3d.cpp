@@ -49,7 +49,7 @@
 static const char *lightning_bolt_shader_code = R"(
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
-
+)" FELLOW_COMPATIBILITY_COLOR_GLSL R"(
 uniform vec4 bolt_color : source_color = vec4(0.78, 0.85, 1.0, 1.0);
 uniform float brightness = 30.0;
 uniform float flash = 0.0;
@@ -57,7 +57,7 @@ uniform float flash = 0.0;
 void fragment() {
 	float x = UV.x * 2.0 - 1.0;
 	float core = exp(-x * x * 5.0);
-	ALBEDO = bolt_color.rgb * (brightness * flash * COLOR.a * core);
+	ALBEDO = FELLOW_COLOR_OUT(FELLOW_COLOR_IN(bolt_color.rgb) * (brightness * flash * COLOR.a * core));
 }
 )";
 
@@ -65,7 +65,7 @@ void fragment() {
 static const char *lightning_glow_shader_code = R"(
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
-
+)" FELLOW_COMPATIBILITY_COLOR_GLSL R"(
 uniform vec4 glow_color : source_color = vec4(0.78, 0.85, 1.0, 1.0);
 uniform float brightness = 0.6;
 uniform float flash = 0.0;
@@ -80,7 +80,7 @@ void vertex() {
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float r = max(0.0, 1.0 - dot(p, p));
-	ALBEDO = glow_color.rgb * (brightness * flash * r * r);
+	ALBEDO = FELLOW_COLOR_OUT(FELLOW_COLOR_IN(glow_color.rgb) * (brightness * flash * r * r));
 }
 )";
 

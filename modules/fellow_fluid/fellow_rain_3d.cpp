@@ -72,7 +72,7 @@ FellowRain3D *FellowRain3D::active = nullptr;
 static const char *rain_drop_shader_code = R"(
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled, specular_disabled, skip_vertex_transform;
-
+)" FELLOW_COMPATIBILITY_COLOR_GLSL R"(
 uniform vec4 drop_color : source_color = vec4(0.85, 0.88, 0.92, 0.4);
 uniform bool splash = false;
 uniform bool flake = false;
@@ -144,7 +144,7 @@ void fragment() {
 	} else {
 		shape = (1.0 - p.x * p.x) * pow(max(sin(UV.y * PI), 0.0), 0.6);
 	}
-	ALBEDO = drop_color.rgb * brightness;
+	ALBEDO = FELLOW_COLOR_OUT(FELLOW_COLOR_IN(drop_color.rgb) * brightness);
 	ALPHA = drop_color.a * shape * v_alpha;
 	// FLAKE_ALPHA_HASH
 }
