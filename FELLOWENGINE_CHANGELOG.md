@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 399 — light projectors on Compatibility (2026-12-10)
+
+- Decision 0556: `rendering/fellow/lights/compatibility_projectors` (off). The Compatibility renderer draws omni and
+  spot lights' projectors (IES profiles' FellowIESTextures, light functions' ViewportTextures and AnimatedTextures, any
+  texture), which stock does not draw there. They are copied into a texture array, again when they change and for each
+  view for proxies, and read in the light functions of the scene shader, where a draw leaves a texture unit. Against
+  Forward+ with decisions 0552 and 0555: `ies_lights` 83.076 → 18.885 levels mean (each light alone within 1.2 levels;
+  the rest is the second shadowed light's sRGB blend), `light_function` 28.941 → 1.412, `ies_fog` 34.281 → 8.654,
+  `ies_gi` 64.097 → 18.927. New suite groups `compatibility_projectors` and `compatibility_projectors_units`.
+
 ## Milestone 398 — Compatibility's default material (2026-12-10)
 
 - Decision 0555: `rendering/fellow/shading/compatibility_default_material` (off, start-up). Stock's default material (a

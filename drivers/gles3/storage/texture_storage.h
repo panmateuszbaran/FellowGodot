@@ -501,6 +501,22 @@ private:
 	GLuint tex_blit_quad;
 	GLuint tex_blit_quad_array;
 
+	// FellowEngine (milestone 399): the textures lights use as projectors, with their users.
+	HashMap<RID, int> fellow_projector_textures;
+	uint64_t fellow_projectors_version = 1;
+	void _fellow_projector_changed(const Texture *p_texture) {
+		if (fellow_projector_textures.is_empty() || !p_texture) {
+			return;
+		}
+		bool used = fellow_projector_textures.has(p_texture->self);
+		for (uint32_t i = 0; !used && i < p_texture->proxies.size(); i++) {
+			used = fellow_projector_textures.has(p_texture->proxies[i]);
+		}
+		if (used) {
+			fellow_projectors_version++;
+		}
+	}
+
 public:
 	static TextureStorage *get_singleton();
 
@@ -653,8 +669,18 @@ public:
 	virtual AABB decal_get_aabb(RID p_decal) const override;
 	virtual uint32_t decal_get_cull_mask(RID p_decal) const override { return 0; }
 
-	virtual void texture_add_to_decal_atlas(RID p_texture, bool p_panorama_to_dp = false) override {}
-	virtual void texture_remove_from_decal_atlas(RID p_texture, bool p_panorama_to_dp = false) override {}
+	// FellowEngine (milestone 399, decision 0556): this renderer has no decal atlas; the textures lights use as projectors
+	// are counted here, for the scene renderer's projector array (drivers/gles3/effects/fellow_projectors.h). The version
+	// changes as one is added, removed, replaced or updated.
+	virtual void texture_add_to_decal_atlas(RID p_texture, bool p_panorama_to_dp = false) override;
+	virtual void texture_remove_from_decal_atlas(RID p_texture, bool p_panorama_to_dp = false) override;
+	const HashMap<RID, int> &fellow_get_projector_textures() const { return fellow_projector_textures; }
+	uint64_t fellow_get_projectors_version() const { return fellow_projectors_version; }
+	// A proxy (a ViewportTexture's, an AnimatedTexture's): get_texture() gives what it points to.
+	bool fellow_is_proxy(RID p_texture) const {
+		const Texture *t = texture_owner.get_or_null(p_texture);
+		return t && t->is_proxy;
+	}
 
 	/* DECAL INSTANCE */
 

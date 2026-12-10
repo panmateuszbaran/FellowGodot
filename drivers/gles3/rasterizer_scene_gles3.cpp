@@ -37,6 +37,7 @@
 #include "drivers/gles3/effects/copy_effects.h"
 #include "drivers/gles3/effects/cubemap_filter.h"
 #include "drivers/gles3/effects/feed_effects.h"
+#include "drivers/gles3/effects/fellow_projectors.h"
 #include "drivers/gles3/effects/fellow_ripples.h"
 #include "drivers/gles3/effects/fellow_snow_tracks.h"
 #include "drivers/gles3/effects/fellow_trample.h"
@@ -1431,6 +1432,31 @@ void RasterizerSceneGLES3::_fellow_snow_tracks_update() {
 	scene_state.reset_gl_state();
 }
 
+// FellowEngine (milestone 399, decision 0556): the projector array brought up to the lights' projectors at the scene's
+// start (before its framebuffers are bound): copied when they change, the ViewportTextures and AnimatedTextures again for
+// each view (not for a reflection probe's faces); the effect made with the first projector.
+void RasterizerSceneGLES3::_fellow_projectors_update(bool p_reflection_probe) {
+	if (!Fellow::compatibility_projectors() || GLES3::TextureStorage::get_singleton()->fellow_get_projector_textures().is_empty()) {
+		return;
+	}
+	if (!fellow_projectors) {
+		fellow_projectors = memnew(GLES3::FellowProjectors);
+	}
+	fellow_projectors->update(!p_reflection_probe);
+	scene_state.reset_gl_state();
+}
+
+// The array on the sixth unit from the top of both stages' range (decision 0547), while a light this render has a
+// projector.
+void RasterizerSceneGLES3::_fellow_projectors_bind() {
+	if (!scene_state.fellow_projectors) {
+		return;
+	}
+	glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(6)); // (scene.glsl's -1030)
+	glBindTexture(GL_TEXTURE_2D_ARRAY, fellow_projectors->get_texture());
+	glActiveTexture(GL_TEXTURE0);
+}
+
 bool RasterizerSceneGLES3::_fellow_trampled() const {
 	return fellow_trample && fellow_trample->is_ready() && RSG::rasterizer && RSG::rasterizer->get_total_time() < fellow_trample_until;
 }
@@ -1931,6 +1957,10 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 	r_area_light_count = 0;
 	r_directional_shadow_count = 0;
 
+	// FellowEngine (milestone 399, decision 0556): projectors, when the array is there.
+	const bool fellow_projectors_on = Fellow::compatibility_projectors() && fellow_projectors && fellow_projectors->get_texture() != 0;
+	scene_state.fellow_projectors = false;
+
 	int num_lights = lights.size();
 
 	for (int i = 0; i < num_lights; i++) {
@@ -2271,6 +2301,21 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 				light_data.color[1] /= surface_area;
 				light_data.color[2] /= surface_area;
 			}
+		}
+
+		// FellowEngine (milestone 399, decision 0556): an omni or spot light's projector — its layer in the projector array
+		// + 1 (0: none) and the light's +X in area_width, which these lights do not use, and a spot light's cotangent of
+		// its angle (its frustum's, as the RenderingDevice renderers' shadow camera) in area_height.
+		if (fellow_projectors_on && type != RSE::LIGHT_AREA) {
+			const RID projector = light_storage->light_get_projector(base);
+			const int layer = projector.is_valid() ? fellow_projectors->get_layer(projector) : -1;
+			const Vector3 x_axis = inverse_transform.basis.xform(light_transform.basis.xform(Vector3(1, 0, 0))).normalized();
+			light_data.area_width[0] = x_axis.x;
+			light_data.area_width[1] = x_axis.y;
+			light_data.area_width[2] = x_axis.z;
+			light_data.area_width[3] = float(layer + 1);
+			light_data.area_height[0] = 1.0f / Math::tan(Math::deg_to_rad(CLAMP(spot_angle, 0.1f, 89.9f)));
+			scene_state.fellow_projectors = scene_state.fellow_projectors || layer >= 0;
 		}
 
 		// Setup shadows
@@ -2617,6 +2662,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 	_fellow_trample_update(); // FellowEngine (milestone 368)
 	_fellow_ripples_update(); // FellowEngine (milestone 393)
 	_fellow_snow_tracks_update(); // FellowEngine (milestone 394)
+	_fellow_projectors_update(p_reflection_probe.is_valid()); // FellowEngine (milestone 399)
 
 	bool apply_environment_effects_in_post = false;
 	bool is_reflection_probe = p_reflection_probe.is_valid();
@@ -2790,6 +2836,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 	_render_shadows(&render_data, screen_size);
 
 	_setup_lights(&render_data, true, render_data.directional_light_count, render_data.omni_light_count, render_data.spot_light_count, render_data.area_light_count, render_data.directional_shadow_count);
+	_fellow_projectors_bind(); // FellowEngine (milestone 399)
 	_setup_environment(&render_data, is_reflection_probe, screen_size, flip_y, clear_color, false);
 
 	_fill_render_list(RENDER_LIST_OPAQUE, &render_data, PASS_MODE_COLOR);
@@ -3922,6 +3969,23 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 					units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
 					if (units + 3 <= GLES3::Config::get_singleton()->max_texture_image_units) {
 						spec_constants |= SceneShaderGLES3::FELLOW_WETNESS;
+					}
+				}
+			}
+			// FellowEngine (milestone 399, decision 0556): the colour passes' lit materials with omni or spot lights read
+			// their projectors, where the draw leaves a unit of the fragment stage (counted as for the weather, which comes
+			// first).
+			if constexpr (p_pass_mode == PASS_MODE_COLOR || p_pass_mode == PASS_MODE_COLOR_TRANSPARENT) {
+				const bool positional = !(spec_constants & SceneShaderGLES3::DISABLE_LIGHT_OMNI) || !(spec_constants & SceneShaderGLES3::DISABLE_LIGHT_SPOT) || (spec_constants & (SceneShaderGLES3::ADDITIVE_OMNI | SceneShaderGLES3::ADDITIVE_SPOT));
+				if (scene_state.fellow_projectors && shader->fellow_weather_textures >= 0 && positional) {
+					int units = shader->fellow_weather_textures + 2; // (the radiance and the shadows, counted always)
+					units += (spec_constants & SceneShaderGLES3::USE_LIGHTMAP) ? 2 : 0;
+					units += (spec_constants & SceneShaderGLES3::DISABLE_REFLECTION_PROBE) ? 0 : ((spec_constants & SceneShaderGLES3::SECOND_REFLECTION_PROBE) ? 2 : 1);
+					units += (spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA) ? 0 : 2;
+					units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
+					units += (spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0;
+					if (units + 1 <= GLES3::Config::get_singleton()->max_texture_image_units) {
+						spec_constants |= SceneShaderGLES3::FELLOW_PROJECTORS;
 					}
 				}
 			}
@@ -5098,6 +5162,10 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	if (fellow_snow_tracks) { // FellowEngine (milestone 394)
 		memdelete(fellow_snow_tracks);
 		fellow_snow_tracks = nullptr;
+	}
+	if (fellow_projectors) { // FellowEngine (milestone 399)
+		memdelete(fellow_projectors);
+		fellow_projectors = nullptr;
 	}
 
 	singleton = nullptr;

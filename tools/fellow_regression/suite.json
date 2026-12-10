@@ -404,6 +404,34 @@
     "geometry",
     "lightning"
    ]
+  },
+  "compatibility_projectors": {
+   "comment": "Milestone 399 (decision 0556): the Compatibility renderer with rendering/fellow/lights/compatibility_projectors — omni and spot lights' projectors, which stock does not draw there, from a texture array of them: `ies_lights` (IES profiles' FellowIESTextures, omni lights with and without their shadows, a spot light) and `light_function` (a SubViewport's caustics on a spot light and an AnimatedTexture on an omni light, copied again each view). With compatibility_linear's two settings, which bring its light to Forward+'s.",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true
+   },
+   "scenes": [
+    "ies_lights",
+    "light_function"
+   ]
+  },
+  "compatibility_projectors_units": {
+   "comment": "Milestone 399 (decision 0556): compatibility_projectors at a web browser's or a phone's texture units (rendering/fellow/debug/gl_texture_units 16): the projectors' array on a unit above a stage's own, the same pictures.",
+   "same_as": "compatibility_projectors",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/debug/gl_texture_units": 16
+   },
+   "scenes": [
+    "ies_lights",
+    "light_function"
+   ]
   }
  },
  "renderer_known_errors_comment": "regression.py renderers (milestone 369): a renderer's own limits a scene meets — errors containing the text, reported and not failed.",

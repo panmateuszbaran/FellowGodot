@@ -1690,6 +1690,13 @@ On, the two are summed in linear light and tone mapped once. Lights after the fi
 Compatibility renderer's default material (a mesh without one) the other renderers' albedo: stock's default shader
 writes ALBEDO = 0.6, which that renderer takes as sRGB (0.32 in linear light). With both options, 29 of the suite's 49
 base scenes are within 8 levels of Forward+'s pictures.
+`rendering/fellow/lights/compatibility_projectors` (milestone 399, decision 0556, off, read every frame) has the
+Compatibility renderer draw omni and spot lights' projectors (IES profiles, light functions drawn by a SubViewport, any
+texture), which stock does not draw there. The projectors are copied into a texture array (the largest's side as a
+power of two, at most 512, with mip levels): again when one changes, and with `decal_atlas/dynamic_textures` a
+ViewportTexture's or AnimatedTexture's again for each view. A lit material reads them where its draw leaves a texture
+unit of the fragment stage. `ies_lights` goes from 83.1 to 18.9 levels from Forward+ (each of its lights alone within
+1.2), `light_function` from 28.9 to 1.4.
 
 ## Terrain (milestone 57)
 

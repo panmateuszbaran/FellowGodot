@@ -3520,6 +3520,9 @@
 		<member name="rendering/fellow/lights/compatibility_linear_sum" type="bool" setter="" getter="" default="false">
 			The Compatibility renderer adds a draw's first additive light (its first shadowed light: the sun with shadows, say) to its base pass in linear light and tone maps the sum once, as Forward+ and Mobile do. Stock tone maps and encodes each to sRGB and adds the two, which draws a sunlit scene with shadows brighter than the other renderers (sRGB(a) + sRGB(b) is more than sRGB(a + b)); further lights' passes are still blended that way. Changes the image. Read at start-up. Milestone 395, decision 0552.
 		</member>
+		<member name="rendering/fellow/lights/compatibility_projectors" type="bool" setter="" getter="" default="false">
+			The Compatibility renderer draws omni and spot lights' projectors ([member Light3D.light_projector]: an IES profile's [FellowIESTexture], a light function drawn by a SubViewport, any texture), which stock does not draw there (it has no decal atlas). The projectors are copied into the layers of a texture array (the largest's side as a power of two, at most 512) with mip levels, again when one changes, and with [code]decal_atlas/dynamic_textures[/code] a ViewportTexture's or AnimatedTexture's again for each view; an omni light reads its panorama by direction, a spot light its picture through its frustum, as the other renderers read their decal atlas. A lit material reads them where its draw leaves a texture unit of the fragment stage. Changes the image of a scene with projectors. Read every frame. Milestone 399, decision 0556.
+		</member>
 		<member name="rendering/fellow/lights/enabled" type="bool" setter="" getter="" default="true">
 			FellowEngine's light optimizations ([code]lights/*[/code]: the light cluster build, tile culling); off: stock's.
 		</member>
