@@ -1279,6 +1279,7 @@ uint32_t RasterizerSceneGLES3::_indices_to_primitives(RSE::PrimitiveType p_primi
 }
 // FellowEngine (milestone 365, decision 0522): the wind's plants — FellowCompatibilityWind's block (zeros without a wind
 // or pushers) at its binding and the gusts at their unit, read only by materials with the render mode fellow_wind.
+// Milestone 391 (decision 0548): and the weather on surfaces — the same block's part, the rain's heightfield.
 void RasterizerSceneGLES3::_fellow_wind_bind() {
 	GLES3::TextureStorage *texture_storage = GLES3::TextureStorage::get_singleton();
 	GLES3::Texture *gusts = nullptr;
@@ -1289,13 +1290,21 @@ void RasterizerSceneGLES3::_fellow_wind_bind() {
 			gusts = nullptr;
 		}
 	}
-	const uint64_t version = FellowCompatibilityWind::get_version() * 2 + (gusts ? 1 : 0);
+	// The weather on surfaces: on while something is wet, frosted or snowed on, and (decision 0161's stable bits) from
+	// the first rain node on, so that materials do not compile again as the rain starts and stops.
+	const FellowCompatibilityWind::Surfaces &surfaces = FellowCompatibilityWind::get_surfaces();
+	scene_state.fellow_wet = Fellow::fluid_enabled() && (FellowCompatibilityWind::is_wet() || (Fellow::frame_stable_scene_bits() && FellowCompatibilityWind::is_wetting_node_seen()));
+	GLuint occlusion = 0;
+	if (surfaces.enabled && surfaces.occlusion_collider.is_valid()) {
+		occlusion = GLES3::ParticlesStorage::get_singleton()->fellow_particles_collision_get_heightfield_texture(surfaces.occlusion_collider);
+	}
+	const uint64_t version = FellowCompatibilityWind::get_version() * 4 + (gusts ? 1 : 0) + (occlusion ? 2 : 0);
 	// Milestone 368: while plants lie down the block carries the renderer's clock: written every time, and once more as
 	// they have all stood up.
 	const bool trampled = _fellow_trampled();
 	if (scene_state.fellow_wind_buffer == 0 || version != scene_state.fellow_wind_version || trampled || trampled != scene_state.fellow_wind_trampled) {
 		FellowCompatibilityWind::Block block;
-		FellowCompatibilityWind::fill(block, gusts != nullptr);
+		FellowCompatibilityWind::fill(block, gusts != nullptr, occlusion != 0);
 		if (trampled) {
 			block.trample[0] = 1.0f;
 			block.trample[1] = float(Math::fmod(RSG::rasterizer->get_total_time(), 4096.0));
@@ -1332,6 +1341,27 @@ void RasterizerSceneGLES3::_fellow_wind_bind() {
 	} else {
 		GLES3::Texture *black = texture_storage->get_texture(texture_storage->texture_gl_get_default(GLES3::DEFAULT_GL_TEXTURE_BLACK));
 		glBindTexture(GL_TEXTURE_2D, black ? black->tex_id : 0);
+	}
+	// Milestone 391: the rain's heightfield (black: none, read only while the block says it is there), through a sampler
+	// object with nearest filtering — a depth texture filtered linearly is incomplete on OpenGL ES — bound to this unit
+	// alone, which nothing else uses.
+	if (scene_state.fellow_wet) {
+		const GLuint unit = GLES3::Config::get_singleton()->fellow_texunit(3); // (-1027)
+		if (scene_state.fellow_occlusion_sampler == 0) {
+			glGenSamplers(1, &scene_state.fellow_occlusion_sampler);
+			glSamplerParameteri(scene_state.fellow_occlusion_sampler, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+			glSamplerParameteri(scene_state.fellow_occlusion_sampler, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+			glSamplerParameteri(scene_state.fellow_occlusion_sampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+			glSamplerParameteri(scene_state.fellow_occlusion_sampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		}
+		glBindSampler(unit, scene_state.fellow_occlusion_sampler);
+		glActiveTexture(GL_TEXTURE0 + unit);
+		if (occlusion) {
+			glBindTexture(GL_TEXTURE_2D, occlusion);
+		} else {
+			GLES3::Texture *black = texture_storage->get_texture(texture_storage->texture_gl_get_default(GLES3::DEFAULT_GL_TEXTURE_BLACK));
+			glBindTexture(GL_TEXTURE_2D, black ? black->tex_id : 0);
+		}
 	}
 	glActiveTexture(GL_TEXTURE0);
 }
@@ -3812,6 +3842,22 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 				}
 			}
 
+			// FellowEngine weather on surfaces (milestone 391, decision 0548): the opaque colour passes' lit materials, where
+			// their textures and stock's samplers in this draw (radiance, shadows, lightmap, probes, area lights' tables,
+			// screen textures) leave a unit of the fragment stage for the heightfield's.
+			if constexpr (p_pass_mode == PASS_MODE_COLOR) {
+				if (scene_state.fellow_wet && shader->fellow_weather_textures >= 0) {
+					int units = shader->fellow_weather_textures + 2; // (the radiance and the shadows, counted always)
+					units += (spec_constants & SceneShaderGLES3::USE_LIGHTMAP) ? 2 : 0;
+					units += (spec_constants & SceneShaderGLES3::DISABLE_REFLECTION_PROBE) ? 0 : ((spec_constants & SceneShaderGLES3::SECOND_REFLECTION_PROBE) ? 2 : 1);
+					units += (spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA) ? 0 : 2;
+					units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
+					if (units + 1 <= GLES3::Config::get_singleton()->max_texture_image_units) {
+						spec_constants |= SceneShaderGLES3::FELLOW_WETNESS;
+					}
+				}
+			}
+
 			if (prev_shader != shader || prev_variant != instance_variant || spec_constants != prev_spec_constants) {
 				bool success = material_storage->shaders.scene_shader.version_bind_shader(shader->version, instance_variant, spec_constants);
 				if (!success) {
@@ -4960,6 +5006,10 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	}
 	if (scene_state.fellow_wind_buffer != 0) { // FellowEngine (milestone 365)
 		GLES3::Utilities::get_singleton()->buffer_free_data(scene_state.fellow_wind_buffer);
+	}
+	if (scene_state.fellow_occlusion_sampler != 0) { // FellowEngine (milestone 391)
+		glDeleteSamplers(1, &scene_state.fellow_occlusion_sampler);
+		scene_state.fellow_occlusion_sampler = 0;
 	}
 	if (fellow_trample) { // FellowEngine (milestone 368)
 		memdelete(fellow_trample);

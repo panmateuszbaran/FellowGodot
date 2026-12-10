@@ -3217,6 +3217,16 @@ void SceneShaderData::set_code(const String &p_code) {
 	ubo_offsets = gen_code.uniform_offsets;
 	texture_uniforms = gen_code.texture_uniforms;
 
+	// FellowEngine weather on surfaces (milestone 391, decision 0548): one sampler more in the fragment stage of lit
+	// materials, where their textures and stock's leave room for it (RasterizerSceneGLES3::_render_list_template).
+	{
+		int texture_count = 0;
+		for (const ShaderCompiler::GeneratedCode::Texture &t : texture_uniforms) {
+			texture_count += MAX(1, t.array_size);
+		}
+		fellow_weather_textures = unshaded ? -1 : texture_count;
+	}
+
 	// If any form of Alpha Antialiasing is enabled, set the blend mode to alpha to coverage.
 	if (alpha_antialiasing_mode != ALPHA_ANTIALIASING_OFF) {
 		blend_mode = BLEND_MODE_ALPHA_TO_COVERAGE;

@@ -40,6 +40,7 @@ RENDER_MATERIAL = false
 SECOND_REFLECTION_PROBE = false
 LIGHTMAP_BICUBIC_FILTER = false
 RENDER_MOTION_VECTORS = false
+FELLOW_WETNESS = false
 
 
 #[vertex]
@@ -589,24 +590,8 @@ invariant gl_Position;
 // FellowEngine wind (milestone 365, decision 0522): plants bend, sway and are pushed aside as on the RenderingDevice
 // renderers, by the same code (servers/rendering/fellow_compatibility_wind.h: the wind's and the pushers' part of their
 // block; milestone 368: trampled, its texture pressed by a full-screen pass, drivers/gles3/effects/fellow_trample.h).
-struct FellowWeatherData {
-	vec4 wind;
-	vec4 wind2;
-	vec4 wind_prev;
-	vec4 wind2_prev;
-	vec4 wind_time;
-};
-
-/* clang-format off */
-layout(std140) uniform FellowWeatherBlock { // ubo:15
-	FellowWeatherData data;
-	vec4 pushers_info;
-	vec4 pushers_bounds;
-	vec4 pushers_bounds_prev;
-	vec4 trample;
-	vec4 pushers[48];
-} fellow_weather;
-/* clang-format on */
+// (milestone 391: the fragment stage declares the same block)
+#include "fellow_weather_block_inc.glsl"
 
 // Their samplers on the units at the top of both stages' range (milestone 390, decision 0547: -1025 is the top one,
 // shader_gles3.h): stock's -12 and -13 were a 16-unit device's 4 and 3, which a material's fourth and fifth textures take.
@@ -1353,6 +1338,66 @@ layout(std140) uniform SceneDataBlock { // ubo:2
 	SceneData data;
 }
 scene_data_block;
+
+#if defined(FELLOW_WETNESS) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
+// FellowEngine weather on surfaces (milestone 391, decision 0548): the RenderingDevice renderers' code
+// (renderer_rd/shaders/fellow_weather_surface_inc.glsl) with this renderer's reads — wet surfaces, puddles, ice,
+// hoarfrost, slush and snow, sheltered by the rain's heightfield. Without the ripples and the snow's tracks (their
+// textures come from compute kernels) and the weathering. Its block is FellowCompatibilityWind's.
+#define FELLOW_WETNESS_APPLIED
+#include "fellow_weather_block_inc.glsl"
+
+// The rain's heightfield (a depth texture, which OpenGL ES does not filter: read through a nearest sampler object and
+// interpolated here), on the third unit from the top of both stages' range (decision 0547).
+uniform highp sampler2D fellow_rain_occlusion; // texunit:-1027
+
+float fellow_wx_occlusion(highp vec2 p_uv) {
+	ivec2 size = textureSize(fellow_rain_occlusion, 0);
+	highp vec2 p = p_uv * vec2(size) - 0.5;
+	highp vec2 fl = floor(p);
+	vec2 f = p - fl;
+	ivec2 i = ivec2(fl);
+	ivec2 hi = size - 1;
+	float a = texelFetch(fellow_rain_occlusion, clamp(i, ivec2(0), hi), 0).r;
+	float b = texelFetch(fellow_rain_occlusion, clamp(i + ivec2(1, 0), ivec2(0), hi), 0).r;
+	float c = texelFetch(fellow_rain_occlusion, clamp(i + ivec2(0, 1), ivec2(0), hi), 0).r;
+	float d = texelFetch(fellow_rain_occlusion, clamp(i + ivec2(1, 1), ivec2(0), hi), 0).r;
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// The puddles' noise worked out here: fellow_rain.glsl's value noise (16 x 16 cells over the unit square, tiling), which
+// the RenderingDevice renderers read from their ripple texture's alpha. That texture's mip levels (2 x 2 means of its
+// 256 x 256 texels) as the noise's contrast falling toward its mean, level by level as measured over the texture.
+float fellow_wx_lattice(ivec2 p_cell) {
+	vec3 p = fract(vec3(vec2(p_cell & 15), 91.7) * vec3(0.1031, 0.1030, 0.0973));
+	p += dot(p, p.yxz + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
+float fellow_wx_value_noise(highp vec2 p_uv, float p_lod) {
+	highp vec2 p = p_uv * 16.0;
+	highp vec2 fl = floor(p);
+	ivec2 i = ivec2(fl);
+	vec2 f = p - fl;
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	float n = mix(mix(fellow_wx_lattice(i), fellow_wx_lattice(i + ivec2(1, 0)), u.x), mix(fellow_wx_lattice(i + ivec2(0, 1)), fellow_wx_lattice(i + ivec2(1, 1)), u.x), u.y);
+	const float MEAN = 0.4955;
+	const float CONTRAST[9] = float[9](1.0, 0.9964, 0.9821, 0.9271, 0.6193, 0.4437, 0.2432, 0.1160, 0.0);
+	float l = clamp(p_lod, 0.0, 8.0);
+	int k = min(int(l), 7);
+	return MEAN + (n - MEAN) * mix(CONTRAST[k], CONTRAST[k + 1], l - float(k));
+}
+
+#define FELLOW_WX_NOISE(m_uv, m_lod) fellow_wx_value_noise(m_uv, m_lod)
+#define FELLOW_WX_RIPPLES(m_uv, m_lod) vec2(0.0)
+#define FELLOW_WX_OCCLUSION(m_uv) fellow_wx_occlusion(m_uv)
+#define FELLOW_WX_TRACKS(m_uv) 0.0
+#define FELLOW_WX_TRACKS_SIZE() vec2(1.0)
+#define FELLOW_WX_INV_VIEW(m_scene) (m_scene).inv_view_matrix
+#define FELLOW_WX_VIEW(m_scene) (m_scene).view_matrix
+#define FELLOW_WX_NO_WEATHERING
+#include "../../../servers/rendering/renderer_rd/shaders/fellow_weather_surface_inc.glsl"
+#endif
 
 #ifdef USE_MULTIVIEW
 struct MultiviewData {
@@ -2535,6 +2580,11 @@ void main() {
 	// Convert colors to linear
 	albedo = srgb_to_linear(albedo);
 	emission = srgb_to_linear(emission);
+#ifdef FELLOW_WETNESS_APPLIED
+	// FellowEngine weather on surfaces (milestone 391): after the material's code, on the linear albedo, as on the other
+	// renderers (in every colour pass: each light's pass draws the same wet surface).
+	fellow_wetness_apply(scene_data_block.data, albedo, roughness, metallic, normal, vertex, normalize(normal_interp));
+#endif
 #ifdef FELLOW_WIND_USED
 	// The wind's sheen (decision 0125; milestone 366): bent grass shows its lighter, glossier side (on the linear albedo,
 	// as on the other renderers).

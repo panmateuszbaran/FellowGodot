@@ -43,7 +43,7 @@ PackedStringArray FellowSnowTracker3D::get_configuration_warnings() const {
 	} else if (!rain->get_tracks()) {
 		warnings.push_back(RTR("The FellowRain3D's Tracks are off: no tracks are pressed into its snow."));
 	} else if (FellowWarnings::compatibility()) {
-		warnings.push_back(RTR("Snow and its tracks are drawn only with the Forward+ and Mobile renderers."));
+		warnings.push_back(RTR("Tracks in the snow are drawn only with the Forward+ and Mobile renderers (the Compatibility renderer draws the snow without them)."));
 	}
 	return warnings;
 }

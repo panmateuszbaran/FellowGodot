@@ -30,7 +30,9 @@
 
 #pragma once
 
+#include "core/math/transform_3d.h"
 #include "core/math/vector2.h"
+#include "core/object/object_id.h"
 #include "core/templates/local_vector.h"
 #include "core/templates/rid.h"
 
@@ -38,7 +40,9 @@
 // renderers keep the wind and the plants' pushers in RendererRD::FellowWeather; the Compatibility renderer has none, so
 // FellowWind3D and FellowFoliagePusher3D hand them here instead (on the render thread) and RasterizerSceneGLES3 binds
 // them for the materials with the render mode fellow_wind: the same block's wind and pushers' part. Milestone 368
-// (decision 0525): the trampling too, its stamps queued here for the renderer's full-screen pass.
+// (decision 0525): the trampling too, its stamps queued here for the renderer's full-screen pass. Milestone 391 (decision
+// 0548): the weather on surfaces — FellowRain3D's wetness, puddles, frost and snow and its shelter, the same block's
+// head as RendererRD::FellowWeather fills it.
 class FellowCompatibilityWind {
 public:
 	static constexpr int PUSHERS_MAX = 8; // (RendererRD::FellowWeather::FOLIAGE_PUSHERS_MAX)
@@ -55,14 +59,44 @@ public:
 		RID gust_texture; // the RenderingServer's texture (the gust field's tiling noise, r)
 	};
 
-	// What the Compatibility renderer's scene shader reads (scene.glsl's FellowWeatherBlock, std140): the head of
-	// FellowWeatherData up to the wind's clock, then the tail RendererRD::FellowWeather writes after it.
+	// Milestone 391: the weather on surfaces, as FellowRain3D gives RendererRD::FellowWeather its State (no ripples and
+	// no tracks: those textures come from compute kernels).
+	struct Surfaces {
+		bool enabled = false;
+		float wetness = 0.0f;
+		float puddles = 0.0f;
+		float snow = 0.0f;
+		float snow_sparkle = 0.0f;
+		float freeze = 0.0f;
+		float frost = 0.0f;
+		float drying_patches = 0.0f;
+		float slush = 0.0f;
+		Vector2 rain_drift;
+		float rain_slant = 0.0f;
+		float snow_depth = 0.08f;
+		RID occlusion_collider; // a particles collision heightfield (RS base RID), or none
+		Transform3D occlusion_transform;
+		Vector3 occlusion_extents;
+		float occlusion_bias = 0.25f;
+	};
+
+	// What the Compatibility renderer's scene shader reads (drivers/gles3/shaders/fellow_weather_block_inc.glsl,
+	// std140): FellowWeatherData's members the wind and (milestone 391) the weather on surfaces read, then the tail
+	// RendererRD::FellowWeather writes after it.
 	struct Block {
 		float wind[4];
 		float wind2[4];
 		float wind_prev[4];
 		float wind2_prev[4];
 		float wind_time[4];
+		float params[4]; // wetness, puddles, rain (0: no ripples), time
+		float occlusion[4]; // origin x, origin z, 1 / width x, 1 / width z
+		float occlusion2[4]; // origin y, half height, enabled, bias
+		float ripples[4];
+		float snow[4]; // cover, sparkle, depth (m), tracks (0)
+		float tracks[4];
+		float frost[4]; // ice, hoarfrost, drying patches, slush
+		float slant[4]; // the drops' drift per metre of fall (x, z), how slanted the shelter is
 		float pushers_info[4];
 		float pushers_bounds[4];
 		float pushers_bounds_prev[4];
@@ -83,6 +117,9 @@ private:
 	static float trample_recovery;
 	static float trample_cell;
 	static bool trample_wanted;
+	static Surfaces surfaces;
+	static ObjectID surfaces_owner;
+	static bool wetting_node_seen;
 
 public:
 	// Each frame while a FellowWind3D blows (disabled: no wind, at once).
@@ -93,7 +130,17 @@ public:
 	static RID get_gust_texture() { return wind.enabled ? wind.gust_texture : RID(); }
 	// Changes whenever the block would (the renderer updates its buffer then).
 	static uint64_t get_version() { return version; }
-	static void fill(Block &r_block, bool p_gusts);
+	// p_occlusion: the heightfield's texture is there to read (its part of the block left zero otherwise: no shelter).
+	static void fill(Block &r_block, bool p_gusts, bool p_occlusion = false);
+
+	// Milestone 391: the weather on surfaces from the rain node p_owner (on the render thread); cleared by the same node.
+	static void set_surfaces(const Surfaces &p_surfaces, ObjectID p_owner);
+	static void clear_surfaces(ObjectID p_owner);
+	static const Surfaces &get_surfaces() { return surfaces; }
+	// Something wet, frosted or snowed on now.
+	static bool is_wet() { return surfaces.enabled && (surfaces.wetness > 0.0f || surfaces.snow > 0.0f || surfaces.frost > 0.0f); }
+	// Decision 0161's stable bits: a rain node has existed, dry or not (materials keep the code from then on).
+	static bool is_wetting_node_seen() { return wetting_node_seen; }
 
 	// Milestone 368: a trampling pusher entered the tree (the renderer makes its textures and shader now, not at the first
 	// footprint), and the stamps it gave (8 floats each, as the compute kernel's), the recovery (s) and the cell (m).
