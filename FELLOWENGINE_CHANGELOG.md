@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 403 — decals on Compatibility (2026-12-11)
+
+- Decision 0560: `rendering/fellow/shading/compatibility_decals` (off, start-up). The Compatibility renderer draws
+  decals, which stock does not have there. They are kept and paired with the meshes they touch. Their textures go into
+  two arrays: albedo and emission decoded, normal and ORM as stored. Each view's 32 nearest decals go into
+  FellowEngine's block, and each mesh's 8 are applied as the Mobile renderer applies them. New suite scene `decals`
+  (albedo, normal, ORM, emission, fades, a sorting offset, a cull mask): Compatibility against Forward+ 3.680 → 0.728
+  levels mean; `lights` 8.397 → 7.392. New groups `compatibility_decals` and `compatibility_decals_units`;
+  `compatibility_all` with the option.
+
 ## Milestone 402 — every light in linear light on Compatibility (2026-12-11)
 
 - Decision 0559: `rendering/fellow/lights/compatibility_linear_sum_all` (off, with `lights/compatibility_linear_sum`).
