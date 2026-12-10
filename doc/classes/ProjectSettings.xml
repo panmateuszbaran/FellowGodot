@@ -3517,6 +3517,9 @@
 		<member name="rendering/fellow/lights/cluster_pack_parallel" type="bool" setter="" getter="" default="true">
 			The cluster pack pass with one workgroup per tile. Exact: the same image or results as stock Godot. Decision 0014.
 		</member>
+		<member name="rendering/fellow/lights/compatibility_area_textures" type="bool" setter="" getter="" default="false">
+			The Compatibility renderer draws AreaLight3D's textures ([member AreaLight3D.area_texture]: a picture, a SubViewport's screen lighting a room), which stock does not draw there (it has no area light atlas). The textures are copied into the layers of a texture array of the size the other renderers give them in their area light atlas, with up to 8 mip levels made as theirs (each a Gaussian blur of the level above at half its size), again when one changes, and with [code]area_light_atlas/dynamic_textures[/code] a ViewportTexture's or AnimatedTexture's again for each view; the light's diffuse and specular take the texture's colour as the other renderers work it out. A lit material reads them where its draw leaves a texture unit of the fragment stage. Changes the image of a scene with textured area lights. Read every frame. Milestone 400, decision 0557.
+		</member>
 		<member name="rendering/fellow/lights/compatibility_linear_sum" type="bool" setter="" getter="" default="false">
 			The Compatibility renderer adds a draw's first additive light (its first shadowed light: the sun with shadows, say) to its base pass in linear light and tone maps the sum once, as Forward+ and Mobile do. Stock tone maps and encodes each to sRGB and adds the two, which draws a sunlit scene with shadows brighter than the other renderers (sRGB(a) + sRGB(b) is more than sRGB(a + b)); further lights' passes are still blended that way. Changes the image. Read at start-up. Milestone 395, decision 0552.
 		</member>

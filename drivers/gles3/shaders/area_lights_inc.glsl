@@ -28,6 +28,64 @@ vec3 integrate_edge_hill(vec3 p0, vec3 p1) {
 	return theta_sintheta * cross(p0, p1);
 }
 
+#ifdef FELLOW_AREA_TEXTURES_APPLIED
+// FellowEngine (milestone 400, decision 0557): the area light's texture, as the RenderingDevice renderers'
+// fetch_ltc_lod() and fetch_ltc_filtered_texture_with_form_factor() read their area light atlas, from this renderer's
+// array of the textures (scene.glsl's fellow_area_textures: the light's layer + 1 and highest mip level in
+// fellow_area_texture).
+vec3 fellow_fetch_ltc_lod(vec2 uv, float lod, float max_mipmap) {
+	float low = min(max(floor(lod), 0.0), max_mipmap - 1.0);
+	float high = min(max(floor(lod + 1.0), 1.0), max_mipmap);
+	vec3 sample_pos = vec3(clamp(uv, 0.0, 1.0), fellow_area_texture.x - 1.0);
+	vec4 sample_col_low = textureLod(fellow_area_textures, sample_pos, low);
+	vec4 sample_col_high = textureLod(fellow_area_textures, sample_pos, high);
+
+	float blend = high - clamp(lod, high - 1.0, high);
+	vec4 sample_col = mix(sample_col_high, sample_col_low, blend);
+	return sample_col.rgb * sample_col.a; // premultiply alpha channel
+}
+
+vec3 fellow_fetch_ltc_filtered_texture_with_form_factor(vec3 L[4], float max_mipmap) {
+	vec3 L0 = normalize(L[0]);
+	vec3 L1 = normalize(L[1]);
+	vec3 L2 = normalize(L[2]);
+	vec3 L3 = normalize(L[3]);
+
+	vec3 F = vec3(0.0); // form factor
+	F += integrate_edge_hill(L0, L1);
+	F += integrate_edge_hill(L1, L2);
+	F += integrate_edge_hill(L2, L3);
+	F += integrate_edge_hill(L3, L0);
+
+	vec2 uv;
+	float lod = 0.0;
+
+	if (dot(F, F) < 1e-16) {
+		uv = vec2(0.5);
+		lod = max_mipmap;
+	} else {
+		vec3 lx = L[1] - L[0];
+		vec3 ly = L[3] - L[0];
+		vec3 ln = cross(lx, ly);
+
+		float dist_x_area = dot(L[0], ln);
+		float d = dist_x_area / dot(F, ln);
+		vec3 isec = d * F;
+		vec3 li = isec - L[0]; // light to intersection
+
+		float dot_lxy = dot(lx, ly);
+		float inv_dot_lxlx = 1.0 / dot(lx, lx);
+		vec3 ly_ = vec3(ly - lx * dot_lxy * inv_dot_lxlx);
+		uv.y = dot(li, ly_) / dot(ly_, ly_);
+		uv.x = dot(li, lx) * inv_dot_lxlx - dot_lxy * inv_dot_lxlx * uv.y;
+
+		lod = abs(dist_x_area) / pow(dot(ln, ln), 0.75);
+		lod = log(2048.0 * lod) / log(3.0);
+	}
+	return fellow_fetch_ltc_lod(vec2(1.0) - uv, lod, max_mipmap);
+}
+#endif
+
 float integrate_edge(vec3 p_proj0, vec3 p_proj1, vec3 p0, vec3 p1) {
 	float epsilon = 0.00001;
 	bool opposite_sides = dot(p_proj0, p_proj1) < -1.0 + epsilon;
@@ -166,6 +224,9 @@ float ltc_integrate_clipped_quad(vec3 L[5], vec3 L_proj[5], int vertices_above_h
 }
 
 void ltc_evaluate(vec3 normal, vec3 eye_vec, mat3 M_inv, vec3 points[4], out float integral) {
+#ifdef FELLOW_AREA_TEXTURES_APPLIED
+	fellow_area_tex_color = vec3(1.0); // FellowEngine (milestone 400): white without a texture
+#endif
 	// construct the orthonormal basis around the normal vector
 	vec3 x, z;
 	z = -normalize(eye_vec - normal * dot(eye_vec, normal)); // expanding the angle between view and normal vector to 90 degrees, this gives a normal vector
@@ -200,6 +261,12 @@ void ltc_evaluate(vec3 normal, vec3 eye_vec, mat3 M_inv, vec3 points[4], out flo
 	L_proj[2] = normalize(L[2]);
 	L_proj[3] = normalize(L[3]);
 	L_proj[4] = normalize(L[4]);
+
+#ifdef FELLOW_AREA_TEXTURES_APPLIED
+	if (fellow_area_texture.x > 0.5) {
+		fellow_area_tex_color = fellow_fetch_ltc_filtered_texture_with_form_factor(L_unclipped, fellow_area_texture.y);
+	}
+#endif
 
 	// Prevent abnormal values when the light goes through (or close to) the fragment
 	vec3 pnorm = normalize(cross(L_proj[0] - L_proj[1], L_proj[2] - L_proj[1]));

@@ -70,6 +70,8 @@ game's project is before it runs on a template. On the cloud's two CPUs a run ta
 | `compatibility_linear` | the Compatibility renderer with `rendering/fellow/lights/compatibility_linear_sum` (its first shadowed light summed with the base pass in linear light) and (milestone 398) `rendering/fellow/shading/compatibility_default_material` | `meadow`, `materials`, `rain`, `snow_patches`, `snow_tracks`, `spot_shadows` (milestone 395, decision 0552), `terrain`, `impostors` (milestone 396), `interiors` (milestone 397), `shadows`, `geometry`, `lightning` (milestone 398) |
 | `compatibility_projectors` | the Compatibility renderer with `compatibility_linear`'s settings and `rendering/fellow/lights/compatibility_projectors` (omni and spot lights' projectors from a texture array) | `ies_lights`, `light_function` (milestone 399, decision 0556) |
 | `compatibility_projectors_units` | `compatibility_projectors` at 16 texture units (`rendering/fellow/debug/gl_texture_units`), the same pictures | `ies_lights`, `light_function` (milestone 399) |
+| `compatibility_area_textures` | the Compatibility renderer with `compatibility_linear`'s settings and `rendering/fellow/lights/compatibility_area_textures` (AreaLight3D's textures from a texture array with blurred mip levels) | `screen_light` (milestone 400, decision 0557) |
+| `compatibility_area_textures_units` | `compatibility_area_textures` at 16 texture units (`rendering/fellow/debug/gl_texture_units`), the same picture | `screen_light` (milestone 400) |
 
 Pictures are 512 × 288, not a quarter of 1080p: at widths like 480, 960 and 1920 stock leaves the last column of
 SSAO's and SSIL's output unwritten (decision 0067; FellowEngine writes it), so stock's frame is not defined there and

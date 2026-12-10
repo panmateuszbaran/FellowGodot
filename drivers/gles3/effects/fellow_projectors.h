@@ -46,15 +46,25 @@ namespace GLES3 {
 // copied when the set of projectors or one of them changes; ViewportTextures and AnimatedTextures again every frame with
 // rendering/fellow/decal_atlas/dynamic_textures (decision 0471). Made with the first projector a frame draws with
 // rendering/fellow/lights/compatibility_projectors.
+//
+// Milestone 400 (decision 0557), with p_area: AreaLight3D's textures (no area light atlas either). A layer of the size
+// the RenderingDevice renderers give the texture's place in their area light atlas (each side a power of two below 128,
+// a multiple of 128 above; the largest texture's), with up to 8 mip levels made as theirs are: level 0 the texture
+// decoded to linear, each further level a 7 x 7 Gaussian (their blur's weights) of the level above at half its size,
+// from the texture as stored (their mip levels hold its stored values, level 0 its decoded ones). Copied again with
+// rendering/fellow/area_light_atlas/dynamic_textures (decision 0472).
 class FellowProjectors {
 	FellowProjectorsShaderGLES3 shader;
 	RID shader_version;
 	GLuint texture = 0;
+	GLuint raw = 0; // (area textures: level 0 as stored, the first blur's source)
 	GLuint framebuffer = 0;
 	GLuint sampler = 0;
 	GLuint screen_triangle = 0;
 	GLuint screen_triangle_array = 0;
-	int size = 0;
+	bool area = false;
+	int width = 0;
+	int height = 0;
 	int layers = 0;
 	int levels = 0;
 	uint64_t version = 0;
@@ -64,22 +74,30 @@ class FellowProjectors {
 	bool failed = false;
 
 	bool _prepare();
-	void _allocate(int p_size, int p_layers);
+	void _allocate(int p_width, int p_height, int p_layers);
 	void _set_filter();
+	void _copy(GLuint p_target, int p_layer, RID p_source, bool p_decode);
+	void _blur(int p_layer);
 
 public:
 	static constexpr int MAX_SIZE = 512;
+	static constexpr int AREA_MAX_SIZE = 1024;
+	static constexpr int AREA_MIPMAPS = 8; // (the area light atlas's)
 
-	// Brings the array up to the projectors TextureStorage counts, copying what changed (p_dynamic_copies: the proxies
+	// Brings the array up to the textures TextureStorage counts, copying what changed (p_dynamic_copies: the proxies
 	// too, a view's render). Leaves the GL state the scene renderer resets.
 	void update(bool p_dynamic_copies);
-	// A projector's layer (-1: none).
+	// A texture's layer (-1: none).
 	int get_layer(RID p_texture) const {
 		const int *l = layer_of.getptr(p_texture);
 		return l ? *l : -1;
 	}
+	// An area texture's highest mip level to read, as the other renderers work it out from its place's size.
+	float get_max_mipmap() const;
 	GLuint get_texture() const { return ready ? texture : 0; }
 
+	explicit FellowProjectors(bool p_area = false) :
+			area(p_area) {}
 	~FellowProjectors();
 };
 

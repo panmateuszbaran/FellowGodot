@@ -432,6 +432,32 @@
     "ies_lights",
     "light_function"
    ]
+  },
+  "compatibility_area_textures": {
+   "comment": "Milestone 400 (decision 0557): the Compatibility renderer with rendering/fellow/lights/compatibility_area_textures — AreaLight3D's textures, which stock does not draw there, from a texture array with blurred mip levels: `screen_light` (a SubViewport's moving picture lighting a dark room, copied again each view). With compatibility_linear's two settings.",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_area_textures": true
+   },
+   "scenes": [
+    "screen_light"
+   ]
+  },
+  "compatibility_area_textures_units": {
+   "comment": "Milestone 400 (decision 0557): compatibility_area_textures at a web browser's or a phone's texture units (rendering/fellow/debug/gl_texture_units 16): the area textures' array on a unit above a stage's own, the same picture.",
+   "same_as": "compatibility_area_textures",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/debug/gl_texture_units": 16
+   },
+   "scenes": [
+    "screen_light"
+   ]
   }
  },
  "renderer_known_errors_comment": "regression.py renderers (milestone 369): a renderer's own limits a scene meets — errors containing the text, reported and not failed.",

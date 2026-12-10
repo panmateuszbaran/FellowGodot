@@ -40,6 +40,7 @@
 #include "drivers/gles3/rasterizer_util_gles3.h"
 #include "drivers/gles3/storage/render_scene_buffers_gles3.h"
 #include "drivers/gles3/storage/utilities.h"
+#include "servers/rendering/fellow_settings.h"
 
 using namespace GLES3;
 
@@ -127,6 +128,7 @@ void LightStorage::area_light_initialize(RID p_rid) {
 
 void LightStorage::light_free(RID p_rid) {
 	light_set_projector(p_rid, RID()); //clear projector
+	light_area_set_texture(p_rid, RID()); // FellowEngine (milestone 400): clear the area texture
 
 	// delete the texture
 	Light *light = light_owner.get_or_null(p_rid);
@@ -362,11 +364,28 @@ bool LightStorage::light_area_get_normalize_energy(RID p_light) const {
 	return light->area_normalize_energy;
 }
 
+// FellowEngine (milestone 400, decision 0557): an area light's texture kept and counted (stock: not implemented), drawn
+// with rendering/fellow/lights/compatibility_area_textures; only then given back, as stock gives none.
 void LightStorage::light_area_set_texture(RID p_light, RID p_texture) {
-	// not implemented
+	TextureStorage *texture_storage = TextureStorage::get_singleton();
+	Light *light = light_owner.get_or_null(p_light);
+	ERR_FAIL_NULL(light);
+	if (light->area_texture == p_texture) {
+		return;
+	}
+	ERR_FAIL_COND(p_texture.is_valid() && !texture_storage->owns_texture(p_texture));
+	if (light->area_texture.is_valid() && texture_storage->owns_texture(light->area_texture)) {
+		texture_storage->texture_remove_from_area_light_atlas(light->area_texture);
+	}
+	light->area_texture = p_texture;
+	if (light->area_texture.is_valid()) {
+		texture_storage->texture_add_to_area_light_atlas(light->area_texture);
+	}
 }
 RID LightStorage::light_area_get_texture(RID p_light) const {
-	return RID(); // not implemented
+	const Light *light = light_owner.get_or_null(p_light);
+	ERR_FAIL_NULL_V(light, RID());
+	return Fellow::compatibility_area_textures() ? light->area_texture : RID();
 }
 
 RSE::LightBakeMode LightStorage::light_get_bake_mode(RID p_light) {

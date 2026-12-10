@@ -1697,6 +1697,11 @@ power of two, at most 512, with mip levels): again when one changes, and with `d
 ViewportTexture's or AnimatedTexture's again for each view. A lit material reads them where its draw leaves a texture
 unit of the fragment stage. `ies_lights` goes from 83.1 to 18.9 levels from Forward+ (each of its lights alone within
 1.2), `light_function` from 28.9 to 1.4.
+`rendering/fellow/lights/compatibility_area_textures` (milestone 400, decision 0557, off, read every frame) has the
+Compatibility renderer draw AreaLight3D's textures (a picture, a SubViewport's screen lighting a room), which stock does
+not draw there. They go into a texture array with up to 8 mip levels made as the other renderers' area light atlas's,
+again when one changes and with `area_light_atlas/dynamic_textures` a ViewportTexture's again for each view; the light
+takes the texture's colour as theirs does. `screen_light` goes from 57.9 to 2.3 levels from Forward+.
 
 ## Terrain (milestone 57)
 
