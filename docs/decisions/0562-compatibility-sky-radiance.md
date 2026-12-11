@@ -65,7 +65,10 @@ Compatibility on llvmpipe against Forward+'s goldens on lavapipe, levels mean, w
 * **The suite's groups.** `compatibility_sky_radiance` holds `materials`, `shadows`, `water`, `ripples` and `vehicle`,
   with decisions 0552's and 0555's options. `compatibility_all` has the option too: its `materials`, `shadows` and
   `water` were re-blessed (6.7, 6.4 and 5.1 levels from their goldens before).
-* **The whole suite:** SUITE_LINE
+* **The whole suite:** 167 scenes (`compatibility_sky_radiance`'s 5 new, `compatibility_all`'s `materials`, `shadows`
+  and `water` re-blessed), 165 identical; `gi_cover` 1 level off in 0.08 % and 0.10 % of its pixels in `base` and
+  `sdfgi_gather` (SDFGI's known variation, in the release template's pictures too); every other release picture
+  identical to the editor build's; no errors; 71 minutes in two parts on the container's two cores.
 * **Cost.** Not measured: there is no GPU here.
   * The two cubemaps take twice the memory: about 4 MiB more at the default 256 × 256 with its mip levels.
   * The filter's and the scene's reads lose a conversion each.
