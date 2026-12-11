@@ -339,7 +339,7 @@
    ]
   },
   "compatibility": {
-   "comment": "Decision 0522: the Compatibility renderer (OpenGL, llvmpipe under xvfb) — the wind's plants bending, swaying, pushed aside and (decision 0525) trampled by the same code; milestone 371 (decision 0528): lights and materials too. Milestone 386 (decision 0543): MultiMesh instance ranges applied by the vertex shader — the terrain's foliage handing over to its impostors, the geometry scene's FellowHLOD3D with instanced proxies. Milestone 390 (decision 0547): FellowEngine's samplers at the top of the units both stages share — `wind_textured`, plants in the wind with five textures. Milestone 391 (decision 0548): the weather on surfaces — `rain` (wet ground, puddles, dry under the roof) and `snow_patches` (thin snow in patches and hoarfrost on dark stone). Milestone 392 (decision 0549): FellowTerrain3D's material reading only the layer textures it has — `terrain`, `terrain_holes`. Milestone 393 (decision 0550): the rain's ripples, the kernel as a pass — `ripples` (a puddle close up). Milestone 394 (decision 0551): the snow's tracks, the kernel as a pass — `snow_tracks`. Milestone 396 (decision 0553): the terrain's albedo in sRGB where this renderer takes it so — `terrain_albedo` (a terrain beside a plane of the same colour). Milestone 397 (decision 0554): FellowInteriorMaterial3D's rooms in the colour space this renderer takes — `interiors`.",
+   "comment": "Decision 0522: the Compatibility renderer (OpenGL, llvmpipe under xvfb) — the wind's plants bending, swaying, pushed aside and (decision 0525) trampled by the same code; milestone 371 (decision 0528): lights and materials too. Milestone 386 (decision 0543): MultiMesh instance ranges applied by the vertex shader — the terrain's foliage handing over to its impostors, the geometry scene's FellowHLOD3D with instanced proxies. Milestone 390 (decision 0547): FellowEngine's samplers at the top of the units both stages share — `wind_textured`, plants in the wind with five textures. Milestone 391 (decision 0548): the weather on surfaces — `rain` (wet ground, puddles, dry under the roof) and `snow_patches` (thin snow in patches and hoarfrost on dark stone). Milestone 392 (decision 0549): FellowTerrain3D's material reading only the layer textures it has — `terrain`, `terrain_holes`. Milestone 393 (decision 0550): the rain's ripples, the kernel as a pass — `ripples` (a puddle close up). Milestone 394 (decision 0551): the snow's tracks, the kernel as a pass — `snow_tracks`. Milestone 396 (decision 0553): the terrain's albedo in sRGB where this renderer takes it so — `terrain_albedo` (a terrain beside a plane of the same colour). Milestone 397 (decision 0554): FellowInteriorMaterial3D's rooms in the colour space this renderer takes — `interiors`. Milestone 404 (decision 0561): FellowWater3D's FFT waves, the compute kernels as fragment passes, and its shading in linear light — `water` (the open sea in a 9 m/s wind).",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility"
    },
@@ -357,7 +357,8 @@
     "terrain",
     "terrain_holes",
     "terrain_albedo",
-    "interiors"
+    "interiors",
+    "water"
    ]
   },
   "compatibility_units": {
@@ -487,7 +488,7 @@
    ]
   },
   "compatibility_all": {
-   "comment": "Milestone 402 (decision 0559): the Compatibility renderer with every FellowEngine option that brings it to Forward+'s picture — compatibility_linear's two, decisions 0556-0558's projectors, area textures and light function, and rendering/fellow/lights/compatibility_linear_sum_all (every light of the opaque pass summed in linear light: a half-float accumulation resolved where a draw's further shadowed lights added theirs). Scenes with several shadowed lights on a surface: `lights`, `soft_lights`, `spot_shadows`, `ies_lights`; and `materials`, `shadows`. Milestone 403 (decision 0560): with rendering/fellow/shading/compatibility_decals too (decals drawn: `lights`' ground decal).",
+   "comment": "Milestone 402 (decision 0559): the Compatibility renderer with every FellowEngine option that brings it to Forward+'s picture — compatibility_linear's two, decisions 0556-0558's projectors, area textures and light function, and rendering/fellow/lights/compatibility_linear_sum_all (every light of the opaque pass summed in linear light: a half-float accumulation resolved where a draw's further shadowed lights added theirs). Scenes with several shadowed lights on a surface: `lights`, `soft_lights`, `spot_shadows`, `ies_lights`; and `materials`, `shadows`. Milestone 403 (decision 0560): with rendering/fellow/shading/compatibility_decals too (decals drawn: `lights`' ground decal). Milestone 404 (decision 0561): `water`, FellowWater3D's waves.",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility",
     "rendering/fellow/lights/compatibility_linear_sum": true,
@@ -504,7 +505,8 @@
     "spot_shadows",
     "ies_lights",
     "materials",
-    "shadows"
+    "shadows",
+    "water"
    ]
   },
   "compatibility_decals": {

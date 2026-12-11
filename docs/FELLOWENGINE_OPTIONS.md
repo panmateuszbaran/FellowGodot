@@ -252,6 +252,16 @@ waves' compute 0.10 ms, the caustics 0.03 ms. The surface is a polar grid around
 `grid_near`, `grid_far`). The node's rotation and scale are not used. `rendering/fellow/fluid/enabled` off stops the waves. Decision record 0123; bench Water Lab
 (`--scene=water`, `--water=full|basic|none`).
 
+On the Compatibility renderer (milestone 404, decision 0561) the waves are the same: the compute kernels run as fragment
+passes into the material's texture arrays (the spectrum evolved, the inverse FFT's 2 log2(N) Stockham stages, the
+displacement, slopes and foam, the caustics, the mip levels by `glGenerateMipmap`) when the node's parameters change,
+and the shading works in linear light as on the other renderers (that renderer takes `ALBEDO` and `EMISSION` as sRGB,
+and its screen texture holds the picture as shown). It needs float colour targets (on OpenGL ES,
+`EXT_color_buffer_float`); without them the surface stays flat. The reflections take the linear march there (no depth
+mip levels). With the Compatibility options on and linear tone mapping, the suite's `water` is 1.6 levels from
+Forward+'s (the normals 0.08° apart on average); with its filmic tone mapping 11.8, as a plain glossy plane under the
+same sky (14.4; 3.4 with linear tone mapping).
+
 ### Floating on the waves (milestone 175)
 
 `FellowWater3D.get_surface_height(position)` and `get_surface_velocity(position)` (decision 0317): the surface drawn
@@ -1712,13 +1722,14 @@ frame whose opaque draws have such passes renders the opaque pass into a half-fl
 sum once. It needs float colour targets, and does not apply with MSAA, multiview or a transparent background.
 `soft_lights` goes from 38.5 to 1.6 levels from Forward+, `ies_lights` from 18.9 to 0.3.
 
-With all six Compatibility options on, 35 of the suite's 49 base scenes are within 8 levels of Forward+'s pictures and
 `rendering/fellow/shading/compatibility_decals` (milestone 403, decision 0560, off, start-up) gives the Compatibility
 renderer decals, which stock does not draw there. They are drawn as the Mobile renderer draws them: at most 8 on a mesh
 and 32 in a view, their textures in two texture arrays, on lit materials. The suite's `decals` scene goes from 3.7 to
 0.7 levels from Forward+.
 
-7 within 2. The rest is what Compatibility does not draw: GI, volumetric fog, the FFT water's waves.
+With the six options before it on (milestone 402's survey), 35 of the suite's 49 base scenes are within 8 levels of
+Forward+'s pictures and 7 within 2. The rest is what Compatibility does not draw: GI and volumetric fog. FellowWater3D's
+FFT waves are drawn there since milestone 404 (Water bodies): `water` goes from 16.7 to 11.8 levels with the options.
 
 ## Terrain (milestone 57)
 
