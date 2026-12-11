@@ -36,8 +36,10 @@ instances to pair with meshes). With it on:
   * **Their index.** Each instance gets an index for the render.
 * **A mesh's decals.** Each mesh's decals for the render (at most 8, in the view's order) go to the draw as uniforms.
 * **The scene shader.** A lit material's colour passes get the specialization `FELLOW_DECALS` where the draw leaves two
-  fragment-stage units (counted as for decisions 0548 and 0556-0558). The arrays are on the ninth and tenth units from the
-  top. The shader applies the decals as the Mobile renderer's `scene_forward_mobile.glsl` does: after the material's code
+  fragment-stage units (counted as for decisions 0548 and 0556-0558). The arrays are on the ninth and tenth units from
+  the
+  top. The shader applies the decals as the Mobile renderer's `scene_forward_mobile.glsl` does: after the material's
+  code
   on its linear albedo, before the weather. It applies:
   * the cull mask against the draw's layers;
   * the box test and the upper and lower fades;
@@ -50,7 +52,8 @@ Off, decals stay stock's: no RID, silent setters. The scene shader is stock's.
 
 ## Measurements
 
-The new `decals` scene: a round decal with albedo and a normal map of rings over a box's side, a square on a wall with an
+The new `decals` scene: a round decal with albedo and a normal map of rings over a box's side, a square on a wall with
+an
 ORM band, an emission-only mark, two overlapping decals ordered by a sorting offset (the second modulated and faded by
 the angle), and a decal whose cull mask leaves a box out. Compatibility on llvmpipe, with decisions 0552's and 0555's
 options on, against Forward+'s golden on lavapipe:
@@ -67,7 +70,10 @@ options on, against Forward+'s golden on lavapipe:
   * `compatibility_decals` holds `decals`, `lights` and `light_function`.
   * `compatibility_decals_units` holds them at 16 texture units: the same pictures.
   * `compatibility_all` now has the option too, and its `lights` golden is re-blessed.
-* **The whole suite:** SUITE_LINE
+* **The whole suite:** 160 scenes (`decals` in `base`, `compatibility_decals` and `compatibility_decals_units` new), 159
+  identical, `gi_cover` 1 level off in 0.18 % of its pixels (its known variation), the units group's pictures identical
+  to `compatibility_decals`', no errors; every other Compatibility group unchanged (the option off: no decal); 30
+  minutes.
 * **Cost.** Not measured: there is no GPU here.
   * The scene pairs decals with meshes.
   * Each render writes 160 bytes of FellowEngine's block per decal.

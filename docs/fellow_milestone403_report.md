@@ -21,7 +21,10 @@ them:
   Forward+ **3.7 → 0.7** levels mean.
 * **`lights`**: 8.4 → 7.4 with its ground decal; with every Compatibility option on, 5.3 → 4.6.
 * **At 16 texture units** the same pictures.
-* **The whole suite:** SUITE_LINE
+* **The whole suite:** 160 scenes (`decals` in `base`, `compatibility_decals` and `compatibility_decals_units` new), 159
+  identical, `gi_cover` 1 level off in 0.18 % of its pixels (its known variation), the units group's pictures identical
+  to `compatibility_decals`', no errors; every other Compatibility group unchanged (the option off: no decal); 30
+  minutes.
 
 ## Next
 
