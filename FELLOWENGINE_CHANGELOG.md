@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 404 — the water's waves on Compatibility (2026-12-11)
+
+- Decision 0561: FellowWater3D draws its FFT waves on the Compatibility renderer, where its surface was flat. The node's
+  compute kernels run there as fragment passes, when its parameters change: the spectrum evolved, the inverse FFT's
+  2 log2(N) Stockham stages, the displacement, slopes and foam, the caustics, the mip levels. They write into ordinary
+  texture arrays that the material samples. The water's shading works in linear light there: the screen's colours are
+  linearized, and `ALBEDO` and `EMISSION` are encoded as that renderer takes them. Before, the sea was grey and every
+  reflected sky a dark speckle. `water` against Forward+ with every Compatibility option on: 16.722 (flat) → 11.770
+  levels mean, 1.643 with linear tone mapping on both. Needs float colour targets. `water` added to the
+  `compatibility` and `compatibility_all` suite groups.
+
 ## Milestone 403 — decals on Compatibility (2026-12-11)
 
 - Decision 0560: `rendering/fellow/shading/compatibility_decals` (off, start-up). The Compatibility renderer draws

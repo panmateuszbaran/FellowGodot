@@ -151,6 +151,28 @@ vec3 view_position(vec2 uv, float depth, mat4 inv_projection) {
 	return p.xyz / p.w;
 }
 
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+// The Compatibility renderer takes ALBEDO and EMISSION as sRGB (its scene shader linearizes them with a cubic) and its
+// screen texture holds the picture as shown, encoded by its power curve: the water works in linear light as on
+// Forward+ — the screen's colours decoded by that curve's inverse, its outputs encoded by the cubic's inverse (two
+// Newton steps from the power curve: the renderer gets the linear values back). Milestone 404 (decision 0561): without
+// them the water was dark and grey there, and its reflections black where a ray met the sky (an sRGB colour times
+// Fresnel, linearized).
+vec3 compat_screen_linear(vec3 c) {
+	return pow((max(c, vec3(0.0)) + 0.055) / 1.055, vec3(2.4));
+}
+
+vec3 compat_output(vec3 x) {
+	x = max(x, vec3(0.0));
+	vec3 c = max(vec3(1.055) * pow(x, vec3(0.416666667)) - vec3(0.055), vec3(0.0));
+	for (int i = 0; i < 2; i++) {
+		vec3 f = c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878) - x;
+		c -= f / (c * (c * 0.915918033 + 1.364342222) + 0.012522878);
+	}
+	return max(c, vec3(0.0));
+}
+#endif
+
 void fragment() {
 	vec2 xz = v_base_sim.xz;
 	float amp = wave_scale;
@@ -234,6 +256,9 @@ void fragment() {
 	vec3 tv = exp(-absorption * path);
 	vec3 td = exp(-absorption * down);
 	vec3 bottom = textureLod(screen_tex, ruv, 0.0).rgb;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	bottom = compat_screen_linear(bottom);
+#endif
 
 	// Caustics: the bottom point traced back to the surface along the refracted sun, the cascades' focusing there.
 	if (caustics_strength > 0.0 && sun_direction.y < -0.05 && down > 0.01) {
@@ -438,6 +463,10 @@ void fragment() {
 		}
 	}
 
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	ssr_color = compat_screen_linear(ssr_color);
+#endif
+
 	// Foam: breaking waves, shores, the simulation's.
 	float shore = 1.0 - smoothstep(0.0, shore_foam_depth, down0);
 	shore *= shore;
@@ -490,6 +519,10 @@ void fragment() {
 		ALPHA = 1.0;
 		v_glint = 0.0;
 	}
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	ALBEDO = compat_output(ALBEDO);
+	EMISSION = compat_output(EMISSION);
+#endif
 }
 
 void light() {

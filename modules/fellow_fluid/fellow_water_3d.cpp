@@ -52,6 +52,7 @@
 #include "scene/main/viewport.h"
 #include "scene/main/window.h"
 #include "servers/audio/audio_server.h"
+#include "servers/rendering/fellow_compatibility_water.h"
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/rendering_server.h"
 
@@ -1316,14 +1317,18 @@ void FellowWater3D::_update_material() {
 		_make_foam_noise();
 	}
 	int cascades = _cascade_count();
-	material->set_shader_parameter("wave_disp", displacement_texture);
-	material->set_shader_parameter("wave_slope", slope_texture);
-	material->set_shader_parameter("wave_caustics", caustics_texture);
+	// (Milestone 404: the Compatibility renderer's arrays there, once they are made.)
+	const bool compat = RS::get_singleton()->get_rendering_device() == nullptr;
+	const bool compat_waves = compat && compat_textures[0].is_valid();
+	material->set_shader_parameter("wave_disp", compat_waves ? Ref<Texture>(compat_textures[0]) : Ref<Texture>(displacement_texture));
+	material->set_shader_parameter("wave_slope", compat_waves ? Ref<Texture>(compat_textures[1]) : Ref<Texture>(slope_texture));
+	material->set_shader_parameter("wave_caustics", compat_waves ? Ref<Texture>(compat_textures[2]) : Ref<Texture>(caustics_texture));
 	material->set_shader_parameter("cascade_lengths", Vector4(cascade_lengths.x, cascade_lengths.y, cascade_lengths.z, MAX(cascade_lengths.w, 1.0f)));
 	// Without a RenderingDevice (the Compatibility renderer) there are no wave textures: no cascade is sampled, and
 	// the surface is flat (an unbound array samples white: every vertex 1 m up and across a cascade, the water out
 	// of sight; found by the web check, milestone 50).
-	material->set_shader_parameter("cascade_count", RS::get_singleton()->get_rendering_device() ? cascades : 0);
+	// Milestone 404 (decision 0561): on the Compatibility renderer, once its arrays are made, the waves drawn there.
+	material->set_shader_parameter("cascade_count", (!compat || compat_waves) ? cascades : 0);
 	material->set_shader_parameter("wave_texels", float(wave_resolution));
 	material->set_shader_parameter("wave_scale", wave_scale);
 	material->set_shader_parameter("foam_noise", foam_noise);
@@ -1524,6 +1529,9 @@ void FellowWater3D::_notification(int p_what) {
 			}
 			int cascades = _cascade_count();
 			bool spectrum_sent = false;
+			if (RS::get_singleton()->get_rendering_device() == nullptr && _compat_textures(wave_resolution, cascades)) {
+				spectrum_dirty = true; // (milestone 404: new arrays, the spectrum with them)
+			}
 			if (spectrum_dirty) {
 				Vector<uint8_t> spectrum = _build_spectrum(wave_resolution, cascades);
 				RS::get_singleton()->call_on_render_thread(callable_mp(this, &FellowWater3D::_rt_upload_spectrum).bind(spectrum));
@@ -1567,6 +1575,12 @@ void FellowWater3D::_notification(int p_what) {
 		case NOTIFICATION_EXIT_TREE: {
 			instances.erase(this);
 			_cpu_waves_wait();
+			if (compat_size > 0) {
+				// Milestone 404: the Compatibility renderer's waves for this node no more (made again on entering).
+				RS::get_singleton()->call_on_render_thread(callable_mp(this, &FellowWater3D::_rt_compat_remove));
+				compat_size = 0;
+				compat_cascades = 0;
+			}
 			if (gpu_ready) {
 				RS::get_singleton()->call_on_render_thread(callable_mp(this, &FellowWater3D::_rt_free));
 			}
@@ -1710,7 +1724,40 @@ void FellowWater3D::_rt_free() {
 	allocated_levels = 0;
 }
 
+// FellowEngine (milestone 404, decision 0561): the Compatibility renderer's arrays for the material, made (again) when
+// the size or the cascades change: RGBA16F layers with their mip levels, a cascade each; true when made.
+bool FellowWater3D::_compat_textures(int p_size, int p_cascades) {
+	if (compat_size == p_size && compat_cascades == p_cascades && compat_textures[0].is_valid()) {
+		return false;
+	}
+	Vector<Ref<Image>> layers;
+	for (int c = 0; c < p_cascades; c++) {
+		layers.push_back(Image::create_empty(p_size, p_size, true, Image::FORMAT_RGBAH));
+	}
+	for (int t = 0; t < 3; t++) {
+		compat_textures[t].instantiate();
+		compat_textures[t]->create_from_images(layers);
+	}
+	compat_size = p_size;
+	compat_cascades = p_cascades;
+	RS::get_singleton()->call_on_render_thread(callable_mp(this, &FellowWater3D::_rt_compat_textures).bind(compat_textures[0]->get_rid(), compat_textures[1]->get_rid(), compat_textures[2]->get_rid(), p_size, p_cascades));
+	_update_material();
+	return true;
+}
+
+void FellowWater3D::_rt_compat_textures(RID p_displacement, RID p_slopes, RID p_caustics, int p_size, int p_cascades) {
+	FellowCompatibilityWater::set_textures(get_instance_id(), p_displacement, p_slopes, p_caustics, p_size, p_cascades);
+}
+
+void FellowWater3D::_rt_compat_remove() {
+	FellowCompatibilityWater::remove(get_instance_id());
+}
+
 void FellowWater3D::_rt_upload_spectrum(Vector<uint8_t> p_data) {
+	if (RS::get_singleton()->get_rendering_device() == nullptr) {
+		FellowCompatibilityWater::set_spectrum(get_instance_id(), p_data); // (milestone 404: the Compatibility renderer's)
+		return;
+	}
 	if (gpu_failed) {
 		return;
 	}
@@ -1754,6 +1801,10 @@ void FellowWater3D::_rt_read_timestamps() {
 }
 
 void FellowWater3D::_rt_dispatch(PackedByteArray p_push) {
+	if (RS::get_singleton()->get_rendering_device() == nullptr) {
+		FellowCompatibilityWater::set_params(get_instance_id(), p_push); // (milestone 404: the Compatibility renderer's)
+		return;
+	}
 	if (!gpu_ready || gpu_failed || p_push.size() != int(sizeof(PushConstant))) {
 		return;
 	}
@@ -1923,8 +1974,6 @@ PackedStringArray FellowWater3D::get_configuration_warnings() const {
 	PackedStringArray warnings = Node3D::get_configuration_warnings();
 	if (!Fellow::fluid_enabled()) {
 		warnings.push_back(RTR("FellowEngine's fluids are off in the Project Settings (Rendering > Fellow > Enabled, or Rendering > Fellow > Fluid > Enabled): the waves are not simulated."));
-	} else if (FellowWarnings::compatibility()) {
-		warnings.push_back(RTR("The Compatibility renderer does not simulate the waves: the surface is flat. Use Forward+ or Mobile."));
 	}
 	FellowWarnings::path(warnings, this, simulation_path, "Simulation Path", "FellowShallowWater3D");
 	FellowWarnings::path(warnings, this, sun_path, "Sun Path", "DirectionalLight3D");

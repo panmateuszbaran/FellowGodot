@@ -42,6 +42,7 @@
 #include "drivers/gles3/effects/fellow_ripples.h"
 #include "drivers/gles3/effects/fellow_snow_tracks.h"
 #include "drivers/gles3/effects/fellow_trample.h"
+#include "drivers/gles3/effects/fellow_water.h"
 #include "drivers/gles3/effects/post_effects.h"
 #include "drivers/gles3/rasterizer_util_gles3.h"
 #include "drivers/gles3/storage/config.h"
@@ -52,6 +53,7 @@
 #include "drivers/gles3/storage/utilities.h"
 #include "servers/camera/camera_feed.h"
 #include "servers/camera/camera_server.h"
+#include "servers/rendering/fellow_compatibility_water.h"
 #include "servers/rendering/fellow_compatibility_wind.h"
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/rendering_server_default.h"
@@ -1716,6 +1718,20 @@ void RasterizerSceneGLES3::_fellow_decals_instance(GeometryInstanceGLES3 *p_inst
 	}
 }
 
+// FellowEngine (milestone 404, decision 0561): FellowWater3D's waves as fragment passes at the scene's start, for each
+// node whose parameters changed since (a frame's viewports share them); the effect made with the first water.
+void RasterizerSceneGLES3::_fellow_water_update() {
+	if (FellowCompatibilityWater::get_jobs().is_empty() && !fellow_water) {
+		return;
+	}
+	if (!fellow_water) {
+		fellow_water = memnew(GLES3::FellowWater);
+	}
+	if (fellow_water->update()) {
+		scene_state.reset_gl_state();
+	}
+}
+
 bool RasterizerSceneGLES3::_fellow_trampled() const {
 	return fellow_trample && fellow_trample->is_ready() && RSG::rasterizer && RSG::rasterizer->get_total_time() < fellow_trample_until;
 }
@@ -2964,6 +2980,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 	_fellow_trample_update(); // FellowEngine (milestone 368)
 	_fellow_ripples_update(); // FellowEngine (milestone 393)
 	_fellow_snow_tracks_update(); // FellowEngine (milestone 394)
+	_fellow_water_update(); // FellowEngine (milestone 404)
 	_fellow_projectors_update(p_reflection_probe.is_valid()); // FellowEngine (milestone 399)
 
 	bool apply_environment_effects_in_post = false;
@@ -5536,6 +5553,10 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	if (fellow_snow_tracks) { // FellowEngine (milestone 394)
 		memdelete(fellow_snow_tracks);
 		fellow_snow_tracks = nullptr;
+	}
+	if (fellow_water) { // FellowEngine (milestone 404)
+		memdelete(fellow_water);
+		fellow_water = nullptr;
 	}
 	if (fellow_projectors) { // FellowEngine (milestone 399)
 		memdelete(fellow_projectors);
