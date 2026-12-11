@@ -48,6 +48,7 @@ class FellowRipples; // FellowEngine (milestone 393): drivers/gles3/effects/fell
 class FellowSnowTracks; // FellowEngine (milestone 394): drivers/gles3/effects/fellow_snow_tracks.h
 class FellowProjectors; // FellowEngine (milestone 399): drivers/gles3/effects/fellow_projectors.h
 class FellowLightAccum; // FellowEngine (milestone 402): drivers/gles3/effects/fellow_light_accum.h
+class FellowWater; // FellowEngine (milestone 404): drivers/gles3/effects/fellow_water.h
 } // namespace GLES3
 
 class RenderSceneBuffersGLES3;
@@ -798,6 +799,9 @@ private:
 	// Milestone 394 (decision 0551): the snow's tracks, pressed by the frame's stamps.
 	GLES3::FellowSnowTracks *fellow_snow_tracks = nullptr;
 	void _fellow_snow_tracks_update();
+	// Milestone 404 (decision 0561): FellowWater3D's waves.
+	GLES3::FellowWater *fellow_water = nullptr;
+	void _fellow_water_update();
 	// Milestone 399 (decision 0556): omni and spot lights' projectors.
 	GLES3::FellowProjectors *fellow_projectors = nullptr;
 	GLES3::FellowProjectors *fellow_area_textures = nullptr; // (milestone 400, decision 0557: area lights' textures)

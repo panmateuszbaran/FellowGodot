@@ -294,6 +294,14 @@ private:
 	Ref<Texture2DArrayRD> displacement_texture;
 	Ref<Texture2DArrayRD> slope_texture;
 	Ref<Texture2DArrayRD> caustics_texture;
+	// FellowEngine (milestone 404, decision 0561): on the Compatibility renderer (no RenderingDevice) the material's three
+	// arrays are ordinary layered textures, which the renderer draws the waves into (FellowCompatibilityWater).
+	Ref<Texture2DArray> compat_textures[3];
+	int compat_size = 0;
+	int compat_cascades = 0;
+	bool _compat_textures(int p_size, int p_cascades);
+	void _rt_compat_textures(RID p_displacement, RID p_slopes, RID p_caustics, int p_size, int p_cascades);
+	void _rt_compat_remove();
 
 	int _cascade_count() const;
 	Vector<uint8_t> _build_spectrum(int p_size, int p_cascades) const;
