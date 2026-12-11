@@ -53,8 +53,8 @@ The node changes nothing on Forward+ and Mobile. On the Compatibility renderer:
 
 ## Measurements
 
-The suite's `water` (open sea, 9 m/s wind, four cascades of 256²). Compatibility on llvmpipe against Forward+'s golden on
-lavapipe, levels mean (pixels more than 16 levels off; the largest difference):
+The suite's `water` (open sea, 9 m/s wind, four cascades of 256²). Compatibility on llvmpipe against Forward+'s golden
+on lavapipe, levels mean (pixels more than 16 levels off; the largest difference):
 
 | Compatibility | before (flat) | waves, shading as before | **waves, linear light** |
 |---|---:|---:|---:|
@@ -71,12 +71,16 @@ lavapipe, levels mean (pixels more than 16 levels off; the largest difference):
   * The speckles are gone. Three or four isolated pixels below the horizon remain darker than their neighbours.
 * **What is left with filmic tone mapping is not the water's.** A plain glossy StandardMaterial3D plane under the same
   sky, without the sun, differs from Forward+ by 14.412 levels with the scene's filmic tone mapping. With linear tone
-  mapping it differs by 3.434. That renderer's filmic picture of reflected sky is brighter.
+  mapping it differs by 3.434. That renderer's filmic picture of reflected sky is brighter. Its radiance cubemap is
+  rendered with the sky shader's default specialization, which tone maps it, and the scene shader tone maps what it
+  reads again: the likely cause, not yet tested.
 * **Stock Compatibility is brighter.** There, at 25.6, stock's sRGB sum of the sun's pass dominates (decisions 0552 and
   0559). The water now follows that renderer's colour contract as every other material does, and the options bring it
   to 11.8.
 * **Rendering in a thread of its own** (`thread_model` 2): the same picture.
-* **The whole suite:** SUITE_LINE
+* **The whole suite:** 162 scenes (`water` in `compatibility` and `compatibility_all` new), 161 identical, `gi_cover` 1
+  level off in 0.08 % of its pixels (its known variation), the release template's pictures identical to the editor
+  build's, no errors; every other Compatibility scene unchanged; 67 minutes in two parts on the container's two cores.
 * **Cost.** Not measured: there is no GPU here.
   * The passes are 3 + 2 log2(N) a cascade: 19 at N = 256, each over 256² texels, most with two RGBA32F targets.
   * They run once per frame the clock moves, for each water body.
