@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 405 — the sky's reflections in linear light on Compatibility (2026-12-11)
+
+- Decision 0562: `rendering/fellow/shading/compatibility_sky_radiance` (off, start-up). Stock's Compatibility renderer
+  renders the sky's radiance cubemap tone mapped and encoded to sRGB, and the scene tone maps the reflections and the
+  sky's ambient light a second time: glossy and sky-lit surfaces outdoors were too bright with filmic, ACES or AgX. With
+  the option the cubemaps are half float, the radiance pass leaves the sky linear, the filter sums it as it is and the
+  scene reads it as it is. Against Forward+ with every other Compatibility option on: a glossy plane under the sky
+  14.412 → 4.271 levels mean, `ripples` 13.385 → 3.383, `water` 11.770 → 6.900; the 50 base scenes 8.380 → 5.866 on
+  average, 41 within 8 levels (36), 31 within 4 (10). New suite group `compatibility_sky_radiance`; `compatibility_all`
+  with the option.
+
 ## Milestone 404 — the water's waves on Compatibility (2026-12-11)
 
 - Decision 0561: FellowWater3D draws its FFT waves on the Compatibility renderer, where its surface was flat. The node's

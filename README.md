@@ -207,8 +207,8 @@ shadows (378), its bloom, light shafts, lens flare, local exposure, white balanc
 `post/exposure/mobile` the auto exposure stock Godot leaves to Forward+ (380), and hair as strands (382; the terrain's
 grass blades stay Forward+'s). Compatibility wets and snows on surfaces, ripples puddles and keeps the snow's tracks
 (milestones 391-394), draws the terrain and interiors (392-397), and with its options sums light in linear light, draws
-IES profiles, light functions, textured area lights and decals (395-403); the water's FFT waves are drawn there too
-(404). Other GPUs are checked by simulating
+IES profiles, light functions, textured area lights and decals (395-403) and keeps the sky's reflections in linear light
+(405); the water's FFT waves are drawn there too (404). Other GPUs are checked by simulating
 them (`FELLOW_VULKAN_PROFILE`: Android's baselines, Intel, AMD, older NVIDIA, Apple M1), the Windows and Linux arm64
 templates by running them under Wine and qemu ([decision 0150](docs/decisions/0150-platform-checks.md)); the web
 template runs in a headless browser with threads, its image desktop OpenGL's.
