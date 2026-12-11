@@ -614,7 +614,9 @@ void RasterizerSceneGLES3::_invalidate_sky(Sky *p_sky) {
 	}
 }
 
-GLuint _init_radiance_texture(int p_size, int p_mipmaps, String p_name) {
+// (p_linear: FellowEngine, milestone 405, decision 0562: half float, the radiance in linear light)
+GLuint _init_radiance_texture(int p_size, int p_mipmaps, String p_name, bool p_linear = false) {
+	const GLenum internal_format = p_linear ? GL_RGBA16F : GL_RGB10_A2;
 	GLuint radiance_id = 0;
 
 	glGenTextures(1, &radiance_id);
@@ -624,7 +626,7 @@ GLuint _init_radiance_texture(int p_size, int p_mipmaps, String p_name) {
 		//TODO, on low-end compare this to allocating each face of each mip individually
 		// see: https://www.khronos.org/registry/OpenGL-Refpages/es3.0/html/glTexStorage2D.xhtml
 		for (int i = 0; i < 6; i++) {
-			glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, GL_RGB10_A2, p_size, p_size, 0, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV, nullptr);
+			glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, internal_format, p_size, p_size, 0, GL_RGBA, p_linear ? GL_HALF_FLOAT : GL_UNSIGNED_INT_2_10_10_10_REV, nullptr);
 		}
 
 		glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
@@ -632,7 +634,7 @@ GLuint _init_radiance_texture(int p_size, int p_mipmaps, String p_name) {
 #endif // GL_API_ENABLED
 #ifdef GLES_API_ENABLED
 	if (!RasterizerUtilGLES3::is_gles_over_gl()) {
-		glTexStorage2D(GL_TEXTURE_CUBE_MAP, p_mipmaps, GL_RGB10_A2, p_size, p_size);
+		glTexStorage2D(GL_TEXTURE_CUBE_MAP, p_mipmaps, internal_format, p_size, p_size);
 	}
 #endif // GLES_API_ENABLED
 	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
@@ -642,7 +644,7 @@ GLuint _init_radiance_texture(int p_size, int p_mipmaps, String p_name) {
 	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_BASE_LEVEL, 0);
 	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LEVEL, p_mipmaps - 1);
 
-	GLES3::Utilities::get_singleton()->texture_allocated_data(radiance_id, Image::get_image_data_size(p_size, p_size, Image::FORMAT_RGBA8, true), p_name);
+	GLES3::Utilities::get_singleton()->texture_allocated_data(radiance_id, Image::get_image_data_size(p_size, p_size, p_linear ? Image::FORMAT_RGBAH : Image::FORMAT_RGBA8, true), p_name);
 	return radiance_id;
 }
 
@@ -654,8 +656,8 @@ void RasterizerSceneGLES3::_update_dirty_skys() {
 			sky->mipmap_count = Image::get_image_required_mipmaps(sky->radiance_size, sky->radiance_size, Image::FORMAT_RGBA8) - 1;
 			// Left uninitialized, will attach a texture at render time
 			glGenFramebuffers(1, &sky->radiance_framebuffer);
-			sky->radiance = _init_radiance_texture(sky->radiance_size, sky->mipmap_count, "Sky radiance texture");
-			sky->raw_radiance = _init_radiance_texture(sky->radiance_size, sky->mipmap_count, "Sky raw radiance texture");
+			sky->radiance = _init_radiance_texture(sky->radiance_size, sky->mipmap_count, "Sky radiance texture", fellow_linear_radiance);
+			sky->raw_radiance = _init_radiance_texture(sky->radiance_size, sky->mipmap_count, "Sky raw radiance texture", fellow_linear_radiance);
 		}
 
 		sky->reflection_dirty = true;
@@ -1018,16 +1020,20 @@ void RasterizerSceneGLES3::_update_sky_radiance(RID p_env, const Projection &p_p
 		correction.set_depth_correction(false, true, false);
 		cm = correction * cm;
 
-		bool success = material_storage->shaders.sky_shader.version_bind_shader(shader_data->version, SkyShaderGLES3::MODE_CUBEMAP);
+		// FellowEngine (milestone 405, decision 0562): with shading/compatibility_sky_radiance the radiance in linear light,
+		// neither tone mapped nor encoded (stock's default specialization does both: the scene's reflections were then
+		// tone mapped twice).
+		const uint64_t fellow_radiance_spec = fellow_linear_radiance ? uint64_t(SkyShaderGLES3::USE_INVERTED_Y) : uint64_t(SkyShaderGLES3::USE_INVERTED_Y | SkyShaderGLES3::APPLY_TONEMAPPING);
+		bool success = material_storage->shaders.sky_shader.version_bind_shader(shader_data->version, SkyShaderGLES3::MODE_CUBEMAP, fellow_radiance_spec);
 		if (!success) {
 			return;
 		}
 
-		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::POSITION, p_transform.origin, shader_data->version, SkyShaderGLES3::MODE_CUBEMAP);
-		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::TIME, time, shader_data->version, SkyShaderGLES3::MODE_CUBEMAP);
-		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::PROJECTION, cm.columns[2][0], cm.columns[0][0], cm.columns[2][1], cm.columns[1][1], shader_data->version, SkyShaderGLES3::MODE_CUBEMAP);
-		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::SKY_ENERGY_MULTIPLIER, p_sky_energy_multiplier, shader_data->version, SkyShaderGLES3::MODE_CUBEMAP);
-		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::LUMINANCE_MULTIPLIER, 1.0, shader_data->version, SkyShaderGLES3::MODE_CUBEMAP);
+		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::POSITION, p_transform.origin, shader_data->version, SkyShaderGLES3::MODE_CUBEMAP, fellow_radiance_spec);
+		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::TIME, time, shader_data->version, SkyShaderGLES3::MODE_CUBEMAP, fellow_radiance_spec);
+		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::PROJECTION, cm.columns[2][0], cm.columns[0][0], cm.columns[2][1], cm.columns[1][1], shader_data->version, SkyShaderGLES3::MODE_CUBEMAP, fellow_radiance_spec);
+		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::SKY_ENERGY_MULTIPLIER, p_sky_energy_multiplier, shader_data->version, SkyShaderGLES3::MODE_CUBEMAP, fellow_radiance_spec);
+		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::LUMINANCE_MULTIPLIER, 1.0, shader_data->version, SkyShaderGLES3::MODE_CUBEMAP, fellow_radiance_spec);
 
 		glBindVertexArray(sky_globals.screen_triangle_array);
 
@@ -1040,17 +1046,17 @@ void RasterizerSceneGLES3::_update_sky_radiance(RID p_env, const Projection &p_p
 
 		for (int i = 0; i < 6; i++) {
 			Basis local_view = Basis::looking_at(view_normals[i], view_up[i]);
-			material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::ORIENTATION, local_view, shader_data->version, SkyShaderGLES3::MODE_CUBEMAP);
+			material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::ORIENTATION, local_view, shader_data->version, SkyShaderGLES3::MODE_CUBEMAP, fellow_radiance_spec);
 			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, sky->raw_radiance, 0);
 			glDrawArrays(GL_TRIANGLES, 0, 3);
 		}
 
 		if (update_single_frame) {
 			for (int i = 0; i < max_processing_layer; i++) {
-				cubemap_filter->filter_radiance(sky->raw_radiance, sky->radiance, sky->radiance_framebuffer, sky->radiance_size, sky->mipmap_count, i);
+				cubemap_filter->filter_radiance(sky->raw_radiance, sky->radiance, sky->radiance_framebuffer, sky->radiance_size, sky->mipmap_count, i, fellow_linear_radiance);
 			}
 		} else {
-			cubemap_filter->filter_radiance(sky->raw_radiance, sky->radiance, sky->radiance_framebuffer, sky->radiance_size, sky->mipmap_count, 0); // Just copy over the first mipmap.
+			cubemap_filter->filter_radiance(sky->raw_radiance, sky->radiance, sky->radiance_framebuffer, sky->radiance_size, sky->mipmap_count, 0, fellow_linear_radiance); // Just copy over the first mipmap.
 		}
 		sky->processing_layer = 1;
 		sky->baked_exposure = p_sky_energy_multiplier;
@@ -1061,7 +1067,7 @@ void RasterizerSceneGLES3::_update_sky_radiance(RID p_env, const Projection &p_p
 			scene_state.set_gl_cull_mode(RSE::CULL_MODE_DISABLED);
 			scene_state.enable_gl_blend(false);
 
-			cubemap_filter->filter_radiance(sky->raw_radiance, sky->radiance, sky->radiance_framebuffer, sky->radiance_size, sky->mipmap_count, sky->processing_layer);
+			cubemap_filter->filter_radiance(sky->raw_radiance, sky->radiance, sky->radiance_framebuffer, sky->radiance_size, sky->mipmap_count, sky->processing_layer, fellow_linear_radiance);
 			sky->processing_layer++;
 		}
 	}
@@ -5331,6 +5337,11 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		if (Fellow::compatibility_linear_light_sum()) {
 			global_defines += "\n#define FELLOW_LINEAR_LIGHT_SUM\n";
 		}
+		// FellowEngine (milestone 405, decision 0562): the sky's radiance in linear light (half float), read as it is.
+		fellow_linear_radiance = Fellow::compatibility_sky_radiance() && config->float_texture_supported;
+		if (fellow_linear_radiance) {
+			global_defines += "\n#define FELLOW_LINEAR_RADIANCE\n";
+		}
 		material_storage->shaders.scene_shader.initialize(global_defines);
 		scene_globals.shader_default_version = material_storage->shaders.scene_shader.version_create();
 		material_storage->shaders.scene_shader.version_bind_shader(scene_globals.shader_default_version, SceneShaderGLES3::MODE_COLOR);
@@ -5393,6 +5404,9 @@ void fragment() {
 		String global_defines;
 		global_defines += "#define MAX_GLOBAL_SHADER_UNIFORMS 256\n"; // TODO: this is arbitrary for now
 		global_defines += "\n#define MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS " + itos(sky_globals.max_directional_lights) + "\n";
+		if (fellow_linear_radiance) {
+			global_defines += "\n#define FELLOW_LINEAR_RADIANCE\n"; // (milestone 405: the cubemap pass's output left linear)
+		}
 		material_storage->shaders.sky_shader.initialize(global_defines);
 		sky_globals.shader_default_version = material_storage->shaders.sky_shader.version_create();
 	}

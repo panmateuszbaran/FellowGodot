@@ -1727,9 +1727,17 @@ renderer decals, which stock does not draw there. They are drawn as the Mobile r
 and 32 in a view, their textures in two texture arrays, on lit materials. The suite's `decals` scene goes from 3.7 to
 0.7 levels from Forward+.
 
-With the six options before it on (milestone 402's survey), 35 of the suite's 49 base scenes are within 8 levels of
-Forward+'s pictures and 7 within 2. The rest is what Compatibility does not draw: GI and volumetric fog. FellowWater3D's
-FFT waves are drawn there since milestone 404 (Water bodies): `water` goes from 16.7 to 11.8 levels with the options.
+`rendering/fellow/shading/compatibility_sky_radiance` (milestone 405, decision 0562, off, start-up) keeps the
+Compatibility renderer's sky radiance cubemap in linear light (half float), as the other renderers keep it. Stock
+renders it tone mapped and encoded (RGB10_A2), and the scene tone maps the reflections and the sky's ambient light a
+second time: with filmic, ACES or AgX, glossy and sky-lit surfaces outdoors come out too bright. A glossy plane under
+the sky goes from 14.4 to 4.3 levels from Forward+ with filmic, `ripples` from 13.4 to 3.4, `water` from 11.8 to 6.9. It
+needs float colour targets; reflection probes keep stock's path.
+
+With all eight Compatibility options on (milestone 405's survey), 41 of the suite's 50 base scenes are within 8 levels
+of Forward+'s pictures, 31 within 4 and 8 within 2 (36, 10 and 8 without the sky's radiance). The rest is what
+Compatibility does not draw: GI, fog, rainbows. FellowWater3D's FFT waves are drawn there since milestone 404 (Water
+bodies).
 
 ## Terrain (milestone 57)
 

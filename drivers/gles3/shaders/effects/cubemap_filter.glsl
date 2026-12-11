@@ -6,6 +6,8 @@ mode_copy = #define MODE_DIRECT_WRITE
 
 #[specializations]
 
+FELLOW_LINEAR = false
+
 #[vertex]
 
 layout(location = 0) in highp vec2 vertex_attrib;
@@ -112,13 +114,17 @@ void main() {
 		vec3 L = T * sample_direction_mip.xyz;
 		vec3 val = textureLod(source_cube, L, sample_direction_mip.w).rgb;
 		// Mix using linear
+#ifndef FELLOW_LINEAR
 		val = srgb_to_linear(val);
+#endif
 		sum.rgb += val * sample_direction_mip.z;
 	}
 
 	sum /= weight;
 
+#ifndef FELLOW_LINEAR
 	sum.rgb = linear_to_srgb(sum.rgb);
+#endif
 	frag_color = vec4(sum.rgb, 1.0);
 #endif
 }

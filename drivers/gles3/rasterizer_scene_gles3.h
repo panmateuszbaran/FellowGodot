@@ -801,6 +801,9 @@ private:
 	void _fellow_snow_tracks_update();
 	// Milestone 404 (decision 0561): FellowWater3D's waves.
 	GLES3::FellowWater *fellow_water = nullptr;
+	// FellowEngine (milestone 405, decision 0562): shading/compatibility_sky_radiance with float colour targets: the sky's
+	// radiance cubemaps half float, in linear light (read at start-up).
+	bool fellow_linear_radiance = false;
 	void _fellow_water_update();
 	// Milestone 399 (decision 0556): omni and spot lights' projectors.
 	GLES3::FellowProjectors *fellow_projectors = nullptr;

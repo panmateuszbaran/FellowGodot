@@ -267,12 +267,17 @@ void main() {
 #ifdef APPLY_TONEMAPPING
 	color = apply_tonemapping(color);
 #endif
+#if defined(FELLOW_LINEAR_RADIANCE) && defined(USE_CUBEMAP_PASS)
+	// FellowEngine (milestone 405, decision 0562): the radiance cubemap in linear light (half float), as the other
+	// renderers keep it; the scene shader reads it as it is.
+#else
 	color = linear_to_srgb(color);
+#endif
 
 	frag_color.rgb = color * luminance_multiplier;
 	frag_color.a = alpha;
 
-#ifdef USE_DEBANDING
+#if defined(USE_DEBANDING) && !(defined(FELLOW_LINEAR_RADIANCE) && defined(USE_CUBEMAP_PASS))
 	frag_color.rgb += interleaved_gradient_noise(gl_FragCoord.xy) * sky_energy_multiplier * luminance_multiplier;
 #endif
 }
