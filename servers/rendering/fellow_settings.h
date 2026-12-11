@@ -531,6 +531,14 @@ inline bool compatibility_decals() {
 inline bool compatibility_sky_radiance() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_sky_radiance");
 }
+
+// shading/compatibility_linear_probes (milestone 406, decision 0563): the Compatibility renderer's reflection probes in
+// linear light (half float), as the other renderers keep them. Stock renders them tone mapped and encoded (RGB10_A2,
+// further lights added encoded), and the scene tone maps what it reads from them a second time. Read at start-up;
+// needs float colour targets.
+inline bool compatibility_linear_probes() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_linear_probes");
+}
 inline bool compatibility_linear_sum_all() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_linear_sum_all");
 }

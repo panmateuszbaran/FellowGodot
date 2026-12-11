@@ -46,6 +46,7 @@ FELLOW_AREA_TEXTURES = false
 FELLOW_LIGHT_FUNCTION = false
 FELLOW_LIGHT_ACCUM = false
 FELLOW_DECALS = false
+FELLOW_LINEAR_OUTPUT = false
 
 
 #[vertex]
@@ -2400,7 +2401,11 @@ void reflection_process(samplerCube reflection_map,
 		ref_normal = posonbox - box_offset.xyz;
 	}
 
+#ifdef FELLOW_LINEAR_PROBES // (FellowEngine, milestone 406: in linear light already)
+	reflection.rgb = textureLod(reflection_map, ref_normal, roughness * MAX_ROUGHNESS_LOD).rgb;
+#else
 	reflection.rgb = srgb_to_linear(textureLod(reflection_map, ref_normal, roughness * MAX_ROUGHNESS_LOD).rgb);
+#endif
 
 	if (exterior) {
 		reflection.rgb = mix(skybox, reflection.rgb, blend);
@@ -2416,7 +2421,11 @@ void reflection_process(samplerCube reflection_map,
 		vec4 ambient_out;
 		vec3 amb_normal = (local_matrix * vec4(normal, 0.0)).xyz;
 
+#ifdef FELLOW_LINEAR_PROBES // (milestone 406)
+		ambient_out.rgb = textureLod(reflection_map, amb_normal, MAX_ROUGHNESS_LOD).rgb;
+#else
 		ambient_out.rgb = srgb_to_linear(textureLod(reflection_map, amb_normal, MAX_ROUGHNESS_LOD).rgb);
+#endif
 		if (exterior) {
 			ambient_out.rgb = mix(ambient, ambient_out.rgb, blend);
 		}
@@ -3195,7 +3204,9 @@ void main() {
 #ifdef APPLY_TONEMAPPING
 	frag_color.rgb = apply_tonemapping(frag_color.rgb);
 #endif
+#ifndef FELLOW_LINEAR_OUTPUT // (FellowEngine, milestone 406: a reflection probe's face in linear light, half float)
 	frag_color.rgb = linear_to_srgb(frag_color.rgb);
+#endif
 #endif
 
 #else // !BASE_PASS
@@ -3476,7 +3487,11 @@ void main() {
 #ifdef APPLY_TONEMAPPING
 	additive_light_color = apply_tonemapping(additive_light_color);
 #endif
+#ifdef FELLOW_LINEAR_OUTPUT // (milestone 406)
+	frag_color.rgb = additive_light_color;
+#else
 	frag_color.rgb = linear_to_srgb(additive_light_color);
+#endif
 #else
 	// Tonemap before writing as we are writing to an sRGB framebuffer
 	additive_light_color *= exposure;
@@ -3486,7 +3501,9 @@ void main() {
 #ifdef APPLY_TONEMAPPING
 	additive_light_color = apply_tonemapping(additive_light_color);
 #endif
+#ifndef FELLOW_LINEAR_OUTPUT // (milestone 406: added by the blending in linear light)
 	additive_light_color = linear_to_srgb(additive_light_color);
+#endif
 
 	frag_color.rgb += additive_light_color;
 #endif

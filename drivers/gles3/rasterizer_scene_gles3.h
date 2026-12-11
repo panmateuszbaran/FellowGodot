@@ -804,6 +804,8 @@ private:
 	// FellowEngine (milestone 405, decision 0562): shading/compatibility_sky_radiance with float colour targets: the sky's
 	// radiance cubemaps half float, in linear light (read at start-up).
 	bool fellow_linear_radiance = false;
+	// FellowEngine (milestone 406, decision 0563): shading/compatibility_linear_probes with float colour targets.
+	bool fellow_linear_probes = false;
 	void _fellow_water_update();
 	// Milestone 399 (decision 0556): omni and spot lights' projectors.
 	GLES3::FellowProjectors *fellow_projectors = nullptr;
@@ -934,7 +936,7 @@ protected:
 	void _invalidate_sky(Sky *p_sky);
 	void _update_dirty_skys();
 	void _update_sky_radiance(RID p_env, const Projection &p_projection, const Transform3D &p_transform, float p_sky_energy_multiplier);
-	void _draw_sky(RID p_env, const Projection &p_projection, const Transform3D &p_transform, float p_sky_energy_multiplier, float p_luminance_multiplier, bool p_use_multiview, bool p_flip_y, bool p_apply_color_adjustments_in_post);
+	void _draw_sky(RID p_env, const Projection &p_projection, const Transform3D &p_transform, float p_sky_energy_multiplier, float p_luminance_multiplier, bool p_use_multiview, bool p_flip_y, bool p_apply_color_adjustments_in_post, bool p_fellow_linear_output = false);
 	void _free_sky_data(Sky *p_sky);
 
 	// Needed for a single argument calls (material and uv2).

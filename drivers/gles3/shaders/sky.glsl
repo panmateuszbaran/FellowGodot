@@ -11,6 +11,7 @@ USE_INVERTED_Y = true
 APPLY_TONEMAPPING = true
 USE_QUARTER_RES_PASS = false
 USE_HALF_RES_PASS = false
+FELLOW_LINEAR_OUTPUT = false
 
 #[vertex]
 
@@ -267,9 +268,10 @@ void main() {
 #ifdef APPLY_TONEMAPPING
 	color = apply_tonemapping(color);
 #endif
-#if defined(FELLOW_LINEAR_RADIANCE) && defined(USE_CUBEMAP_PASS)
+#if (defined(FELLOW_LINEAR_RADIANCE) && defined(USE_CUBEMAP_PASS)) || defined(FELLOW_LINEAR_OUTPUT)
 	// FellowEngine (milestone 405, decision 0562): the radiance cubemap in linear light (half float), as the other
-	// renderers keep it; the scene shader reads it as it is.
+	// renderers keep it; the scene shader reads it as it is. (Milestone 406, decision 0563: a reflection probe's face
+	// too.)
 #else
 	color = linear_to_srgb(color);
 #endif
@@ -277,7 +279,7 @@ void main() {
 	frag_color.rgb = color * luminance_multiplier;
 	frag_color.a = alpha;
 
-#if defined(USE_DEBANDING) && !(defined(FELLOW_LINEAR_RADIANCE) && defined(USE_CUBEMAP_PASS))
+#if defined(USE_DEBANDING) && !(defined(FELLOW_LINEAR_RADIANCE) && defined(USE_CUBEMAP_PASS)) && !defined(FELLOW_LINEAR_OUTPUT)
 	frag_color.rgb += interleaved_gradient_noise(gl_FragCoord.xy) * sky_energy_multiplier * luminance_multiplier;
 #endif
 }

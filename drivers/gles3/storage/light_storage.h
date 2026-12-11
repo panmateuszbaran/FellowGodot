@@ -306,6 +306,8 @@ private:
 
 public:
 	static LightStorage *get_singleton();
+	// FellowEngine (milestone 406, decision 0563): the reflection probes in linear light, half float.
+	static bool fellow_linear_probes();
 
 	LightStorage();
 	virtual ~LightStorage();

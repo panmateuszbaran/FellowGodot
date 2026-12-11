@@ -38,6 +38,7 @@
 #include "drivers/gles3/effects/cubemap_filter.h"
 #include "drivers/gles3/rasterizer_scene_gles3.h"
 #include "drivers/gles3/rasterizer_util_gles3.h"
+#include "drivers/gles3/storage/config.h"
 #include "drivers/gles3/storage/render_scene_buffers_gles3.h"
 #include "drivers/gles3/storage/utilities.h"
 #include "servers/rendering/fellow_settings.h"
@@ -61,6 +62,12 @@ LightStorage::LightStorage() {
 
 LightStorage::~LightStorage() {
 	singleton = nullptr;
+}
+
+// FellowEngine (milestone 406, decision 0563): shading/compatibility_linear_probes, with float colour targets: the
+// reflection probes' cubemaps half float, in linear light (read at start-up, as the scene shader's define).
+bool LightStorage::fellow_linear_probes() {
+	return Fellow::compatibility_linear_probes() && Config::get_singleton()->float_texture_supported;
 }
 
 /* Light API */
@@ -941,6 +948,8 @@ bool LightStorage::reflection_probe_instance_begin_render(RID p_instance, RID p_
 
 		// Make room for our atlas entries
 		atlas->reflections.resize(atlas->count);
+		// FellowEngine (milestone 406, decision 0563): half float with shading/compatibility_linear_probes.
+		const bool fellow_linear = fellow_linear_probes();
 
 		for (int i = 0; i < atlas->count; i++) {
 			// Create a cube map for this atlas entry
@@ -952,14 +961,14 @@ bool LightStorage::reflection_probe_instance_begin_render(RID p_instance, RID p_
 #ifdef GL_API_ENABLED
 			if (RasterizerUtilGLES3::is_gles_over_gl()) {
 				for (int s = 0; s < 6; s++) {
-					glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + s, 0, GL_RGB10_A2, atlas->size, atlas->size, 0, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV, nullptr);
+					glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + s, 0, fellow_linear ? GL_RGBA16F : GL_RGB10_A2, atlas->size, atlas->size, 0, GL_RGBA, fellow_linear ? GL_HALF_FLOAT : GL_UNSIGNED_INT_2_10_10_10_REV, nullptr);
 				}
 				glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
 			}
 #endif
 #ifdef GLES_API_ENABLED
 			if (!RasterizerUtilGLES3::is_gles_over_gl()) {
-				glTexStorage2D(GL_TEXTURE_CUBE_MAP, atlas->mipmap_count, GL_RGB10_A2, atlas->size, atlas->size);
+				glTexStorage2D(GL_TEXTURE_CUBE_MAP, atlas->mipmap_count, fellow_linear ? GL_RGBA16F : GL_RGB10_A2, atlas->size, atlas->size);
 			}
 #endif // GLES_API_ENABLED
 
@@ -975,7 +984,7 @@ bool LightStorage::reflection_probe_instance_begin_render(RID p_instance, RID p_
 			uint32_t data_size = 0;
 			for (int m = 0; m < atlas->mipmap_count; m++) {
 				atlas->mipmap_size[m] = mipmap_size;
-				data_size += mipmap_size * mipmap_size * 6 * 4;
+				data_size += mipmap_size * mipmap_size * 6 * (fellow_linear ? 8 : 4);
 				mipmap_size = MAX(mipmap_size >> 1, 1);
 			}
 
@@ -990,14 +999,14 @@ bool LightStorage::reflection_probe_instance_begin_render(RID p_instance, RID p_
 #ifdef GL_API_ENABLED
 			if (RasterizerUtilGLES3::is_gles_over_gl()) {
 				for (int s = 0; s < 6; s++) {
-					glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + s, 0, GL_RGB10_A2, atlas->size, atlas->size, 0, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV, nullptr);
+					glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + s, 0, fellow_linear ? GL_RGBA16F : GL_RGB10_A2, atlas->size, atlas->size, 0, GL_RGBA, fellow_linear ? GL_HALF_FLOAT : GL_UNSIGNED_INT_2_10_10_10_REV, nullptr);
 				}
 				glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
 			}
 #endif
 #ifdef GLES_API_ENABLED
 			if (!RasterizerUtilGLES3::is_gles_over_gl()) {
-				glTexStorage2D(GL_TEXTURE_CUBE_MAP, atlas->mipmap_count, GL_RGB10_A2, atlas->size, atlas->size);
+				glTexStorage2D(GL_TEXTURE_CUBE_MAP, atlas->mipmap_count, fellow_linear ? GL_RGBA16F : GL_RGB10_A2, atlas->size, atlas->size);
 			}
 #endif // GLES_API_ENABLED
 
@@ -1111,7 +1120,7 @@ bool LightStorage::reflection_probe_instance_postprocess_step(RID p_instance) {
 		// Using real time reflections, all roughness is done in one step
 		for (int m = 0; m < atlas->mipmap_count; m++) {
 			const GLES3::ReflectionAtlas::Reflection &reflection = atlas->reflections[rpi->atlas_index];
-			cubemap_filter->filter_radiance(reflection.color, reflection.radiance, reflection.fbos[6], atlas->size, atlas->mipmap_count, m);
+			cubemap_filter->filter_radiance(reflection.color, reflection.radiance, reflection.fbos[6], atlas->size, atlas->mipmap_count, m, fellow_linear_probes());
 		}
 
 		rpi->rendering = false;
@@ -1119,7 +1128,7 @@ bool LightStorage::reflection_probe_instance_postprocess_step(RID p_instance) {
 		return true;
 	} else {
 		const GLES3::ReflectionAtlas::Reflection &reflection = atlas->reflections[rpi->atlas_index];
-		cubemap_filter->filter_radiance(reflection.color, reflection.radiance, reflection.fbos[6], atlas->size, atlas->mipmap_count, rpi->processing_layer);
+		cubemap_filter->filter_radiance(reflection.color, reflection.radiance, reflection.fbos[6], atlas->size, atlas->mipmap_count, rpi->processing_layer, fellow_linear_probes());
 
 		rpi->processing_layer++;
 		if (rpi->processing_layer == atlas->mipmap_count) {

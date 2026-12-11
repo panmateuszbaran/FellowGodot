@@ -848,7 +848,7 @@ void RasterizerSceneGLES3::_setup_sky(const RenderDataGLES3 *p_render_data, cons
 	}
 }
 
-void RasterizerSceneGLES3::_draw_sky(RID p_env, const Projection &p_projection, const Transform3D &p_transform, float p_sky_energy_multiplier, float p_luminance_multiplier, bool p_use_multiview, bool p_flip_y, bool p_apply_environment_effects_in_post) {
+void RasterizerSceneGLES3::_draw_sky(RID p_env, const Projection &p_projection, const Transform3D &p_transform, float p_sky_energy_multiplier, float p_luminance_multiplier, bool p_use_multiview, bool p_flip_y, bool p_apply_environment_effects_in_post, bool p_fellow_linear_output) {
 	GLES3::MaterialStorage *material_storage = GLES3::MaterialStorage::get_singleton();
 	ERR_FAIL_COND(p_env.is_null());
 
@@ -861,7 +861,11 @@ void RasterizerSceneGLES3::_draw_sky(RID p_env, const Projection &p_projection, 
 	if (p_flip_y) {
 		spec_constants |= SkyShaderGLES3::USE_INVERTED_Y;
 	}
-	if (!p_apply_environment_effects_in_post) {
+	if (p_fellow_linear_output) {
+		// FellowEngine (milestone 406, decision 0563): a reflection probe's face in linear light, neither tone mapped nor
+		// encoded (shading/compatibility_linear_probes).
+		spec_constants |= SkyShaderGLES3::FELLOW_LINEAR_OUTPUT;
+	} else if (!p_apply_environment_effects_in_post) {
 		spec_constants |= SkyShaderGLES3::APPLY_TONEMAPPING;
 	}
 
@@ -3432,7 +3436,11 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 			spec_constant_base_flags |= SceneShaderGLES3::USE_DEPTH_FOG;
 		}
 
-		if (!apply_environment_effects_in_post) {
+		if (is_reflection_probe && fellow_linear_probes) {
+			// FellowEngine (milestone 406, decision 0563): the probe's faces in linear light (half float), neither tone
+			// mapped nor encoded; further lights added by the blending in linear light.
+			spec_constant_base_flags |= SceneShaderGLES3::FELLOW_LINEAR_OUTPUT;
+		} else if (!apply_environment_effects_in_post) {
 			spec_constant_base_flags |= SceneShaderGLES3::APPLY_TONEMAPPING;
 		}
 	}
@@ -3482,7 +3490,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 		Transform3D transform = render_data.cam_transform;
 		Projection projection = render_data.cam_projection;
 
-		_draw_sky(render_data.environment, projection, transform, sky_energy_multiplier, render_data.luminance_multiplier, p_camera_data->view_count > 1, flip_y, apply_environment_effects_in_post);
+		_draw_sky(render_data.environment, projection, transform, sky_energy_multiplier, render_data.luminance_multiplier, p_camera_data->view_count > 1, flip_y, apply_environment_effects_in_post, is_reflection_probe && fellow_linear_probes);
 	}
 
 	if (scene_state.used_screen_texture || scene_state.used_depth_texture) {
@@ -5341,6 +5349,11 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		fellow_linear_radiance = Fellow::compatibility_sky_radiance() && config->float_texture_supported;
 		if (fellow_linear_radiance) {
 			global_defines += "\n#define FELLOW_LINEAR_RADIANCE\n";
+		}
+		// FellowEngine (milestone 406, decision 0563): the reflection probes in linear light (half float), read as they are.
+		fellow_linear_probes = GLES3::LightStorage::fellow_linear_probes();
+		if (fellow_linear_probes) {
+			global_defines += "\n#define FELLOW_LINEAR_PROBES\n";
 		}
 		material_storage->shaders.scene_shader.initialize(global_defines);
 		scene_globals.shader_default_version = material_storage->shaders.scene_shader.version_create();
