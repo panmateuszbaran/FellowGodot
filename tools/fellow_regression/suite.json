@@ -488,7 +488,7 @@
    ]
   },
   "compatibility_all": {
-   "comment": "Milestone 402 (decision 0559): the Compatibility renderer with every FellowEngine option that brings it to Forward+'s picture — compatibility_linear's two, decisions 0556-0558's projectors, area textures and light function, and rendering/fellow/lights/compatibility_linear_sum_all (every light of the opaque pass summed in linear light: a half-float accumulation resolved where a draw's further shadowed lights added theirs). Scenes with several shadowed lights on a surface: `lights`, `soft_lights`, `spot_shadows`, `ies_lights`; and `materials`, `shadows`. Milestone 403 (decision 0560): with rendering/fellow/shading/compatibility_decals too (decals drawn: `lights`' ground decal). Milestone 404 (decision 0561): `water`, FellowWater3D's waves.",
+   "comment": "Milestone 402 (decision 0559): the Compatibility renderer with every FellowEngine option that brings it to Forward+'s picture — compatibility_linear's two, decisions 0556-0558's projectors, area textures and light function, and rendering/fellow/lights/compatibility_linear_sum_all (every light of the opaque pass summed in linear light: a half-float accumulation resolved where a draw's further shadowed lights added theirs). Scenes with several shadowed lights on a surface: `lights`, `soft_lights`, `spot_shadows`, `ies_lights`; and `materials`, `shadows`. Milestone 403 (decision 0560): with rendering/fellow/shading/compatibility_decals too (decals drawn: `lights`' ground decal). Milestone 404 (decision 0561): `water`, FellowWater3D's waves. Milestone 405 (decision 0562): with rendering/fellow/shading/compatibility_sky_radiance too (the sky's reflections and ambient light in linear light): `materials`, `shadows` and `water` re-blessed.",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility",
     "rendering/fellow/lights/compatibility_linear_sum": true,
@@ -497,7 +497,8 @@
     "rendering/fellow/lights/compatibility_area_textures": true,
     "rendering/fellow/lights/compatibility_light_function": true,
     "rendering/fellow/lights/compatibility_linear_sum_all": true,
-    "rendering/fellow/shading/compatibility_decals": true
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true
    },
    "scenes": [
     "lights",
@@ -507,6 +508,22 @@
     "materials",
     "shadows",
     "water"
+   ]
+  },
+  "compatibility_sky_radiance": {
+   "comment": "Milestone 405 (decision 0562): rendering/fellow/shading/compatibility_sky_radiance — the Compatibility renderer's sky radiance cubemap in linear light (half float), neither tone mapped nor encoded, filtered and read as it is (stock tone maps it there and the scene tone maps it again). With decisions 0552's and 0555's options, as `compatibility_linear`. Scenes with glossy surfaces under a sky: `materials`, `shadows`, `water`, `ripples` (a wet puddle reflecting it), `vehicle`.",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true
+   },
+   "scenes": [
+    "materials",
+    "shadows",
+    "water",
+    "ripples",
+    "vehicle"
    ]
   },
   "compatibility_decals": {

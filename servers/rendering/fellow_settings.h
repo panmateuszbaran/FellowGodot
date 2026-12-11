@@ -523,6 +523,14 @@ inline bool compatibility_light_function() {
 inline bool compatibility_decals() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_decals");
 }
+
+// shading/compatibility_sky_radiance (milestone 405, decision 0562): the Compatibility renderer's sky radiance cubemap
+// in linear light (half float), as the other renderers keep it. Stock renders it tone mapped and encoded (RGB10_A2), and
+// the scene shader tone maps the reflections and the sky's ambient light a second time. Read at start-up; needs float
+// colour targets.
+inline bool compatibility_sky_radiance() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_sky_radiance");
+}
 inline bool compatibility_linear_sum_all() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_linear_sum_all");
 }
