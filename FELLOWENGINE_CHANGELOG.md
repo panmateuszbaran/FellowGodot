@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 406 — reflection probes in linear light on Compatibility (2026-12-12)
+
+- Decision 0563: `rendering/fellow/shading/compatibility_linear_probes` (off, start-up). Stock's Compatibility renderer
+  renders a reflection probe's faces as the screen (tone mapped, encoded, each further light added after it is encoded)
+  and tone maps them again where they are read. With the option the probes' cubemaps are half float, a probe's pass
+  writes its light as it is (the scene shader's and sky shader's `FELLOW_LINEAR_OUTPUT`), and the filter and the scene
+  read them as they are. Against Forward+ with the other options: `lights` 4.646 → 2.061 levels mean. New base scene
+  `probe_room` (a probe in an open room under the sky): 7.168 → 7.194, its probe's ambient light still too dark on
+  Compatibility, on stock's path too (the next question). New suite group `compatibility_linear_probes`;
+  `compatibility_all` with the option.
+
 ## Milestone 405 — the sky's reflections in linear light on Compatibility (2026-12-11)
 
 - Decision 0562: `rendering/fellow/shading/compatibility_sky_radiance` (off, start-up). Stock's Compatibility renderer
