@@ -40,6 +40,7 @@
 #include "servers/rendering/rendering_server_enums.h"
 #include "servers/rendering/rendering_server_types.h"
 #include "servers/rendering/storage/texture_storage.h"
+#include "servers/rendering/storage/utilities.h"
 
 #include <platform_gl.h>
 
@@ -545,14 +546,49 @@ private:
 	GLuint tex_blit_quad;
 	GLuint tex_blit_quad_array;
 
+public:
+	// FellowEngine (milestone 403, decision 0560): decals, which stock's renderer does not have (rendering/fellow/shading/
+	// compatibility_decals): their settings as the RenderingDevice renderers keep them, and their instances, each given an
+	// index (and the render it was given in) by the scene renderer for the renders that draw it.
+	struct Decal {
+		Vector3 size = Vector3(2, 2, 2);
+		RID textures[RSE::DECAL_TEXTURE_MAX];
+		float emission_energy = 1.0;
+		float albedo_mix = 1.0;
+		Color modulate = Color(1, 1, 1, 1);
+		uint32_t cull_mask = (1 << 20) - 1;
+		float upper_fade = 0.3;
+		float lower_fade = 0.3;
+		bool distance_fade = false;
+		float distance_fade_begin = 40.0;
+		float distance_fade_length = 10.0;
+		float normal_fade = 0.0;
+
+		Dependency dependency;
+	};
+	mutable RID_Owner<Decal, true> decal_owner;
+	struct DecalInstance {
+		RID decal;
+		Transform3D transform;
+		float sorting_offset = 0.0;
+		int fellow_index = -1;
+		uint64_t fellow_render = 0;
+	};
+	mutable RID_Owner<DecalInstance> decal_instance_owner;
+
+private:
 	// FellowEngine (milestone 399): the textures lights use as projectors; milestone 400, area lights' textures.
 	FellowLightTextures fellow_projector_textures;
 	FellowLightTextures fellow_area_textures;
 	FellowLightTextures fellow_function_textures; // (milestone 401: directional lights' light functions)
+	FellowLightTextures fellow_decal_srgb_textures; // (milestone 403: decals' albedo and emission textures)
+	FellowLightTextures fellow_decal_linear_textures; // (milestone 403: decals' normal and ORM textures)
 	void _fellow_light_texture_changed(const Texture *p_texture) {
 		fellow_projector_textures.changed(p_texture);
 		fellow_area_textures.changed(p_texture);
 		fellow_function_textures.changed(p_texture);
+		fellow_decal_srgb_textures.changed(p_texture);
+		fellow_decal_linear_textures.changed(p_texture);
 	}
 
 public:
@@ -692,7 +728,10 @@ public:
 
 	virtual RID decal_allocate() override;
 	virtual void decal_initialize(RID p_rid) override;
-	virtual void decal_free(RID p_rid) override {}
+	virtual void decal_free(RID p_rid) override;
+	bool owns_decal(RID p_rid) const { return decal_owner.owns(p_rid); } // FellowEngine (milestone 403)
+	Decal *get_decal(RID p_rid) const { return decal_owner.get_or_null(p_rid); }
+	Dependency *decal_get_dependency(RID p_decal) const;
 
 	virtual void decal_set_size(RID p_decal, const Vector3 &p_size) override;
 	virtual void decal_set_texture(RID p_decal, RSE::DecalTexture p_type, RID p_texture) override;
@@ -705,7 +744,7 @@ public:
 	virtual void decal_set_normal_fade(RID p_decal, float p_fade) override;
 
 	virtual AABB decal_get_aabb(RID p_decal) const override;
-	virtual uint32_t decal_get_cull_mask(RID p_decal) const override { return 0; }
+	virtual uint32_t decal_get_cull_mask(RID p_decal) const override;
 
 	// FellowEngine (milestone 399, decision 0556): this renderer has no decal atlas; the textures lights use as projectors
 	// are counted here, for the scene renderer's projector array (drivers/gles3/effects/fellow_projectors.h).
@@ -713,12 +752,28 @@ public:
 	virtual void texture_remove_from_decal_atlas(RID p_texture, bool p_panorama_to_dp = false) override { fellow_projector_textures.remove(p_texture); }
 	// Milestone 400 (decision 0557): nor an area light atlas; area lights' textures counted the same way. Milestone 401
 	// (decision 0558): directional lights' light functions too (LightStorage::fellow_light_set_function()).
+	// Milestone 403 (decision 0560): decals' textures, as two sets (read decoded and read as stored).
 	enum FellowLightTextureKind {
 		FELLOW_LIGHT_PROJECTORS,
 		FELLOW_LIGHT_AREA_TEXTURES,
 		FELLOW_LIGHT_FUNCTIONS,
+		FELLOW_DECALS_SRGB,
+		FELLOW_DECALS_LINEAR,
 	};
-	const FellowLightTextures &fellow_get_light_textures(FellowLightTextureKind p_kind) const { return p_kind == FELLOW_LIGHT_AREA_TEXTURES ? fellow_area_textures : (p_kind == FELLOW_LIGHT_FUNCTIONS ? fellow_function_textures : fellow_projector_textures); }
+	const FellowLightTextures &fellow_get_light_textures(FellowLightTextureKind p_kind) const {
+		switch (p_kind) {
+			case FELLOW_LIGHT_AREA_TEXTURES:
+				return fellow_area_textures;
+			case FELLOW_LIGHT_FUNCTIONS:
+				return fellow_function_textures;
+			case FELLOW_DECALS_SRGB:
+				return fellow_decal_srgb_textures;
+			case FELLOW_DECALS_LINEAR:
+				return fellow_decal_linear_textures;
+			default:
+				return fellow_projector_textures;
+		}
+	}
 	void fellow_add_light_function(RID p_texture) { fellow_function_textures.add(p_texture); }
 	void fellow_remove_light_function(RID p_texture) { fellow_function_textures.remove(p_texture); }
 	// A proxy (a ViewportTexture's, an AnimatedTexture's): get_texture() gives what it points to.
@@ -729,10 +784,11 @@ public:
 
 	/* DECAL INSTANCE */
 
-	virtual RID decal_instance_create(RID p_decal) override { return RID(); }
-	virtual void decal_instance_free(RID p_decal_instance) override {}
-	virtual void decal_instance_set_transform(RID p_decal, const Transform3D &p_transform) override {}
-	virtual void decal_instance_set_sorting_offset(RID p_decal_instance, float p_sorting_offset) override {}
+	virtual RID decal_instance_create(RID p_decal) override;
+	virtual void decal_instance_free(RID p_decal_instance) override;
+	virtual void decal_instance_set_transform(RID p_decal, const Transform3D &p_transform) override;
+	virtual void decal_instance_set_sorting_offset(RID p_decal_instance, float p_sorting_offset) override;
+	DecalInstance *get_decal_instance(RID p_rid) const { return decal_instance_owner.get_or_null(p_rid); } // (milestone 403)
 
 	/* RENDER TARGET API */
 

@@ -92,7 +92,7 @@
 		<member name="light_projector" type="Texture2D" setter="set_projector" getter="get_projector" keywords="cookie, gobo">
 			[Texture2D] projected by light. [member shadow_enabled] must be on for the projector to work (in FellowEngine it works without the light's shadow too). Light projectors make the light appear as if it is shining through a colored but transparent object, almost like light shining through stained-glass.
 			[b]Note:[/b] Unlike [BaseMaterial3D] whose filter mode can be adjusted on a per-material basis, the filter mode for light projector textures is set globally with [member ProjectSettings.rendering/textures/light_projectors/filter].
-			[b]Note:[/b] Light projector textures are only supported in the Forward+ and Mobile rendering methods, not Compatibility.
+			[b]Note:[/b] Light projector textures are only supported in the Forward+ and Mobile rendering methods, not Compatibility (FellowEngine: with [member ProjectSettings.rendering/fellow/lights/compatibility_projectors], in Compatibility too).
 			[b]Note:[/b] A [FellowIESTexture] projects a luminaire's IES light profile ([FellowIESProfile]) (FellowEngine).
 			[b]Note:[/b] A [ViewportTexture] (a SubViewport drawing a pattern: a light function) or an [AnimatedTexture] is copied into the projectors' atlas every frame in FellowEngine ([member ProjectSettings.rendering/fellow/decal_atlas/dynamic_textures]); stock Godot copies it once.
 		</member>

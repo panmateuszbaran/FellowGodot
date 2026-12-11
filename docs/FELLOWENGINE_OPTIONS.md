@@ -1713,6 +1713,11 @@ sum once. It needs float colour targets, and does not apply with MSAA, multiview
 `soft_lights` goes from 38.5 to 1.6 levels from Forward+, `ies_lights` from 18.9 to 0.3.
 
 With all six Compatibility options on, 35 of the suite's 49 base scenes are within 8 levels of Forward+'s pictures and
+`rendering/fellow/shading/compatibility_decals` (milestone 403, decision 0560, off, start-up) gives the Compatibility
+renderer decals, which stock does not draw there. They are drawn as the Mobile renderer draws them: at most 8 on a mesh
+and 32 in a view, their textures in two texture arrays, on lit materials. The suite's `decals` scene goes from 3.7 to
+0.7 levels from Forward+.
+
 7 within 2. The rest is what Compatibility does not draw: GI, volumetric fog, the FFT water's waves.
 
 ## Terrain (milestone 57)

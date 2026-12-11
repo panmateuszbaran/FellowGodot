@@ -66,7 +66,8 @@
     "sun_gi",
     "meadow",
     "impostors",
-    "blades"
+    "blades",
+    "decals"
    ]
   },
   "stock": {
@@ -486,7 +487,7 @@
    ]
   },
   "compatibility_all": {
-   "comment": "Milestone 402 (decision 0559): the Compatibility renderer with every FellowEngine option that brings it to Forward+'s picture — compatibility_linear's two, decisions 0556-0558's projectors, area textures and light function, and rendering/fellow/lights/compatibility_linear_sum_all (every light of the opaque pass summed in linear light: a half-float accumulation resolved where a draw's further shadowed lights added theirs). Scenes with several shadowed lights on a surface: `lights`, `soft_lights`, `spot_shadows`, `ies_lights`; and `materials`, `shadows`.",
+   "comment": "Milestone 402 (decision 0559): the Compatibility renderer with every FellowEngine option that brings it to Forward+'s picture — compatibility_linear's two, decisions 0556-0558's projectors, area textures and light function, and rendering/fellow/lights/compatibility_linear_sum_all (every light of the opaque pass summed in linear light: a half-float accumulation resolved where a draw's further shadowed lights added theirs). Scenes with several shadowed lights on a surface: `lights`, `soft_lights`, `spot_shadows`, `ies_lights`; and `materials`, `shadows`. Milestone 403 (decision 0560): with rendering/fellow/shading/compatibility_decals too (decals drawn: `lights`' ground decal).",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility",
     "rendering/fellow/lights/compatibility_linear_sum": true,
@@ -494,7 +495,8 @@
     "rendering/fellow/lights/compatibility_projectors": true,
     "rendering/fellow/lights/compatibility_area_textures": true,
     "rendering/fellow/lights/compatibility_light_function": true,
-    "rendering/fellow/lights/compatibility_linear_sum_all": true
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true
    },
    "scenes": [
     "lights",
@@ -503,6 +505,36 @@
     "ies_lights",
     "materials",
     "shadows"
+   ]
+  },
+  "compatibility_decals": {
+   "comment": "Milestone 403 (decision 0560): the Compatibility renderer with rendering/fellow/shading/compatibility_decals — decals, which stock does not draw there, paired with the meshes they touch and drawn as the Mobile renderer draws them: `decals` (albedo, normal, ORM and emission textures, fades, a sorting offset, a cull mask), `lights` (a ground decal) and `light_function` (a decal of a SubViewport's caustics, copied again each view). With compatibility_linear's two settings.",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/shading/compatibility_decals": true
+   },
+   "scenes": [
+    "decals",
+    "lights",
+    "light_function"
+   ]
+  },
+  "compatibility_decals_units": {
+   "comment": "Milestone 403 (decision 0560): compatibility_decals at a web browser's or a phone's texture units (rendering/fellow/debug/gl_texture_units 16): the decal arrays on units above a stage's own, the same pictures.",
+   "same_as": "compatibility_decals",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/debug/gl_texture_units": 16
+   },
+   "scenes": [
+    "decals",
+    "lights",
+    "light_function"
    ]
   }
  },

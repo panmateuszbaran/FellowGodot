@@ -95,13 +95,13 @@ void FellowProjectors::_allocate(int p_width, int p_height, int p_layers) {
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D_ARRAY, texture);
 	for (int l = 0; l < levels; l++) {
-		glTexImage3D(GL_TEXTURE_2D_ARRAY, l, function ? GL_SRGB8_ALPHA8 : GL_RGBA8, MAX(width >> l, 1), MAX(height >> l, 1), layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+		glTexImage3D(GL_TEXTURE_2D_ARRAY, l, srgb ? GL_SRGB8_ALPHA8 : GL_RGBA8, MAX(width >> l, 1), MAX(height >> l, 1), layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 	}
 	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_BASE_LEVEL, 0);
 	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, levels - 1);
 	// A projector's u wraps (an omni light's panorama round the light; a spot light's picture is clamped by the scene
 	// shader); an area texture is clamped, as the other renderers' sampler; a light function repeats both ways.
-	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, area ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, (area || decals) ? GL_CLAMP_TO_EDGE : GL_REPEAT);
 	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, function ? GL_REPEAT : GL_CLAMP_TO_EDGE);
 	_set_filter();
 	if (area) {
@@ -123,7 +123,8 @@ void FellowProjectors::_allocate(int p_width, int p_height, int p_layers) {
 // trilinear, as theirs.
 void FellowProjectors::_set_filter() {
 	const Config *config = Config::get_singleton();
-	const int filter = (area || function) ? int(RSE::LIGHT_PROJECTOR_FILTER_LINEAR_MIPMAPS) : int(GLOBAL_GET("rendering/textures/light_projectors/filter"));
+	// (Milestone 403: a decal's by rendering/textures/decals/filter, whose values are the same.)
+	const int filter = (area || function) ? int(RSE::LIGHT_PROJECTOR_FILTER_LINEAR_MIPMAPS) : int(decals ? GLOBAL_GET("rendering/textures/decals/filter") : GLOBAL_GET("rendering/textures/light_projectors/filter"));
 	GLenum pmin = GL_LINEAR_MIPMAP_LINEAR;
 	GLenum pmag = GL_LINEAR;
 	float anisotropy = 1.0f;
@@ -251,7 +252,7 @@ static int fellow_area_place(int p_side) {
 
 void FellowProjectors::update(bool p_dynamic_copies) {
 	TextureStorage *texture_storage = TextureStorage::get_singleton();
-	const FellowLightTextures &textures = texture_storage->fellow_get_light_textures(area ? TextureStorage::FELLOW_LIGHT_AREA_TEXTURES : (function ? TextureStorage::FELLOW_LIGHT_FUNCTIONS : TextureStorage::FELLOW_LIGHT_PROJECTORS));
+	const FellowLightTextures &textures = texture_storage->fellow_get_light_textures(kind);
 	if (textures.users.is_empty() || !_prepare()) {
 		return;
 	}
@@ -287,7 +288,7 @@ void FellowProjectors::update(bool p_dynamic_copies) {
 			h = MIN(h, AREA_MAX_SIZE);
 		} else {
 			int side = 16;
-			while (side < w && side < MAX_SIZE) {
+			while (side < w && side < (decals ? DECAL_MAX_SIZE : MAX_SIZE)) {
 				side <<= 1;
 			}
 			w = h = side;
@@ -324,7 +325,7 @@ void FellowProjectors::update(bool p_dynamic_copies) {
 		glBindFramebuffer(GL_FRAMEBUFFER, TextureStorage::system_fbo);
 		return;
 	}
-	if (function && RasterizerUtilGLES3::is_gles_over_gl()) {
+	if (srgb && RasterizerUtilGLES3::is_gles_over_gl()) {
 		glEnable(GL_FRAMEBUFFER_SRGB); // (desktop OpenGL: the decoded texture encoded again into the sRGB array)
 	}
 	for (const int layer : copies) {
@@ -335,11 +336,13 @@ void FellowProjectors::update(bool p_dynamic_copies) {
 			// Decoded where the other renderers read it decoded, else as stored (encoded on writing, decoded on reading).
 			const Texture *t = TextureStorage::get_singleton()->get_texture(order[layer]);
 			_copy(texture, layer, order[layer], t && fellow_srgb_view_format(t->format));
+		} else if (srgb) {
+			_copy(texture, layer, order[layer], true); // (a decal's albedo or emission: their atlas's sRGB view decodes any)
 		} else {
 			_copy(texture, layer, order[layer], false);
 		}
 	}
-	if (function && RasterizerUtilGLES3::is_gles_over_gl()) {
+	if (srgb && RasterizerUtilGLES3::is_gles_over_gl()) {
 		glDisable(GL_FRAMEBUFFER_SRGB);
 	}
 	glBindSampler(0, 0);

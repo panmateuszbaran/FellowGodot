@@ -38,6 +38,7 @@
 #include "drivers/gles3/rasterizer_util_gles3.h"
 #include "drivers/gles3/storage/material_storage.h"
 #include "drivers/gles3/storage/utilities.h"
+#include "servers/rendering/fellow_settings.h"
 
 using namespace GLES3;
 
@@ -1006,6 +1007,8 @@ void TextureStorage::texture_free(RID p_texture) {
 	fellow_projector_textures.erase(p_texture); // FellowEngine (milestones 399-401): freed before its light
 	fellow_area_textures.erase(p_texture);
 	fellow_function_textures.erase(p_texture);
+	fellow_decal_srgb_textures.erase(p_texture); // (milestone 403: or before its decal)
+	fellow_decal_linear_textures.erase(p_texture);
 
 	if (t->canvas_texture) {
 		memdelete(t->canvas_texture);
@@ -2501,42 +2504,177 @@ void TextureStorage::update_texture_atlas() {
 
 /* DECAL API */
 
+// FellowEngine (milestone 403, decision 0560): decals kept as the RenderingDevice renderers keep them, with
+// rendering/fellow/shading/compatibility_decals (read at start-up); stock's renderer has none (no RID: the server's
+// decals are inert). Their textures counted for the scene renderer's decal arrays (drivers/gles3/effects/
+// fellow_projectors.h): albedo and emission read decoded, normal and ORM as stored. Without the option the setters stay
+// stock's silent no-ops.
+
 RID TextureStorage::decal_allocate() {
-	return RID();
+	if (!Fellow::compatibility_decals()) {
+		return RID();
+	}
+	return decal_owner.allocate_rid();
 }
 
 void TextureStorage::decal_initialize(RID p_rid) {
+	if (p_rid.is_valid()) {
+		decal_owner.initialize_rid(p_rid, Decal());
+	}
+}
+
+static bool fellow_decal_texture_srgb(RSE::DecalTexture p_type) {
+	return p_type == RSE::DECAL_TEXTURE_ALBEDO || p_type == RSE::DECAL_TEXTURE_EMISSION;
+}
+
+void TextureStorage::decal_free(RID p_rid) {
+	Decal *decal = decal_owner.get_or_null(p_rid);
+	ERR_FAIL_NULL(decal);
+	for (int i = 0; i < RSE::DECAL_TEXTURE_MAX; i++) {
+		if (decal->textures[i].is_valid() && owns_texture(decal->textures[i])) {
+			(fellow_decal_texture_srgb(RSE::DecalTexture(i)) ? fellow_decal_srgb_textures : fellow_decal_linear_textures).remove(decal->textures[i]);
+		}
+	}
+	decal->dependency.deleted_notify(p_rid);
+	decal_owner.free(p_rid);
+}
+
+Dependency *TextureStorage::decal_get_dependency(RID p_decal) const {
+	Decal *decal = decal_owner.get_or_null(p_decal);
+	ERR_FAIL_NULL_V(decal, nullptr);
+	return &decal->dependency;
 }
 
 void TextureStorage::decal_set_size(RID p_decal, const Vector3 &p_size) {
+	Decal *decal = decal_owner.get_or_null(p_decal);
+	if (!decal) {
+		return; // (stock: a no-op, without the option no decal exists)
+	}
+	decal->size = p_size;
+	decal->dependency.changed_notify(Dependency::DEPENDENCY_CHANGED_AABB);
 }
 
 void TextureStorage::decal_set_texture(RID p_decal, RSE::DecalTexture p_type, RID p_texture) {
+	Decal *decal = decal_owner.get_or_null(p_decal);
+	if (!decal) {
+		return; // (stock: a no-op, without the option no decal exists)
+	}
+	ERR_FAIL_INDEX(p_type, RSE::DECAL_TEXTURE_MAX);
+	if (decal->textures[p_type] == p_texture) {
+		return;
+	}
+	ERR_FAIL_COND(p_texture.is_valid() && !owns_texture(p_texture));
+	FellowLightTextures &set = fellow_decal_texture_srgb(p_type) ? fellow_decal_srgb_textures : fellow_decal_linear_textures;
+	if (decal->textures[p_type].is_valid() && owns_texture(decal->textures[p_type])) {
+		set.remove(decal->textures[p_type]);
+	}
+	decal->textures[p_type] = p_texture;
+	if (decal->textures[p_type].is_valid()) {
+		set.add(decal->textures[p_type]);
+	}
+	decal->dependency.changed_notify(Dependency::DEPENDENCY_CHANGED_DECAL);
 }
 
 void TextureStorage::decal_set_emission_energy(RID p_decal, float p_energy) {
+	Decal *decal = decal_owner.get_or_null(p_decal);
+	if (!decal) {
+		return; // (stock: a no-op, without the option no decal exists)
+	}
+	decal->emission_energy = p_energy;
 }
 
 void TextureStorage::decal_set_albedo_mix(RID p_decal, float p_mix) {
+	Decal *decal = decal_owner.get_or_null(p_decal);
+	if (!decal) {
+		return; // (stock: a no-op, without the option no decal exists)
+	}
+	decal->albedo_mix = p_mix;
 }
 
 void TextureStorage::decal_set_modulate(RID p_decal, const Color &p_modulate) {
+	Decal *decal = decal_owner.get_or_null(p_decal);
+	if (!decal) {
+		return; // (stock: a no-op, without the option no decal exists)
+	}
+	decal->modulate = p_modulate;
 }
 
 void TextureStorage::decal_set_cull_mask(RID p_decal, uint32_t p_layers) {
+	Decal *decal = decal_owner.get_or_null(p_decal);
+	if (!decal) {
+		return; // (stock: a no-op, without the option no decal exists)
+	}
+	decal->cull_mask = p_layers;
+	decal->dependency.changed_notify(Dependency::DEPENDENCY_CHANGED_AABB);
 }
 
 void TextureStorage::decal_set_distance_fade(RID p_decal, bool p_enabled, float p_begin, float p_length) {
+	Decal *decal = decal_owner.get_or_null(p_decal);
+	if (!decal) {
+		return; // (stock: a no-op, without the option no decal exists)
+	}
+	decal->distance_fade = p_enabled;
+	decal->distance_fade_begin = p_begin;
+	decal->distance_fade_length = p_length;
 }
 
 void TextureStorage::decal_set_fade(RID p_decal, float p_above, float p_below) {
+	Decal *decal = decal_owner.get_or_null(p_decal);
+	if (!decal) {
+		return; // (stock: a no-op, without the option no decal exists)
+	}
+	decal->upper_fade = p_above;
+	decal->lower_fade = p_below;
 }
 
 void TextureStorage::decal_set_normal_fade(RID p_decal, float p_fade) {
+	Decal *decal = decal_owner.get_or_null(p_decal);
+	if (!decal) {
+		return; // (stock: a no-op, without the option no decal exists)
+	}
+	decal->normal_fade = p_fade;
 }
 
 AABB TextureStorage::decal_get_aabb(RID p_decal) const {
-	return AABB();
+	Decal *decal = decal_owner.get_or_null(p_decal);
+	if (!decal) {
+		return AABB();
+	}
+	return AABB(-decal->size / 2, decal->size);
+}
+
+uint32_t TextureStorage::decal_get_cull_mask(RID p_decal) const {
+	Decal *decal = decal_owner.get_or_null(p_decal);
+	return decal ? decal->cull_mask : 0;
+}
+
+RID TextureStorage::decal_instance_create(RID p_decal) {
+	if (!decal_owner.owns(p_decal)) {
+		return RID(); // (stock: none)
+	}
+	DecalInstance di;
+	di.decal = p_decal;
+	return decal_instance_owner.make_rid(di);
+}
+
+void TextureStorage::decal_instance_free(RID p_decal_instance) {
+	if (decal_instance_owner.owns(p_decal_instance)) {
+		decal_instance_owner.free(p_decal_instance);
+	}
+}
+
+void TextureStorage::decal_instance_set_transform(RID p_decal_instance, const Transform3D &p_transform) {
+	DecalInstance *di = decal_instance_owner.get_or_null(p_decal_instance);
+	if (di) {
+		di->transform = p_transform;
+	}
+}
+
+void TextureStorage::decal_instance_set_sorting_offset(RID p_decal_instance, float p_sorting_offset) {
+	DecalInstance *di = decal_instance_owner.get_or_null(p_decal_instance);
+	if (di) {
+		di->sorting_offset = p_sorting_offset;
+	}
 }
 
 /* RENDER TARGET API */

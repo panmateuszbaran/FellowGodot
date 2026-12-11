@@ -61,6 +61,12 @@ namespace GLES3 {
 // decoded texture, or the stored values, and the write encodes them (OpenGL ES always encodes a write to an sRGB
 // attachment; desktop OpenGL with GL_FRAMEBUFFER_SRGB, enabled for the copy): the read gives them back before filtering.
 // Trilinear and repeating, mip levels by glGenerateMipmap; proxies copied again for each view.
+//
+// Milestone 403 (decision 0560), FELLOW_DECALS_SRGB and FELLOW_DECALS_LINEAR: decals' textures, as the RenderingDevice
+// renderers' decal atlas holds them — albedo and emission read through its sRGB view (an sRGB array here, every
+// texture copied decoded), normal and ORM as stored (an RGBA8 array); the largest's side as a power of two (16 to 1024),
+// clamped, mip levels by glGenerateMipmap, filtered by rendering/textures/decals/filter; proxies copied again with
+// rendering/fellow/decal_atlas/dynamic_textures.
 class FellowProjectors {
 	FellowProjectorsShaderGLES3 shader;
 	RID shader_version;
@@ -70,8 +76,11 @@ class FellowProjectors {
 	GLuint sampler = 0;
 	GLuint screen_triangle = 0;
 	GLuint screen_triangle_array = 0;
+	TextureStorage::FellowLightTextureKind kind = TextureStorage::FELLOW_LIGHT_PROJECTORS;
 	bool area = false;
 	bool function = false;
+	bool decals = false; // (milestone 403: either kind of decal texture)
+	bool srgb = false; // (an sRGB array: light functions, decals' albedo and emission)
 	int width = 0;
 	int height = 0;
 	int layers = 0;
@@ -91,6 +100,7 @@ class FellowProjectors {
 public:
 	static constexpr int MAX_SIZE = 512;
 	static constexpr int AREA_MAX_SIZE = 1024;
+	static constexpr int DECAL_MAX_SIZE = 1024;
 	static constexpr int AREA_MIPMAPS = 8; // (the area light atlas's)
 
 	// Brings the array up to the textures TextureStorage counts, copying what changed (p_dynamic_copies: the proxies
@@ -106,7 +116,7 @@ public:
 	GLuint get_texture() const { return ready ? texture : 0; }
 
 	explicit FellowProjectors(TextureStorage::FellowLightTextureKind p_kind) :
-			area(p_kind == TextureStorage::FELLOW_LIGHT_AREA_TEXTURES), function(p_kind == TextureStorage::FELLOW_LIGHT_FUNCTIONS) {}
+			kind(p_kind), area(p_kind == TextureStorage::FELLOW_LIGHT_AREA_TEXTURES), function(p_kind == TextureStorage::FELLOW_LIGHT_FUNCTIONS), decals(p_kind == TextureStorage::FELLOW_DECALS_SRGB || p_kind == TextureStorage::FELLOW_DECALS_LINEAR), srgb(p_kind == TextureStorage::FELLOW_LIGHT_FUNCTIONS || p_kind == TextureStorage::FELLOW_DECALS_SRGB) {}
 	~FellowProjectors();
 };
 
