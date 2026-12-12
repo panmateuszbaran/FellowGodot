@@ -1734,7 +1734,13 @@ second time: with filmic, ACES or AgX, glossy and sky-lit surfaces outdoors come
 the sky goes from 14.4 to 4.3 levels from Forward+ with filmic, `ripples` from 13.4 to 3.4, `water` from 11.8 to 6.9. It
 needs float colour targets; reflection probes keep stock's path.
 
-With all eight Compatibility options on (milestone 405's survey), 41 of the suite's 50 base scenes are within 8 levels
+`rendering/fellow/shading/compatibility_linear_probes` (milestone 406, decision 0563, off, start-up) does the same for
+the reflection probes: their cubemaps half float, a probe's faces (the scene with its lights added in linear light, and
+its sky) neither tone mapped nor encoded, filtered and read as they are. Stock renders them as the screen and tone maps
+them again where they are read. `lights` goes from 4.6 to 2.1 levels from Forward+. A probe's ambient light is still
+darker on Compatibility (`probe_room`, decision 0563). It needs float colour targets.
+
+With the eight options before it on (milestone 405's survey), 41 of the suite's 50 base scenes are within 8 levels
 of Forward+'s pictures, 31 within 4 and 8 within 2 (36, 10 and 8 without the sky's radiance). The rest is what
 Compatibility does not draw: GI, fog, rainbows. FellowWater3D's FFT waves are drawn there since milestone 404 (Water
 bodies).

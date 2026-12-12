@@ -200,18 +200,18 @@ to −21 %. They are listed in the [options](docs/FELLOWENGINE_OPTIONS.md).
 
 FellowEngine's work is in the Forward+ renderer. The Mobile and Compatibility renderers run every lab (milestone 49):
 the Mobile renderer gives stock's images in stock's labs and runs FellowEngine's nodes; with Compatibility the nodes
-that need a RenderingDevice step aside with a warning. The wind's plants — pushed aside and trampled — move on all
-three (milestones 364-368). Mobile wets, frosts, snows on and weathers its surfaces as Forward+ does (milestone 373),
-and draws its smoke and fire (375; their shadow on the scene, 381), rainbows (376), sky atmosphere, clouds and their
-shadows (378), its bloom, light shafts, lens flare, local exposure, white balance and lens effects (379), with
+that need a RenderingDevice step aside with a warning. The wind's plants — pushed aside and trampled — move on all three
+(milestones 364-368). Mobile wets, frosts, snows on and weathers its surfaces as Forward+ does (milestone 373), and
+draws its smoke and fire (375; their shadow on the scene, 381), rainbows (376), sky atmosphere, clouds and their shadows
+(378), its bloom, light shafts, lens flare, local exposure, white balance and lens effects (379), with
 `post/exposure/mobile` the auto exposure stock Godot leaves to Forward+ (380), and hair as strands (382; the terrain's
 grass blades stay Forward+'s). Compatibility wets and snows on surfaces, ripples puddles and keeps the snow's tracks
 (milestones 391-394), draws the terrain and interiors (392-397), and with its options sums light in linear light, draws
-IES profiles, light functions, textured area lights and decals (395-403) and keeps the sky's reflections in linear light
-(405); the water's FFT waves are drawn there too (404). Other GPUs are checked by simulating
-them (`FELLOW_VULKAN_PROFILE`: Android's baselines, Intel, AMD, older NVIDIA, Apple M1), the Windows and Linux arm64
-templates by running them under Wine and qemu ([decision 0150](docs/decisions/0150-platform-checks.md)); the web
-template runs in a headless browser with threads, its image desktop OpenGL's.
+IES profiles, light functions, textured area lights and decals (395-403) and keeps the sky's reflections and the
+reflection probes in linear light (405, 406); the water's FFT waves are drawn there too (404). Other GPUs are checked by
+simulating them (`FELLOW_VULKAN_PROFILE`: Android's baselines, Intel, AMD, older NVIDIA, Apple M1), the Windows and
+Linux arm64 templates by running them under Wine and qemu ([decision 0150](docs/decisions/0150-platform-checks.md)); the
+web template runs in a headless browser with threads, its image desktop OpenGL's.
 
 In the editor (milestone 50, [decision 0151](docs/decisions/0151-editor-tools.md)) FellowEngine's nodes have icons and
 gizmos (a gas volume's box with handles, emitters, water extents, shallow-water domains, streaming cells, the wind's

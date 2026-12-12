@@ -482,6 +482,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_default_material", false); // milestone 398, decision 0555 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_decals", false); // milestone 403, decision 0560 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_sky_radiance", false); // milestone 405, decision 0562 (changes the image)
+	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_linear_probes", false); // milestone 406, decision 0563 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shading/adaptive_vrs", false);
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/shading/adaptive_vrs_threshold", PROPERTY_HINT_RANGE, "0,0.1,0.0005"), 0.006);
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/fellow/shading/adaptive_vrs_max_rate", PROPERTY_HINT_ENUM, "2x2,4x4"), 1);

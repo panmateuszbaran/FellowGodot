@@ -67,7 +67,8 @@
     "meadow",
     "impostors",
     "blades",
-    "decals"
+    "decals",
+    "probe_room"
    ]
   },
   "stock": {
@@ -488,7 +489,7 @@
    ]
   },
   "compatibility_all": {
-   "comment": "Milestone 402 (decision 0559): the Compatibility renderer with every FellowEngine option that brings it to Forward+'s picture — compatibility_linear's two, decisions 0556-0558's projectors, area textures and light function, and rendering/fellow/lights/compatibility_linear_sum_all (every light of the opaque pass summed in linear light: a half-float accumulation resolved where a draw's further shadowed lights added theirs). Scenes with several shadowed lights on a surface: `lights`, `soft_lights`, `spot_shadows`, `ies_lights`; and `materials`, `shadows`. Milestone 403 (decision 0560): with rendering/fellow/shading/compatibility_decals too (decals drawn: `lights`' ground decal). Milestone 404 (decision 0561): `water`, FellowWater3D's waves. Milestone 405 (decision 0562): with rendering/fellow/shading/compatibility_sky_radiance too (the sky's reflections and ambient light in linear light): `materials`, `shadows` and `water` re-blessed.",
+   "comment": "Milestone 402 (decision 0559): the Compatibility renderer with every FellowEngine option that brings it to Forward+'s picture — compatibility_linear's two, decisions 0556-0558's projectors, area textures and light function, and rendering/fellow/lights/compatibility_linear_sum_all (every light of the opaque pass summed in linear light: a half-float accumulation resolved where a draw's further shadowed lights added theirs). Scenes with several shadowed lights on a surface: `lights`, `soft_lights`, `spot_shadows`, `ies_lights`; and `materials`, `shadows`. Milestone 403 (decision 0560): with rendering/fellow/shading/compatibility_decals too (decals drawn: `lights`' ground decal). Milestone 404 (decision 0561): `water`, FellowWater3D's waves. Milestone 405 (decision 0562): with rendering/fellow/shading/compatibility_sky_radiance too (the sky's reflections and ambient light in linear light): `materials`, `shadows` and `water` re-blessed. Milestone 406 (decision 0563): with rendering/fellow/shading/compatibility_linear_probes too (the reflection probes in linear light): `lights` re-blessed.",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility",
     "rendering/fellow/lights/compatibility_linear_sum": true,
@@ -498,7 +499,8 @@
     "rendering/fellow/lights/compatibility_light_function": true,
     "rendering/fellow/lights/compatibility_linear_sum_all": true,
     "rendering/fellow/shading/compatibility_decals": true,
-    "rendering/fellow/shading/compatibility_sky_radiance": true
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true
    },
    "scenes": [
     "lights",
@@ -524,6 +526,20 @@
     "water",
     "ripples",
     "vehicle"
+   ]
+  },
+  "compatibility_linear_probes": {
+   "comment": "Milestone 406 (decision 0563): rendering/fellow/shading/compatibility_linear_probes — the Compatibility renderer's reflection probes in linear light (half float): their faces neither tone mapped nor encoded (further lights added in linear light), filtered and read as they are. With decisions 0552's, 0555's and 0562's options. `lights` (a chrome ball in a probe, three lights) and `probe_room` (a probe in an open room under the sky, filmic, its ambient from the probe: Compatibility's still darker there, see the decision).",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true
+   },
+   "scenes": [
+    "lights",
+    "probe_room"
    ]
   },
   "compatibility_decals": {
