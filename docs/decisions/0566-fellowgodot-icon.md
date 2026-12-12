@@ -1,6 +1,6 @@
 # 0566 — FellowGodot's icon: a lamb in front of Godot's
 
-Status: **KEEP** · Branch `fellow/geometry` · Files: `misc/logo/icon.svg` (the source), `misc/logo/icon.png`,
+Status: **SUPERSEDED** by [0567](0567-fellowgodot-icon-studio-logo.md) · Branch `fellow/geometry` · Files: `misc/logo/icon.svg` (the source), `misc/logo/icon.png`,
 `main/app_icon.png` (the window icon), `platform/windows/godot.ico` and `godot_console.ico` (the executables' icons),
 `misc/dist/windows/icon_console.svg`, `misc/dist/macos_tools.app/Contents/Resources/GodotLG.icns`,
 `misc/logo/LICENSE.txt` · Asked by the owner
@@ -41,4 +41,5 @@ Not changed:
 
 ## Decision
 
-KEEP.
+KEEP, then replaced (milestone 410): the owner asked for the studio's own logo in place of the lamb
+([0567](0567-fellowgodot-icon-studio-logo.md)).

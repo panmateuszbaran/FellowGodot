@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 410 — the icon with the studio's logo (2026-12-12)
+
+- Decision 0567 (replaces 0566's lamb). FellowGodot's icon is now Godot's with FellowSheep's logo, unchanged, in a
+  white outline at its lower right. The logo is a sheep's head in a diamond, the owner's PNG embedded in
+  `misc/logo/icon.svg`.
+- The window icon, the Windows executables' icons and the macOS editor bundle's icon were all made again from it.
+- `misc/logo/LICENSE.txt` says the logo is its owner's, outside the CC BY of Godot's logo.
+
 ## Milestone 409 — FellowGodot's icon (2026-12-12)
 
 - Decision 0566: the editor and the executables have FellowGodot's own icon. It is Godot's logo (CC BY 4.0) with a lamb
