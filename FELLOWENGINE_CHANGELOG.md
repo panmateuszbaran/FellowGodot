@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 408 — reflection probes' ambient light on Compatibility (2026-12-12)
+
+- Decision 0565: `rendering/fellow/shading/compatibility_probe_ambient` (off, start-up). Stock's Compatibility renderer
+  mixed an exterior reflection probe's ambient light with the scene's ambient light before computing it, black there:
+  near the box's faces (its blend distance), where a room's walls and floor are, the ambient light went to black. With
+  the option each probe counts with its share of its blend and the environment's ambient light fills the rest, as on
+  Forward+. With every other Compatibility option: `probe_room` 6.954 → 1.924 levels mean; `lights` pixels over 16
+  levels 5 725 → 802. New suite group `compatibility_probe_ambient`; `compatibility_all` with the option.
+
 ## Milestone 407 — rough metals on Compatibility (2026-12-12)
 
 - Decision 0564: `rendering/fellow/shading/compatibility_multiscatter` (off, start-up). The Compatibility renderer

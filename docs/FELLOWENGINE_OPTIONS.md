@@ -1747,6 +1747,11 @@ Without it a rough metal reflects about half its light there. A rough white meta
 148, 173), against Forward+'s (138, 149, 174); `ripples` from 3.4 to 1.5 levels; the 51 base scenes from 5.84 to 5.67 on
 average.
 
+`rendering/fellow/shading/compatibility_probe_ambient` (milestone 408, decision 0565, off, start-up) blends the
+reflection probes' ambient light over the environment's as the other renderers do. Stock's Compatibility renderer mixed
+an exterior probe's ambient light with the scene's ambient light before computing it, black there: near the box's faces,
+where walls and floors are, the ambient light went to black. `probe_room` goes from 7.0 to 1.9 levels from Forward+.
+
 With the eight options before it on (milestone 405's survey), 41 of the suite's 50 base scenes are within 8 levels
 of Forward+'s pictures, 31 within 4 and 8 within 2 (36, 10 and 8 without the sky's radiance). The rest is what
 Compatibility does not draw: GI, fog, rainbows. FellowWater3D's FFT waves are drawn there since milestone 404 (Water

@@ -2492,6 +2492,16 @@ void reflection_process(samplerCube reflection_map,
 #else
 		ambient_out.rgb = srgb_to_linear(textureLod(reflection_map, amb_normal, MAX_ROUGHNESS_LOD).rgb);
 #endif
+#ifdef FELLOW_PROBE_AMBIENT
+		// FellowEngine (milestone 408, decision 0565): as the other renderers, the probe's share (what earlier probes left
+		// of its blend) weighted here, the environment's ambient light filling the rest after both probes. Stock mixes
+		// with `ambient`, which is still black when this runs: dark ambient light wherever blend < 1 (near the box's
+		// faces, where walls and floors are).
+		float fellow_ambient_blend = max(0.0, blend - ambient_accum.a);
+		ambient_out.a = fellow_ambient_blend;
+		ambient_out.rgb *= fellow_ambient_blend;
+		ambient_accum += ambient_out;
+#else
 		if (exterior) {
 			ambient_out.rgb = mix(ambient, ambient_out.rgb, blend);
 		}
@@ -2499,9 +2509,20 @@ void reflection_process(samplerCube reflection_map,
 		ambient_out.a = blend;
 		ambient_out.rgb *= blend;
 		ambient_accum += ambient_out;
+#endif
 	} else if (ref_ambient_mode == REFLECTION_AMBIENT_COLOR) {
 		vec4 ambient_out;
 		ambient_out.rgb = ref_ambient_color.rgb;
+#ifdef FELLOW_PROBE_AMBIENT
+		// FellowEngine (milestone 408, decision 0565): as the other renderers, the probe's share (what earlier probes left
+		// of its blend) weighted here, the environment's ambient light filling the rest after both probes. Stock mixes
+		// with `ambient`, which is still black when this runs: dark ambient light wherever blend < 1 (near the box's
+		// faces, where walls and floors are).
+		float fellow_ambient_blend = max(0.0, blend - ambient_accum.a);
+		ambient_out.a = fellow_ambient_blend;
+		ambient_out.rgb *= fellow_ambient_blend;
+		ambient_accum += ambient_out;
+#else
 		if (exterior) {
 			ambient_out.rgb = mix(ambient, ambient_out.rgb, blend);
 		}
@@ -2509,6 +2530,7 @@ void reflection_process(samplerCube reflection_map,
 		ambient_out.a = blend;
 		ambient_out.rgb *= blend;
 		ambient_accum += ambient_out;
+#endif
 	}
 #endif // USE_LIGHTMAP
 }
@@ -2956,9 +2978,16 @@ void main() {
 #endif // USE_RADIANCE_MAP
 
 #ifndef DISABLE_REFLECTION_PROBE
+#ifdef FELLOW_PROBE_AMBIENT
+		// (Milestone 408: as the other renderers, the probes' light over the environment's, by their weight.)
+		if (ambient_accum.a > 0.0) {
+			ambient_light = ambient_light * max(1.0 - ambient_accum.a, 0.0) + ambient_accum.rgb;
+		}
+#else
 		if (ambient_accum.a > 0.0) {
 			ambient_light = mix(ambient_light, (ambient_accum.rgb / ambient_accum.a) * scene_data_block.data.ambient_light_color_energy.a, scene_data_block.data.ambient_color_sky_mix);
 		}
+#endif
 #endif // DISABLE_REFLECTION_PROBE
 	}
 #endif // !USE_LIGHTMAP && !USE_LIGHTMAP_CAPTURE
