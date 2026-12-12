@@ -5359,6 +5359,10 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		if (Fellow::compatibility_multiscatter()) {
 			global_defines += "\n#define FELLOW_MULTISCATTER\n";
 		}
+		// FellowEngine (milestone 408, decision 0565): the reflection probes' ambient light blended as the other renderers.
+		if (Fellow::compatibility_probe_ambient()) {
+			global_defines += "\n#define FELLOW_PROBE_AMBIENT\n";
+		}
 		material_storage->shaders.scene_shader.initialize(global_defines);
 		scene_globals.shader_default_version = material_storage->shaders.scene_shader.version_create();
 		material_storage->shaders.scene_shader.version_bind_shader(scene_globals.shader_default_version, SceneShaderGLES3::MODE_COLOR);

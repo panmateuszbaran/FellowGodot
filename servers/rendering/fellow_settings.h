@@ -547,6 +547,14 @@ inline bool compatibility_linear_probes() {
 inline bool compatibility_multiscatter() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_multiscatter");
 }
+
+// shading/compatibility_probe_ambient (milestone 408, decision 0565): the Compatibility renderer's reflection probes'
+// ambient light blended over the environment's as the other renderers blend it. Stock mixes it with the ambient light
+// before that is computed (black), so near a probe box's faces, where walls and floors are, the ambient light was black.
+// Read at start-up.
+inline bool compatibility_probe_ambient() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_probe_ambient");
+}
 inline bool compatibility_linear_sum_all() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_linear_sum_all");
 }
