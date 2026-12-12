@@ -25,7 +25,9 @@ the blend distance, where a room's walls and floor are, the ambient light fades 
   wall are gone.
 * **`lights`:** the mean is unchanged (1.84 → 1.86), but its pixels more than 16 levels off go from 5 725 to **802**.
 * **New suite group** `compatibility_probe_ambient` (`probe_room`, `lights`). `compatibility_all` has the option too.
-* **The whole suite:** SUITE_LINE
+* **The whole suite:** 177 scenes (`compatibility_probe_ambient`'s 2 new, `compatibility_all`'s `lights` re-blessed),
+  176 identical; `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); the release template's
+  pictures identical to the editor build's; no errors; 63 minutes in two parts on the container's two cores.
 
 ## Next
 

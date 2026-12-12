@@ -51,7 +51,9 @@ every other Compatibility option on:
 * **The suite's groups.**
   * `compatibility_probe_ambient` holds `probe_room` and `lights`, with every Compatibility option.
   * `compatibility_all` has the option too: its `lights` was re-blessed (3.3 levels from its golden before).
-* **The whole suite:** SUITE_LINE
+* **The whole suite:** 177 scenes (`compatibility_probe_ambient`'s 2 new, `compatibility_all`'s `lights` re-blessed),
+  176 identical; `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); the release template's
+  pictures identical to the editor build's; no errors; 63 minutes in two parts on the container's two cores.
 * **Cost.** Not measured: there is no GPU here. One `max` and a multiply-add per probe; none elsewhere.
 
 ## Decision
