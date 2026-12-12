@@ -29,7 +29,10 @@ It needs float colour targets.
   * the probe changes Forward+ by 0.3 levels and Compatibility by 5.2;
   * with the probe's ambient off, Compatibility is 2.2 again.
 * **New suite group** `compatibility_linear_probes` (`lights`, `probe_room`). `compatibility_all` has the option too.
-* **The whole suite:** SUITE_LINE
+* **The whole suite:** 170 scenes (`probe_room` new in `base`, `compatibility_linear_probes`' 2 new,
+  `compatibility_all`'s `lights` re-blessed), 169 identical; `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's
+  known variation); the release template's pictures identical to the editor build's; no errors; 61 minutes in two parts
+  on the container's two cores.
 
 ## Next
 

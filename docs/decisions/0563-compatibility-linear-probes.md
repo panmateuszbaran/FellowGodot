@@ -62,7 +62,10 @@ largest difference), with decisions 0552's, 0555's and 0562's options on:
   * `compatibility_linear_probes` holds `lights` and `probe_room`, with decisions 0552's, 0555's and 0562's options.
   * `compatibility_all` has the option too: its `lights` was re-blessed (2.7 levels from its golden before).
   * `probe_room` is a base scene now: a Forward+ golden.
-* **The whole suite:** SUITE_LINE
+* **The whole suite:** 170 scenes (`probe_room` new in `base`, `compatibility_linear_probes`' 2 new,
+  `compatibility_all`'s `lights` re-blessed), 169 identical; `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's
+  known variation); the release template's pictures identical to the editor build's; no errors; 61 minutes in two parts
+  on the container's two cores.
 * **Cost.** Not measured: there is no GPU here. The probes' cubemaps take twice the memory: 8 bytes a texel instead of
   4.
 
