@@ -1141,6 +1141,69 @@ void main() {
 #ifndef MODE_RENDER_DEPTH
 #include "tonemap_inc.glsl"
 #endif
+
+#ifdef FELLOW_MULTISCATTER
+// FellowEngine (milestone 407, decision 0564): the environment BRDF of the other renderers (their DFG table: x the
+// part f90 scales, y the directional albedo), here 16 x 16 values of the same integral (GGX, height-correlated Smith),
+// by roughness then NdotV; and their multiscattering compensation 1 + f0 (1 / y - 1), set in the fragment's main once
+// f0 is known.
+const vec2 FELLOW_DFG[256] = vec2[256](
+		vec2(0.9710, 0.9963), vec2(0.7082, 1.0000), vec2(0.4889, 1.0000), vec2(0.3277, 1.0000), vec2(0.2121, 1.0000), vec2(0.1317, 1.0000),
+		vec2(0.0778, 1.0000), vec2(0.0432, 1.0000), vec2(0.0221, 1.0000), vec2(0.0102, 1.0000), vec2(0.0041, 1.0000), vec2(0.0013, 1.0000),
+		vec2(0.0003, 1.0000), vec2(0.0000, 1.0000), vec2(0.0000, 1.0000), vec2(0.0000, 1.0000), vec2(0.8288, 0.8903), vec2(0.7027, 0.9975),
+		vec2(0.4874, 0.9993), vec2(0.3271, 0.9997), vec2(0.2119, 0.9998), vec2(0.1317, 1.0000), vec2(0.0778, 1.0000), vec2(0.0432, 1.0000),
+		vec2(0.0222, 1.0000), vec2(0.0103, 1.0000), vec2(0.0041, 1.0000), vec2(0.0014, 1.0000), vec2(0.0003, 1.0000), vec2(0.0000, 1.0000),
+		vec2(0.0000, 1.0000), vec2(0.0000, 1.0000), vec2(0.7328, 0.9451), vec2(0.6408, 0.9601), vec2(0.4695, 0.9892), vec2(0.3206, 0.9954),
+		vec2(0.2095, 0.9975), vec2(0.1310, 0.9984), vec2(0.0779, 0.9989), vec2(0.0435, 0.9989), vec2(0.0225, 0.9991), vec2(0.0105, 0.9993),
+		vec2(0.0043, 0.9994), vec2(0.0014, 0.9995), vec2(0.0004, 0.9995), vec2(0.0001, 0.9996), vec2(0.0000, 0.9996), vec2(0.0000, 0.9998),
+		vec2(0.6001, 0.9718), vec2(0.5153, 0.9009), vec2(0.4131, 0.9513), vec2(0.2969, 0.9741), vec2(0.1999, 0.9849), vec2(0.1277, 0.9901),
+		vec2(0.0773, 0.9930), vec2(0.0439, 0.9947), vec2(0.0232, 0.9959), vec2(0.0111, 0.9968), vec2(0.0047, 0.9973), vec2(0.0017, 0.9975),
+		vec2(0.0005, 0.9977), vec2(0.0001, 0.9979), vec2(0.0000, 0.9982), vec2(0.0000, 0.9983), vec2(0.4723, 0.9821), vec2(0.4009, 0.8884),
+		vec2(0.3305, 0.9032), vec2(0.2521, 0.9350), vec2(0.1784, 0.9569), vec2(0.1186, 0.9702), vec2(0.0743, 0.9783), vec2(0.0437, 0.9832),
+		vec2(0.0239, 0.9864), vec2(0.0120, 0.9885), vec2(0.0054, 0.9901), vec2(0.0021, 0.9915), vec2(0.0007, 0.9925), vec2(0.0002, 0.9934),
+		vec2(0.0000, 0.9939), vec2(0.0000, 0.9944), vec2(0.3652, 0.9866), vec2(0.3085, 0.8972), vec2(0.2533, 0.8811), vec2(0.1989, 0.8966),
+		vec2(0.1472, 0.9168), vec2(0.1026, 0.9346), vec2(0.0673, 0.9479), vec2(0.0415, 0.9583), vec2(0.0239, 0.9659), vec2(0.0127, 0.9712),
+		vec2(0.0061, 0.9749), vec2(0.0026, 0.9782), vec2(0.0009, 0.9806), vec2(0.0003, 0.9825), vec2(0.0001, 0.9843), vec2(0.0000, 0.9853),
+		vec2(0.2806, 0.9885), vec2(0.2352, 0.9107), vec2(0.1913, 0.8769), vec2(0.1513, 0.8706), vec2(0.1149, 0.8792), vec2(0.0831, 0.8939),
+		vec2(0.0569, 0.9079), vec2(0.0368, 0.9207), vec2(0.0224, 0.9316), vec2(0.0126, 0.9404), vec2(0.0065, 0.9473), vec2(0.0030, 0.9534),
+		vec2(0.0012, 0.9580), vec2(0.0004, 0.9619), vec2(0.0001, 0.9650), vec2(0.0000, 0.9676), vec2(0.2158, 0.9890), vec2(0.1786, 0.9181),
+		vec2(0.1439, 0.8751), vec2(0.1136, 0.8546), vec2(0.0871, 0.8512), vec2(0.0644, 0.8560), vec2(0.0456, 0.8651), vec2(0.0307, 0.8758),
+		vec2(0.0196, 0.8869), vec2(0.0117, 0.8972), vec2(0.0065, 0.9063), vec2(0.0033, 0.9142), vec2(0.0015, 0.9212), vec2(0.0006, 0.9274),
+		vec2(0.0002, 0.9325), vec2(0.0000, 0.9371), vec2(0.1671, 0.9886), vec2(0.1361, 0.9184), vec2(0.1084, 0.8702), vec2(0.0850, 0.8421),
+		vec2(0.0653, 0.8274), vec2(0.0488, 0.8225), vec2(0.0352, 0.8237), vec2(0.0244, 0.8291), vec2(0.0162, 0.8363), vec2(0.0101, 0.8443),
+		vec2(0.0059, 0.8530), vec2(0.0032, 0.8614), vec2(0.0015, 0.8693), vec2(0.0006, 0.8768), vec2(0.0002, 0.8837), vec2(0.0000, 0.8900),
+		vec2(0.1310, 0.9876), vec2(0.1045, 0.9127), vec2(0.0821, 0.8600), vec2(0.0639, 0.8259), vec2(0.0489, 0.8038), vec2(0.0366, 0.7906),
+		vec2(0.0267, 0.7838), vec2(0.0189, 0.7816), vec2(0.0128, 0.7829), vec2(0.0083, 0.7866), vec2(0.0051, 0.7916), vec2(0.0029, 0.7976),
+		vec2(0.0015, 0.8044), vec2(0.0007, 0.8111), vec2(0.0002, 0.8179), vec2(0.0000, 0.8245), vec2(0.1044, 0.9860), vec2(0.0813, 0.9022),
+		vec2(0.0629, 0.8449), vec2(0.0483, 0.8048), vec2(0.0368, 0.7766), vec2(0.0275, 0.7565), vec2(0.0201, 0.7423), vec2(0.0144, 0.7333),
+		vec2(0.0099, 0.7280), vec2(0.0066, 0.7256), vec2(0.0041, 0.7254), vec2(0.0024, 0.7271), vec2(0.0013, 0.7299), vec2(0.0006, 0.7336),
+		vec2(0.0002, 0.7381), vec2(0.0000, 0.7430), vec2(0.0847, 0.9839), vec2(0.0641, 0.8887), vec2(0.0487, 0.8246), vec2(0.0369, 0.7790),
+		vec2(0.0278, 0.7449), vec2(0.0207, 0.7184), vec2(0.0152, 0.6983), vec2(0.0109, 0.6830), vec2(0.0076, 0.6713), vec2(0.0051, 0.6628),
+		vec2(0.0033, 0.6567), vec2(0.0020, 0.6527), vec2(0.0011, 0.6504), vec2(0.0005, 0.6495), vec2(0.0002, 0.6497), vec2(0.0000, 0.6508),
+		vec2(0.0700, 0.9814), vec2(0.0514, 0.8722), vec2(0.0382, 0.8003), vec2(0.0285, 0.7488), vec2(0.0213, 0.7086), vec2(0.0157, 0.6767),
+		vec2(0.0114, 0.6511), vec2(0.0082, 0.6301), vec2(0.0057, 0.6129), vec2(0.0039, 0.5987), vec2(0.0025, 0.5871), vec2(0.0016, 0.5776),
+		vec2(0.0009, 0.5699), vec2(0.0005, 0.5637), vec2(0.0002, 0.5589), vec2(0.0000, 0.5552), vec2(0.0592, 0.9787), vec2(0.0418, 0.8549),
+		vec2(0.0303, 0.7737), vec2(0.0223, 0.7151), vec2(0.0164, 0.6690), vec2(0.0120, 0.6319), vec2(0.0087, 0.6012), vec2(0.0062, 0.5754),
+		vec2(0.0043, 0.5534), vec2(0.0030, 0.5345), vec2(0.0019, 0.5182), vec2(0.0012, 0.5040), vec2(0.0007, 0.4916), vec2(0.0004, 0.4808),
+		vec2(0.0002, 0.4713), vec2(0.0000, 0.4631), vec2(0.0510, 0.9756), vec2(0.0345, 0.8359), vec2(0.0244, 0.7448), vec2(0.0176, 0.6787),
+		vec2(0.0127, 0.6272), vec2(0.0092, 0.5851), vec2(0.0066, 0.5500), vec2(0.0047, 0.5200), vec2(0.0033, 0.4942), vec2(0.0022, 0.4716),
+		vec2(0.0015, 0.4517), vec2(0.0009, 0.4339), vec2(0.0006, 0.4181), vec2(0.0003, 0.4039), vec2(0.0001, 0.3911), vec2(0.0000, 0.3794),
+		vec2(0.0448, 0.9722), vec2(0.0289, 0.8153), vec2(0.0199, 0.7145), vec2(0.0140, 0.6413), vec2(0.0100, 0.5843), vec2(0.0071, 0.5377),
+		vec2(0.0051, 0.4988), vec2(0.0036, 0.4655), vec2(0.0025, 0.4368), vec2(0.0017, 0.4115), vec2(0.0011, 0.3891), vec2(0.0007, 0.3692),
+		vec2(0.0004, 0.3513), vec2(0.0002, 0.3351), vec2(0.0001, 0.3203), vec2(0.0000, 0.3069)
+);
+
+vec2 fellow_dfg(float p_roughness, float p_ndotv) {
+	vec2 p = vec2(clamp(p_roughness, 0.0, 1.0), clamp(p_ndotv, 0.0, 1.0)) * 15.0;
+	ivec2 i0 = ivec2(min(floor(p), vec2(14.0)));
+	vec2 t = p - vec2(i0);
+	int k = i0.x * 16 + i0.y;
+	return mix(mix(FELLOW_DFG[k], FELLOW_DFG[k + 1], t.y), mix(FELLOW_DFG[k + 16], FELLOW_DFG[k + 17], t.y), t.x);
+}
+
+vec2 fellow_dfg_env = vec2(0.0, 1.0);
+vec3 fellow_energy_compensation = vec3(1.0);
+#endif
 #include "stdlib_inc.glsl"
 
 /* texture unit usage, N is max_texture_unit-N
@@ -1987,6 +2050,9 @@ void light_compute(vec3 N, vec3 L, vec3 V, float A, vec3 light_color, bool is_di
 		vec3 F = f0 + (f90 - f0) * cLdotH5;
 
 		vec3 specular_brdf_NL = cNdotL * D * F * G;
+#ifdef FELLOW_MULTISCATTER
+		specular_brdf_NL *= fellow_energy_compensation; // (milestone 407, as the other renderers)
+#endif
 
 		specular_light += specular_brdf_NL * light_color * attenuation * cc_attenuation * specular_amount;
 #endif
@@ -2797,6 +2863,11 @@ void main() {
 	// TODO Backlight and transmittance when used
 #ifndef MODE_UNSHADED
 	vec3 f0 = F0(metallic, specular, albedo);
+#ifdef FELLOW_MULTISCATTER
+	// (Milestone 407: the environment BRDF and the compensation of every specular term, as the other renderers.)
+	fellow_dfg_env = fellow_dfg(roughness, clamp(dot(normal, view), 0.0001, 1.0));
+	fellow_energy_compensation = 1.0 + f0 * (1.0 / max(fellow_dfg_env.y, 1e-4) - 1.0);
+#endif
 	vec3 specular_light = vec3(0.0, 0.0, 0.0);
 	vec3 diffuse_light = vec3(0.0, 0.0, 0.0);
 	vec3 ambient_light = vec3(0.0, 0.0, 0.0);
@@ -3002,7 +3073,14 @@ void main() {
 
 		float a004 = min(r.x * r.x, exp2(-9.28 * ndotv)) * r.x + r.y;
 		vec2 env = vec2(-1.04, 1.04) * a004 + r.zw;
+#ifdef FELLOW_MULTISCATTER
+		// FellowEngine (milestone 407, decision 0564): as the other renderers, their environment BRDF ((f90 - f0) x + f0 y,
+		// Lazarov's fit is up to 10 % darker for smooth surfaces) and their multiscattering compensation (a rough metal
+		// reflects all its light, not half).
+		specular_light *= fellow_energy_compensation * ((clamp(50.0 * f0.g, metallic, 1.0) - f0) * fellow_dfg_env.x + f0 * fellow_dfg_env.y);
+#else
 		specular_light *= env.x * f0 + env.y * clamp(50.0 * f0.g, metallic, 1.0);
+#endif
 #endif
 	}
 #endif // !AMBIENT_LIGHT_DISABLED

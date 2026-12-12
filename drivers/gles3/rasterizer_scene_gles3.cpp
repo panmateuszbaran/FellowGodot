@@ -5355,6 +5355,10 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		if (fellow_linear_probes) {
 			global_defines += "\n#define FELLOW_LINEAR_PROBES\n";
 		}
+		// FellowEngine (milestone 407, decision 0564): the image-based specular light's multiscattering compensation.
+		if (Fellow::compatibility_multiscatter()) {
+			global_defines += "\n#define FELLOW_MULTISCATTER\n";
+		}
 		material_storage->shaders.scene_shader.initialize(global_defines);
 		scene_globals.shader_default_version = material_storage->shaders.scene_shader.version_create();
 		material_storage->shaders.scene_shader.version_bind_shader(scene_globals.shader_default_version, SceneShaderGLES3::MODE_COLOR);

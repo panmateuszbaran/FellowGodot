@@ -489,7 +489,7 @@
    ]
   },
   "compatibility_all": {
-   "comment": "Milestone 402 (decision 0559): the Compatibility renderer with every FellowEngine option that brings it to Forward+'s picture — compatibility_linear's two, decisions 0556-0558's projectors, area textures and light function, and rendering/fellow/lights/compatibility_linear_sum_all (every light of the opaque pass summed in linear light: a half-float accumulation resolved where a draw's further shadowed lights added theirs). Scenes with several shadowed lights on a surface: `lights`, `soft_lights`, `spot_shadows`, `ies_lights`; and `materials`, `shadows`. Milestone 403 (decision 0560): with rendering/fellow/shading/compatibility_decals too (decals drawn: `lights`' ground decal). Milestone 404 (decision 0561): `water`, FellowWater3D's waves. Milestone 405 (decision 0562): with rendering/fellow/shading/compatibility_sky_radiance too (the sky's reflections and ambient light in linear light): `materials`, `shadows` and `water` re-blessed. Milestone 406 (decision 0563): with rendering/fellow/shading/compatibility_linear_probes too (the reflection probes in linear light): `lights` re-blessed.",
+   "comment": "Milestone 402 (decision 0559): the Compatibility renderer with every FellowEngine option that brings it to Forward+'s picture — compatibility_linear's two, decisions 0556-0558's projectors, area textures and light function, and rendering/fellow/lights/compatibility_linear_sum_all (every light of the opaque pass summed in linear light: a half-float accumulation resolved where a draw's further shadowed lights added theirs). Scenes with several shadowed lights on a surface: `lights`, `soft_lights`, `spot_shadows`, `ies_lights`; and `materials`, `shadows`. Milestone 403 (decision 0560): with rendering/fellow/shading/compatibility_decals too (decals drawn: `lights`' ground decal). Milestone 404 (decision 0561): `water`, FellowWater3D's waves. Milestone 405 (decision 0562): with rendering/fellow/shading/compatibility_sky_radiance too (the sky's reflections and ambient light in linear light): `materials`, `shadows` and `water` re-blessed. Milestone 406 (decision 0563): with rendering/fellow/shading/compatibility_linear_probes too (the reflection probes in linear light): `lights` re-blessed. Milestone 407 (decision 0564): with rendering/fellow/shading/compatibility_multiscatter too (the specular light's environment BRDF and multiscattering compensation of the other renderers): re-blessed.",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility",
     "rendering/fellow/lights/compatibility_linear_sum": true,
@@ -500,7 +500,8 @@
     "rendering/fellow/lights/compatibility_linear_sum_all": true,
     "rendering/fellow/shading/compatibility_decals": true,
     "rendering/fellow/shading/compatibility_sky_radiance": true,
-    "rendering/fellow/shading/compatibility_linear_probes": true
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true
    },
    "scenes": [
     "lights",
@@ -540,6 +541,24 @@
    "scenes": [
     "lights",
     "probe_room"
+   ]
+  },
+  "compatibility_multiscatter": {
+   "comment": "Milestone 407 (decision 0564): rendering/fellow/shading/compatibility_multiscatter — the Compatibility renderer's specular light with the other renderers' environment BRDF (a 16 x 16 table of the same integral in place of Lazarov's fit) and their multiscattering compensation, on the reflections and the lights' specular light. With decisions 0552's, 0555's, 0562's and 0563's options. Scenes with wet, metallic or glossy surfaces under the sun and the sky: `ripples`, `terrain`, `shadows`, `blades`, `rain`.",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true
+   },
+   "scenes": [
+    "ripples",
+    "terrain",
+    "shadows",
+    "blades",
+    "rain"
    ]
   },
   "compatibility_decals": {
