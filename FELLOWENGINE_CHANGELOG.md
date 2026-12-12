@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 409 — FellowGodot's icon (2026-12-12)
+
+- Decision 0566: the editor and the executables have FellowGodot's own icon. It is Godot's logo (CC BY 4.0) with a lamb
+  in front of its lower right, drawn in VectorCraft: `misc/logo/icon.svg` and the window icon, the Windows icons (the
+  console one with its terminal badge moved left) and the macOS editor bundle's icon made from it. The logo's license
+  file says what changed.
+
 ## Milestone 408 — reflection probes' ambient light on Compatibility (2026-12-12)
 
 - Decision 0565: `rendering/fellow/shading/compatibility_probe_ambient` (off, start-up). Stock's Compatibility renderer

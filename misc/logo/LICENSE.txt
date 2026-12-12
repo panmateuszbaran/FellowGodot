@@ -3,3 +3,8 @@ Copyright (c) 2017 Andrea Calabró
 
 This work is licensed under the Creative Commons Attribution 4.0 International
 license (CC BY 4.0 International): https://creativecommons.org/licenses/by/4.0/
+
+FellowGodot (milestone 409): icon.svg and the files made from it (icon.png, main/app_icon.png,
+platform/windows/godot.ico, platform/windows/godot_console.ico, misc/dist/windows/icon_console.svg,
+misc/dist/macos_tools.app/Contents/Resources/GodotLG.icns) are changed: a lamb stands in front of the logo, drawn
+for FellowGodot in VectorCraft. The changed work is under the same license (CC BY 4.0 International).
