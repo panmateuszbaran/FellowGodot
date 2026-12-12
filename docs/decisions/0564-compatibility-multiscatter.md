@@ -70,7 +70,10 @@ Compatibility on llvmpipe against Forward+'s goldens on lavapipe, levels mean, w
   * `compatibility_multiscatter` holds `ripples`, `terrain`, `shadows`, `blades` and `rain`, with the four options
     before it.
   * `compatibility_all` has the option too. Its seven goldens were re-blessed, 0.05 to 0.82 levels from before.
-* **The whole suite:** SUITE_LINE
+* **The whole suite:** 175 scenes (`compatibility_multiscatter`'s 5 new, `compatibility_all`'s 7 re-blessed), 174
+  identical; `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); the release template's pictures
+  identical to the editor build's; no errors, every shader variant compiled; 61 minutes in two parts on the container's
+  two cores (the first run of the Forward+ part was cut by a restart of the container and run again).
 * **Cost.** Not measured: there is no GPU here. Per fragment: four reads of a 256-entry constant array and one
   interpolation; per light, one multiplication.
 

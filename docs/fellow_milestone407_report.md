@@ -32,7 +32,10 @@ The two renderers weigh image-based specular light differently:
   * The first version's global variable broke the shader variants that leave lights out. It was fixed before the suite.
 * **New suite group** `compatibility_multiscatter` (`ripples`, `terrain`, `shadows`, `blades`, `rain`).
   `compatibility_all` has the option too.
-* **The whole suite:** SUITE_LINE
+* **The whole suite:** 175 scenes (`compatibility_multiscatter`'s 5 new, `compatibility_all`'s 7 re-blessed), 174
+  identical; `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); the release template's pictures
+  identical to the editor build's; no errors, every shader variant compiled; 61 minutes in two parts on the container's
+  two cores (the first run of the Forward+ part was cut by a restart of the container and run again).
 
 ## Next
 
