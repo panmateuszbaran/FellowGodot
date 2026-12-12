@@ -539,6 +539,14 @@ inline bool compatibility_sky_radiance() {
 inline bool compatibility_linear_probes() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_linear_probes");
 }
+
+// shading/compatibility_multiscatter (milestone 407, decision 0564): the Compatibility renderer's image-based specular
+// light with the multiscattering compensation the other renderers apply (Filament's: 1 + f0 (1 / (A + B) - 1), from its
+// environment BRDF's scale A and bias B), and their f90 form. Stock leaves it out: rough metals reflect half their light.
+// Read at start-up.
+inline bool compatibility_multiscatter() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_multiscatter");
+}
 inline bool compatibility_linear_sum_all() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_linear_sum_all");
 }

@@ -1740,6 +1740,13 @@ its sky) neither tone mapped nor encoded, filtered and read as they are. Stock r
 them again where they are read. `lights` goes from 4.6 to 2.1 levels from Forward+. A probe's ambient light is still
 darker on Compatibility (`probe_room`, decision 0563). It needs float colour targets.
 
+`rendering/fellow/shading/compatibility_multiscatter` (milestone 407, decision 0564, off, start-up) gives the
+Compatibility renderer's specular light the other renderers' environment BRDF (a 16 × 16 table of their DFG integral in
+place of Lazarov's fit) and their multiscattering compensation, on the reflections and on every light's specular term.
+Without it a rough metal reflects about half its light there. A rough white metal ball goes from (92, 101, 121) to (136,
+148, 173), against Forward+'s (138, 149, 174); `ripples` from 3.4 to 1.5 levels; the 51 base scenes from 5.84 to 5.67 on
+average.
+
 With the eight options before it on (milestone 405's survey), 41 of the suite's 50 base scenes are within 8 levels
 of Forward+'s pictures, 31 within 4 and 8 within 2 (36, 10 and 8 without the sky's radiance). The rest is what
 Compatibility does not draw: GI, fog, rainbows. FellowWater3D's FFT waves are drawn there since milestone 404 (Water

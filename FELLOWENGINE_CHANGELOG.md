@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 407 — rough metals on Compatibility (2026-12-12)
+
+- Decision 0564: `rendering/fellow/shading/compatibility_multiscatter` (off, start-up). The Compatibility renderer
+  weighed image-based specular light with Lazarov's fit and no multiscattering compensation, so a rough metal reflected
+  about half its light. With the option it uses the other renderers' environment BRDF (a 16 × 16 table of their DFG
+  integral, computed offline) and their compensation 1 + f0 (1 / y - 1), on the reflections and every light's specular
+  term. With the other options: a rough white metal ball (92, 101, 121) → (136, 148, 173), against Forward+'s (138,
+  149, 174); `ripples` 3.383 → 1.516 levels mean, `shadows` 2.046 → 1.392; the 51 base scenes 5.841 → 5.665, 11
+  within 2 levels (8). New suite group `compatibility_multiscatter`; `compatibility_all` with the option.
+
 ## Milestone 406 — reflection probes in linear light on Compatibility (2026-12-12)
 
 - Decision 0563: `rendering/fellow/shading/compatibility_linear_probes` (off, start-up). Stock's Compatibility renderer
