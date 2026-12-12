@@ -42,6 +42,7 @@
 #include "drivers/gles3/effects/fellow_ripples.h"
 #include "drivers/gles3/effects/fellow_snow_tracks.h"
 #include "drivers/gles3/effects/fellow_trample.h"
+#include "drivers/gles3/effects/fellow_volumetric_fog.h"
 #include "drivers/gles3/effects/fellow_water.h"
 #include "drivers/gles3/effects/post_effects.h"
 #include "drivers/gles3/rasterizer_util_gles3.h"
@@ -861,6 +862,9 @@ void RasterizerSceneGLES3::_draw_sky(RID p_env, const Projection &p_projection, 
 	if (p_flip_y) {
 		spec_constants |= SkyShaderGLES3::USE_INVERTED_Y;
 	}
+	if (scene_state.fellow_vfog && !p_fellow_linear_output) {
+		spec_constants |= SkyShaderGLES3::FELLOW_VOLUMETRIC_FOG; // FellowEngine (milestone 411): the volumetric fog over the sky
+	}
 	if (p_fellow_linear_output) {
 		// FellowEngine (milestone 406, decision 0563): a reflection probe's face in linear light, neither tone mapped nor
 		// encoded (shading/compatibility_linear_probes).
@@ -938,6 +942,13 @@ void RasterizerSceneGLES3::_draw_sky(RID p_env, const Projection &p_projection, 
 	material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::FOG_DENSITY, environment_get_fog_density(p_env), shader_data->version, SkyShaderGLES3::MODE_BACKGROUND, spec_constants);
 	material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::FOG_SKY_AFFECT, environment_get_fog_sky_affect(p_env), shader_data->version, SkyShaderGLES3::MODE_BACKGROUND, spec_constants);
 	material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::DIRECTIONAL_LIGHT_COUNT, sky_globals.directional_light_count, shader_data->version, SkyShaderGLES3::MODE_BACKGROUND, spec_constants);
+	if (spec_constants & SkyShaderGLES3::FELLOW_VOLUMETRIC_FOG) {
+		// FellowEngine (milestone 411, decision 0568): the volumetric fog over the sky, from the frame's volume.
+		const float *v = scene_state.fellow_vfog_written;
+		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::FELLOW_VFOG0, v[0], v[1], v[2], v[3], shader_data->version, SkyShaderGLES3::MODE_BACKGROUND, spec_constants);
+		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::FELLOW_VFOG1, v[4], v[5], v[6], v[7], shader_data->version, SkyShaderGLES3::MODE_BACKGROUND, spec_constants);
+		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::FELLOW_VFOG2, v[8], v[9], v[10], v[11], shader_data->version, SkyShaderGLES3::MODE_BACKGROUND, spec_constants);
+	}
 
 	if (p_use_multiview) {
 		glBindBufferBase(GL_UNIFORM_BUFFER, SKY_MULTIVIEW_UNIFORM_LOCATION, scene_state.multiview_buffer);
@@ -1187,9 +1198,12 @@ void RasterizerSceneGLES3::environment_set_sdfgi_frames_to_update_light(RSE::Env
 }
 
 void RasterizerSceneGLES3::environment_set_volumetric_fog_volume_size(int p_size, int p_depth) {
+	fellow_vfog_size = MAX(1, p_size); // (FellowEngine, milestone 411: the volumetric fog's volume)
+	fellow_vfog_depth = MAX(1, p_depth);
 }
 
 void RasterizerSceneGLES3::environment_set_volumetric_fog_filter_active(bool p_enable) {
+	fellow_vfog_filter = p_enable; // (FellowEngine, milestone 411)
 }
 
 Ref<Image> RasterizerSceneGLES3::environment_bake_panorama(RID p_env, bool p_bake_irradiance, const Size2i &p_size) {
@@ -1333,6 +1347,7 @@ void RasterizerSceneGLES3::_fellow_wind_bind() {
 		FellowCompatibilityWind::Block block;
 		FellowCompatibilityWind::fill(block, gusts != nullptr, occlusion != 0, ripples != 0, snow_tracks != 0);
 		memcpy(block.light_function, scene_state.fellow_lf_written, sizeof(block.light_function)); // (milestone 401)
+		memcpy(block.volumetric_fog, scene_state.fellow_vfog_written, sizeof(block.volumetric_fog)); // (milestone 411)
 		if (trampled) {
 			block.trample[0] = 1.0f;
 			block.trample[1] = float(Math::fmod(RSG::rasterizer->get_total_time(), 4096.0));
@@ -1726,6 +1741,142 @@ void RasterizerSceneGLES3::_fellow_decals_instance(GeometryInstanceGLES3 *p_inst
 	for (uint32_t i = 0; i < p_instance->fellow_decal_count; i++) {
 		p_instance->fellow_decal_indices[i] = indices[i];
 	}
+}
+
+// FellowEngine (milestone 411, decision 0568): the environment's volumetric fog, which stock draws on Forward+ only
+// (post/volumetric_fog/compatibility): wanted for an environment with it, in a frame of one view that is not a reflection
+// probe's (as Forward+, whose probes draw no volumetric fog), where float colour targets can hold its volume.
+bool RasterizerSceneGLES3::_fellow_volumetric_fog_wanted(const RenderDataGLES3 *p_render_data, bool p_reflection_probe, uint32_t p_view_count) {
+	if (!fellow_vfog_option || p_reflection_probe || p_view_count != 1 || p_render_data->environment.is_null() || p_render_data->render_buffers.is_null() || !environment_get_volumetric_fog_enabled(p_render_data->environment)) {
+		return false;
+	}
+	if (!fellow_volumetric_fog) {
+		String defines = "\n#define MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS " + itos(MAX_DIRECTIONAL_LIGHTS) + "\n";
+		if (fellow_linear_radiance) {
+			defines += "\n#define FELLOW_LINEAR_RADIANCE\n";
+		}
+		fellow_volumetric_fog = memnew(GLES3::FellowVolumetricFog(defines));
+	}
+	return fellow_volumetric_fog->is_supported();
+}
+
+void RasterizerSceneGLES3::_fellow_vfog_write(const float *p_values) {
+	if (memcmp(p_values, scene_state.fellow_vfog_written, sizeof(scene_state.fellow_vfog_written)) == 0 || scene_state.fellow_wind_buffer == 0) {
+		return;
+	}
+	glBindBuffer(GL_UNIFORM_BUFFER, scene_state.fellow_wind_buffer);
+	glBufferSubData(GL_UNIFORM_BUFFER, offsetof(FellowCompatibilityWind::Block, volumetric_fog), sizeof(scene_state.fellow_vfog_written), p_values);
+	glBindBuffer(GL_UNIFORM_BUFFER, 0);
+	memcpy(scene_state.fellow_vfog_written, p_values, sizeof(scene_state.fellow_vfog_written));
+}
+
+// The frame's volume, after the shadows (and the sky's radiance) and before the opaque pass; its parameters as Forward+
+// sets them (renderer_rd/environment/fog.cpp's volumetric_fog_update), its atlas bound on the eleventh unit from the top.
+void RasterizerSceneGLES3::_fellow_volumetric_fog_update(const RenderDataGLES3 *p_render_data, bool p_wanted, bool p_flip_y) {
+	scene_state.fellow_vfog = false;
+	float values[12] = {};
+	if (p_wanted) {
+		const RID env = p_render_data->environment;
+		GLES3::FellowVolumetricFog::Params p;
+		// The volume's size, as Forward+'s: the project's size scaled by the view's aspect, and its depth.
+		const Size2i size = p_render_data->render_buffers->get_internal_size();
+		const float ratio = float(size.x) / float(MAX(1, (size.x + size.y) / 2));
+		p.width = MAX(1, int(float(fellow_vfog_size) * ratio));
+		p.height = MAX(1, int(float(fellow_vfog_size) / ratio));
+		p.depth = fellow_vfog_depth;
+		p.filter = fellow_vfog_filter;
+		// Two of the Halton offsets Forward+'s temporal reprojection steps through (its average over frames): within 0.4
+		// levels of its picture in sun_shafts (one, the froxel's centre: 0.51; four to sixteen: 0.40 to 0.43).
+		p.samples = 2;
+
+		const Projection &projection = p_render_data->cam_projection;
+		const Vector2 frustum_near_size = projection.get_viewport_half_extents();
+		const Vector2 frustum_far_size = projection.get_far_plane_half_extents();
+		const float z_near = projection.get_z_near();
+		const float z_far = projection.get_z_far();
+		p.length = environment_get_volumetric_fog_length(env);
+		const Vector2 fog_far_size = frustum_near_size.lerp(frustum_far_size, (p.length - z_near) / (z_far - z_near));
+		const Vector2 fog_near_size = projection.is_orthogonal() ? fog_far_size : frustum_near_size.maxf(0.001);
+		p.near_size[0] = fog_near_size.x;
+		p.near_size[1] = fog_near_size.y;
+		p.far_size[0] = fog_far_size.x;
+		p.far_size[1] = fog_far_size.y;
+		p.spread = environment_get_volumetric_fog_detail_spread(env);
+		p.density = environment_get_volumetric_fog_density(env);
+		p.anisotropy = environment_get_volumetric_fog_anisotropy(env);
+		const Color scattering = environment_get_volumetric_fog_scattering(env).srgb_to_linear();
+		const Color emission = environment_get_volumetric_fog_emission(env).srgb_to_linear() * environment_get_volumetric_fog_emission_energy(env);
+		const Color ambient = environment_get_ambient_light(env).srgb_to_linear();
+		for (int i = 0; i < 3; i++) {
+			p.scattering[i] = scattering.components[i] * p.density;
+			p.emission[i] = emission.components[i] * p.density;
+			p.ambient[i] = ambient.components[i];
+		}
+		p.ambient_inject = environment_get_volumetric_fog_ambient_inject(env) * environment_get_ambient_light_energy(env);
+		p.sky_contribution = environment_get_ambient_sky_contribution(env);
+		Sky *sky = sky_owner.get_or_null(environment_get_sky(env));
+		if (sky && sky->radiance != 0) {
+			p.radiance = sky->radiance;
+			p.sky_lod = 5.0f; // (scene.glsl's RADIANCE_MAX_LOD)
+			Basis sky_transform = environment_get_sky_orientation(env);
+			sky_transform = sky_transform.inverse() * p_render_data->cam_transform.basis;
+			GLES3::MaterialStorage::store_transform(Transform3D(sky_transform, Vector3()), p.radiance_xform);
+		}
+
+		// The directional lights (the first four): those without shadows from the front of the frame's array, those with
+		// from its end, as _setup_lights placed them.
+		const uint32_t count = p_render_data->directional_light_count;
+		const uint32_t shadowed = p_render_data->directional_shadow_count;
+		const bool light_function = scene_state.fellow_light_function && fellow_light_functions && Fellow::lights_projectors_in_fog();
+		for (uint32_t k = 0; k < count && p.light_count < GLES3::FellowVolumetricFog::MAX_LIGHTS; k++) {
+			const bool has_shadow = k >= count - shadowed;
+			const uint32_t index = has_shadow ? MAX_DIRECTIONAL_LIGHTS - 1 - (k - (count - shadowed)) : k;
+			const DirectionalLightData &light = scene_state.directional_lights[index];
+			const float energy = light.energy * scene_state.fellow_dir_fog_energy[index];
+			if (scene_state.fellow_dir_fog_energy[index] <= 0.001f) {
+				continue;
+			}
+			const int i = p.light_count++;
+			p.light_color[i][0] = light.color[0] * energy;
+			p.light_color[i][1] = light.color[1] * energy;
+			p.light_color[i][2] = light.color[2] * energy;
+			p.light_color[i][3] = has_shadow ? float(index) : -1.0f;
+			p.light_direction[i][0] = light.direction[0];
+			p.light_direction[i][1] = light.direction[1];
+			p.light_direction[i][2] = light.direction[2];
+			p.light_direction[i][3] = light.shadow_opacity;
+			if (light_function && float(index) == scene_state.fellow_lf[8]) {
+				p.light_function_light = i;
+				memcpy(p.light_function[0], scene_state.fellow_lf, sizeof(float) * 8);
+				p.light_function[2][0] = scene_state.fellow_lf[9];
+				p.light_function[2][1] = scene_state.fellow_lf[10];
+				p.light_functions = fellow_light_functions->get_texture();
+			}
+		}
+		if (shadowed > 0) {
+			p.shadow_atlas = GLES3::LightStorage::get_singleton()->directional_shadow_get_texture();
+			p.shadow_buffer = scene_state.directional_shadow_buffer;
+			p.shadow_buffer_binding = SCENE_DIRECTIONAL_SHADOW_UNIFORM_LOCATION;
+		}
+
+		if (fellow_volumetric_fog->update(p)) {
+			scene_state.fellow_vfog = true;
+			glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(11)); // (scene.glsl's -1035)
+			glBindTexture(GL_TEXTURE_2D, fellow_volumetric_fog->get_texture());
+			glActiveTexture(GL_TEXTURE0);
+			values[0] = 1.0f / MAX(p.length, 0.0001f);
+			values[1] = p.spread > 0.0f ? 1.0f / p.spread : 1.0f;
+			values[2] = p_flip_y ? 0.0f : 1.0f;
+			values[3] = environment_get_volumetric_fog_sky_affect(env);
+			values[4] = float(p.width);
+			values[5] = float(p.height);
+			values[6] = float(p.depth);
+			values[7] = float(fellow_volumetric_fog->get_columns());
+			values[8] = 1.0f / float(fellow_volumetric_fog->get_atlas_width());
+			values[9] = 1.0f / float(fellow_volumetric_fog->get_atlas_height());
+		}
+	}
+	_fellow_vfog_write(values);
 }
 
 // FellowEngine (milestone 404, decision 0561): FellowWater3D's waves as fragment passes at the scene's start, for each
@@ -2280,6 +2431,7 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 					index = MAX_DIRECTIONAL_LIGHTS - 1 - r_directional_shadow_count;
 				}
 				DirectionalLightData &light_data = scene_state.directional_lights[index];
+				scene_state.fellow_dir_fog_energy[index] = light_storage->light_get_param(base, RSE::LIGHT_PARAM_VOLUMETRIC_FOG_ENERGY); // (milestone 411)
 
 				Transform3D light_transform = li->transform;
 
@@ -3183,6 +3335,9 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 	int camera_feed_id = -1;
 	bool apply_canvas_bg_exposure = false;
 
+	// FellowEngine (milestone 411): the volumetric fog, drawn over a coloured background by the fog-only sky pass.
+	const bool fellow_vfog_wanted = _fellow_volumetric_fog_wanted(&render_data, is_reflection_probe, p_camera_data->view_count);
+
 	if (unlikely(get_debug_draw_mode() == RSE::VIEWPORT_DEBUG_DRAW_OVERDRAW)) {
 		clear_color = Color(0, 0, 0, 1); //in overdraw mode, BG should always be black
 	} else if (render_data.environment.is_valid()) {
@@ -3201,7 +3356,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 				clear_color.r *= bg_energy_multiplier;
 				clear_color.g *= bg_energy_multiplier;
 				clear_color.b *= bg_energy_multiplier;
-				if (!render_data.transparent_bg && environment_get_fog_enabled(render_data.environment)) {
+				if (!render_data.transparent_bg && (environment_get_fog_enabled(render_data.environment) || fellow_vfog_wanted)) {
 					draw_sky_fog_only = true;
 					GLES3::MaterialStorage::get_singleton()->material_set_param(sky_globals.fog_material, "clear_color", Variant(clear_color));
 				}
@@ -3211,7 +3366,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 				clear_color.r *= bg_energy_multiplier;
 				clear_color.g *= bg_energy_multiplier;
 				clear_color.b *= bg_energy_multiplier;
-				if (!render_data.transparent_bg && environment_get_fog_enabled(render_data.environment)) {
+				if (!render_data.transparent_bg && (environment_get_fog_enabled(render_data.environment) || fellow_vfog_wanted)) {
 					draw_sky_fog_only = true;
 					GLES3::MaterialStorage::get_singleton()->material_set_param(sky_globals.fog_material, "clear_color", Variant(clear_color));
 				}
@@ -3259,6 +3414,8 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 			}
 		}
 	}
+
+	_fellow_volumetric_fog_update(&render_data, fellow_vfog_wanted, flip_y); // FellowEngine (milestone 411)
 
 	scene_state.reset_gl_state();
 
@@ -3434,6 +3591,10 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 
 		if (render_data.environment.is_valid() && environment_get_fog_mode(render_data.environment) == RSE::EnvironmentFogMode::ENV_FOG_MODE_DEPTH) {
 			spec_constant_base_flags |= SceneShaderGLES3::USE_DEPTH_FOG;
+		}
+
+		if (scene_state.fellow_vfog) {
+			spec_constant_base_flags |= SceneShaderGLES3::FELLOW_VOLUMETRIC_FOG; // FellowEngine (milestone 411)
 		}
 
 		if (is_reflection_probe && fellow_linear_probes) {
@@ -4315,6 +4476,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 					units += (spec_constants & SceneShaderGLES3::DISABLE_REFLECTION_PROBE) ? 0 : ((spec_constants & SceneShaderGLES3::SECOND_REFLECTION_PROBE) ? 2 : 1);
 					units += (spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA) ? 0 : 2;
 					units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
+					units += (spec_constants & SceneShaderGLES3::FELLOW_VOLUMETRIC_FOG) ? 1 : 0; // (milestone 411: reserved, decided below)
 					if (units + 3 <= GLES3::Config::get_singleton()->max_texture_image_units) {
 						spec_constants |= SceneShaderGLES3::FELLOW_WETNESS;
 					}
@@ -4324,6 +4486,20 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 			// their projectors, where the draw leaves a unit of the fragment stage (counted as for the weather, which comes
 			// first).
 			if constexpr (p_pass_mode == PASS_MODE_COLOR || p_pass_mode == PASS_MODE_COLOR_TRANSPARENT) {
+				// Milestone 411 (decision 0568): the volumetric fog, on every material of the colour passes, lit or not, where
+				// its textures and stock's samplers leave a unit of the fragment stage; before FellowEngine's other samplers,
+				// which count it (an object drawn without the fog stands out of it more than one without its weather).
+				if (spec_constants & SceneShaderGLES3::FELLOW_VOLUMETRIC_FOG) {
+					int units = shader->fellow_textures + 2; // (the radiance and the shadows, counted always)
+					units += (spec_constants & SceneShaderGLES3::USE_LIGHTMAP) ? 2 : 0;
+					units += (spec_constants & SceneShaderGLES3::DISABLE_REFLECTION_PROBE) ? 0 : ((spec_constants & SceneShaderGLES3::SECOND_REFLECTION_PROBE) ? 2 : 1);
+					units += (spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA) ? 0 : 2;
+					units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
+					if (units + 1 > GLES3::Config::get_singleton()->max_texture_image_units) {
+						spec_constants &= ~SceneShaderGLES3::FELLOW_VOLUMETRIC_FOG;
+					}
+				}
+				const int fellow_fog_unit = (spec_constants & SceneShaderGLES3::FELLOW_VOLUMETRIC_FOG) ? 1 : 0;
 				const bool positional = !(spec_constants & SceneShaderGLES3::DISABLE_LIGHT_OMNI) || !(spec_constants & SceneShaderGLES3::DISABLE_LIGHT_SPOT) || (spec_constants & (SceneShaderGLES3::ADDITIVE_OMNI | SceneShaderGLES3::ADDITIVE_SPOT));
 				if (scene_state.fellow_projectors && shader->fellow_weather_textures >= 0 && positional) {
 					int units = shader->fellow_weather_textures + 2; // (the radiance and the shadows, counted always)
@@ -4332,6 +4508,8 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 					units += (spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA) ? 0 : 2;
 					units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
 					units += (spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0;
+					units += fellow_fog_unit;
+
 					if (units + 1 <= GLES3::Config::get_singleton()->max_texture_image_units) {
 						spec_constants |= SceneShaderGLES3::FELLOW_PROJECTORS;
 					}
@@ -4346,6 +4524,8 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 					units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
 					units += (spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0;
 					units += (spec_constants & SceneShaderGLES3::FELLOW_PROJECTORS) ? 1 : 0;
+					units += fellow_fog_unit;
+
 					if (units + 1 <= GLES3::Config::get_singleton()->max_texture_image_units) {
 						spec_constants |= SceneShaderGLES3::FELLOW_LIGHT_FUNCTION;
 					}
@@ -4363,6 +4543,8 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 						units += (spec_constants & SceneShaderGLES3::FELLOW_PROJECTORS) ? 1 : 0;
 						units += (spec_constants & SceneShaderGLES3::FELLOW_LIGHT_FUNCTION) ? 1 : 0;
 						units += (spec_constants & SceneShaderGLES3::FELLOW_AREA_TEXTURES) ? 1 : 0;
+						units += fellow_fog_unit;
+
 						if (units + 2 <= GLES3::Config::get_singleton()->max_texture_image_units) {
 							spec_constants |= SceneShaderGLES3::FELLOW_DECALS;
 						}
@@ -4383,6 +4565,8 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 					units += (spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0;
 					units += (spec_constants & SceneShaderGLES3::FELLOW_PROJECTORS) ? 1 : 0;
 					units += (spec_constants & SceneShaderGLES3::FELLOW_LIGHT_FUNCTION) ? 1 : 0;
+					units += fellow_fog_unit;
+
 					if (units + 1 <= GLES3::Config::get_singleton()->max_texture_image_units) {
 						spec_constants |= SceneShaderGLES3::FELLOW_AREA_TEXTURES;
 					}
@@ -5428,6 +5612,12 @@ void fragment() {
 		if (fellow_linear_radiance) {
 			global_defines += "\n#define FELLOW_LINEAR_RADIANCE\n"; // (milestone 405: the cubemap pass's output left linear)
 		}
+		// FellowEngine (milestone 411, decision 0568): the volumetric fog (over the sky: a specialization, drawn with it).
+		fellow_vfog_option = Fellow::volumetric_fog_compatibility();
+		if (fellow_vfog_option) {
+			environment_set_volumetric_fog_volume_size(GLOBAL_GET("rendering/environment/volumetric_fog/volume_size"), GLOBAL_GET("rendering/environment/volumetric_fog/volume_depth"));
+			environment_set_volumetric_fog_filter_active(GLOBAL_GET("rendering/environment/volumetric_fog/use_filter"));
+		}
 		material_storage->shaders.sky_shader.initialize(global_defines);
 		sky_globals.shader_default_version = material_storage->shaders.sky_shader.version_create();
 	}
@@ -5588,6 +5778,10 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	if (fellow_snow_tracks) { // FellowEngine (milestone 394)
 		memdelete(fellow_snow_tracks);
 		fellow_snow_tracks = nullptr;
+	}
+	if (fellow_volumetric_fog) { // FellowEngine (milestone 411)
+		memdelete(fellow_volumetric_fog);
+		fellow_volumetric_fog = nullptr;
 	}
 	if (fellow_water) { // FellowEngine (milestone 404)
 		memdelete(fellow_water);

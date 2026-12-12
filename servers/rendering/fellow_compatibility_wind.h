@@ -130,6 +130,11 @@ public:
 		// (linear, alpha faded), its emission energy (faded), albedo mix, upper and lower fades, and its textures' layers
 		// + 1 (albedo, normal, ORM, emission); written by the scene renderer.
 		float decals[DECALS_MAX * DECAL_VEC4S][4];
+		// Milestone 411 (decision 0568): the frame's volumetric fog, as the scene shader and the sky read its volume — 1 /
+		// its length, 1 / its detail spread, 1 when the frame is drawn the right way up (the screen's y flipped to find
+		// the volume's) and its effect on the sky; the slices' width, height and count and the atlas's columns; 1 / the
+		// atlas's size (x, y). Written by the scene renderer.
+		float volumetric_fog[3][4];
 	};
 
 private:

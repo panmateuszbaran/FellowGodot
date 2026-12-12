@@ -209,10 +209,11 @@ grass blades stay Forward+'s). Compatibility wets and snows on surfaces, ripples
 (milestones 391-394), draws the terrain and interiors (392-397), and with its options sums light in linear light, draws
 IES profiles, light functions, textured area lights and decals (395-403) and keeps the sky's reflections and the
 reflection probes in linear light (405, 406) with Forward+'s multiscattering (407) and the probes' ambient light blended
-as there (408); the water's FFT waves are drawn there too (404). Other GPUs are checked by simulating them
-(`FELLOW_VULKAN_PROFILE`: Android's baselines, Intel, AMD, older NVIDIA, Apple M1), the Windows and Linux arm64
-templates by running them under Wine and qemu ([decision 0150](docs/decisions/0150-platform-checks.md)); the web
-template runs in a headless browser with threads, its image desktop OpenGL's.
+as there (408); the water's FFT waves (404) and the environment's volumetric fog (411, its froxels made with fragment
+passes) are drawn there too. Other GPUs are checked by simulating them (`FELLOW_VULKAN_PROFILE`: Android's baselines,
+Intel, AMD, older NVIDIA, Apple M1), the Windows and Linux arm64 templates by running them under Wine and qemu
+([decision 0150](docs/decisions/0150-platform-checks.md)); the web template runs in a headless browser with threads,
+its image desktop OpenGL's.
 
 In the editor (milestone 50, [decision 0151](docs/decisions/0151-editor-tools.md)) FellowEngine's nodes have icons and
 gizmos (a gas volume's box with handles, emitters, water extents, shallow-water domains, streaming cells, the wind's

@@ -73,6 +73,7 @@ Effects that add to the image what a project asks for. Off, they change nothing 
 | `post/exposure/histogram` (`low_percent` 10, `high_percent` 90, `speed_up` 3, `speed_down` 1) | with auto exposure on (camera attributes): Unreal's histogram eye adaptation — the mean luminance between two percentiles (the darkest and brightest pixels ignored), adapted exponentially in stops, faster as the exposure rises; on Mobile too with `post/exposure/mobile` (milestone 380, into a texture of its own) | 0105, 0537 |
 | `post/exposure/mobile` (off) | with auto exposure on (camera attributes): the Mobile renderer applies it too — stock Godot measures the scene there and its Mobile tone mapper ignores the result (the camera attributes' documentation: Forward+ only); stock's raster reduction (which now reads each of its blocks whole) or, with `post/exposure/histogram`, the histogram; outside Mobile's post-processing subpass, as stock already runs it | 0537 |
 | `post/volumetric_fog/mobile` (off; read at start-up) | the environment's volumetric fog on the Mobile renderer too (stock Godot: Forward+ only) — the same froxel volume and its temporal reprojection, lit by the directional lights with their shadows (and a sun's light function), the sky and the FogVolumes, and (milestone 389, decision 0546) the omni, spot and area lights: Mobile has no light clusters, so every froxel reads one cluster holding the frame's lights whose sphere reaches the fog's stretch of the view; applied by Mobile's scene shader as Forward+'s blends it, and over the sky and a coloured background; its parameters in the weather's block, its volume at binding 35 | 0545 |
+| `post/volumetric_fog/compatibility` (off; read at start-up) | the environment's volumetric fog on the Compatibility renderer (stock Godot: Forward+ only) — Forward+'s froxel volume made with fragment passes into an atlas of its slices (lit, blurred, integrated by a scan of log2(depth) passes), lit by the directional lights with their shadows and the sun's light function, the ambient light and the sky; read by the scene shader and the sky, over a coloured background too; omni, spot and area lights not in it yet; needs float colour targets | 0568 |
 | `post/local_exposure/enabled` (`highlight_contrast` 0.8, `shadow_contrast` 0.8, `detail_strength` 1, `blurred_blend` 0.6, `blur_size` 0.5) | Unreal 5's local exposure: large-scale contrast compressed around middle grey (below 1 compresses), local detail kept (a bilateral grid and a wide blur of log luminance); on Mobile too from milestone 379 (decision 0536) | 0106, 0536 |
 | `post/contact_shadows/enabled` (`length` 0.3 m, `steps` 8, `thickness` 0.02 m) | screen-space contact shadows of the first directional light (where it casts shadows): what the shadow map misses where objects touch; needs the depth pre-pass, no MSAA; the ray-traced sun shadows replace it | 0107 |
 | `post/contact_shadows/local_lights` (off; every frame; the same `length`, `steps`, `thickness`) | omni and spot lights with shadows get contact shadows too: in the opaque colour pass, where a light's shadow leaves light, a march towards it (cut to 0.9 of the distance to the light) against a copy of the depth pre-pass (R32F, 8 MB at 1080p, only in frames with omni or spot lights); no side effects in the pass; not on transparent surfaces; needs the depth pre-pass, no MSAA, one view | lavapipe: the suite's scenes' feet darkened (`soft_lights` 479 pixels of 147 456, `spot_shadows` 360), no lit face shadowed by itself; RTX, the osteria inside at 1080p: +0.6 ms (9.1 → 9.7 through the atlas, 11.8 → 12.4 through the virtual maps) | 0464 |
@@ -1751,6 +1752,20 @@ average.
 reflection probes' ambient light over the environment's as the other renderers do. Stock's Compatibility renderer mixed
 an exterior probe's ambient light with the scene's ambient light before computing it, black there: near the box's faces,
 where walls and floors are, the ambient light went to black. `probe_room` goes from 7.0 to 1.9 levels from Forward+.
+
+`rendering/fellow/post/volumetric_fog/compatibility` (milestone 411, decision 0568, off, start-up) draws the
+environment's volumetric fog on Compatibility, which stock leaves out there. It is Forward+'s froxel volume, made with
+fragment passes into an atlas of its slices:
+* one pass lights the froxels: the environment's density, scattering and emission, the first four directional lights
+  with their shadows and the sun's light function, and the ambient light and the sky;
+* two passes blur them (Forward+'s Gaussian);
+* six passes integrate them along depth (an inclusive scan).
+
+The scene shader (every material, lit or not) and the sky read it as Forward+ reads its 3D texture. A coloured
+background gets the fog too. `sun_shafts` goes from 25.7 to 0.4 levels from Forward+, `materials` from 14.6 to 1.7 (the
+rest is Forward+'s SSR, SSAO, SSIL and glow). Omni, spot and area lights are not in the fog yet: `ies_fog` 8.7 → 7.6. A
+light function's mip levels are now the texture's own on Compatibility (averaged as stored, as the other renderers read
+them), not glGenerateMipmap's. It needs float colour targets.
 
 With the eight options before it on (milestone 405's survey), 41 of the suite's 50 base scenes are within 8 levels
 of Forward+'s pictures, 31 within 4 and 8 within 2 (36, 10 and 8 without the sky's radiance). The rest is what

@@ -103,6 +103,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/post/exposure/speed_down", PROPERTY_HINT_RANGE, "0,20,0.1"), 1.0);
 	GLOBAL_DEF("rendering/fellow/post/exposure/mobile", false); // milestone 380, decision 0537
 	GLOBAL_DEF_RST("rendering/fellow/post/volumetric_fog/mobile", false); // milestone 388, decision 0545 (its shaders made at the start)
+	GLOBAL_DEF_RST("rendering/fellow/post/volumetric_fog/compatibility", false); // milestone 411, decision 0568 (changes the image)
 	GLOBAL_DEF("rendering/fellow/post/local_exposure/enabled", false); // decision 0106
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/post/local_exposure/highlight_contrast", PROPERTY_HINT_RANGE, "0,1,0.01"), 0.8);
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/fellow/post/local_exposure/shadow_contrast", PROPERTY_HINT_RANGE, "0,1,0.01"), 0.8);

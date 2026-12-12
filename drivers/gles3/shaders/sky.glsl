@@ -12,6 +12,7 @@ APPLY_TONEMAPPING = true
 USE_QUARTER_RES_PASS = false
 USE_HALF_RES_PASS = false
 FELLOW_LINEAR_OUTPUT = false
+FELLOW_VOLUMETRIC_FOG = false
 
 #[vertex]
 
@@ -88,6 +89,16 @@ uniform bool fog_enabled;
 uniform float fog_density;
 uniform float fog_sky_affect;
 uniform uint directional_light_count;
+
+#ifdef FELLOW_VOLUMETRIC_FOG
+// FellowEngine (milestone 411, decision 0568): the volumetric fog's volume over the sky, as Forward+'s sky reads its own
+// (its far end, at the pixel's place): an atlas of its slices (drivers/gles3/effects/fellow_volumetric_fog.h), on the
+// eleventh unit from the top (the scene's). The block's three vectors (FellowCompatibilityWind::Block's volumetric_fog).
+uniform highp vec4 fellow_vfog0;
+uniform highp vec4 fellow_vfog1;
+uniform highp vec4 fellow_vfog2;
+uniform highp sampler2D fellow_vfog; // texunit:-1035
+#endif
 
 /* clang-format off */
 
@@ -257,6 +268,19 @@ void main() {
 		vec4 fog = fog_process(cube_normal, color.rgb);
 		color.rgb = mix(color.rgb, fog.rgb, fog.a * fog_sky_affect);
 	}
+
+#ifdef FELLOW_VOLUMETRIC_FOG
+	{
+		// The last slice, at the pixel's place on the screen (0 at the top: the frame is drawn upside down unless
+		// fellow_vfog0.z says otherwise), blended as Forward+'s sky blends it.
+		highp vec2 screen = vec2(uv_interp.x, fellow_vfog0.z > 0.5 ? -uv_interp.y : uv_interp.y) * 0.5 + 0.5;
+		highp vec2 texel = clamp(screen * fellow_vfog1.xy, vec2(0.5), fellow_vfog1.xy - 0.5);
+		highp float last = fellow_vfog1.z - 1.0;
+		highp vec2 tile = vec2(mod(last, fellow_vfog1.w), floor(last / fellow_vfog1.w));
+		vec4 vfog = textureLod(fellow_vfog, (tile * fellow_vfog1.xy + texel) * fellow_vfog2.xy, 0.0);
+		color.rgb = mix(color.rgb, color.rgb * vfog.a + vfog.rgb, fellow_vfog0.w);
+	}
+#endif
 
 	if (custom_fog.a > 0.0) {
 		color.rgb = mix(color.rgb, custom_fog.rgb, custom_fog.a);

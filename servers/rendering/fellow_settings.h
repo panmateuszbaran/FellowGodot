@@ -480,6 +480,15 @@ inline bool exposure_mobile() {
 inline bool volumetric_fog_mobile() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/volumetric_fog/mobile");
 }
+
+// post/volumetric_fog/compatibility (milestone 411, decision 0568): the environment's volumetric fog on the
+// Compatibility renderer, which stock leaves out there: the froxel volume made with fragment passes into an atlas of its
+// slices (drivers/gles3/effects/fellow_volumetric_fog.h), lit by the directional lights with their shadows, the sun's
+// light function and the ambient light, read by the scene shader and the sky. Needs float colour targets. Changes the
+// image; read at start-up.
+inline bool volumetric_fog_compatibility() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/volumetric_fog/compatibility");
+}
 // lights/compatibility_linear_sum (milestone 395, decision 0552): on the Compatibility renderer a draw's base pass and its
 // first additive light (its first shadowed light) summed in linear light and tone mapped once, as the other renderers
 // do; stock encodes each to sRGB and adds the two, which draws a sunlit scene with shadows brighter. Read at start-up;

@@ -95,6 +95,7 @@ class FellowProjectors {
 	void _allocate(int p_width, int p_height, int p_layers);
 	void _set_filter();
 	void _copy(GLuint p_target, int p_layer, RID p_source, bool p_decode);
+	void _function_levels(const LocalVector<int> &p_copies); // (milestone 411: a light function's own mip levels)
 	void _blur(int p_layer);
 
 public:

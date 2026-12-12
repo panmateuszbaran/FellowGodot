@@ -47,6 +47,7 @@ FELLOW_LIGHT_FUNCTION = false
 FELLOW_LIGHT_ACCUM = false
 FELLOW_DECALS = false
 FELLOW_LINEAR_OUTPUT = false
+FELLOW_VOLUMETRIC_FOG = false
 
 
 #[vertex]
@@ -1408,10 +1409,44 @@ layout(std140) uniform SceneDataBlock { // ubo:2
 }
 scene_data_block;
 
-#if (defined(FELLOW_WETNESS) || defined(FELLOW_LIGHT_FUNCTION) || defined(FELLOW_DECALS)) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
-// FellowEngine's block (FellowCompatibilityWind's), read by the weather on surfaces, (milestone 401) the light function
-// and (milestone 403) the decals.
+#if ((defined(FELLOW_WETNESS) || defined(FELLOW_LIGHT_FUNCTION) || defined(FELLOW_DECALS)) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)) || (defined(FELLOW_VOLUMETRIC_FOG) && !defined(MODE_RENDER_DEPTH))
+// FellowEngine's block (FellowCompatibilityWind's), read by the weather on surfaces, (milestone 401) the light function,
+// (milestone 403) the decals and (milestone 411) the volumetric fog.
 #include "fellow_weather_block_inc.glsl"
+#endif
+
+#if defined(FELLOW_VOLUMETRIC_FOG) && !defined(MODE_RENDER_DEPTH)
+// FellowEngine (milestone 411, decision 0568): the environment's volumetric fog, which stock draws on Forward+ only: the
+// frame's volume (drivers/gles3/effects/fellow_volumetric_fog.h), its slices side by side in an atlas on the eleventh unit
+// from the top of both stages' range (decision 0547), read as Forward+ reads its 3D texture (scene_forward_clustered.glsl's
+// volumetric_fog_process): at the point's place on the screen and its depth over the fog's length to the power of
+// 1 / its detail spread, filtered linearly within a slice and between the two nearest. In-scattered light (rgb) and
+// transmittance (a).
+uniform highp sampler2D fellow_vfog; // texunit:-1035
+
+vec4 fellow_vfog_slice(float p_slice, highp vec2 p_texel) {
+	highp vec4 v = fellow_weather.volumetric_fog[1];
+	highp vec2 tile = vec2(mod(p_slice, v.w), floor(p_slice / v.w));
+	return textureLod(fellow_vfog, (tile * v.xy + p_texel) * fellow_weather.volumetric_fog[2].xy, 0.0);
+}
+
+vec4 fellow_volumetric_fog(highp vec3 p_vertex) {
+	highp vec4 p = fellow_weather.volumetric_fog[0];
+	highp vec4 v = fellow_weather.volumetric_fog[1];
+	highp float z = -p_vertex.z * p.x;
+	if (z < 0.0) {
+		return vec4(0.0, 0.0, 0.0, 1.0);
+	}
+	// The screen's place, 0 at the top as Forward+'s (the frame is drawn upside down unless p.z says otherwise).
+	highp vec2 uv = gl_FragCoord.xy * scene_data_block.data.screen_pixel_size;
+	uv.y = p.z > 0.5 ? 1.0 - uv.y : uv.y;
+	highp float w = z < 1.0 ? pow(z, p.y) : 1.0;
+	highp vec2 texel = clamp(uv * v.xy, vec2(0.5), v.xy - 0.5);
+	highp float f = w * v.z - 0.5;
+	highp float s0 = clamp(floor(f), 0.0, v.z - 1.0);
+	highp float s1 = min(s0 + 1.0, v.z - 1.0);
+	return mix(fellow_vfog_slice(s0, texel), fellow_vfog_slice(s1, texel), clamp(f - s0, 0.0, 1.0));
+}
 #endif
 
 #if defined(FELLOW_DECALS) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
@@ -2815,6 +2850,9 @@ void main() {
 
 	uint fog_rg = packHalf2x16(fog.rg);
 	uint fog_ba = packHalf2x16(fog.ba);
+#ifdef FELLOW_VOLUMETRIC_FOG
+	vec4 fellow_vfog = fellow_volumetric_fog(vertex); // (milestone 411)
+#endif
 #endif // !FOG_DISABLED
 
 	// Convert colors to linear
@@ -3296,6 +3334,11 @@ void main() {
 	fog.zw = unpackHalf2x16(fog_ba);
 
 	frag_color.rgb = mix(frag_color.rgb, fog.rgb, fog.a);
+#ifdef FELLOW_VOLUMETRIC_FOG
+	// FellowEngine (milestone 411): the volumetric fog over the depth fog, as Forward+ blends them (not the legacy
+	// blending): the transmittance, then the in-scattered light.
+	frag_color.rgb = frag_color.rgb * fellow_vfog.a + fellow_vfog.rgb;
+#endif
 #endif // !FOG_DISABLED
 
 #if defined(FELLOW_LINEAR_LIGHT_SUM) && defined(USE_ADDITIVE_LIGHTING)
@@ -3582,6 +3625,9 @@ void main() {
 	fog.zw = unpackHalf2x16(fog_ba);
 
 	additive_light_color *= (1.0 - fog.a);
+#ifdef FELLOW_VOLUMETRIC_FOG
+	additive_light_color *= fellow_vfog.a; // (milestone 411: the volumetric fog's transmittance)
+#endif
 #endif // !FOG_DISABLED
 
 #if defined(FELLOW_LINEAR_LIGHT_SUM) && defined(BASE_PASS)

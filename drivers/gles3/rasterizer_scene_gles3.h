@@ -49,6 +49,7 @@ class FellowSnowTracks; // FellowEngine (milestone 394): drivers/gles3/effects/f
 class FellowProjectors; // FellowEngine (milestone 399): drivers/gles3/effects/fellow_projectors.h
 class FellowLightAccum; // FellowEngine (milestone 402): drivers/gles3/effects/fellow_light_accum.h
 class FellowWater; // FellowEngine (milestone 404): drivers/gles3/effects/fellow_water.h
+class FellowVolumetricFog; // FellowEngine (milestone 411): drivers/gles3/effects/fellow_volumetric_fog.h
 } // namespace GLES3
 
 class RenderSceneBuffersGLES3;
@@ -523,6 +524,12 @@ private:
 		uint64_t fellow_render_id = 0;
 		float fellow_lf[12] = {};
 		float fellow_lf_written[12] = {};
+		// Milestone 411 (decision 0568): the volumetric fog drawn this render, its parameters in FellowEngine's block
+		// (FellowCompatibilityWind::Block's volumetric_fog) as written, and the directional lights' fog energies (by their
+		// index among the frame's directional lights).
+		bool fellow_vfog = false;
+		float fellow_vfog_written[12] = {};
+		float fellow_dir_fog_energy[8] = {};
 
 		int prev_data_state = 0; // 0 = Motion vectors not used, 1 = use data (first frame only), 2 = use previous data
 
@@ -801,6 +808,16 @@ private:
 	void _fellow_snow_tracks_update();
 	// Milestone 404 (decision 0561): FellowWater3D's waves.
 	GLES3::FellowWater *fellow_water = nullptr;
+	// Milestone 411 (decision 0568): the environment's volumetric fog (post/volumetric_fog/compatibility, read at
+	// start-up), its volume made after the shadows and the sky's radiance, before the opaque pass.
+	GLES3::FellowVolumetricFog *fellow_volumetric_fog = nullptr;
+	bool fellow_vfog_option = false;
+	int fellow_vfog_size = 64; // (rendering/environment/volumetric_fog/volume_size, through the RenderingServer)
+	int fellow_vfog_depth = 64;
+	bool fellow_vfog_filter = true;
+	bool _fellow_volumetric_fog_wanted(const RenderDataGLES3 *p_render_data, bool p_reflection_probe, uint32_t p_view_count);
+	void _fellow_volumetric_fog_update(const RenderDataGLES3 *p_render_data, bool p_wanted, bool p_flip_y);
+	void _fellow_vfog_write(const float *p_values);
 	// FellowEngine (milestone 405, decision 0562): shading/compatibility_sky_radiance with float colour targets: the sky's
 	// radiance cubemaps half float, in linear light (read at start-up).
 	bool fellow_linear_radiance = false;

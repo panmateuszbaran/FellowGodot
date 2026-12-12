@@ -3225,6 +3225,7 @@ void SceneShaderData::set_code(const String &p_code) {
 			texture_count += MAX(1, t.array_size);
 		}
 		fellow_weather_textures = unshaded ? -1 : texture_count;
+		fellow_textures = texture_count;
 	}
 
 	// If any form of Alpha Antialiasing is enabled, set the blend mode to alpha to coverage.

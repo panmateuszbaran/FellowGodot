@@ -32,8 +32,11 @@ void main() {
 // or (w: 1) a level decoded texel by texel into the array, as their copy into the atlas decodes it.
 
 // Default: x, y: 1 / the layer's size; z: the taps a side; w: 1 decodes. Blur: x, y: 1 / the level's size; z: the layer;
-// w: 1 decodes. (The builder reads these lines: no comments on them.)
+// w: 1 decodes. params2 (milestone 411, decision 0568), x: above 0, a light function's mip level copied texel for texel
+// from the source's own level of that size (its mip levels as the other renderers read them: averaged as stored, then
+// decoded), decoded where w says so. (The builder reads these lines: no comments on them.)
 uniform highp vec4 params;
+uniform highp vec4 params2;
 #ifdef MODE_BLUR
 uniform highp sampler2DArray source_array; // texunit:1
 #else
@@ -44,7 +47,7 @@ layout(location = 0) out highp vec4 frag_color;
 
 #ifndef MODE_BLUR
 vec4 decode_texel(ivec2 p_texel, ivec2 p_size) {
-	vec4 c = texelFetch(source, clamp(p_texel, ivec2(0), p_size - 1), 0);
+	vec4 c = texelFetch(source, clamp(p_texel, ivec2(0), p_size - 1), int(params2.x));
 	c.rgb = mix(c.rgb / 12.92, pow((c.rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c.rgb));
 	return c;
 }
@@ -69,6 +72,12 @@ void main() {
 	}
 	frag_color = sum;
 #else
+	if (params2.x > 0.5) {
+		// A mip level, texel for texel (milestone 411).
+		ivec2 size = textureSize(source, int(params2.x));
+		frag_color = params.w > 0.5 ? decode_texel(ivec2(gl_FragCoord.xy), size) : texelFetch(source, clamp(ivec2(gl_FragCoord.xy), ivec2(0), size - 1), int(params2.x));
+		return;
+	}
 	if (params.w > 0.5) {
 		// Bilinear over decoded texels.
 		ivec2 size = textureSize(source, 0);

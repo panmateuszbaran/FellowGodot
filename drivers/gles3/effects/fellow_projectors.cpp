@@ -342,6 +342,13 @@ void FellowProjectors::update(bool p_dynamic_copies) {
 			_copy(texture, layer, order[layer], false);
 		}
 	}
+	if (function) {
+		// FellowEngine (milestone 411, decision 0568): a light function's mip levels as the other renderers read them —
+		// the texture's own (Image's, averaged as stored), decoded where they decode it — where its size is the layer's:
+		// glGenerateMipmap averages the decoded values (brighter: the shafts of a light function in the volumetric fog,
+		// read from far levels, came out brighter than on Forward+). The other levels by glGenerateMipmap.
+		_function_levels(copies);
+	}
 	if (srgb && RasterizerUtilGLES3::is_gles_over_gl()) {
 		glDisable(GL_FRAMEBUFFER_SRGB);
 	}
@@ -358,11 +365,38 @@ void FellowProjectors::update(bool p_dynamic_copies) {
 	glBindVertexArray(0);
 	glUseProgram(0);
 	glBindFramebuffer(GL_FRAMEBUFFER, TextureStorage::system_fbo);
-	if (!area) {
+	if (!area && !function) {
 		glBindTexture(GL_TEXTURE_2D_ARRAY, texture);
 		glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
 		glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
 	}
+}
+
+void FellowProjectors::_function_levels(const LocalVector<int> &p_copies) {
+	glBindTexture(GL_TEXTURE_2D_ARRAY, texture);
+	glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+	glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+	TextureStorage *texture_storage = TextureStorage::get_singleton();
+	glActiveTexture(GL_TEXTURE0);
+	for (const int layer : p_copies) {
+		const Texture *t = texture_storage->get_texture(order[layer]);
+		if (!t || t->tex_id == 0 || t->target != GL_TEXTURE_2D || t->mipmaps <= 1 || t->width != width || t->height != height) {
+			continue;
+		}
+		glBindTexture(GL_TEXTURE_2D, t->tex_id);
+		const bool decode = fellow_srgb_view_format(t->format);
+		for (int l = 1; l < MIN(levels, t->mipmaps); l++) {
+			const int w = MAX(width >> l, 1);
+			const int h = MAX(height >> l, 1);
+			glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, texture, l, layer);
+			glViewport(0, 0, w, h);
+			shader.version_set_uniform(FellowProjectorsShaderGLES3::PARAMS, 1.0f / float(w), 1.0f / float(h), 1.0f, decode ? 1.0f : 0.0f, shader_version, FellowProjectorsShaderGLES3::MODE_DEFAULT);
+			shader.version_set_uniform(FellowProjectorsShaderGLES3::PARAMS2, float(l), 0.0f, 0.0f, 0.0f, shader_version, FellowProjectorsShaderGLES3::MODE_DEFAULT);
+			glDrawArrays(GL_TRIANGLES, 0, 3);
+		}
+	}
+	shader.version_set_uniform(FellowProjectorsShaderGLES3::PARAMS2, 0.0f, 0.0f, 0.0f, 0.0f, shader_version, FellowProjectorsShaderGLES3::MODE_DEFAULT);
+	glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 FellowProjectors::~FellowProjectors() {

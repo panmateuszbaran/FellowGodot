@@ -489,7 +489,7 @@
    ]
   },
   "compatibility_all": {
-   "comment": "Milestone 402 (decision 0559): the Compatibility renderer with every FellowEngine option that brings it to Forward+'s picture — compatibility_linear's two, decisions 0556-0558's projectors, area textures and light function, and rendering/fellow/lights/compatibility_linear_sum_all (every light of the opaque pass summed in linear light: a half-float accumulation resolved where a draw's further shadowed lights added theirs). Scenes with several shadowed lights on a surface: `lights`, `soft_lights`, `spot_shadows`, `ies_lights`; and `materials`, `shadows`. Milestone 403 (decision 0560): with rendering/fellow/shading/compatibility_decals too (decals drawn: `lights`' ground decal). Milestone 404 (decision 0561): `water`, FellowWater3D's waves. Milestone 405 (decision 0562): with rendering/fellow/shading/compatibility_sky_radiance too (the sky's reflections and ambient light in linear light): `materials`, `shadows` and `water` re-blessed. Milestone 406 (decision 0563): with rendering/fellow/shading/compatibility_linear_probes too (the reflection probes in linear light): `lights` re-blessed. Milestone 407 (decision 0564): with rendering/fellow/shading/compatibility_multiscatter too (the specular light's environment BRDF and multiscattering compensation of the other renderers): re-blessed. Milestone 408 (decision 0565): with rendering/fellow/shading/compatibility_probe_ambient too (the probes' ambient light blended as the other renderers): `lights` re-blessed.",
+   "comment": "Milestone 402 (decision 0559): the Compatibility renderer with every FellowEngine option that brings it to Forward+'s picture — compatibility_linear's two, decisions 0556-0558's projectors, area textures and light function, and rendering/fellow/lights/compatibility_linear_sum_all (every light of the opaque pass summed in linear light: a half-float accumulation resolved where a draw's further shadowed lights added theirs). Scenes with several shadowed lights on a surface: `lights`, `soft_lights`, `spot_shadows`, `ies_lights`; and `materials`, `shadows`. Milestone 403 (decision 0560): with rendering/fellow/shading/compatibility_decals too (decals drawn: `lights`' ground decal). Milestone 404 (decision 0561): `water`, FellowWater3D's waves. Milestone 405 (decision 0562): with rendering/fellow/shading/compatibility_sky_radiance too (the sky's reflections and ambient light in linear light): `materials`, `shadows` and `water` re-blessed. Milestone 406 (decision 0563): with rendering/fellow/shading/compatibility_linear_probes too (the reflection probes in linear light): `lights` re-blessed. Milestone 407 (decision 0564): with rendering/fellow/shading/compatibility_multiscatter too (the specular light's environment BRDF and multiscattering compensation of the other renderers): re-blessed. Milestone 408 (decision 0565): with rendering/fellow/shading/compatibility_probe_ambient too (the probes' ambient light blended as the other renderers): `lights` re-blessed. Milestone 411 (decision 0568): with rendering/fellow/post/volumetric_fog/compatibility too (the environment's volumetric fog): `materials` re-blessed.",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility",
     "rendering/fellow/lights/compatibility_linear_sum": true,
@@ -502,7 +502,8 @@
     "rendering/fellow/shading/compatibility_sky_radiance": true,
     "rendering/fellow/shading/compatibility_linear_probes": true,
     "rendering/fellow/shading/compatibility_multiscatter": true,
-    "rendering/fellow/shading/compatibility_probe_ambient": true
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true
    },
    "scenes": [
     "lights",
@@ -581,6 +582,29 @@
    "scenes": [
     "probe_room",
     "lights"
+   ]
+  },
+  "compatibility_fog": {
+   "comment": "Milestone 411 (decision 0568): rendering/fellow/post/volumetric_fog/compatibility — the environment's volumetric fog on the Compatibility renderer, which stock draws on Forward+ only: the froxel volume made with fragment passes into an atlas of its slices, lit by the directional lights with their shadows, the sun's light function and the ambient light, read by the scene shader and the sky. With every other Compatibility option. `sun_shafts` (a sun's light function in the fog over a black background), `materials` (the fog over the sky and the scene), `ies_fog` (two IES spot lights in fog: positional lights are not in the fog yet).",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true
+   },
+   "scenes": [
+    "sun_shafts",
+    "materials",
+    "ies_fog"
    ]
   },
   "compatibility_decals": {

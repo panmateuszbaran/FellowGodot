@@ -9,6 +9,23 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 411 — the volumetric fog on Compatibility (2026-12-12)
+
+- Decision 0568: `rendering/fellow/post/volumetric_fog/compatibility` (off, start-up). The environment's volumetric fog
+  on the Compatibility renderer, which stock draws on Forward+ only. Forward+'s froxel volume, made with fragment
+  passes into an atlas of its slices:
+  - one pass lights the froxels (the directional lights with their shadows, the sun's light function, the ambient light
+    and the sky, the fog's emission; two of Forward+'s Halton offsets each);
+  - two blur them;
+  - log2(depth) integrate them along depth as an inclusive scan.
+
+  The scene shader and the sky read it as Forward+ reads its 3D texture, over a coloured background too.
+- Measurements, with every other Compatibility option: `sun_shafts` 25.667 → 0.364 levels mean from Forward+,
+  `materials` 14.631 → 1.709. Omni and spot lights are not in the fog yet (`ies_fog` 8.688 → 7.621).
+- A light function's mip levels on Compatibility are now the texture's own (averaged as stored, as the other renderers
+  read them), not `glGenerateMipmap`'s, which made the shafts brighter.
+- New suite group `compatibility_fog`; `compatibility_all` with the option.
+
 ## Milestone 410 — the icon with the studio's logo (2026-12-12)
 
 - Decision 0567 (replaces 0566's lamb). FellowGodot's icon is now Godot's with FellowSheep's logo, unchanged, in a
