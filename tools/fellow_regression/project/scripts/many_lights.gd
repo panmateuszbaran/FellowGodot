@@ -10,6 +10,9 @@ const WIDTH := 10.0
 const OMNI := 128
 const SPOT := 32
 
+## Milestone 416 (decision 0573): `many_lights_fog` turns on the environment's volumetric fog, which the lights light.
+@export var fog := false
+
 
 func _box(p_mat: Material, p_pos: Vector3, p_size: Vector3) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -28,6 +31,10 @@ func _ready() -> void:
 	env.background_color = Color(0.02, 0.02, 0.04)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.03, 0.03, 0.04)
+	if fog:
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = 0.03
+		env.volumetric_fog_length = 64.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)

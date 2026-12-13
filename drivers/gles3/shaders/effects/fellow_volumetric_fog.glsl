@@ -14,6 +14,7 @@ USE_SKY = false
 USE_POSITIONAL = false
 USE_PROJECTORS = false
 LIGHT_SPOT = false
+USE_GRID = false
 
 #[vertex]
 
@@ -47,7 +48,9 @@ void main() {
 // dir_color: a directional light's colour times energy and fog energy, w: its shadow's slot (-1: none). dir_direction:
 // its direction (view space, towards the light), w: its shadow's opacity. lf: the light function's axes and offsets,
 // then its strength and layer. positional (milestone 413): the omni and spot lights in their blocks, and for a light's
-// own pass its index in its block and its shadow's. (The builder reads these lines: no comments on them.)
+// own pass its index in its block and its shadow's. grid_p, grid_b (milestone 416): the light grid's (decision 0571)
+// tiles across and down and a tile's words; 1 / the near plane, its bins per doubling of the depth, its bins. (The
+// builder reads these lines: no comments on them.)
 uniform highp vec4 volume;
 uniform highp vec4 frustum;
 uniform highp vec4 fog;
@@ -62,11 +65,14 @@ uniform highp vec4 lf_y;
 uniform highp vec4 lf_params;
 uniform highp mat4 radiance_xform;
 uniform highp ivec4 positional;
+uniform highp vec4 grid_p;
+uniform highp vec4 grid_b;
 
-#if defined(USE_POSITIONAL) || defined(MODE_LIGHT)
+#if defined(USE_POSITIONAL) || defined(MODE_LIGHT) || defined(USE_GRID)
 // FellowEngine (milestone 413, decision 0570): the omni and spot lights, from the scene's own blocks. pad.x holds a
 // light's fog energy, pad.y 1 when its shadow is in the fog through a pass of its own (MODE_LIGHT), pad.z its shadow's
-// index; area_width a projector's layer + 1 and the light's +X, area_height.x a spot light's cotangent (decision 0556).
+// index (milestone 416: -1 for a light of the light grid, read from it); area_width a projector's layer + 1 and the
+// light's +X, area_height.x a spot light's cotangent (decision 0556).
 struct LightData {
 	highp vec3 position;
 	highp float inv_radius;
@@ -149,6 +155,13 @@ uniform mediump sampler2DArray light_function; // texunit:1
 uniform mediump samplerCube radiance_map; // texunit:2
 #endif
 
+#ifdef USE_GRID
+// Milestone 416 (decision 0573): the light grid's lights (LightData, seven texels a light, a light a row) and its tiles'
+// masks with a last row of depth bins, as the scene shader reads them.
+uniform highp sampler2D grid_lights; // texunit:7
+uniform highp usampler2D grid; // texunit:8
+#endif
+
 #endif
 
 #if !defined(MODE_DENSITY)
@@ -207,6 +220,11 @@ vec3 srgb_to_linear(vec3 color) {
 }
 #endif
 
+// The froxel's place on the screen at a sample (0 at the top: the view's y flipped below), for the light grid.
+vec2 froxel_screen_uv(ivec3 p_froxel, int p_sample, int p_samples) {
+	return ((vec3(p_froxel) + (p_samples == 1 ? vec3(0.5) : halton_map[p_sample * (16 / p_samples)])) / volume.xyz).xy;
+}
+
 // The froxel's place at a sample, as Forward+'s density pass places it (a Halton offset within the froxel).
 vec3 froxel_view_pos(ivec3 p_froxel, int p_sample, int p_samples) {
 	vec3 unit = (vec3(p_froxel) + (p_samples == 1 ? vec3(0.5) : halton_map[p_sample * (16 / p_samples)])) / volume.xyz;
@@ -218,7 +236,7 @@ vec3 froxel_view_pos(ivec3 p_froxel, int p_sample, int p_samples) {
 	return view_pos;
 }
 
-#if defined(USE_POSITIONAL) || defined(MODE_LIGHT)
+#if defined(USE_POSITIONAL) || defined(MODE_LIGHT) || defined(USE_GRID)
 float get_omni_attenuation(float dist, float inv_range, float decay) {
 	float nd = dist * inv_range;
 	nd *= nd;
@@ -297,12 +315,73 @@ vec3 spot_light(LightData p_light, vec3 view_pos) {
 }
 #endif
 
+#if defined(MODE_DENSITY) && defined(USE_GRID)
+// Milestone 416 (decision 0573): a light of the grid, as the scene shader's fellow_grid_light() reads it, with its pad
+// (its fog energy in x); area_height.w is 1 for a spot light.
+LightData grid_light(highp int p_index) {
+	highp vec4 t0 = texelFetch(grid_lights, ivec2(0, p_index), 0);
+	highp vec4 t1 = texelFetch(grid_lights, ivec2(1, p_index), 0);
+	highp vec4 t2 = texelFetch(grid_lights, ivec2(2, p_index), 0);
+	highp vec4 t3 = texelFetch(grid_lights, ivec2(3, p_index), 0);
+	highp vec4 t4 = texelFetch(grid_lights, ivec2(4, p_index), 0);
+	LightData light;
+	light.position = t0.xyz;
+	light.inv_radius = t0.w;
+	light.direction = t1.xyz;
+	light.size = t1.w;
+	light.color = t2.xyz;
+	light.attenuation = t2.w;
+	light.inv_spot_attenuation = t3.x;
+	light.cos_spot_angle = t3.y;
+	light.specular_amount = t3.z;
+	light.shadow_opacity = t3.w;
+	light.pad = t4.xyz;
+	light.bake_mode = 0u;
+	light.area_width = texelFetch(grid_lights, ivec2(5, p_index), 0);
+	light.area_height = texelFetch(grid_lights, ivec2(6, p_index), 0);
+	return light;
+}
+
+// The grid's lights reaching a point of the volume, its place on the screen (0 at the top) giving its tile and its
+// depth its bin, as the scene shader finds a pixel's.
+vec3 grid_lights_at(highp vec3 view_pos, highp vec2 p_uv) {
+	vec3 total = vec3(0.0);
+	highp ivec2 tiles = ivec2(grid_p.xy);
+	highp ivec2 tile = clamp(ivec2(p_uv * grid_p.xy), ivec2(0), tiles - 1);
+	highp int bin = clamp(int(log2(max(-view_pos.z * grid_b.x, 1.0)) * grid_b.y), 0, int(grid_b.z) - 1);
+	highp uint range = texelFetch(grid, ivec2(bin, tiles.y), 0).r;
+	highp uint first = range & 0xFFFFu;
+	highp uint last = range >> 16u;
+	highp int words = int(grid_p.z);
+	if (first > last) {
+		return total;
+	}
+	for (highp uint w = first >> 5u; w <= (last >> 5u); w++) {
+		highp uint mask = texelFetch(grid, ivec2(tile.x * words + int(w), tile.y), 0).r;
+		if (w == (first >> 5u)) {
+			mask &= 0xFFFFFFFFu << (first & 31u);
+		}
+		if (w == (last >> 5u)) {
+			mask &= 0xFFFFFFFFu >> (31u - (last & 31u));
+		}
+		while (mask != 0u) {
+			highp uint bit = mask & (~mask + 1u);
+			mask ^= bit;
+			LightData light = grid_light(int(w * 32u) + int(log2(float(bit)) + 0.5));
+			total += light.area_height.w > 0.5 ? spot_light(light, view_pos) : omni_light(light, view_pos);
+		}
+	}
+	return total;
+}
+#endif
+
 #endif // MODE_DENSITY || MODE_LIGHT
 
 #ifdef MODE_DENSITY
 
-// The in-scattered light and emission at a point of the volume (view space), and the density.
-vec4 froxel_light(vec3 view_pos) {
+// The in-scattered light and emission at a point of the volume (view space; p_uv its place on the screen, 0 at the top),
+// and the density.
+vec4 froxel_light(vec3 view_pos, vec2 p_uv) {
 	float density = fog.z;
 	vec3 total_light = vec3(0.0);
 	if (density > 0.00005) {
@@ -343,17 +422,21 @@ vec4 froxel_light(vec3 view_pos) {
 		}
 
 #ifdef USE_POSITIONAL
-		// The omni and spot lights whose shadows are not in the fog through their own passes (milestone 413).
+		// The omni and spot lights whose shadows are not in the fog through their own passes (milestone 413); with the
+		// grid, those of the blocks not in it (pad.z -1: in the grid, milestone 416).
 		for (int i = 0; i < positional.x; i++) {
-			if (omni_lights[i].pad.y < 0.5) {
+			if (omni_lights[i].pad.y < 0.5 && omni_lights[i].pad.z > -0.5) {
 				total_light += omni_light(omni_lights[i], view_pos);
 			}
 		}
 		for (int i = 0; i < positional.y; i++) {
-			if (spot_lights[i].pad.y < 0.5) {
+			if (spot_lights[i].pad.y < 0.5 && spot_lights[i].pad.z > -0.5) {
 				total_light += spot_light(spot_lights[i], view_pos);
 			}
 		}
+#endif
+#ifdef USE_GRID
+		total_light += grid_lights_at(view_pos, p_uv); // (milestone 416: every light of the grid, not the blocks' 32)
 #endif
 
 		if (scattering.w > 0.0) {
@@ -404,7 +487,7 @@ void main() {
 	vec4 sum = vec4(0.0);
 	int samples = max(counts.z, 1);
 	for (int s = 0; s < samples; s++) {
-		sum += froxel_light(froxel_view_pos(froxel, s, samples));
+		sum += froxel_light(froxel_view_pos(froxel, s, samples), froxel_screen_uv(froxel, s, samples));
 	}
 	frag_color = clamp(sum / float(samples), vec4(0.0), vec4(65504.0));
 #endif

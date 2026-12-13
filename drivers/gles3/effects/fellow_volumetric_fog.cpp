@@ -146,13 +146,20 @@ bool FellowVolumetricFog::update(const Params &p) {
 		glUniform4i(shader.version_get_uniform(FellowVolumetricFogShaderGLES3::COUNTS, shader_version, p_mode, p_spec), p.light_count, p.light_function_light, p.samples, p_axis_or_step);
 	};
 	const bool positional = p.omni_count + p.spot_count > 0 && p.light_buffers[0] != 0 && p.light_buffers[1] != 0;
+	const bool grid = p.grid_lights != 0 && p.grid != 0 && p.grid_values[7] > 0.0f; // (milestone 416)
 	if (positional) {
 		glBindBufferBase(GL_UNIFORM_BUFFER, p.light_buffer_bindings[0], p.light_buffers[0]);
 		glBindBufferBase(GL_UNIFORM_BUFFER, p.light_buffer_bindings[1], p.light_buffers[1]);
-		if (p.projectors != 0) {
-			glActiveTexture(GL_TEXTURE6);
-			glBindTexture(GL_TEXTURE_2D_ARRAY, p.projectors);
-		}
+	}
+	if ((positional || grid) && p.projectors != 0) {
+		glActiveTexture(GL_TEXTURE6);
+		glBindTexture(GL_TEXTURE_2D_ARRAY, p.projectors);
+	}
+	if (grid) {
+		glActiveTexture(GL_TEXTURE7);
+		glBindTexture(GL_TEXTURE_2D, p.grid_lights);
+		glActiveTexture(GL_TEXTURE8);
+		glBindTexture(GL_TEXTURE_2D, p.grid);
 	}
 
 	// The froxels lit.
@@ -169,13 +176,20 @@ bool FellowVolumetricFog::update(const Params &p) {
 		}
 		if (positional) {
 			spec |= FellowVolumetricFogShaderGLES3::USE_POSITIONAL;
-			if (p.projectors != 0) {
-				spec |= FellowVolumetricFogShaderGLES3::USE_PROJECTORS;
-			}
+		}
+		if (grid) {
+			spec |= FellowVolumetricFogShaderGLES3::USE_GRID;
+		}
+		if ((positional || grid) && p.projectors != 0) {
+			spec |= FellowVolumetricFogShaderGLES3::USE_PROJECTORS;
 		}
 		const FellowVolumetricFogShaderGLES3::ShaderVariant mode = FellowVolumetricFogShaderGLES3::MODE_DENSITY;
 		common(mode, spec, 0);
 		glUniform4i(shader.version_get_uniform(FellowVolumetricFogShaderGLES3::POSITIONAL, shader_version, mode, spec), p.omni_count, p.spot_count, 0, 0);
+		if (grid) {
+			shader.version_set_uniform(FellowVolumetricFogShaderGLES3::GRID_P, p.grid_values[0], p.grid_values[1], p.grid_values[2], p.grid_values[3], shader_version, mode, spec);
+			shader.version_set_uniform(FellowVolumetricFogShaderGLES3::GRID_B, p.grid_values[4], p.grid_values[5], p.grid_values[6], p.grid_values[7], shader_version, mode, spec);
+		}
 		shader.version_set_uniform(FellowVolumetricFogShaderGLES3::FRUSTUM, p.near_size[0], p.near_size[1], p.far_size[0], p.far_size[1], shader_version, mode, spec);
 		shader.version_set_uniform(FellowVolumetricFogShaderGLES3::SCATTERING, p.scattering[0], p.scattering[1], p.scattering[2], p.ambient_inject, shader_version, mode, spec);
 		shader.version_set_uniform(FellowVolumetricFogShaderGLES3::EMISSION, p.emission[0], p.emission[1], p.emission[2], p.sky_contribution, shader_version, mode, spec);
