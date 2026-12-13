@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
+
+[sub_resource type="Sky" id="Sky"]
+sky_material = SubResource("SkyMat")
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 2
+sky = SubResource("Sky")
+tonemap_mode = 2
+
+[sub_resource type="SphereMesh" id="Ball"]
+
+[sub_resource type="StandardMaterial3D" id="Glossy"]
+albedo_color = Color(0.9, 0.9, 0.9, 1)
+metallic = 1.0
+roughness = 0.05
+
+[sub_resource type="StandardMaterial3D" id="Rough"]
+albedo_color = Color(0.8, 0.8, 0.8, 1)
+roughness = 0.9
+
+[node name="SkyGradient" type="Node3D"]
+
+[node name="Env" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Glossy" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 1.5, -3)
+mesh = SubResource("Ball")
+surface_material_override/0 = SubResource("Glossy")
+
+[node name="Rough" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 1.5, -3)
+mesh = SubResource("Ball")
+surface_material_override/0 = SubResource("Rough")
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)

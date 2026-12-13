@@ -71,7 +71,9 @@
     "probe_room",
     "many_lights",
     "shadowed_street",
-    "many_lights_fog"
+    "many_lights_fog",
+    "sky_gradient",
+    "sky_panorama"
    ]
   },
   "stock": {
@@ -518,7 +520,9 @@
     "water",
     "many_lights",
     "shadowed_street",
-    "many_lights_fog"
+    "many_lights_fog",
+    "sky_gradient",
+    "sky_panorama"
    ]
   },
   "compatibility_sky_radiance": {
@@ -721,6 +725,37 @@
     "ies_lights",
     "lights",
     "soft_lights"
+   ]
+  },
+  "compatibility_linear_sky": {
+   "comment": "Milestone 417 (decision 0574): rendering/fellow/shading/compatibility_linear_sky — the Compatibility renderer's sky shaders in linear light, as the other renderers' (their colour uniforms linearized when uploaded, their source_color textures decoded where sampled, COLOR taken as linear); stock runs the sky's code on sRGB values. With every other Compatibility option (compatibility_all's). `sky_gradient` (ProceduralSkyMaterial at the horizon, a glossy and a rough ball), `sky_panorama` (a PanoramaSkyMaterial from a texture made in the scene, at 1.5 times its energy), and scenes under the procedural sky: `crowd`, `materials`, `ripples`, `shadows`, `face`, `hair`, `water`, `probe_room`.",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true,
+    "rendering/fellow/shading/compatibility_linear_sky": true
+   },
+   "scenes": [
+    "sky_gradient",
+    "sky_panorama",
+    "crowd",
+    "materials",
+    "ripples",
+    "shadows",
+    "face",
+    "hair",
+    "water",
+    "probe_room"
    ]
   }
  },
