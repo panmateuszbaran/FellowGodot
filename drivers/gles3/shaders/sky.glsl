@@ -110,6 +110,15 @@ layout(std140) uniform MaterialUniforms{ //ubo:3
 };
 #endif
 /* clang-format on */
+#ifdef FELLOW_LINEAR_SKY
+// FellowEngine (milestone 417, decision 0574): a source_color texture's texel decoded from sRGB to linear light, exactly,
+// as the other renderers' sRGB views return it (the material's code calls it round each sampling of such a texture).
+vec4 fellow_srgb_texel(vec4 p_texel) {
+	vec3 c = p_texel.rgb;
+	return vec4(mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)), p_texel.a);
+}
+#endif
+
 #GLOBALS
 
 #ifdef USE_CUBEMAP_PASS
@@ -258,8 +267,10 @@ void main() {
 
 	color *= sky_energy_multiplier;
 
+#ifndef FELLOW_LINEAR_SKY // (FellowEngine, milestone 417: the sky's code works in linear light already)
 	// Convert to Linear for tonemapping so color matches scene shader better
 	color = srgb_to_linear(color);
+#endif
 
 #if !defined(DISABLE_FOG) && !defined(USE_CUBEMAP_PASS)
 

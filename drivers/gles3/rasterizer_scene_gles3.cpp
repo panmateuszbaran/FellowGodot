@@ -6013,6 +6013,9 @@ void fragment() {
 		if (fellow_linear_radiance) {
 			global_defines += "\n#define FELLOW_LINEAR_RADIANCE\n"; // (milestone 405: the cubemap pass's output left linear)
 		}
+		if (Fellow::compatibility_linear_sky()) {
+			global_defines += "\n#define FELLOW_LINEAR_SKY\n"; // (milestone 417, decision 0574: the sky's code in linear light)
+		}
 		// FellowEngine (milestone 411, decision 0568): the volumetric fog (over the sky: a specialization, drawn with it).
 		fellow_vfog_option = Fellow::volumetric_fog_compatibility();
 		fellow_grid_option = Fellow::compatibility_light_grid(); // FellowEngine (milestone 414)

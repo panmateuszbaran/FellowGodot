@@ -39,6 +39,7 @@
 #include "drivers/gles3/rasterizer_gles3.h"
 #include "drivers/gles3/storage/config.h"
 #include "drivers/gles3/storage/texture_storage.h"
+#include "servers/rendering/fellow_settings.h" // FellowEngine (milestone 417)
 #include "servers/rendering/rendering_server_types.h"
 #include "servers/rendering/storage/variant_converters.h"
 
@@ -712,6 +713,21 @@ static const RSE::CanvasItemTextureFilter filter_from_uniform_canvas[ShaderLangu
 	RSE::CanvasItemTextureFilter::CANVAS_ITEM_TEXTURE_FILTER_LINEAR, // ShaderLanguage::TextureFilter::FILTER_DEFAULT,
 };
 
+// FellowEngine (milestone 417, decision 0574): a vec3 or vec4 uniform's colour (each element's, std140 arrays 16 bytes
+// apart) taken from sRGB to linear light in the buffer, as the RenderingDevice renderers fill theirs.
+static void _fellow_linearize_ubo_colors(ShaderLanguage::DataType p_type, int p_array_size, uint8_t *p_data) {
+	if (p_type != ShaderLanguage::TYPE_VEC3 && p_type != ShaderLanguage::TYPE_VEC4) {
+		return;
+	}
+	for (int i = 0; i < MAX(p_array_size, 1); i++) {
+		float *f = reinterpret_cast<float *>(p_data + i * 16);
+		const Color c = Color(f[0], f[1], f[2]).srgb_to_linear();
+		f[0] = c.r;
+		f[1] = c.g;
+		f[2] = c.b;
+	}
+}
+
 void MaterialData::update_uniform_buffer(const HashMap<StringName, ShaderLanguage::ShaderNode::Uniform> &p_uniforms, const uint32_t *p_uniform_offsets, const HashMap<StringName, Variant> &p_parameters, uint8_t *p_buffer, uint32_t p_buffer_size) {
 	MaterialStorage *material_storage = MaterialStorage::get_singleton();
 	bool uses_global_buffer = false;
@@ -764,11 +780,18 @@ void MaterialData::update_uniform_buffer(const HashMap<StringName, ShaderLanguag
 		if (V) {
 			//user provided
 			_fill_std140_variant_ubo_value(E.value.type, E.value.array_size, V->value, data);
+			// FellowEngine (milestone 417): a Color (or colours) given, unless its conversion is disabled, as RD's.
+			if (fellow_linear_colors && E.value.hint != ShaderLanguage::ShaderNode::Uniform::HINT_COLOR_CONVERSION_DISABLED && (V->value.get_type() == Variant::COLOR || V->value.get_type() == Variant::PACKED_COLOR_ARRAY)) {
+				_fellow_linearize_ubo_colors(E.value.type, E.value.array_size, data);
+			}
 
 		} else if (E.value.default_value.size()) {
 			//default value
 			_fill_std140_ubo_value(E.value.type, E.value.default_value, data);
 			//value=E.value.default_value;
+			if (fellow_linear_colors && E.value.hint == ShaderLanguage::ShaderNode::Uniform::HINT_SOURCE_COLOR) { // (milestone 417)
+				_fellow_linearize_ubo_colors(E.value.type, E.value.array_size, data);
+			}
 		} else {
 			//zero because it was not provided
 			if ((E.value.type == ShaderLanguage::TYPE_VEC3 || E.value.type == ShaderLanguage::TYPE_VEC4) && E.value.hint == ShaderLanguage::ShaderNode::Uniform::HINT_SOURCE_COLOR) {
@@ -2832,6 +2855,78 @@ GLES3::MaterialData *GLES3::_create_canvas_material_func(ShaderData *p_shader) {
 ////////////////////////////////////////////////////////////////////////////////
 // SKY SHADER
 
+// FellowEngine (milestone 417, decision 0574): every sampling call (texture, textureLod, textureGrad, textureProj,
+// textureProjLod, texelFetch) whose sampler is a source_color texture uniform, wrapped in the sky shader's
+// fellow_srgb_texel() (sky.glsl): its colour decoded to linear light, as the other renderers' sRGB views return it. The
+// generated code names a uniform m_<name>, an element of an array m_<name>[i]. A sampler passed to a function of the
+// shader's own is sampled there under the parameter's name: not decoded.
+static String fellow_decode_color_textures(const String &p_code, const Vector<ShaderCompiler::GeneratedCode::Texture> &p_textures) {
+	Vector<String> names;
+	for (const ShaderCompiler::GeneratedCode::Texture &t : p_textures) {
+		if (t.use_color && !t.global) {
+			names.push_back("m_" + String(t.name));
+		}
+	}
+	if (names.is_empty()) {
+		return p_code;
+	}
+	static const char *functions[] = { "texture", "textureLod", "textureGrad", "textureProj", "textureProjLod", "texelFetch" };
+	String code = p_code;
+	int from = 0;
+	while (true) {
+		// The next call of a sampling function.
+		int best = -1;
+		int best_len = 0;
+		for (const char *fn : functions) {
+			const String f = String(fn) + "(";
+			int at = code.find(f, from);
+			while (at > 0 && (is_unicode_identifier_continue(code[at - 1]))) {
+				at = code.find(f, at + 1); // (part of a longer name)
+			}
+			if (at >= 0 && (best < 0 || at < best || (at == best && f.length() > best_len))) {
+				best = at;
+				best_len = f.length();
+			}
+		}
+		if (best < 0) {
+			break;
+		}
+		const int args = best + best_len;
+		int arg = args;
+		while (arg < code.length() && (code[arg] == ' ' || code[arg] == '\t')) {
+			arg++;
+		}
+		bool color = false;
+		for (const String &n : names) {
+			if (code.substr(arg, n.length()) == n && (arg + n.length() >= code.length() || !is_unicode_identifier_continue(code[arg + n.length()]))) {
+				color = true;
+				break;
+			}
+		}
+		if (!color) {
+			from = args;
+			continue;
+		}
+		// The call's closing parenthesis.
+		int depth = 1;
+		int end = args;
+		while (end < code.length() && depth > 0) {
+			if (code[end] == '(') {
+				depth++;
+			} else if (code[end] == ')') {
+				depth--;
+			}
+			end++;
+		}
+		if (depth != 0) {
+			break;
+		}
+		code = code.substr(0, best) + "fellow_srgb_texel(" + code.substr(best, end - best) + ")" + code.substr(end);
+		from = end + String("fellow_srgb_texel(").length() + 1;
+	}
+	return code;
+}
+
 void SkyShaderData::set_code(const String &p_code) {
 	// Initialize and compile the shader.
 
@@ -2908,6 +3003,15 @@ void SkyShaderData::set_code(const String &p_code) {
 	print_line("\n**fragment_globals:\n" + gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT]);
 #endif
 
+	// FellowEngine (milestone 417, decision 0574): with shading/compatibility_linear_sky, the source_color textures decoded
+	// to linear light where they are sampled, as the other renderers' sRGB views return them.
+	if (Fellow::compatibility_linear_sky()) {
+		for (KeyValue<String, String> &E : gen_code.code) {
+			E.value = fellow_decode_color_textures(E.value, gen_code.texture_uniforms);
+		}
+		gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT] = fellow_decode_color_textures(gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT], gen_code.texture_uniforms);
+	}
+
 	LocalVector<ShaderGLES3::TextureUniformData> texture_uniform_data = get_texture_uniform_data(gen_code.texture_uniforms);
 
 	MaterialStorage::get_singleton()->shaders.sky_shader.version_set_code(version, gen_code.code, gen_code.uniforms, gen_code.stage_globals[ShaderCompiler::STAGE_VERTEX], gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT], gen_code.defines, texture_uniform_data);
@@ -2952,6 +3056,7 @@ GLES3::ShaderData *GLES3::_create_sky_shader_func() {
 
 void SkyMaterialData::update_parameters(const HashMap<StringName, Variant> &p_parameters, bool p_uniform_dirty, bool p_textures_dirty) {
 	uniform_set_updated = true;
+	fellow_linear_colors = Fellow::compatibility_linear_sky(); // FellowEngine (milestone 417, decision 0574)
 	update_parameters_internal(p_parameters, p_uniform_dirty, p_textures_dirty, shader_data->uniforms, shader_data->ubo_offsets.ptr(), shader_data->texture_uniforms, shader_data->default_texture_params, shader_data->ubo_size, true);
 }
 

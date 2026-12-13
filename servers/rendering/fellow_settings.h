@@ -583,6 +583,14 @@ inline bool compatibility_light_grid() {
 inline bool compatibility_spot_shadow_bias() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/compatibility_spot_bias");
 }
+// shading/compatibility_linear_sky (milestone 417, decision 0574): the Compatibility renderer's sky shaders work in linear
+// light, as the other renderers': their colour uniforms (source_color, and every Color a material sets) linearized when
+// uploaded, their source_color textures decoded where sampled, their COLOR taken as linear (the sky's energy applied to
+// it). Stock runs the sky's code on sRGB values and linearizes its result: ProceduralSkyMaterial's gradients are mixed
+// in sRGB, darker below the horizon. Read at start-up; changes the image of every scene with a sky shader.
+inline bool compatibility_linear_sky() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_linear_sky");
+}
 // post/local_exposure/* (decision 0106): Unreal-style local exposure in the tone mapping pass (a visual feature, off by
 // default).
 inline bool local_exposure_enabled() {
