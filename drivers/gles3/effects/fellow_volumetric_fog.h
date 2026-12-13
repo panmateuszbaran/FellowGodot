@@ -78,7 +78,7 @@ public:
 		int shadow_buffer_binding = 0;
 		GLuint light_functions = 0;
 		GLuint radiance = 0;
-		// Milestone 413 (decision 0569): the omni and spot lights in the scene's blocks (their fog energies in their pad),
+		// Milestone 413 (decision 0570): the omni and spot lights in the scene's blocks (their fog energies in their pad),
 		// those whose shadows reach the fog drawn a pass each, and the projector array.
 		int omni_count = 0;
 		int spot_count = 0;

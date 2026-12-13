@@ -203,7 +203,7 @@ bool FellowVolumetricFog::update(const Params &p) {
 		glDrawArrays(GL_TRIANGLES, 0, 3);
 	}
 
-	// Milestone 413 (decision 0569): each omni or spot light whose shadow reaches the fog, added in a pass of its own
+	// Milestone 413 (decision 0570): each omni or spot light whose shadow reaches the fog, added in a pass of its own
 	// with its shadow's texture (the scene's light passes bind one at a time too).
 	if (positional && p.positional_shadow_buffer != 0) {
 		glBindBufferBase(GL_UNIFORM_BUFFER, p.positional_shadow_binding, p.positional_shadow_buffer);

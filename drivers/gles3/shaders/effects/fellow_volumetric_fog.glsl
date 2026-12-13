@@ -64,7 +64,7 @@ uniform highp mat4 radiance_xform;
 uniform highp ivec4 positional;
 
 #if defined(USE_POSITIONAL) || defined(MODE_LIGHT)
-// FellowEngine (milestone 413, decision 0569): the omni and spot lights, from the scene's own blocks. pad.x holds a
+// FellowEngine (milestone 413, decision 0570): the omni and spot lights, from the scene's own blocks. pad.x holds a
 // light's fog energy, pad.y 1 when its shadow is in the fog through a pass of its own (MODE_LIGHT), pad.z its shadow's
 // index; area_width a projector's layer + 1 and the light's +X, area_height.x a spot light's cotangent (decision 0556).
 struct LightData {

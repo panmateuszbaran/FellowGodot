@@ -1854,7 +1854,7 @@ void RasterizerSceneGLES3::_fellow_volumetric_fog_update(const RenderDataGLES3 *
 				p.light_functions = fellow_light_functions->get_texture();
 			}
 		}
-		// Milestone 413 (decision 0569): the omni and spot lights, from the scene's blocks; those with shadows this frame a
+		// Milestone 413 (decision 0570): the omni and spot lights, from the scene's blocks; those with shadows this frame a
 		// pass each (the first sixteen), the others in the density pass.
 		p.omni_count = p_render_data->omni_light_count;
 		p.spot_count = p_render_data->spot_light_count;
@@ -2781,7 +2781,7 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 
 		light_data.inv_spot_attenuation = 1.0f / light_storage->light_get_param(base, RSE::LIGHT_PARAM_SPOT_ATTENUATION);
 
-		// FellowEngine (milestone 413, decision 0569): for the volumetric fog, the light's fog energy in its padding; its
+		// FellowEngine (milestone 413, decision 0570): for the volumetric fog, the light's fog energy in its padding; its
 		// shadow's pass and index below.
 		light_data.pad[0] = fellow_vfog_option ? light_storage->light_get_param(base, RSE::LIGHT_PARAM_VOLUMETRIC_FOG_ENERGY) : 0.0f;
 		light_data.pad[1] = 0.0f;
