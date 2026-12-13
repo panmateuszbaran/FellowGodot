@@ -37,7 +37,10 @@ Compatibility with every option, lavapipe, against Forward+'s golden:
 
 **Cost:** not measured, no GPU. It is one add in the vertex stage of a spot light's pass.
 
-**The suite:** SUITE_LINE
+**The suite:** 198 scenes (7 new: `shadowed_street` in `base` and `compatibility_all`, the group
+`compatibility_spot_bias`), 196 identical to their goldens and `gi_cover` 1 level off in 0.08-0.1 % of its pixels in
+`base` and `sdfgi_gather` (SDFGI's known variation, also between the template and the editor build in `sdfgi_gather`);
+the release template's other pictures identical to the editor build's; no errors; 83 minutes.
 
 ## Next
 
