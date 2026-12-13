@@ -1755,6 +1755,14 @@ second time: with filmic, ACES or AgX, glossy and sky-lit surfaces outdoors come
 the sky goes from 14.4 to 4.3 levels from Forward+ with filmic, `ripples` from 13.4 to 3.4, `water` from 11.8 to 6.9. It
 needs float colour targets; reflection probes keep stock's path.
 
+`rendering/fellow/shading/compatibility_linear_sky` (milestone 417, decision 0574, off, start-up) runs the
+Compatibility renderer's sky shaders in linear light, as the other renderers do: their colour uniforms linearized when
+uploaded, their `source_color` textures decoded where sampled, `COLOR` taken as linear. Stock runs the sky's code on
+sRGB values and linearizes the result: ProceduralSkyMaterial's gradients came out darker under the horizon, a panorama's
+energy multiplier washed it out. The sky alone goes from 3.9 to 1.0 levels from Forward+, a panorama sky from 27.0 to
+0.8. The radiance cubemap is drawn by the same shader: of the 50 base scenes, 33 move closer to Forward+ and none
+further, 34 within 2 levels (14 without), 3.38 on average (4.71).
+
 `rendering/fellow/shading/compatibility_linear_probes` (milestone 406, decision 0563, off, start-up) does the same for
 the reflection probes: their cubemaps half float, a probe's faces (the scene with its lights added in linear light, and
 its sky) neither tone mapped nor encoded, filtered and read as they are. Stock renders them as the screen and tone maps
