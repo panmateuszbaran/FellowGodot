@@ -49,6 +49,7 @@ FELLOW_DECALS = false
 FELLOW_LINEAR_OUTPUT = false
 FELLOW_VOLUMETRIC_FOG = false
 FELLOW_LIGHT_GRID = false
+FELLOW_RAINBOW = false
 
 
 #[vertex]
@@ -1415,10 +1416,33 @@ layout(std140) uniform SceneDataBlock { // ubo:2
 }
 scene_data_block;
 
-#if ((defined(FELLOW_WETNESS) || defined(FELLOW_LIGHT_FUNCTION) || defined(FELLOW_DECALS) || defined(FELLOW_LIGHT_GRID)) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)) || (defined(FELLOW_VOLUMETRIC_FOG) && !defined(MODE_RENDER_DEPTH))
+#if ((defined(FELLOW_WETNESS) || defined(FELLOW_LIGHT_FUNCTION) || defined(FELLOW_DECALS) || defined(FELLOW_LIGHT_GRID)) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)) || ((defined(FELLOW_VOLUMETRIC_FOG) || defined(FELLOW_RAINBOW)) && !defined(MODE_RENDER_DEPTH))
 // FellowEngine's block (FellowCompatibilityWind's), read by the weather on surfaces, (milestone 401) the light function,
-// (milestone 403) the decals, (milestone 411) the volumetric fog and (milestone 414) the light grid.
+// (milestone 403) the decals, (milestone 411) the volumetric fog, (milestone 414) the light grid and (milestone 418) the
+// rainbow.
 #include "fellow_weather_block_inc.glsl"
+#endif
+
+#if defined(FELLOW_RAINBOW) && !defined(MODE_RENDER_DEPTH) && defined(BASE_PASS)
+// FellowEngine (milestone 418, decision 0575): FellowRain3D's rainbow (decision 0134), as the other renderers add it to
+// their colour buffer after the opaque pass (fellow_rainbow_inc.glsl): around the point opposite the sun, from the bows'
+// table (Fellow::rainbow_table(), 30° to 60°) on the fourteenth unit from the top of both stages' range (decision 0547),
+// more of it the further the surface is.
+uniform highp sampler2D fellow_rainbow_table; // texunit:-1038
+
+vec3 fellow_rainbow(highp vec3 p_vertex) {
+	highp float dist = length(p_vertex);
+	highp vec3 d = p_vertex / max(dist, 1e-4);
+	highp float theta = degrees(acos(clamp(dot(d, fellow_weather.rainbow[0].xyz), -1.0, 1.0)));
+	if (theta <= 30.0 || theta >= 60.0) {
+		return vec3(0.0);
+	}
+	vec3 bow = textureLod(fellow_rainbow_table, vec2((theta - 30.0) / 30.0, 0.5), 0.0).rgb;
+	// Faded out at the table's ends (the primary's inner glow, the secondary's outer).
+	bow *= smoothstep(30.0, 34.0, theta) * smoothstep(60.0, 56.0, theta);
+	float rain = 1.0 - exp(-dist * fellow_weather.rainbow[0].w);
+	return bow * fellow_weather.rainbow[1].rgb * rain;
+}
 #endif
 
 #if defined(FELLOW_VOLUMETRIC_FOG) && !defined(MODE_RENDER_DEPTH)
@@ -3554,6 +3578,10 @@ void main() {
 	frag_color.rgb = frag_color.rgb * fellow_vfog.a + fellow_vfog.rgb;
 #endif
 #endif // !FOG_DISABLED
+
+#ifdef FELLOW_RAINBOW
+	frag_color.rgb += fellow_rainbow(vertex); // (FellowEngine, milestone 418: over the fog, as the other renderers add it)
+#endif
 
 #if defined(FELLOW_LINEAR_LIGHT_SUM) && defined(USE_ADDITIVE_LIGHTING)
 	// FellowEngine (milestone 395, decision 0552): this pass adds its first light below; the sum is tone mapped and

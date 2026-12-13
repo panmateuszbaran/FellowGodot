@@ -1017,6 +1017,8 @@ void FellowRain3D::_rt_update_compatibility(bool p_enabled, const PackedByteArra
 	s.occlusion_transform = st.occlusion_transform;
 	s.occlusion_extents = st.occlusion_extents;
 	s.occlusion_bias = st.occlusion_bias;
+	s.rainbow = st.rainbow; // (milestone 418: the rainbow on Compatibility)
+	s.rainbow_enabled = st.rainbow_enabled;
 	// Milestone 394 (decision 0551): the snow's tracks, for the renderer's pass.
 	if (p_enabled && p_tracks.size() >= int64_t(sizeof(TracksPush))) {
 		TracksPush tp;

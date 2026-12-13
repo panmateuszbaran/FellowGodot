@@ -30,5 +30,6 @@ layout(std140) uniform FellowWeatherBlock { // ubo:15
 	vec4 decals[320]; // milestone 403: 32 decals of 10 vectors (FellowCompatibilityWind::Block's decals)
 	vec4 volumetric_fog[3]; // milestone 411: the volumetric fog's volume (FellowCompatibilityWind::Block's volumetric_fog)
 	vec4 light_grid[2]; // milestone 414: the light grid's tiles, bins and lights (FellowCompatibilityWind::Block's light_grid)
+	vec4 rainbow[2]; // milestone 418: the rainbow's anti-sun, its distance and light (FellowCompatibilityWind::Block's rainbow)
 } fellow_weather;
 /* clang-format on */
