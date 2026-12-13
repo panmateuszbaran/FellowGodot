@@ -575,6 +575,14 @@ inline bool compatibility_linear_sum_all() {
 inline bool compatibility_light_grid() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_light_grid");
 }
+// shadows/compatibility_spot_bias (milestone 415, decision 0572): the Compatibility renderer's spot lights' shadow depth
+// bias as the other renderers apply it: shadow_bias / 100 added to the receiver's depth in the shadow map's space when
+// it is read, the map drawn without a bias. Stock pushes the casters away from the light in the shadow pass by
+// shadow_bias × range / 10 over their distance, which shrinks with distance: a lit surface far from the light, with a
+// coarse map, shadows itself in bands. Read at start-up; changes the image of scenes with spot lights' shadows.
+inline bool compatibility_spot_shadow_bias() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/compatibility_spot_bias");
+}
 // post/local_exposure/* (decision 0106): Unreal-style local exposure in the tone mapping pass (a visual feature, off by
 // default).
 inline bool local_exposure_enabled() {

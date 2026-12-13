@@ -69,7 +69,8 @@
     "blades",
     "decals",
     "probe_room",
-    "many_lights"
+    "many_lights",
+    "shadowed_street"
    ]
   },
   "stock": {
@@ -514,7 +515,8 @@
     "materials",
     "shadows",
     "water",
-    "many_lights"
+    "many_lights",
+    "shadowed_street"
    ]
   },
   "compatibility_sky_radiance": {
@@ -690,6 +692,32 @@
    "scenes": [
     "many_lights",
     "lights"
+   ]
+  },
+  "compatibility_spot_bias": {
+   "comment": "Milestone 415 (decision 0572): rendering/fellow/shadows/compatibility_spot_bias — the Compatibility renderer's spot lights' shadow depth bias as Forward+ applies it (shadow_bias / 100 added to the receiver's depth in the map's space where it is read, the map drawn without a bias), not stock's, which shrinks with distance. With every other Compatibility option (compatibility_all's). `shadowed_street` (22 shadowed lights sharing the atlas: a column 11 m from a spot light, in bands with stock's bias; compatibility_all's without the option), `spot_shadows` (thin casters: no detached shadows), `ies_lights`, `lights`, `soft_lights`.",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true,
+    "rendering/fellow/shadows/compatibility_spot_bias": true
+   },
+   "scenes": [
+    "shadowed_street",
+    "spot_shadows",
+    "ies_lights",
+    "lights",
+    "soft_lights"
    ]
   }
  },

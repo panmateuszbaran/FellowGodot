@@ -3140,6 +3140,9 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 			float shadow_texel_size = light_storage->light_instance_get_shadow_texel_size(li->self, p_render_data->shadow_atlas);
 			shadow_data.shadow_atlas_pixel_size = shadow_texel_size;
 			shadow_data.shadow_normal_bias = light_storage->light_get_param(base, RSE::LIGHT_PARAM_SHADOW_NORMAL_BIAS) * shadow_texel_size * 10.0;
+			// FellowEngine (milestone 415, decision 0572): a spot light's depth bias as the other renderers apply it, added to
+			// the receiver's depth in the map's space (shadows/compatibility_spot_bias; the shader reads it only then).
+			shadow_data.pad[0] = (fellow_spot_bias_option && type == RSE::LIGHT_SPOT) ? light_storage->light_get_param(base, RSE::LIGHT_PARAM_SHADOW_BIAS) / 100.0f : 0.0f;
 
 			shadow_data.light_position[0] = light_data.position[0];
 			shadow_data.light_position[1] = light_data.position[1];
@@ -3418,6 +3421,9 @@ void RasterizerSceneGLES3::_render_shadow_pass(RID p_light, RID p_shadow_atlas, 
 			shadow_bias = light_storage->light_get_param(base, RSE::LIGHT_PARAM_SHADOW_BIAS) / 10.0;
 			// Prebake range into bias so we can scale based on distance easily.
 			shadow_bias *= light_storage->light_get_param(base, RSE::LIGHT_PARAM_RANGE);
+			if (fellow_spot_bias_option) {
+				shadow_bias = 0.0; // FellowEngine (milestone 415, decision 0572): the bias added where the map is read
+			}
 		}
 		atlas_rect.size.x = shadow_size;
 		atlas_rect.size.y = shadow_size;
@@ -5910,6 +5916,10 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		if (Fellow::compatibility_linear_light_sum()) {
 			global_defines += "\n#define FELLOW_LINEAR_LIGHT_SUM\n";
 		}
+		// FellowEngine (milestone 415, decision 0572): spot lights' shadow depth bias added where the map is read.
+		if (Fellow::compatibility_spot_shadow_bias()) {
+			global_defines += "\n#define FELLOW_SPOT_SHADOW_BIAS\n";
+		}
 		// FellowEngine (milestone 405, decision 0562): the sky's radiance in linear light (half float), read as it is.
 		fellow_linear_radiance = Fellow::compatibility_sky_radiance() && config->float_texture_supported;
 		if (fellow_linear_radiance) {
@@ -5996,6 +6006,7 @@ void fragment() {
 		// FellowEngine (milestone 411, decision 0568): the volumetric fog (over the sky: a specialization, drawn with it).
 		fellow_vfog_option = Fellow::volumetric_fog_compatibility();
 		fellow_grid_option = Fellow::compatibility_light_grid(); // FellowEngine (milestone 414)
+		fellow_spot_bias_option = Fellow::compatibility_spot_shadow_bias(); // FellowEngine (milestone 415)
 		if (fellow_vfog_option) {
 			environment_set_volumetric_fog_volume_size(GLOBAL_GET("rendering/environment/volumetric_fog/volume_size"), GLOBAL_GET("rendering/environment/volumetric_fog/volume_depth"));
 			environment_set_volumetric_fog_filter_active(GLOBAL_GET("rendering/environment/volumetric_fog/use_filter"));

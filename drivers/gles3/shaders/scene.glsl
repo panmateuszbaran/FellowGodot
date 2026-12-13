@@ -892,6 +892,11 @@ void vertex_shader(vec4 vertex_angle_attrib_input,
 #ifdef ADDITIVE_SPOT
 	// Calculate coord here so we can take advantage of prefetch.
 	shadow_coord = positional_shadows[positional_shadow_index].shadow_matrix * vec4(vertex_interp + normal_offset, 1.0);
+#ifdef FELLOW_SPOT_SHADOW_BIAS
+	// FellowEngine (milestone 415, decision 0572): the light's depth bias as Forward+ adds it, in the map's space (the map
+	// drawn without one).
+	shadow_coord.z += positional_shadows[positional_shadow_index].pad.x;
+#endif
 #endif
 
 #ifdef ADDITIVE_OMNI
