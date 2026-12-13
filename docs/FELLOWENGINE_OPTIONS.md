@@ -1766,6 +1766,15 @@ energy multiplier washed it out. The sky alone goes from 3.9 to 1.0 levels from 
 0.8. The radiance cubemap is drawn by the same shader: of the 50 base scenes, 33 move closer to Forward+ and none
 further, 34 within 2 levels (14 without), 3.38 on average (4.71).
 
+`rendering/fellow/shading/compatibility_hdr_screen` (milestone 420, decision 0578, off, start-up) gives the
+Compatibility renderer's screen texture the scene's light before tone mapping, as on Forward+ and Mobile. A full-screen
+pass decodes the copy of the picture, undoes its tone mapping (each of Godot's five tone mappers, with the environment's
+white and exposure) and encodes it again as sRGB, the space in which this renderer takes a material's colours, into a
+half-float texture. Stock gives the picture as shown, which a material reading it tone-maps a second time:
+FellowWater3D's reflected sky came out brighter and flatter, `water` 5.9 levels from Forward+; with it 0.44. With the
+option, StandardMaterial3D's refraction is weighed in linear light too: `refraction` from 1.4 to 0.26. It needs float
+colour targets, and is not used with several views.
+
 `rendering/fellow/shading/compatibility_linear_probes` (milestone 406, decision 0563, off, start-up) does the same for
 the reflection probes: their cubemaps half float, a probe's faces (the scene with its lights added in linear light, and
 its sky) neither tone mapped nor encoded, filtered and read as they are. Stock renders them as the screen and tone maps

@@ -99,6 +99,7 @@ GLuint FellowHDRScreen::convert(GLuint p_source, const Size2i &p_size, bool p_to
 	}
 	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 	glViewport(0, 0, size.x, size.y);
+	shader.version_set_uniform(FellowHdrScreenShaderGLES3::LUMINANCE_MULTIPLIER, p_luminance_multiplier, shader_version, mode);
 	shader.version_set_uniform(FellowHdrScreenShaderGLES3::INV_LUMINANCE_MULTIPLIER, 1.0f / MAX(p_luminance_multiplier, 1e-6f), shader_version, mode);
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, p_source);

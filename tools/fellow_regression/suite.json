@@ -74,7 +74,8 @@
     "many_lights_fog",
     "sky_gradient",
     "sky_panorama",
-    "glossy_horizon"
+    "glossy_horizon",
+    "refraction"
    ]
   },
   "stock": {
@@ -760,6 +761,31 @@
     "probe_room",
     "rain",
     "glossy_horizon"
+   ]
+  },
+  "compatibility_hdr_screen": {
+   "comment": "Milestone 420 (decision 0578): rendering/fellow/shading/compatibility_hdr_screen — the Compatibility renderer's screen texture with the scene's light before tone mapping, as the other renderers' (the copy decoded, the tone mapping undone, the exposure divided out, encoded to sRGB again in a half-float texture); stock copies the picture as shown, which a material reading it tone-maps a second time. With every other Compatibility option. `water` (its reflected sky and refraction), `refraction` (StandardMaterial3D's refraction through a glass pane), `ripples` (no screen read: unchanged).",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true,
+    "rendering/fellow/shading/compatibility_linear_sky": true,
+    "rendering/fellow/shading/compatibility_hdr_screen": true
+   },
+   "scenes": [
+    "water",
+    "refraction",
+    "ripples"
    ]
   }
  },

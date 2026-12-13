@@ -591,12 +591,12 @@ inline bool compatibility_spot_shadow_bias() {
 inline bool compatibility_linear_sky() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_linear_sky");
 }
-// shading/compatibility_hdr_screen (milestone 420, decision 0578): the Compatibility renderer's screen texture holds the
-// scene's light before tone mapping, as the other renderers' does: its copy decoded, the tone mapping undone, the
-// exposure and the luminance multiplier divided out, and encoded again as sRGB (how that renderer takes a material's
-// colours) into a half-float texture. Stock copies the picture as shown: a shader reading SCREEN_TEXTURE gets tone-mapped
-// values, which go through the tone mapping a second time (FellowWater3D's reflected sky, a refraction). Read at
-// start-up; changes the image of scenes with a material that reads the screen.
+// shading/compatibility_hdr_screen (milestone 420, decision 0578): the Compatibility renderer's screen texture holds
+// the scene's light before tone mapping, as the other renderers' does: its copy decoded, the tone mapping undone, the
+// exposure divided out, and encoded again as sRGB (how that renderer takes a material's colours) into a half-float
+// texture. Stock copies the picture as shown: a shader reading SCREEN_TEXTURE gets tone-mapped values, which go through
+// the tone mapping a second time (FellowWater3D's reflected sky, a refraction). Read at start-up; changes the image of
+// scenes with a material that reads the screen.
 inline bool compatibility_hdr_screen() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_hdr_screen");
 }

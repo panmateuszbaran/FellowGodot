@@ -26,11 +26,12 @@ void main() {
 // FellowEngine (milestone 420, decision 0578): the Compatibility renderer's screen texture with the scene's light before
 // tone mapping (drivers/gles3/effects/fellow_hdr_screen.h), as the other renderers' holds it. The copy of the picture as
 // shown is decoded, its tone mapping undone (the scene shader's, mode_tonemap: the environment's effects applied in the
-// draws), the exposure and the luminance multiplier divided out, and the result encoded again as sRGB, the colour space in
-// which this renderer takes a material's ALBEDO and EMISSION. Each tone mapper below is the inverse of
-// tonemap_inc.glsl's; what the picture clipped at white stays at the tone mapper's brightest invertible value.
+// draws) and the exposure divided out, and the result encoded again as sRGB, the colour space in which this renderer takes
+// a material's ALBEDO and EMISSION. Each tone mapper below is the inverse of tonemap_inc.glsl's; what the picture clipped
+// at white stays at the tone mapper's brightest invertible value.
 
 uniform highp sampler2D source; // texunit:0
+uniform highp float luminance_multiplier;
 uniform highp float inv_luminance_multiplier;
 
 layout(location = 0) out vec4 frag_color;
@@ -138,5 +139,7 @@ void main() {
 	color = fellow_untonemap(color);
 #endif
 	color /= max(exposure, 1e-6);
-	frag_color = vec4(linear_to_srgb(color), shown.a);
+	// The luminance multiplier put back: the scene shader's reads of the screen texture divide it out (the shader
+	// compiler's apply_luminance_multiplier).
+	frag_color = vec4(linear_to_srgb(color) * luminance_multiplier, shown.a);
 }
