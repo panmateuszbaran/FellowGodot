@@ -44,7 +44,9 @@ the grid.
 No GPU here. The density pass's cost now follows a froxel's lights in the grid rather than the blocks' 64; it reads
 two textures more.
 
-The suite: SUITE_LINE
+The suite: 201 scenes (3 new: `many_lights_fog` in `base`, `compatibility_all` and `compatibility_grid`), 200 identical
+to their goldens and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); the release template's
+pictures identical to the editor build's; no errors; 82 minutes.
 
 ## Decision
 

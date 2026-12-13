@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 416 — Compatibility's volumetric fog lit by the light grid (2026-12-13)
+
+- Decision 0573, part of the fog option with `rendering/fellow/lights/compatibility_light_grid`. The fog's density pass
+  reads the grid as the scene shader does (each froxel's screen tile and depth bin), so every light in view lights the
+  fog, not only the light blocks' 32 of each kind; shadowed lights keep their passes.
+- The suite's new `many_lights_fog` (160 lights in fog): 756 pixels more than 16 levels from Forward+'s with the fog
+  read from the blocks, none from the grid (0.59 → 0.44 levels mean).
+
 ## Milestone 415 — Compatibility's spot shadow bias as Forward+'s (2026-12-13)
 
 - Decision 0572: `rendering/fellow/shadows/compatibility_spot_bias` (off, start-up). Compatibility applies a spot

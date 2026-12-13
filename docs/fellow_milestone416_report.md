@@ -28,7 +28,9 @@ The difference is the far lamps' glow in the fog. The suite's other Compatibilit
 
 **Cost:** not measured, no GPU. The density pass evaluates a froxel's lights from the grid instead of the blocks' 64.
 
-**The suite:** SUITE_LINE
+**The suite:** 201 scenes (3 new: `many_lights_fog` in `base`, `compatibility_all` and `compatibility_grid`), 200
+identical to their goldens and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); the release
+template's pictures identical to the editor build's; no errors; 82 minutes.
 
 ## Next
 
