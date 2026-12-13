@@ -1736,6 +1736,12 @@ Lights baked static or lighting some layers only, and materials lit per vertex, 
 `many_lights` (160 lights along a street) goes from 62.9 to 0.18 levels from Forward+.
 FellowBench's Lights Lab (240 lights) on the RTX: 2.1-2.5 levels from Forward+ (34-99 without it), 2.74 ms of GPU
 time against Forward+'s 2.32 at 1080p; a scene with a few lights, 0.07 ms.
+`rendering/fellow/shadows/compatibility_spot_bias` (milestone 415, decision 0572, off, start-up) applies a spot light's
+shadow bias on Compatibility as Forward+ and Mobile do: `shadow_bias / 100` added to the receiver's depth in the map's
+space where the map is read, the map drawn without a bias. Stock pushes the casters away from the light while drawing
+the map, by `shadow_bias × range / 10` over their distance: the bias shrinks with distance, and a surface lit head-on
+ten metres away shadows itself in bands. The suite's `shadowed_street` (22 shadowed lights) goes from 1.32 to 0.81 levels from Forward+ (pixels more than 16 levels off: 578
+→ 4), `spot_shadows` from 5.02 to 4.64 (its ball's rings gone).
 
 `rendering/fellow/shading/compatibility_decals` (milestone 403, decision 0560, off, start-up) gives the Compatibility
 renderer decals, which stock does not draw there. They are drawn as the Mobile renderer draws them: at most 8 on a mesh

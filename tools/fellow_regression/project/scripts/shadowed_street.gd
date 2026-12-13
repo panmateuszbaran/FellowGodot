@@ -1,8 +1,8 @@
 extends Node3D
 ## FellowEngine's image regression suite: a street at night lit by 22 shadowed lights (milestone 415, decision 0572) —
 ## FellowBench's Lights Lab (its road, façades, metal columns and kiosks) with only its shadowed omni and spot lights,
-## seen from its "lights_low" camera. Their 22 shadows share the shadow atlas, so each map is coarse: on Compatibility
-## the column 8 m ahead, lit head-on by a spot light 11 m away, shadowed itself in bands with stock's spot shadow bias
+## seen from its "lights_low" camera. On Compatibility the column 8 m ahead, lit nearly head-on by a spot light 11 m
+## away, shadowed itself in bands with stock's spot shadow bias, which shrinks with distance
 ## (shadows/compatibility_spot_bias).
 
 const STREET_LENGTH := 240.0
