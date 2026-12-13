@@ -842,6 +842,17 @@ private:
 	LocalVector<FellowGridLight> fellow_grid_extras; // (those beyond the blocks)
 	LocalVector<LightData> fellow_grid_extra_data; // (the lights beyond the blocks' max_renderable_lights)
 	LocalVector<LightData> fellow_grid_data; // (the grid's lights, their data as in the blocks, the kind in area_height[3])
+	struct FellowGridShadowed { // (an omni or spot light with a shadow this render: its pass on every object it reaches)
+		RID instance;
+		int32_t gl_id = -1;
+		int32_t shadow_id = -1;
+		bool omni = true;
+		bool static_bake = false;
+		Vector3 position;
+		real_t range = 0.0;
+		uint32_t cull_mask = 0;
+	};
+	LocalVector<FellowGridShadowed> fellow_grid_shadowed;
 	LocalVector<uint32_t> fellow_grid_texels; // (the tiles' masks, then the bins)
 	GLuint fellow_grid_light_texture = 0;
 	GLuint fellow_grid_texture = 0;

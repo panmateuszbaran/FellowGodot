@@ -1410,9 +1410,9 @@ layout(std140) uniform SceneDataBlock { // ubo:2
 }
 scene_data_block;
 
-#if ((defined(FELLOW_WETNESS) || defined(FELLOW_LIGHT_FUNCTION) || defined(FELLOW_DECALS)) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)) || (defined(FELLOW_VOLUMETRIC_FOG) && !defined(MODE_RENDER_DEPTH))
+#if ((defined(FELLOW_WETNESS) || defined(FELLOW_LIGHT_FUNCTION) || defined(FELLOW_DECALS) || defined(FELLOW_LIGHT_GRID)) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)) || (defined(FELLOW_VOLUMETRIC_FOG) && !defined(MODE_RENDER_DEPTH))
 // FellowEngine's block (FellowCompatibilityWind's), read by the weather on surfaces, (milestone 401) the light function,
-// (milestone 403) the decals and (milestone 411) the volumetric fog.
+// (milestone 403) the decals, (milestone 411) the volumetric fog and (milestone 414) the light grid.
 #include "fellow_weather_block_inc.glsl"
 #endif
 

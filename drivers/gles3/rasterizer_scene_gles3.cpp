@@ -2260,6 +2260,9 @@ void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const
 					// FellowEngine (milestone 414, decision 0571): a light in the grid is in the base pass (read from the grid,
 					// or from this list by a draw that cannot read it); the others also in the list of those not in it.
 					const bool fellow_grid = light_storage->light_instance_get_fellow_grid_pass(light_instance) == fellow_grid_render;
+					if (light_storage->light_instance_get_fellow_shadow_pass(light_instance) == fellow_grid_render) {
+						continue; // (with the grid, its pass comes from the render's shadowed lights below)
+					}
 
 					if (light_storage->light_has_shadow(light) && shadow_id >= 0 && !fellow_grid) {
 						GeometryInstanceGLES3::LightPass pass;
@@ -2287,6 +2290,9 @@ void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const
 					RID light = light_storage->light_instance_get_base_light(light_instance);
 					int32_t shadow_id = light_storage->light_instance_get_shadow_id(light_instance);
 					const bool fellow_grid = light_storage->light_instance_get_fellow_grid_pass(light_instance) == fellow_grid_render; // (milestone 414)
+					if (light_storage->light_instance_get_fellow_shadow_pass(light_instance) == fellow_grid_render) {
+						continue;
+					}
 
 					if (light_storage->light_has_shadow(light) && shadow_id >= 0 && !fellow_grid) {
 						GeometryInstanceGLES3::LightPass pass;
@@ -2302,6 +2308,26 @@ void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const
 						}
 					}
 				}
+			}
+
+			// FellowEngine (milestone 414, decision 0571): with the light grid, the omni and spot lights with a shadow this
+			// render light every object their sphere (a spot light's: its range's) reaches, in a pass each, not only the
+			// objects that the scene's cull paired them with (at most 8 lights of a kind an object, chosen by their distance
+			// to its centre: a long mesh's are far from the camera).
+			for (const FellowGridShadowed &shadowed : fellow_grid_shadowed) {
+				if (!(shadowed.cull_mask & inst->layer_mask) || (shadowed.static_bake && inst->lightmap_instance.is_valid())) {
+					continue;
+				}
+				const Vector3 closest = shadowed.position.clamp(inst->transformed_aabb.position, inst->transformed_aabb.position + inst->transformed_aabb.size);
+				if (closest.distance_squared_to(shadowed.position) > shadowed.range * shadowed.range) {
+					continue;
+				}
+				GeometryInstanceGLES3::LightPass pass;
+				pass.light_id = shadowed.gl_id;
+				pass.shadow_id = shadowed.shadow_id;
+				pass.light_instance_rid = shadowed.instance;
+				pass.is_omni = shadowed.omni;
+				inst->light_passes.push_back(pass);
 			}
 
 			if (inst->paired_area_light_count) {
@@ -2641,6 +2667,7 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 	fellow_grid_candidates.clear();
 	fellow_grid_extras.clear();
 	fellow_grid_data.clear();
+	fellow_grid_shadowed.clear();
 
 	int num_lights = lights.size();
 
@@ -3161,7 +3188,22 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 				li = fellow_grid_extras[i - r_omni_light_count - r_spot_light_count].instance;
 				data = &fellow_grid_extra_data[i - r_omni_light_count - r_spot_light_count];
 			}
-			if (data->pad[1] > 0.5f || data->bake_mode == RSE::LIGHT_BAKE_STATIC || (light_storage->light_get_cull_mask(li->light) & 0xFFFFF) != 0xFFFFF) {
+			if (data->pad[1] > 0.5f) {
+				// With a shadow this render: in a pass of its own on every object it reaches (_fill_render_list()).
+				FellowGridShadowed shadowed;
+				shadowed.instance = li->self;
+				shadowed.gl_id = li->gl_id;
+				shadowed.shadow_id = li->shadow_id;
+				shadowed.omni = !spot;
+				shadowed.position = li->transform.origin;
+				shadowed.range = light_storage->light_get_param(li->light, RSE::LIGHT_PARAM_RANGE);
+				shadowed.cull_mask = light_storage->light_get_cull_mask(li->light);
+				shadowed.static_bake = data->bake_mode == RSE::LIGHT_BAKE_STATIC;
+				fellow_grid_shadowed.push_back(shadowed);
+				li->fellow_shadow_pass = fellow_grid_render;
+				continue;
+			}
+			if (data->bake_mode == RSE::LIGHT_BAKE_STATIC || (light_storage->light_get_cull_mask(li->light) & 0xFFFFF) != 0xFFFFF) {
 				continue;
 			}
 			LightData grid_data = *data;

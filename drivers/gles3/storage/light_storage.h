@@ -115,6 +115,7 @@ struct LightInstance {
 	int32_t gl_id = -1;
 	int32_t shadow_id = -1;
 	uint64_t fellow_grid_pass = 0; // FellowEngine (milestone 414): the render whose light grid last held it
+	uint64_t fellow_shadow_pass = 0; // (and the render in which it last had a shadow, with the grid)
 
 	LightInstance() {}
 };
@@ -654,6 +655,10 @@ public:
 	_FORCE_INLINE_ uint64_t light_instance_get_fellow_grid_pass(RID p_light_instance) { // FellowEngine (milestone 414)
 		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
 		return li->fellow_grid_pass;
+	}
+	_FORCE_INLINE_ uint64_t light_instance_get_fellow_shadow_pass(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li->fellow_shadow_pass;
 	}
 
 	/* PROBE API */
