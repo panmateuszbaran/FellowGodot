@@ -2,7 +2,7 @@
 
 Status: **KEEP** (a correction: FellowRain3D's bows over surfaces as decision 0134 describes them) · Branch
 `fellow/geometry` · Code: `servers/rendering/renderer_rd/shaders/effects/fellow_rainbow_inc.glsl` · Check: the
-regression suite (`base/rain`, `mobile/rain` re-blessed)
+regression suite (`rain` re-blessed in `base`, `render_thread` and `mobile`)
 
 ## Problem
 
@@ -37,7 +37,10 @@ unchanged: no bow in them.
 A surface 150 m away now gets half the bow, one at 1 km nearly all of it, facades 50-100 m down a street a fifth to a
 third of it. Not seen on the RTX: no GPU this milestone.
 
-The suite: SUITE_LINE
+The suite: 214 of 216 scenes (1 new: `rain` in `compatibility_linear_sky`; `rain` re-blessed in `base`, `render_thread`,
+`mobile` and the four Compatibility groups that had it) identical to their goldens and `gi_cover` 1 level off in
+0.08-0.1 % of its pixels in `base` and `sdfgi_gather` (SDFGI's known variation; in `sdfgi_gather` the release template's
+too, 0.02 %); the release template's other pictures identical to the editor build's; no errors; 81 minutes.
 
 ## Decision
 

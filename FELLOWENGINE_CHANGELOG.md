@@ -9,6 +9,18 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 418 — the rainbow on Compatibility, and over surfaces everywhere (2026-12-13)
+
+- Decision 0575: FellowRain3D's rainbow on the Compatibility renderer. The opaque draws' base pass and the sky add the
+  bows, as its fog is added, from the other renderers' table (moved to `servers/rendering/fellow_rainbow_table.cpp`),
+  light and formula. With the stable bits the draws keep the bow's code once a rain node can show one, without light
+  while there is no bow (the same pixels). The `rain` scene with every Compatibility option goes from 5.1 to 1.17
+  levels from Forward+, the rest the drops.
+- Decision 0576: Forward+ and Mobile read a surface's distance from the depth buffer's 0-1 where their matrix takes
+  -1-1: every surface came out within 0.1 m of the camera and no bow showed over any. Corrected: half the bow at 150 m,
+  as decision 0134 describes. `rain`'s goldens re-blessed (Forward+ 0.24 levels, the faint bows over the ground).
+- `rain` in the suite's `compatibility_linear_sky` group (every option).
+
 ## Milestone 417 — Compatibility's sky shaders in linear light (2026-12-13)
 
 - Decision 0574: `rendering/fellow/shading/compatibility_linear_sky` (off, start-up). Compatibility ran a sky shader's
