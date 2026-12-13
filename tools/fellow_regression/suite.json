@@ -70,7 +70,8 @@
     "decals",
     "probe_room",
     "many_lights",
-    "shadowed_street"
+    "shadowed_street",
+    "many_lights_fog"
    ]
   },
   "stock": {
@@ -516,7 +517,8 @@
     "shadows",
     "water",
     "many_lights",
-    "shadowed_street"
+    "shadowed_street",
+    "many_lights_fog"
    ]
   },
   "compatibility_sky_radiance": {
@@ -642,7 +644,7 @@
    ]
   },
   "compatibility_grid": {
-   "comment": "Milestone 414 (decision 0571): rendering/fellow/lights/compatibility_light_grid — the Compatibility renderer's omni and spot lights without a shadow this frame, every one in view, read per pixel from a grid of the screen's tiles and depth bins as Forward+ reads its clusters (stock: 32 of each kind a frame, the first found, and 8 on an object, the nearest its centre). With every other Compatibility option (compatibility_all's). `many_lights` (160 lights along a street whose road and façades are one mesh each; compatibility_all's without the grid), and compatibility_all's scenes with few lights, which the grid draws as their objects' lists did (summed in another order).",
+   "comment": "Milestone 414 (decision 0571): rendering/fellow/lights/compatibility_light_grid — the Compatibility renderer's omni and spot lights without a shadow this frame, every one in view, read per pixel from a grid of the screen's tiles and depth bins as Forward+ reads its clusters (stock: 32 of each kind a frame, the first found, and 8 on an object, the nearest its centre). With every other Compatibility option (compatibility_all's). `many_lights` (160 lights along a street whose road and façades are one mesh each; compatibility_all's without the grid), and compatibility_all's scenes with few lights, which the grid draws as their objects' lists did (summed in another order). Milestone 416 (decision 0573): `many_lights_fog`, the street under volumetric fog, the fog lit by every light of the grid (not the blocks' 32 of each kind).",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility",
     "rendering/fellow/lights/compatibility_linear_sum": true,
@@ -666,7 +668,8 @@
     "spot_shadows",
     "ies_lights",
     "materials",
-    "shadows"
+    "shadows",
+    "many_lights_fog"
    ]
   },
   "compatibility_grid_units": {

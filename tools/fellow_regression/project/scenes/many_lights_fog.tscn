@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/many_lights.gd" id="1"]
+
+[node name="ManyLightsFog" type="Node3D"]
+script = ExtResource("1")
+fog = true
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.99027, 0.13917, 0, -0.13917, 0.99027, 0, 2.2, 7.5)
+far = 120.0

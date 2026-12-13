@@ -94,6 +94,12 @@ public:
 		};
 		LocalVector<ShadowedLight> shadowed;
 		GLuint projectors = 0;
+		// Milestone 416 (decision 0573): the light grid (lights/compatibility_light_grid, decision 0571), its lights read
+		// by the density pass at each froxel's tile and depth bin; its parameters as the scene shader's (tiles across
+		// and down, a tile's words, -; 1 / the near plane, bins per doubling of the depth, bins, lights).
+		GLuint grid_lights = 0;
+		GLuint grid = 0;
+		float grid_values[8] = {};
 	};
 
 private:

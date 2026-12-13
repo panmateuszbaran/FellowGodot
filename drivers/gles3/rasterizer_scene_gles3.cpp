@@ -2050,6 +2050,13 @@ void RasterizerSceneGLES3::_fellow_volumetric_fog_update(const RenderDataGLES3 *
 		p.light_buffer_bindings[1] = SCENE_SPOTLIGHT_UNIFORM_LOCATION;
 		p.positional_shadow_buffer = scene_state.positional_shadow_buffer;
 		p.positional_shadow_binding = SCENE_POSITIONAL_SHADOW_UNIFORM_LOCATION;
+		// Milestone 416 (decision 0573): with the light grid, its lights for the density pass (those in the blocks
+		// marked so, pad[2] -1, and left out of their loops).
+		if (scene_state.fellow_grid) {
+			p.grid_lights = fellow_grid_light_texture;
+			p.grid = fellow_grid_texture;
+			memcpy(p.grid_values, scene_state.fellow_grid_written, sizeof(p.grid_values));
+		}
 		if (scene_state.fellow_projectors && fellow_projectors && Fellow::lights_projectors_in_fog()) {
 			p.projectors = fellow_projectors->get_texture();
 		}
@@ -3180,7 +3187,7 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 			const bool block = i < r_omni_light_count + r_spot_light_count;
 			const bool spot = block ? i >= r_omni_light_count : fellow_grid_extras[i - r_omni_light_count - r_spot_light_count].type == RSE::LIGHT_SPOT;
 			GLES3::LightInstance *li;
-			const LightData *data;
+			LightData *data;
 			if (i < r_omni_light_count) {
 				li = scene_state.omni_light_sort[i].instance;
 				data = &scene_state.omni_lights[i];
@@ -3208,6 +3215,9 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 			}
 			if (data->bake_mode == RSE::LIGHT_BAKE_STATIC || (light_storage->light_get_cull_mask(li->light) & 0xFFFFF) != 0xFFFFF) {
 				continue;
+			}
+			if (block) {
+				data->pad[2] = -1.0f; // (milestone 416: the volumetric fog reads it from the grid, not from the blocks)
 			}
 			LightData grid_data = *data;
 			grid_data.area_height[3] = spot ? 1.0f : 0.0f;
