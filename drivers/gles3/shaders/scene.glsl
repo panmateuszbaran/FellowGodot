@@ -48,6 +48,7 @@ FELLOW_LIGHT_ACCUM = false
 FELLOW_DECALS = false
 FELLOW_LINEAR_OUTPUT = false
 FELLOW_VOLUMETRIC_FOG = false
+FELLOW_LIGHT_GRID = false
 
 
 #[vertex]
@@ -1409,9 +1410,9 @@ layout(std140) uniform SceneDataBlock { // ubo:2
 }
 scene_data_block;
 
-#if ((defined(FELLOW_WETNESS) || defined(FELLOW_LIGHT_FUNCTION) || defined(FELLOW_DECALS)) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)) || (defined(FELLOW_VOLUMETRIC_FOG) && !defined(MODE_RENDER_DEPTH))
+#if ((defined(FELLOW_WETNESS) || defined(FELLOW_LIGHT_FUNCTION) || defined(FELLOW_DECALS) || defined(FELLOW_LIGHT_GRID)) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)) || (defined(FELLOW_VOLUMETRIC_FOG) && !defined(MODE_RENDER_DEPTH))
 // FellowEngine's block (FellowCompatibilityWind's), read by the weather on surfaces, (milestone 401) the light function,
-// (milestone 403) the decals and (milestone 411) the volumetric fog.
+// (milestone 403) the decals, (milestone 411) the volumetric fog and (milestone 414) the light grid.
 #include "fellow_weather_block_inc.glsl"
 #endif
 
@@ -2395,6 +2396,147 @@ void light_process_spot(uint idx, vec3 vertex, vec3 eye_vec, vec3 normal, vec3 f
 }
 #endif // !defined(DISABLE_LIGHT_SPOT) || defined(ADDITIVE_SPOT)
 
+#if defined(FELLOW_LIGHT_GRID) && defined(BASE_PASS) && !defined(DISABLE_LIGHT_OMNI) && !defined(DISABLE_LIGHT_SPOT)
+// FellowEngine (milestone 414, decision 0571): the light grid (lights/compatibility_light_grid). The view's omni and spot
+// lights without a shadow this frame, every one (stock's blocks hold 32 of each kind, an object's list 8), as LightData in
+// a float texture (seven texels a light, a light a row, sorted by depth; area_height.w 1 for a spot light) on the twelfth
+// unit from the top of both stages' range (decision 0547); a grid of the screen's tiles in an unsigned texture on the
+// thirteenth, each tile a mask of the lights reaching it (their bits by their index), with a last row of depth bins, each
+// the first and last light reaching it (16 bits each). Each light evaluated as light_process_omni() and
+// light_process_spot() evaluate a light of the blocks.
+#define FELLOW_LIGHT_GRID_APPLIED
+uniform highp sampler2D fellow_grid_lights; // texunit:-1036
+uniform highp usampler2D fellow_grid; // texunit:-1037
+
+LightData fellow_grid_light(highp int p_index) {
+	highp vec4 t0 = texelFetch(fellow_grid_lights, ivec2(0, p_index), 0);
+	highp vec4 t1 = texelFetch(fellow_grid_lights, ivec2(1, p_index), 0);
+	highp vec4 t2 = texelFetch(fellow_grid_lights, ivec2(2, p_index), 0);
+	highp vec4 t3 = texelFetch(fellow_grid_lights, ivec2(3, p_index), 0);
+	highp vec4 t5 = texelFetch(fellow_grid_lights, ivec2(5, p_index), 0);
+	highp vec4 t6 = texelFetch(fellow_grid_lights, ivec2(6, p_index), 0);
+	LightData light;
+	light.position = t0.xyz;
+	light.inv_radius = t0.w;
+	light.direction = t1.xyz;
+	light.size = t1.w;
+	light.color = t2.xyz;
+	light.attenuation = t2.w;
+	light.cone_attenuation = t3.x;
+	light.cone_angle = t3.y;
+	light.specular_amount = t3.z;
+	light.shadow_opacity = t3.w;
+	light.pad = vec3(0.0);
+	light.bake_mode = 0u;
+	light.area_width = t5;
+	light.area_height = t6;
+	return light;
+}
+
+// light_process_omni() and light_process_spot() with the light's data given (their shadow 1.0, as in the base pass).
+void fellow_grid_omni(LightData p_light, vec3 vertex, vec3 eye_vec, vec3 normal, vec3 f0, float roughness, float metallic, vec3 albedo, inout float alpha, vec2 screen_uv,
+#ifdef LIGHT_BACKLIGHT_USED
+		vec3 backlight,
+#endif
+#ifdef LIGHT_RIM_USED
+		float rim, float rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+		float clearcoat, float clearcoat_roughness, vec3 vertex_normal,
+#endif
+#ifdef LIGHT_ANISOTROPY_USED
+		vec3 binormal, vec3 tangent, float anisotropy,
+#endif
+		inout vec3 diffuse_light, inout vec3 specular_light) {
+	vec3 light_rel_vec = p_light.position - vertex;
+	float light_length = length(light_rel_vec);
+	float omni_attenuation = get_omni_spot_attenuation(light_length, p_light.inv_radius, p_light.attenuation);
+	vec3 color = p_light.color;
+	float size_A = 0.0;
+
+	if (p_light.size > 0.0) {
+		float t = p_light.size / max(0.001, light_length);
+		size_A = max(0.0, 1.0 - 1.0 / sqrt(1.0 + t * t));
+	}
+#ifdef FELLOW_PROJECTORS_APPLIED
+	if (p_light.area_width.w > 0.5) {
+		color *= fellow_projector_omni(light_rel_vec, p_light.direction, p_light.area_width);
+	}
+#endif
+
+	light_compute(normal, normalize(light_rel_vec), eye_vec, size_A, color, false, omni_attenuation, f0, roughness, metallic, p_light.specular_amount, albedo, alpha, screen_uv,
+#ifdef LIGHT_BACKLIGHT_USED
+			backlight,
+#endif
+#ifdef LIGHT_RIM_USED
+			rim * omni_attenuation, rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+			clearcoat, clearcoat_roughness, vertex_normal,
+#endif
+#ifdef LIGHT_ANISOTROPY_USED
+			binormal, tangent, anisotropy,
+#endif
+			diffuse_light,
+			specular_light);
+}
+
+void fellow_grid_spot(LightData p_light, vec3 vertex, vec3 eye_vec, vec3 normal, vec3 f0, float roughness, float metallic, vec3 albedo, inout float alpha, vec2 screen_uv,
+#ifdef LIGHT_BACKLIGHT_USED
+		vec3 backlight,
+#endif
+#ifdef LIGHT_RIM_USED
+		float rim, float rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+		float clearcoat, float clearcoat_roughness, vec3 vertex_normal,
+#endif
+#ifdef LIGHT_ANISOTROPY_USED
+		vec3 binormal, vec3 tangent, float anisotropy,
+#endif
+		inout vec3 diffuse_light,
+		inout vec3 specular_light) {
+	vec3 light_rel_vec = p_light.position - vertex;
+	float light_length = length(light_rel_vec);
+	float spot_attenuation = get_omni_spot_attenuation(light_length, p_light.inv_radius, p_light.attenuation);
+	vec3 spot_dir = p_light.direction;
+	float scos = max(dot(-normalize(light_rel_vec), spot_dir), p_light.cone_angle);
+	float spot_rim = max(0.0001, (1.0 - scos) / (1.0 - p_light.cone_angle));
+
+	mediump float cone_attenuation = p_light.cone_attenuation;
+	spot_attenuation *= 1.0 - pow(spot_rim, cone_attenuation);
+
+	vec3 color = p_light.color;
+
+	float size_A = 0.0;
+
+	if (p_light.size > 0.0) {
+		float t = p_light.size / max(0.001, light_length);
+		size_A = max(0.0, 1.0 - 1.0 / sqrt(1.0 + t * t));
+	}
+#ifdef FELLOW_PROJECTORS_APPLIED
+	if (p_light.area_width.w > 0.5) {
+		color *= fellow_projector_spot(light_rel_vec, p_light.direction, p_light.area_width, p_light.area_height.x);
+	}
+#endif
+
+	light_compute(normal, normalize(light_rel_vec), eye_vec, size_A, color, false, spot_attenuation, f0, roughness, metallic, p_light.specular_amount, albedo, alpha, screen_uv,
+#ifdef LIGHT_BACKLIGHT_USED
+			backlight,
+#endif
+#ifdef LIGHT_RIM_USED
+			rim * spot_attenuation, rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+			clearcoat, clearcoat_roughness, vertex_normal,
+#endif
+#ifdef LIGHT_ANISOTROPY_USED
+			binormal, tangent, anisotropy,
+#endif
+			diffuse_light, specular_light);
+}
+#endif // FELLOW_LIGHT_GRID
+
 #endif // !defined(DISABLE_LIGHT_DIRECTIONAL) || !defined(DISABLE_LIGHT_OMNI) || !defined(DISABLE_LIGHT_SPOT)
 #endif // !USE_VERTEX_LIGHTING
 
@@ -3234,6 +3376,73 @@ void main() {
 				diffuse_light, specular_light);
 	}
 #endif // !DISABLE_LIGHT_SPOT
+#ifdef FELLOW_LIGHT_GRID_APPLIED
+	{
+		// FellowEngine (milestone 414, decision 0571): the light grid's lights reaching this pixel — its tile's mask,
+		// within its depth bin's first and last light.
+		highp vec4 grid_p = fellow_weather.light_grid[0]; // tiles across and down, a tile's words, 1 if drawn the right way up
+		highp vec4 grid_b = fellow_weather.light_grid[1]; // 1 / the near plane, bins per doubling of the depth, bins, lights
+		highp vec2 grid_uv = gl_FragCoord.xy * scene_data_block.data.screen_pixel_size;
+		grid_uv.y = grid_p.w > 0.5 ? 1.0 - grid_uv.y : grid_uv.y; // (0 at the top, as the grid is built)
+		highp ivec2 grid_tiles = ivec2(grid_p.xy);
+		highp ivec2 grid_tile = clamp(ivec2(grid_uv * grid_p.xy), ivec2(0), grid_tiles - 1);
+		highp int grid_bin = clamp(int(log2(max(-vertex.z * grid_b.x, 1.0)) * grid_b.y), 0, int(grid_b.z) - 1);
+		highp uint grid_range = texelFetch(fellow_grid, ivec2(grid_bin, grid_tiles.y), 0).r;
+		highp uint grid_first = grid_range & 0xFFFFu;
+		highp uint grid_last = grid_range >> 16u;
+		highp int grid_words = int(grid_p.z);
+		if (grid_first <= grid_last) {
+			for (highp uint w = grid_first >> 5u; w <= (grid_last >> 5u); w++) {
+				highp uint mask = texelFetch(fellow_grid, ivec2(grid_tile.x * grid_words + int(w), grid_tile.y), 0).r;
+				if (w == (grid_first >> 5u)) {
+					mask &= 0xFFFFFFFFu << (grid_first & 31u);
+				}
+				if (w == (grid_last >> 5u)) {
+					mask &= 0xFFFFFFFFu >> (31u - (grid_last & 31u));
+				}
+				while (mask != 0u) {
+					highp uint bit = mask & (~mask + 1u); // (the lowest bit; GLSL ES 3.00 has no findLSB())
+					mask ^= bit;
+					LightData grid_light = fellow_grid_light(int(w * 32u) + int(log2(float(bit)) + 0.5));
+					if (grid_light.area_height.w > 0.5) {
+						fellow_grid_spot(grid_light, vertex, view, normal, f0, roughness, metallic, albedo, alpha, screen_uv,
+#ifdef LIGHT_BACKLIGHT_USED
+								backlight,
+#endif
+#ifdef LIGHT_RIM_USED
+								rim,
+								rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+								clearcoat, clearcoat_roughness, geo_normal,
+#endif // LIGHT_CLEARCOAT_USED
+#ifdef LIGHT_ANISOTROPY_USED
+								tangent,
+								binormal, anisotropy,
+#endif
+								diffuse_light, specular_light);
+					} else {
+						fellow_grid_omni(grid_light, vertex, view, normal, f0, roughness, metallic, albedo, alpha, screen_uv,
+#ifdef LIGHT_BACKLIGHT_USED
+								backlight,
+#endif
+#ifdef LIGHT_RIM_USED
+								rim,
+								rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+								clearcoat, clearcoat_roughness, geo_normal,
+#endif // LIGHT_CLEARCOAT_USED
+#ifdef LIGHT_ANISOTROPY_USED
+								binormal, tangent, anisotropy,
+#endif
+								diffuse_light, specular_light);
+					}
+				}
+			}
+		}
+	}
+#endif // FELLOW_LIGHT_GRID_APPLIED
 
 #ifndef DISABLE_LIGHT_AREA
 	for (uint i = 0u; i < MAX_FORWARD_LIGHTS; i++) {

@@ -68,7 +68,8 @@
     "impostors",
     "blades",
     "decals",
-    "probe_room"
+    "probe_room",
+    "many_lights"
    ]
   },
   "stock": {
@@ -512,7 +513,8 @@
     "ies_lights",
     "materials",
     "shadows",
-    "water"
+    "water",
+    "many_lights"
    ]
   },
   "compatibility_sky_radiance": {
@@ -635,6 +637,59 @@
     "decals",
     "lights",
     "light_function"
+   ]
+  },
+  "compatibility_grid": {
+   "comment": "Milestone 414 (decision 0571): rendering/fellow/lights/compatibility_light_grid — the Compatibility renderer's omni and spot lights without a shadow this frame, every one in view, read per pixel from a grid of the screen's tiles and depth bins as Forward+ reads its clusters (stock: 32 of each kind a frame, the first found, and 8 on an object, the nearest its centre). With every other Compatibility option (compatibility_all's). `many_lights` (160 lights along a street whose road and façades are one mesh each; compatibility_all's without the grid), and compatibility_all's scenes with few lights, which the grid draws as their objects' lists did (summed in another order).",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true,
+    "rendering/fellow/lights/compatibility_light_grid": true
+   },
+   "scenes": [
+    "many_lights",
+    "lights",
+    "soft_lights",
+    "spot_shadows",
+    "ies_lights",
+    "materials",
+    "shadows"
+   ]
+  },
+  "compatibility_grid_units": {
+   "comment": "Milestone 414 (decision 0571): compatibility_grid at a web browser's or a phone's texture units (rendering/fellow/debug/gl_texture_units 16): the grid's two textures on units above a stage's own, the same pictures.",
+   "same_as": "compatibility_grid",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true,
+    "rendering/fellow/lights/compatibility_light_grid": true,
+    "rendering/fellow/debug/gl_texture_units": 16
+   },
+   "scenes": [
+    "many_lights",
+    "lights"
    ]
   }
  },

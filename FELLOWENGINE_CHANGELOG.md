@@ -9,16 +9,33 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 414 — the light grid on Compatibility: every light in view (2026-12-13)
+
+- Decision 0571: `rendering/fellow/lights/compatibility_light_grid` (off, start-up). Stock Compatibility draws at most
+  32 omni and 32 spot lights a frame (the first its cull finds) and 8 of each on an object (the nearest its centre), so
+  a street of a hundred lamps is nearly black there. With the option it draws them all, as Forward+ does:
+  - the lights without a shadow this frame (up to 1,024) are read per pixel from two textures, their data and a grid of
+    the screen's tiles with depth bins;
+  - the light blocks hold the nearest 32 of each kind;
+  - a light with a shadow lights every object its range reaches.
+- The suite's new `many_lights` (160 lights along a street) goes from 62.9 to 0.18 levels from Forward+. The suite's
+  scenes with few lights are unchanged, but `lights`, whose reflection probe now draws shadowed lights without the
+  camera's shadow index (1.86 → 1.79).
+- On the RTX: FellowBench's Lights Lab (240 lights) 2.1-2.5 levels from Forward+ at 720p (34-99 without the grid),
+  2.74 ms of GPU time at 1080p against Forward+'s 2.32; a scene with a few lights 0.07 ms.
+- New suite groups `compatibility_grid` and `compatibility_grid_units`; `many_lights` in `base` and `compatibility_all`.
+
 ## Milestone 413 — omni and spot lights in Compatibility's volumetric fog (2026-12-13)
 
 - Decision 0570, part of `rendering/fellow/post/volumetric_fog/compatibility`. Milestone 411's fog on Compatibility is
-  now lit by the omni and spot lights too, as on Forward+: each light's fog energy, range, cone, projector (an IES profile
-  or a light function) and shadow.
+  now lit by the omni and spot lights too, as on Forward+: each light's fog energy, range, cone, projector (an IES
+  profile or a light function) and shadow.
   - The density pass reads the lights from the scene's own light blocks.
   - A light with a shadow this frame (the first sixteen) is added in a pass of its own over the fog's atlas, with its
     shadow's texture: Compatibility binds positional shadows one at a time.
 - `ies_fog` (two IES spot lights in fog) goes from 7.6 to 0.87 levels from Forward+ (the RTX: 7.7 to 0.94).
-- Cost on the RTX at 1080p: 0.26 ms in FellowBench's `lights` (240 lights), nothing in a scene without positional lights.
+- Cost on the RTX at 1080p: 0.26 ms in FellowBench's `lights` (240 lights), nothing in a scene without positional
+  lights.
 - Area lights are not in the fog yet.
 
 ## Milestone 412 — Compatibility on the RTX; its specializations as 64-bit constants (2026-12-13)

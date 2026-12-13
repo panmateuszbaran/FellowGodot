@@ -1722,6 +1722,20 @@ further shadowed light's pass after encoding it to sRGB, which washes out where 
 frame whose opaque draws have such passes renders the opaque pass into a half-float attachment too and tone maps the
 sum once. It needs float colour targets, and does not apply with MSAA, multiview or a transparent background.
 `soft_lights` goes from 38.5 to 1.6 levels from Forward+, `ies_lights` from 18.9 to 0.3.
+`rendering/fellow/lights/compatibility_light_grid` (milestone 414, decision 0571, off, start-up) has the Compatibility
+renderer draw every omni and spot light in view. Stock draws at most `limits/opengl/max_renderable_lights` (32) of each
+kind a frame, the first the scene's cull finds, and 8 of each on an object, the nearest its centre: a street of a
+hundred lamps whose road is one mesh gets the eight halfway down it. With the option:
+* the frame's light blocks hold the nearest 32 of each kind;
+* the lights without a shadow this frame (up to 1,024) go into two textures, their data and a grid of the screen's
+  tiles of about 32 pixels with 128 depth bins, which a lit material's base pass reads per pixel as Forward+ reads its
+  clusters (where its draw leaves two texture units of the fragment stage);
+* a light with a shadow lights, in its pass, every object its range reaches.
+
+Lights baked static or lighting some layers only, and materials lit per vertex, keep stock's lists. The suite's
+`many_lights` (160 lights along a street) goes from 62.9 to 0.18 levels from Forward+.
+FellowBench's Lights Lab (240 lights) on the RTX: 2.1-2.5 levels from Forward+ (34-99 without it), 2.74 ms of GPU
+time against Forward+'s 2.32 at 1080p; a scene with a few lights, 0.07 ms.
 
 `rendering/fellow/shading/compatibility_decals` (milestone 403, decision 0560, off, start-up) gives the Compatibility
 renderer decals, which stock does not draw there. They are drawn as the Mobile renderer draws them: at most 8 on a mesh

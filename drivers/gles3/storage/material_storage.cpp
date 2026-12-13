@@ -2996,6 +2996,7 @@ void SceneShaderData::set_code(const String &p_code) {
 	unshaded = false;
 	uses_vertex = false;
 	fellow_wind = false;
+	fellow_vertex_lighting = false;
 	uses_position = false;
 	uses_sss = false;
 	uses_transmittance = false;
@@ -3068,6 +3069,7 @@ void SceneShaderData::set_code(const String &p_code) {
 
 	actions.render_mode_flags["unshaded"] = &unshaded;
 	actions.render_mode_flags["wireframe"] = &wireframe;
+	actions.render_mode_flags["vertex_lighting"] = &fellow_vertex_lighting; // FellowEngine (milestone 414)
 	actions.render_mode_flags["particle_trails"] = &uses_particle_trails;
 	actions.render_mode_flags["world_vertex_coords"] = &uses_world_coordinates;
 
