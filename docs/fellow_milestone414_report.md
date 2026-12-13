@@ -63,9 +63,9 @@ with it (0.12 from the cloud's).
 identical to the editor build's; no errors; 67 minutes.
 
 **Found:** with the grid a shadowed light reaches objects stock never paired with it. In the Lights Lab that shows one
-column lit at a grazing angle by a shadowed spot light in horizontal bands, on the RTX and on llvmpipe alike: stock
-Compatibility's positional shadow acne there (Forward+ draws it clean). Stock draws the same bands wherever it pairs
-such a light with such a surface.
+column lit at a grazing angle by a shadowed spot light in horizontal bands, on the RTX and on llvmpipe alike, where
+Forward+ draws it clean. They are stock Compatibility's: without the grid, its limits raised so that the cull pairs the
+light with the column (`max_renderable_lights` 256, `max_lights_per_object` 32), llvmpipe draws the same bands.
 
 ## Next
 
