@@ -145,6 +145,15 @@ bool FellowVolumetricFog::update(const Params &p) {
 		shader.version_set_uniform(FellowVolumetricFogShaderGLES3::FOG, p.length, p.spread, p.density, p.anisotropy, shader_version, p_mode, p_spec);
 		glUniform4i(shader.version_get_uniform(FellowVolumetricFogShaderGLES3::COUNTS, shader_version, p_mode, p_spec), p.light_count, p.light_function_light, p.samples, p_axis_or_step);
 	};
+	const bool positional = p.omni_count + p.spot_count > 0 && p.light_buffers[0] != 0 && p.light_buffers[1] != 0;
+	if (positional) {
+		glBindBufferBase(GL_UNIFORM_BUFFER, p.light_buffer_bindings[0], p.light_buffers[0]);
+		glBindBufferBase(GL_UNIFORM_BUFFER, p.light_buffer_bindings[1], p.light_buffers[1]);
+		if (p.projectors != 0) {
+			glActiveTexture(GL_TEXTURE6);
+			glBindTexture(GL_TEXTURE_2D_ARRAY, p.projectors);
+		}
+	}
 
 	// The froxels lit.
 	{
@@ -158,8 +167,15 @@ bool FellowVolumetricFog::update(const Params &p) {
 		if (p.radiance != 0 && p.ambient_inject > 0.0f && p.sky_contribution > 0.0f) {
 			spec |= FellowVolumetricFogShaderGLES3::USE_SKY;
 		}
+		if (positional) {
+			spec |= FellowVolumetricFogShaderGLES3::USE_POSITIONAL;
+			if (p.projectors != 0) {
+				spec |= FellowVolumetricFogShaderGLES3::USE_PROJECTORS;
+			}
+		}
 		const FellowVolumetricFogShaderGLES3::ShaderVariant mode = FellowVolumetricFogShaderGLES3::MODE_DENSITY;
 		common(mode, spec, 0);
+		glUniform4i(shader.version_get_uniform(FellowVolumetricFogShaderGLES3::POSITIONAL, shader_version, mode, spec), p.omni_count, p.spot_count, 0, 0);
 		shader.version_set_uniform(FellowVolumetricFogShaderGLES3::FRUSTUM, p.near_size[0], p.near_size[1], p.far_size[0], p.far_size[1], shader_version, mode, spec);
 		shader.version_set_uniform(FellowVolumetricFogShaderGLES3::SCATTERING, p.scattering[0], p.scattering[1], p.scattering[2], p.ambient_inject, shader_version, mode, spec);
 		shader.version_set_uniform(FellowVolumetricFogShaderGLES3::EMISSION, p.emission[0], p.emission[1], p.emission[2], p.sky_contribution, shader_version, mode, spec);
@@ -185,6 +201,30 @@ bool FellowVolumetricFog::update(const Params &p) {
 		}
 		attach(target);
 		glDrawArrays(GL_TRIANGLES, 0, 3);
+	}
+
+	// Milestone 413 (decision 0569): each omni or spot light whose shadow reaches the fog, added in a pass of its own
+	// with its shadow's texture (the scene's light passes bind one at a time too).
+	if (positional && p.positional_shadow_buffer != 0) {
+		glBindBufferBase(GL_UNIFORM_BUFFER, p.positional_shadow_binding, p.positional_shadow_buffer);
+		const FellowVolumetricFogShaderGLES3::ShaderVariant mode = FellowVolumetricFogShaderGLES3::MODE_LIGHT;
+		for (const Params::ShadowedLight &light : p.shadowed) {
+			uint64_t spec = light.spot ? FellowVolumetricFogShaderGLES3::LIGHT_SPOT : 0;
+			if (p.projectors != 0) {
+				spec |= FellowVolumetricFogShaderGLES3::USE_PROJECTORS;
+			}
+			common(mode, spec, 0);
+			shader.version_set_uniform(FellowVolumetricFogShaderGLES3::FRUSTUM, p.near_size[0], p.near_size[1], p.far_size[0], p.far_size[1], shader_version, mode, spec);
+			shader.version_set_uniform(FellowVolumetricFogShaderGLES3::SCATTERING, p.scattering[0], p.scattering[1], p.scattering[2], p.ambient_inject, shader_version, mode, spec);
+			glUniform4i(shader.version_get_uniform(FellowVolumetricFogShaderGLES3::POSITIONAL, shader_version, mode, spec), p.omni_count, p.spot_count, light.index, light.shadow);
+			glActiveTexture(light.spot ? GL_TEXTURE5 : GL_TEXTURE4);
+			glBindTexture(light.spot ? GL_TEXTURE_2D : GL_TEXTURE_CUBE_MAP, light.texture);
+			glActiveTexture(GL_TEXTURE3);
+			glBindTexture(GL_TEXTURE_2D, textures[target]);
+			attach(1 - target);
+			glDrawArrays(GL_TRIANGLES, 0, 3);
+			target = 1 - target;
+		}
 	}
 
 	// Their Gaussian along x, then y.
@@ -220,13 +260,13 @@ bool FellowVolumetricFog::update(const Params &p) {
 	glBindVertexArray(0);
 	glUseProgram(0);
 	glBindFramebuffer(GL_FRAMEBUFFER, TextureStorage::system_fbo);
-	for (int unit = 3; unit >= 0; unit--) {
+	for (int unit = 6; unit >= 0; unit--) {
 		glActiveTexture(GL_TEXTURE0 + unit);
 		glBindTexture(GL_TEXTURE_2D, 0);
-		if (unit == 1) {
+		if (unit == 1 || unit == 6) {
 			glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
 		}
-		if (unit == 2) {
+		if (unit == 2 || unit == 4) {
 			glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
 		}
 	}

@@ -1755,6 +1755,7 @@ bool RasterizerSceneGLES3::_fellow_volumetric_fog_wanted(const RenderDataGLES3 *
 		if (fellow_linear_radiance) {
 			defines += "\n#define FELLOW_LINEAR_RADIANCE\n";
 		}
+		defines += "\n#define MAX_LIGHT_DATA_STRUCTS " + itos(GLES3::Config::get_singleton()->max_renderable_lights) + "\n"; // (milestone 413)
 		fellow_volumetric_fog = memnew(GLES3::FellowVolumetricFog(defines));
 	}
 	return fellow_volumetric_fog->is_supported();
@@ -1851,6 +1852,39 @@ void RasterizerSceneGLES3::_fellow_volumetric_fog_update(const RenderDataGLES3 *
 				p.light_function[2][0] = scene_state.fellow_lf[9];
 				p.light_function[2][1] = scene_state.fellow_lf[10];
 				p.light_functions = fellow_light_functions->get_texture();
+			}
+		}
+		// Milestone 413 (decision 0569): the omni and spot lights, from the scene's blocks; those with shadows this frame a
+		// pass each (the first sixteen), the others in the density pass.
+		p.omni_count = p_render_data->omni_light_count;
+		p.spot_count = p_render_data->spot_light_count;
+		p.light_buffers[0] = scene_state.omni_light_buffer;
+		p.light_buffers[1] = scene_state.spot_light_buffer;
+		p.light_buffer_bindings[0] = SCENE_OMNILIGHT_UNIFORM_LOCATION;
+		p.light_buffer_bindings[1] = SCENE_SPOTLIGHT_UNIFORM_LOCATION;
+		p.positional_shadow_buffer = scene_state.positional_shadow_buffer;
+		p.positional_shadow_binding = SCENE_POSITIONAL_SHADOW_UNIFORM_LOCATION;
+		if (scene_state.fellow_projectors && fellow_projectors && Fellow::lights_projectors_in_fog()) {
+			p.projectors = fellow_projectors->get_texture();
+		}
+		for (int type = 0; type < 2; type++) {
+			const uint32_t n = type == 0 ? p_render_data->omni_light_count : p_render_data->spot_light_count;
+			for (uint32_t i = 0; i < n && p.shadowed.size() < 16; i++) {
+				const LightData &light = type == 0 ? scene_state.omni_lights[i] : scene_state.spot_lights[i];
+				if (light.pad[1] < 0.5f || light.pad[0] <= 0.001f) {
+					continue;
+				}
+				GLES3::LightInstance *li = type == 0 ? scene_state.omni_light_sort[i].instance : scene_state.spot_light_sort[i].instance;
+				const GLuint texture = GLES3::LightStorage::get_singleton()->light_instance_get_shadow_texture(li->self, p_render_data->shadow_atlas);
+				if (texture == 0) {
+					continue;
+				}
+				GLES3::FellowVolumetricFog::Params::ShadowedLight entry;
+				entry.spot = type == 1;
+				entry.index = int(i);
+				entry.shadow = int(light.pad[2]);
+				entry.texture = texture;
+				p.shadowed.push_back(entry);
 			}
 		}
 		if (shadowed > 0) {
@@ -2747,6 +2781,12 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 
 		light_data.inv_spot_attenuation = 1.0f / light_storage->light_get_param(base, RSE::LIGHT_PARAM_SPOT_ATTENUATION);
 
+		// FellowEngine (milestone 413, decision 0569): for the volumetric fog, the light's fog energy in its padding; its
+		// shadow's pass and index below.
+		light_data.pad[0] = fellow_vfog_option ? light_storage->light_get_param(base, RSE::LIGHT_PARAM_VOLUMETRIC_FOG_ENERGY) : 0.0f;
+		light_data.pad[1] = 0.0f;
+		light_data.pad[2] = 0.0f;
+
 		float spot_angle = light_storage->light_get_param(base, RSE::LIGHT_PARAM_SPOT_ANGLE);
 		light_data.cos_spot_angle = Math::cos(Math::deg_to_rad(spot_angle));
 
@@ -2820,6 +2860,10 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 			}
 			ShadowData &shadow_data = scene_state.positional_shadows[num_positional_shadows];
 			li->shadow_id = num_positional_shadows;
+			if (type != RSE::LIGHT_AREA) {
+				light_data.pad[1] = 1.0f; // (milestone 413: the fog takes its shadow in a pass of its own)
+				light_data.pad[2] = float(num_positional_shadows);
+			}
 			num_positional_shadows++;
 
 			light_data.shadow_opacity = light_storage->light_get_param(base, RSE::LIGHT_PARAM_SHADOW_OPACITY) * shadow_opacity_fade;
