@@ -307,18 +307,19 @@ void main() {
 		color.rgb = mix(color.rgb, custom_fog.rgb, custom_fog.a);
 	}
 
+#endif // DISABLE_FOG
+
 #ifdef FELLOW_RAINBOW
+	// FellowEngine (milestone 418): the bows, also over a sky without fog, as the other renderers add them after the sky.
 	{
 		float theta = degrees(acos(clamp(dot(cube_normal, fellow_rainbow0.xyz), -1.0, 1.0)));
 		if (theta > 30.0 && theta < 60.0) {
 			vec3 bow = textureLod(fellow_rainbow_table, vec2((theta - 30.0) / 30.0, 0.5), 0.0).rgb;
 			bow *= smoothstep(30.0, 34.0, theta) * smoothstep(60.0, 56.0, theta);
-			color.rgb += bow * fellow_rainbow1.rgb; // (milestone 418)
+			color.rgb += bow * fellow_rainbow1.rgb;
 		}
 	}
 #endif
-
-#endif // DISABLE_FOG
 
 	color *= exposure;
 #ifdef APPLY_TONEMAPPING
