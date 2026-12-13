@@ -326,6 +326,7 @@ struct SceneShaderData : public ShaderData {
 	bool fellow_wind; // FellowEngine (milestone 365): render_mode fellow_wind — its shadows drawn with its own shader
 	int fellow_weather_textures = -1; // FellowEngine (milestone 391): its textures when lit, for the weather's sampler (-1: unshaded)
 	int fellow_textures = 0; // FellowEngine (milestone 411): its textures, lit or not, for the volumetric fog's sampler
+	bool fellow_vertex_lighting = false; // FellowEngine (milestone 414): render_mode vertex_lighting (no light grid)
 	bool uses_position;
 	bool uses_sss;
 	bool uses_transmittance;

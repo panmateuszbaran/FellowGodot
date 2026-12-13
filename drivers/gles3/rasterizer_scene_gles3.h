@@ -351,6 +351,10 @@ private:
 		LocalVector<uint32_t> omni_light_gl_cache;
 		LocalVector<uint32_t> spot_light_gl_cache;
 		LocalVector<uint32_t> area_light_gl_cache;
+		// FellowEngine (milestone 414, decision 0571): with the light grid, the base pass's omni and spot lights that are
+		// not in it (a light baked static, or one lighting some layers only), for a draw that reads the grid.
+		LocalVector<uint32_t> fellow_omni_rest_cache;
+		LocalVector<uint32_t> fellow_spot_rest_cache;
 
 		LocalVector<RID> paired_reflection_probes;
 		LocalVector<RID> reflection_probe_rid_cache;
@@ -530,6 +534,10 @@ private:
 		bool fellow_vfog = false;
 		float fellow_vfog_written[12] = {};
 		float fellow_dir_fog_energy[8] = {};
+		// Milestone 414 (decision 0571): the light grid drawn this render, its parameters in FellowEngine's block
+		// (FellowCompatibilityWind::Block's light_grid) as written.
+		bool fellow_grid = false;
+		float fellow_grid_written[8] = {};
 
 		int prev_data_state = 0; // 0 = Motion vectors not used, 1 = use data (first frame only), 2 = use previous data
 
@@ -818,6 +826,29 @@ private:
 	bool _fellow_volumetric_fog_wanted(const RenderDataGLES3 *p_render_data, bool p_reflection_probe, uint32_t p_view_count);
 	void _fellow_volumetric_fog_update(const RenderDataGLES3 *p_render_data, bool p_wanted, bool p_flip_y);
 	void _fellow_vfog_write(const float *p_values);
+	// Milestone 414 (decision 0571): lights/compatibility_light_grid (read at start-up). The frame's omni and spot lights
+	// without a shadow this frame, every one in view (not stock's first 32 of each kind), in a texture of their LightData
+	// (seven texels each, sorted by depth), and a grid of the screen's tiles (a bit mask of the lights over each) with a
+	// row of depth bins (the first and last light reaching each), read per pixel by the base pass.
+	struct FellowGridLight {
+		GLES3::LightInstance *instance = nullptr;
+		RSE::LightType type = RSE::LIGHT_OMNI;
+		real_t distance = 0.0;
+		bool operator<(const FellowGridLight &p_other) const { return distance < p_other.distance; }
+	};
+	bool fellow_grid_option = false;
+	uint64_t fellow_grid_render = 0; // (counts renders; a light's fellow_grid_pass is the last whose grid held it)
+	LocalVector<FellowGridLight> fellow_grid_candidates; // (every omni and spot light in view, this frame)
+	LocalVector<FellowGridLight> fellow_grid_extras; // (those beyond the blocks)
+	LocalVector<LightData> fellow_grid_extra_data; // (the lights beyond the blocks' max_renderable_lights)
+	LocalVector<LightData> fellow_grid_data; // (the grid's lights, their data as in the blocks, the kind in area_height[3])
+	LocalVector<uint32_t> fellow_grid_texels; // (the tiles' masks, then the bins)
+	GLuint fellow_grid_light_texture = 0;
+	GLuint fellow_grid_texture = 0;
+	Size2i fellow_grid_light_size;
+	Size2i fellow_grid_size;
+	void _fellow_light_grid_update(const RenderDataGLES3 *p_render_data, const Size2i &p_screen_size, bool p_flip_y, uint32_t p_view_count);
+	void _fellow_grid_write(const float *p_values);
 	// FellowEngine (milestone 405, decision 0562): shading/compatibility_sky_radiance with float colour targets: the sky's
 	// radiance cubemaps half float, in linear light (read at start-up).
 	bool fellow_linear_radiance = false;

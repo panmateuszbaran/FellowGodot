@@ -1348,6 +1348,7 @@ void RasterizerSceneGLES3::_fellow_wind_bind() {
 		FellowCompatibilityWind::fill(block, gusts != nullptr, occlusion != 0, ripples != 0, snow_tracks != 0);
 		memcpy(block.light_function, scene_state.fellow_lf_written, sizeof(block.light_function)); // (milestone 401)
 		memcpy(block.volumetric_fog, scene_state.fellow_vfog_written, sizeof(block.volumetric_fog)); // (milestone 411)
+		memcpy(block.light_grid, scene_state.fellow_grid_written, sizeof(block.light_grid)); // (milestone 414)
 		if (trampled) {
 			block.trample[0] = 1.0f;
 			block.trample[1] = float(Math::fmod(RSG::rasterizer->get_total_time(), 4096.0));
@@ -1771,6 +1772,191 @@ void RasterizerSceneGLES3::_fellow_vfog_write(const float *p_values) {
 	memcpy(scene_state.fellow_vfog_written, p_values, sizeof(scene_state.fellow_vfog_written));
 }
 
+// FellowEngine (milestone 414, decision 0571): the frame's light grid (lights/compatibility_light_grid), for the lights
+// _setup_lights() put in it. Each light's sphere (a spot light's: its range's) in view space: its depth's near and far
+// ends, and the box around it projected to the screen. The lights sorted by their centre's depth; the screen cut into
+// tiles of about FELLOW_GRID_TILE pixels, each a mask of the lights whose box reaches it (a bit per light, by its index);
+// FELLOW_GRID_BINS depth bins, spaced by log2 of the depth over the near plane up to the farthest light's reach, each with
+// the first and last light whose depth reaches it. The lights' data in a float texture (seven texels a light, a light a
+// row), the masks and the bins in an unsigned one (a tile's words side by side, a row of tiles a row, the bins in the last
+// row), on the twelfth and thirteenth units from the top of both stages' range (decision 0547). The screen's place as the
+// volumetric fog finds it: 0 at the top.
+void RasterizerSceneGLES3::_fellow_light_grid_update(const RenderDataGLES3 *p_render_data, const Size2i &p_screen_size, bool p_flip_y, uint32_t p_view_count) {
+	static constexpr int FELLOW_GRID_TILE = 32;
+	static constexpr int FELLOW_GRID_BINS = 128;
+	static constexpr uint32_t FELLOW_GRID_MAX_LIGHTS = 1024;
+	scene_state.fellow_grid = false;
+	float values[8] = {};
+	if (fellow_grid_option && p_view_count == 1 && fellow_grid_data.size() > 0 && p_screen_size.x > 0 && p_screen_size.y > 0) {
+		const Projection &projection = p_render_data->cam_projection;
+		const float grid_near = MAX(p_render_data->z_near, 0.01f); // (not "near" and "far": Windows' headers define those)
+		const float grid_far = MAX(p_render_data->z_far, grid_near * 2.0f);
+
+		// The lights in view, by their centre's depth.
+		struct Entry {
+			float depth = 0.0f;
+			float front = 0.0f;
+			float back = 0.0f;
+			uint32_t light = 0;
+			bool operator<(const Entry &p_other) const { return depth < p_other.depth; }
+		};
+		LocalVector<Entry> entries;
+		entries.reserve(fellow_grid_data.size());
+		float reach = grid_near * 2.0f;
+		for (uint32_t i = 0; i < fellow_grid_data.size(); i++) {
+			const LightData &light = fellow_grid_data[i];
+			const float radius = 1.0f / MAX(light.inv_radius, 0.000001f);
+			Entry e;
+			e.depth = -light.position[2];
+			e.front = e.depth - radius;
+			e.back = e.depth + radius;
+			if (e.back < grid_near || e.front > grid_far) {
+				continue; // (wholly before the near plane or past the far one)
+			}
+			e.light = i;
+			entries.push_back(e);
+			reach = MAX(reach, MIN(e.back, grid_far));
+		}
+		if (entries.size() > FELLOW_GRID_MAX_LIGHTS) {
+			entries.resize(FELLOW_GRID_MAX_LIGHTS); // (the blocks' lights first, then the nearest of the others)
+		}
+		entries.sort();
+		const uint32_t count = entries.size();
+
+		if (count > 0) {
+			const int tiles_x = (p_screen_size.x + FELLOW_GRID_TILE - 1) / FELLOW_GRID_TILE;
+			const int tiles_y = (p_screen_size.y + FELLOW_GRID_TILE - 1) / FELLOW_GRID_TILE;
+			const int words = int((count + 31) / 32);
+			const int width = MAX(tiles_x * words, FELLOW_GRID_BINS);
+			const int height = tiles_y + 1;
+			fellow_grid_texels.resize(width * height);
+			memset(fellow_grid_texels.ptr(), 0, sizeof(uint32_t) * width * height);
+			uint32_t *bins = fellow_grid_texels.ptr() + width * tiles_y;
+			for (int b = 0; b < FELLOW_GRID_BINS; b++) {
+				bins[b] = 0xFFFF; // (first 0xFFFF, last 0: none)
+			}
+			const float bin_scale = float(FELLOW_GRID_BINS) / Math::log2(reach / grid_near);
+			auto bin_of = [&](float p_depth) -> int {
+				return CLAMP(int(Math::log2(MAX(p_depth / grid_near, 1.0f)) * bin_scale), 0, FELLOW_GRID_BINS - 1);
+			};
+
+			if (fellow_grid_light_size.y < int(count)) {
+				// The lights' texture, as tall as the most lights yet (at least 64).
+				if (fellow_grid_light_texture != 0) {
+					GLES3::Utilities::get_singleton()->texture_free_data(fellow_grid_light_texture);
+				}
+				fellow_grid_light_size = Size2i(7, MAX(64, int(Math::next_power_of_2(count))));
+				glGenTextures(1, &fellow_grid_light_texture);
+				glBindTexture(GL_TEXTURE_2D, fellow_grid_light_texture);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, fellow_grid_light_size.x, fellow_grid_light_size.y, 0, GL_RGBA, GL_FLOAT, nullptr);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+				GLES3::Utilities::get_singleton()->texture_allocated_data(fellow_grid_light_texture, fellow_grid_light_size.x * fellow_grid_light_size.y * 16, "FellowEngine light grid's lights");
+			}
+			static_assert(sizeof(LightData) == 7 * 16, "a light grid light is seven texels");
+			LocalVector<LightData> sorted;
+			sorted.resize(count);
+			for (uint32_t k = 0; k < count; k++) {
+				const Entry &e = entries[k];
+				sorted[k] = fellow_grid_data[e.light];
+				const LightData &light = sorted[k];
+				const float radius = 1.0f / MAX(light.inv_radius, 0.000001f);
+
+				// Its depth bins.
+				const int b0 = bin_of(MAX(e.front, grid_near));
+				const int b1 = bin_of(MIN(e.back, reach));
+				for (int b = b0; b <= b1; b++) {
+					const uint32_t first = MIN(bins[b] & 0xFFFF, k);
+					const uint32_t last = MAX(bins[b] >> 16, k);
+					bins[b] = first | (last << 16);
+				}
+
+				// Its box on the screen: the corners of the box around its sphere, its depth clamped to the near plane.
+				const float d0 = MAX(e.front, grid_near);
+				const float d1 = e.back;
+				Vector2 lo(1e10f, 1e10f);
+				Vector2 hi(-1e10f, -1e10f);
+				for (int c = 0; c < 8; c++) {
+					const Vector3 corner(light.position[0] + ((c & 1) ? radius : -radius), light.position[1] + ((c & 2) ? radius : -radius), -((c & 4) ? d1 : d0));
+					const Vector3 ndc = projection.xform(corner);
+					lo = lo.min(Vector2(ndc.x, ndc.y));
+					hi = hi.max(Vector2(ndc.x, ndc.y));
+				}
+				// NDC to the screen's place (0 at the top) to tiles.
+				const float u0 = lo.x * 0.5f + 0.5f;
+				const float u1 = hi.x * 0.5f + 0.5f;
+				const float v0 = 0.5f - hi.y * 0.5f;
+				const float v1 = 0.5f - lo.y * 0.5f;
+				if (u1 < 0.0f || u0 > 1.0f || v1 < 0.0f || v0 > 1.0f) {
+					continue;
+				}
+				const int tx0 = CLAMP(int(Math::floor(u0 * tiles_x)), 0, tiles_x - 1);
+				const int tx1 = CLAMP(int(Math::floor(u1 * tiles_x)), 0, tiles_x - 1);
+				const int ty0 = CLAMP(int(Math::floor(v0 * tiles_y)), 0, tiles_y - 1);
+				const int ty1 = CLAMP(int(Math::floor(v1 * tiles_y)), 0, tiles_y - 1);
+				const uint32_t word = k / 32;
+				const uint32_t bit = 1u << (k % 32);
+				for (int ty = ty0; ty <= ty1; ty++) {
+					uint32_t *row = fellow_grid_texels.ptr() + ty * width;
+					for (int tx = tx0; tx <= tx1; tx++) {
+						row[tx * words + word] |= bit;
+					}
+				}
+			}
+
+			glBindTexture(GL_TEXTURE_2D, fellow_grid_light_texture);
+			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 7, count, GL_RGBA, GL_FLOAT, sorted.ptr());
+
+			if (fellow_grid_size.x < width || fellow_grid_size.y < height) {
+				if (fellow_grid_texture != 0) {
+					GLES3::Utilities::get_singleton()->texture_free_data(fellow_grid_texture);
+				}
+				fellow_grid_size = Size2i(MAX(width, fellow_grid_size.x), MAX(height, fellow_grid_size.y));
+				glGenTextures(1, &fellow_grid_texture);
+				glBindTexture(GL_TEXTURE_2D, fellow_grid_texture);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, fellow_grid_size.x, fellow_grid_size.y, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, nullptr);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+				GLES3::Utilities::get_singleton()->texture_allocated_data(fellow_grid_texture, fellow_grid_size.x * fellow_grid_size.y * 4, "FellowEngine light grid");
+			}
+			glBindTexture(GL_TEXTURE_2D, fellow_grid_texture);
+			// The tiles' rows, then the bins at row tiles_y (the shader reads that row).
+			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RED_INTEGER, GL_UNSIGNED_INT, fellow_grid_texels.ptr());
+
+			glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(12)); // (scene.glsl's -1036)
+			glBindTexture(GL_TEXTURE_2D, fellow_grid_light_texture);
+			glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(13)); // (scene.glsl's -1037)
+			glBindTexture(GL_TEXTURE_2D, fellow_grid_texture);
+			glActiveTexture(GL_TEXTURE0);
+
+			values[0] = float(tiles_x);
+			values[1] = float(tiles_y);
+			values[2] = float(words);
+			values[3] = p_flip_y ? 0.0f : 1.0f;
+			values[4] = 1.0f / grid_near;
+			values[5] = bin_scale;
+			values[6] = float(FELLOW_GRID_BINS);
+			values[7] = float(count);
+			scene_state.fellow_grid = true;
+		}
+	}
+	_fellow_grid_write(values);
+}
+
+void RasterizerSceneGLES3::_fellow_grid_write(const float *p_values) {
+	if (memcmp(p_values, scene_state.fellow_grid_written, sizeof(scene_state.fellow_grid_written)) == 0 || scene_state.fellow_wind_buffer == 0) {
+		return;
+	}
+	glBindBuffer(GL_UNIFORM_BUFFER, scene_state.fellow_wind_buffer);
+	glBufferSubData(GL_UNIFORM_BUFFER, offsetof(FellowCompatibilityWind::Block, light_grid), sizeof(scene_state.fellow_grid_written), p_values);
+	glBindBuffer(GL_UNIFORM_BUFFER, 0);
+	memcpy(scene_state.fellow_grid_written, p_values, sizeof(scene_state.fellow_grid_written));
+}
+
 // The frame's volume, after the shadows (and the sky's radiance) and before the opaque pass; its parameters as Forward+
 // sets them (renderer_rd/environment/fog.cpp's volumetric_fog_update), its atlas bound on the eleventh unit from the top.
 void RasterizerSceneGLES3::_fellow_volumetric_fog_update(const RenderDataGLES3 *p_render_data, bool p_wanted, bool p_flip_y) {
@@ -2057,6 +2243,8 @@ void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const
 			inst->spot_light_gl_cache.clear();
 			inst->omni_light_gl_cache.clear();
 			inst->area_light_gl_cache.clear();
+			inst->fellow_omni_rest_cache.clear(); // (FellowEngine, milestone 414)
+			inst->fellow_spot_rest_cache.clear();
 			inst->reflection_probes_local_transform_cache.clear();
 			inst->reflection_probe_rid_cache.clear();
 			uint64_t current_frame = RSG::rasterizer->get_frame_number();
@@ -2069,8 +2257,11 @@ void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const
 					}
 					RID light = light_storage->light_instance_get_base_light(light_instance);
 					int32_t shadow_id = light_storage->light_instance_get_shadow_id(light_instance);
+					// FellowEngine (milestone 414, decision 0571): a light in the grid is in the base pass (read from the grid,
+					// or from this list by a draw that cannot read it); the others also in the list of those not in it.
+					const bool fellow_grid = light_storage->light_instance_get_fellow_grid_pass(light_instance) == fellow_grid_render;
 
-					if (light_storage->light_has_shadow(light) && shadow_id >= 0) {
+					if (light_storage->light_has_shadow(light) && shadow_id >= 0 && !fellow_grid) {
 						GeometryInstanceGLES3::LightPass pass;
 						pass.light_id = light_storage->light_instance_get_gl_id(light_instance);
 						pass.shadow_id = shadow_id;
@@ -2080,6 +2271,9 @@ void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const
 					} else {
 						// Lights without shadow can all go in base pass.
 						inst->omni_light_gl_cache.push_back((uint32_t)light_storage->light_instance_get_gl_id(light_instance));
+						if (!fellow_grid) {
+							inst->fellow_omni_rest_cache.push_back((uint32_t)light_storage->light_instance_get_gl_id(light_instance));
+						}
 					}
 				}
 			}
@@ -2092,8 +2286,9 @@ void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const
 					}
 					RID light = light_storage->light_instance_get_base_light(light_instance);
 					int32_t shadow_id = light_storage->light_instance_get_shadow_id(light_instance);
+					const bool fellow_grid = light_storage->light_instance_get_fellow_grid_pass(light_instance) == fellow_grid_render; // (milestone 414)
 
-					if (light_storage->light_has_shadow(light) && shadow_id >= 0) {
+					if (light_storage->light_has_shadow(light) && shadow_id >= 0 && !fellow_grid) {
 						GeometryInstanceGLES3::LightPass pass;
 						pass.light_id = light_storage->light_instance_get_gl_id(light_instance);
 						pass.shadow_id = shadow_id;
@@ -2102,6 +2297,9 @@ void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const
 					} else {
 						// Lights without shadow can all go in base pass.
 						inst->spot_light_gl_cache.push_back((uint32_t)light_storage->light_instance_get_gl_id(light_instance));
+						if (!fellow_grid) {
+							inst->fellow_spot_rest_cache.push_back((uint32_t)light_storage->light_instance_get_gl_id(light_instance));
+						}
 					}
 				}
 			}
@@ -2436,6 +2634,13 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 	// Milestone 401 (decision 0558): the first directional light with a light function.
 	const bool fellow_lf_on = Fellow::compatibility_light_function() && fellow_light_functions && fellow_light_functions->get_texture() != 0;
 	scene_state.fellow_light_function = false;
+	// Milestone 414 (decision 0571): with the light grid, every omni and spot light in view is kept: the blocks take the
+	// nearest max_renderable_lights of each kind (stock: the first found), the others are drawn from the grid only.
+	const bool fellow_grid_on = fellow_grid_option && p_render_data->view_count == 1;
+	fellow_grid_render++; // (this render's, which marks the lights in its grid)
+	fellow_grid_candidates.clear();
+	fellow_grid_extras.clear();
+	fellow_grid_data.clear();
 
 	int num_lights = lights.size();
 
@@ -2578,7 +2783,7 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 				r_directional_light_count++;
 			} break;
 			case RSE::LIGHT_OMNI: {
-				if (r_omni_light_count >= (uint32_t)config->max_renderable_lights) {
+				if (r_omni_light_count >= (uint32_t)config->max_renderable_lights && !fellow_grid_on) {
 					continue;
 				}
 
@@ -2596,12 +2801,16 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 					}
 				}
 
+				if (fellow_grid_on) { // (milestone 414: chosen by distance below)
+					fellow_grid_candidates.push_back({ li, RSE::LIGHT_OMNI, distance });
+					continue;
+				}
 				scene_state.omni_light_sort[r_omni_light_count].instance = li;
 				scene_state.omni_light_sort[r_omni_light_count].depth = distance;
 				r_omni_light_count++;
 			} break;
 			case RSE::LIGHT_SPOT: {
-				if (r_spot_light_count >= (uint32_t)config->max_renderable_lights) {
+				if (r_spot_light_count >= (uint32_t)config->max_renderable_lights && !fellow_grid_on) {
 					continue;
 				}
 
@@ -2619,6 +2828,10 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 					}
 				}
 
+				if (fellow_grid_on) { // (milestone 414)
+					fellow_grid_candidates.push_back({ li, RSE::LIGHT_SPOT, distance });
+					continue;
+				}
 				scene_state.spot_light_sort[r_spot_light_count].instance = li;
 				scene_state.spot_light_sort[r_spot_light_count].depth = distance;
 				r_spot_light_count++;
@@ -2651,6 +2864,28 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 		li->last_pass = RSG::rasterizer->get_frame_number();
 	}
 
+	if (fellow_grid_on) {
+		// Milestone 414: the nearest max_renderable_lights omni and spot lights into the blocks, the rest for the grid only.
+		fellow_grid_candidates.sort();
+		for (const FellowGridLight &c : fellow_grid_candidates) {
+			const bool omni = c.type == RSE::LIGHT_OMNI;
+			uint32_t &count = omni ? r_omni_light_count : r_spot_light_count;
+			if (count < (uint32_t)config->max_renderable_lights) {
+				InstanceSort<GLES3::LightInstance> &entry = omni ? scene_state.omni_light_sort[count] : scene_state.spot_light_sort[count];
+				entry.instance = c.instance;
+				entry.depth = c.distance;
+				count++;
+				c.instance->last_pass = RSG::rasterizer->get_frame_number();
+			} else {
+				fellow_grid_extras.push_back(c);
+			}
+		}
+		fellow_grid_extra_data.resize(fellow_grid_extras.size());
+		if (fellow_grid_extras.size()) {
+			memset((void *)fellow_grid_extra_data.ptr(), 0, sizeof(LightData) * fellow_grid_extras.size());
+		}
+	}
+
 	if (r_omni_light_count) {
 		SortArray<InstanceSort<GLES3::LightInstance>> sorter;
 		sorter.sort(scene_state.omni_light_sort, r_omni_light_count);
@@ -2668,7 +2903,8 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 
 	int num_positional_shadows = 0;
 
-	for (uint32_t i = 0; i < (r_omni_light_count + r_spot_light_count + r_area_light_count); i++) {
+	const uint32_t fellow_blocks = r_omni_light_count + r_spot_light_count + r_area_light_count; // (milestone 414)
+	for (uint32_t i = 0; i < fellow_blocks + fellow_grid_extras.size(); i++) {
 		uint32_t index;
 		LightData *light_data_ptr;
 		RSE::LightType type;
@@ -2687,12 +2923,18 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 			type = RSE::LIGHT_SPOT;
 			li = scene_state.spot_light_sort[index].instance;
 			distance = scene_state.spot_light_sort[index].depth;
-		} else { // area light
+		} else if (i < fellow_blocks) { // area light
 			index = i - r_omni_light_count - r_spot_light_count;
 			light_data_ptr = &scene_state.area_lights[index];
 			type = RSE::LIGHT_AREA;
 			li = scene_state.area_light_sort[index].instance;
 			distance = scene_state.area_light_sort[index].depth;
+		} else { // FellowEngine (milestone 414): a light beyond the blocks, for the light grid only (drawn without its shadow)
+			index = i - fellow_blocks;
+			light_data_ptr = &fellow_grid_extra_data[index];
+			type = fellow_grid_extras[index].type;
+			li = fellow_grid_extras[index].instance;
+			distance = fellow_grid_extras[index].distance;
 		}
 		LightData &light_data = *light_data_ptr;
 		GLES3::Light *light = light_storage->get_light(li->light);
@@ -2700,7 +2942,7 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 
 		RID base = li->light;
 
-		li->gl_id = index;
+		li->gl_id = i < fellow_blocks ? int32_t(index) : -1; // (milestone 414: a light beyond the blocks has no index in them)
 
 		Transform3D light_transform = li->transform;
 		Vector3 pos = inverse_transform.xform(light_transform.origin);
@@ -2854,7 +3096,7 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 		}
 
 		// Fill in the shadow information.
-		if (needs_shadow && in_shadow_range) {
+		if (needs_shadow && in_shadow_range && i < fellow_blocks) {
 			if (num_positional_shadows >= config->max_renderable_lights) {
 				continue;
 			}
@@ -2896,6 +3138,36 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 
 				GLES3::MaterialStorage::store_transform(proj, shadow_data.shadow_matrix);
 			}
+		}
+	}
+
+	if (fellow_grid_on) {
+		// FellowEngine (milestone 414, decision 0571): the grid's lights — the omni and spot lights without a shadow this
+		// frame (none of its own pass), lighting every layer and not baked static (those stay with the objects' lists, as
+		// stock draws them). Their data as in the blocks, with the kind in area_height.w (1: spot), which those lights do
+		// not use.
+		for (uint32_t i = 0; i < r_omni_light_count + r_spot_light_count + fellow_grid_extras.size(); i++) {
+			const bool block = i < r_omni_light_count + r_spot_light_count;
+			const bool spot = block ? i >= r_omni_light_count : fellow_grid_extras[i - r_omni_light_count - r_spot_light_count].type == RSE::LIGHT_SPOT;
+			GLES3::LightInstance *li;
+			const LightData *data;
+			if (i < r_omni_light_count) {
+				li = scene_state.omni_light_sort[i].instance;
+				data = &scene_state.omni_lights[i];
+			} else if (block) {
+				li = scene_state.spot_light_sort[i - r_omni_light_count].instance;
+				data = &scene_state.spot_lights[i - r_omni_light_count];
+			} else {
+				li = fellow_grid_extras[i - r_omni_light_count - r_spot_light_count].instance;
+				data = &fellow_grid_extra_data[i - r_omni_light_count - r_spot_light_count];
+			}
+			if (data->pad[1] > 0.5f || data->bake_mode == RSE::LIGHT_BAKE_STATIC || (light_storage->light_get_cull_mask(li->light) & 0xFFFFF) != 0xFFFFF) {
+				continue;
+			}
+			LightData grid_data = *data;
+			grid_data.area_height[3] = spot ? 1.0f : 0.0f;
+			fellow_grid_data.push_back(grid_data);
+			li->fellow_grid_pass = fellow_grid_render;
 		}
 	}
 
@@ -3361,6 +3633,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 	_render_shadows(&render_data, screen_size);
 
 	_setup_lights(&render_data, true, render_data.directional_light_count, render_data.omni_light_count, render_data.spot_light_count, render_data.area_light_count, render_data.directional_shadow_count);
+	_fellow_light_grid_update(&render_data, screen_size, flip_y, render_data.view_count); // FellowEngine (milestone 414)
 	_fellow_projectors_bind(); // FellowEngine (milestone 399)
 	_fellow_light_function_bind(); // FellowEngine (milestone 401)
 	_fellow_decals_setup(&render_data, p_decals); // FellowEngine (milestone 403)
@@ -4428,6 +4701,23 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 						if (p_render_data->directional_light_count > 0 && is_environment(p_render_data->environment) && environment_get_fog_sun_scatter(p_render_data->environment) > 0.001) {
 							spec_constants |= SceneShaderGLES3::USE_SUN_SCATTER;
 						}
+
+						// FellowEngine (milestone 414, decision 0571): a lit material's base pass, lit per pixel, reads the light
+						// grid where its textures and stock's samplers leave two units of the fragment stage (counted before
+						// FellowEngine's other samplers, which count them); its omni and spot lists then hold the lights not in
+						// the grid (their code compiled in, the lists maybe empty).
+						if (scene_state.fellow_grid && shader->fellow_weather_textures >= 0 && !shader->fellow_vertex_lighting && !GLES3::Config::get_singleton()->force_vertex_shading) {
+							int units = shader->fellow_textures + 2; // (the radiance and the shadows, counted always)
+							units += (spec_constants & SceneShaderGLES3::USE_LIGHTMAP) ? 2 : 0;
+							units += (spec_constants & SceneShaderGLES3::DISABLE_REFLECTION_PROBE) ? 0 : ((spec_constants & SceneShaderGLES3::SECOND_REFLECTION_PROBE) ? 2 : 1);
+							units += (spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA) ? 0 : 2;
+							units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
+							units += (spec_constants & SceneShaderGLES3::FELLOW_VOLUMETRIC_FOG) ? 1 : 0;
+							if (units + 2 <= GLES3::Config::get_singleton()->max_texture_image_units) {
+								spec_constants |= SceneShaderGLES3::FELLOW_LIGHT_GRID;
+								spec_constants &= ~(SceneShaderGLES3::DISABLE_LIGHT_OMNI | SceneShaderGLES3::DISABLE_LIGHT_SPOT);
+							}
+						}
 					}
 				} else {
 					// Only base pass uses the radiance map.
@@ -4521,6 +4811,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 					units += (spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA) ? 0 : 2;
 					units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
 					units += (spec_constants & SceneShaderGLES3::FELLOW_VOLUMETRIC_FOG) ? 1 : 0; // (milestone 411: reserved, decided below)
+					units += (spec_constants & SceneShaderGLES3::FELLOW_LIGHT_GRID) ? 2 : 0; // (milestone 414)
 					if (units + 3 <= GLES3::Config::get_singleton()->max_texture_image_units) {
 						spec_constants |= SceneShaderGLES3::FELLOW_WETNESS;
 					}
@@ -4539,11 +4830,12 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 					units += (spec_constants & SceneShaderGLES3::DISABLE_REFLECTION_PROBE) ? 0 : ((spec_constants & SceneShaderGLES3::SECOND_REFLECTION_PROBE) ? 2 : 1);
 					units += (spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA) ? 0 : 2;
 					units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
+					units += (spec_constants & SceneShaderGLES3::FELLOW_LIGHT_GRID) ? 2 : 0; // (milestone 414)
 					if (units + 1 > GLES3::Config::get_singleton()->max_texture_image_units) {
 						spec_constants &= ~SceneShaderGLES3::FELLOW_VOLUMETRIC_FOG;
 					}
 				}
-				const int fellow_fog_unit = (spec_constants & SceneShaderGLES3::FELLOW_VOLUMETRIC_FOG) ? 1 : 0;
+				const int fellow_fog_unit = ((spec_constants & SceneShaderGLES3::FELLOW_VOLUMETRIC_FOG) ? 1 : 0) + ((spec_constants & SceneShaderGLES3::FELLOW_LIGHT_GRID) ? 2 : 0); // (and milestone 414's grid)
 				const bool positional = !(spec_constants & SceneShaderGLES3::DISABLE_LIGHT_OMNI) || !(spec_constants & SceneShaderGLES3::DISABLE_LIGHT_SPOT) || (spec_constants & (SceneShaderGLES3::ADDITIVE_OMNI | SceneShaderGLES3::ADDITIVE_SPOT));
 				if (scene_state.fellow_projectors && shader->fellow_weather_textures >= 0 && positional) {
 					int units = shader->fellow_weather_textures + 2; // (the radiance and the shadows, counted always)
@@ -4703,16 +4995,19 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 				// Pass light count and array of light indices for base pass.
 				if ((prev_inst != inst || prev_shader != shader || prev_variant != instance_variant || prev_spec_constants != spec_constants) && pass == 0) {
 					// Rebind the light indices.
-					material_storage->shaders.scene_shader.version_set_uniform(SceneShaderGLES3::OMNI_LIGHT_COUNT, inst->omni_light_gl_cache.size(), shader->version, instance_variant, spec_constants);
-					material_storage->shaders.scene_shader.version_set_uniform(SceneShaderGLES3::SPOT_LIGHT_COUNT, inst->spot_light_gl_cache.size(), shader->version, instance_variant, spec_constants);
+					// (FellowEngine, milestone 414: with the light grid, the lights not in it.)
+					const LocalVector<uint32_t> &fellow_omni_list = (spec_constants & SceneShaderGLES3::FELLOW_LIGHT_GRID) ? inst->fellow_omni_rest_cache : inst->omni_light_gl_cache;
+					const LocalVector<uint32_t> &fellow_spot_list = (spec_constants & SceneShaderGLES3::FELLOW_LIGHT_GRID) ? inst->fellow_spot_rest_cache : inst->spot_light_gl_cache;
+					material_storage->shaders.scene_shader.version_set_uniform(SceneShaderGLES3::OMNI_LIGHT_COUNT, fellow_omni_list.size(), shader->version, instance_variant, spec_constants);
+					material_storage->shaders.scene_shader.version_set_uniform(SceneShaderGLES3::SPOT_LIGHT_COUNT, fellow_spot_list.size(), shader->version, instance_variant, spec_constants);
 					material_storage->shaders.scene_shader.version_set_uniform(SceneShaderGLES3::AREA_LIGHT_COUNT, inst->area_light_gl_cache.size(), shader->version, instance_variant, spec_constants);
 
-					if (inst->omni_light_gl_cache.size()) {
-						glUniform1uiv(material_storage->shaders.scene_shader.version_get_uniform(SceneShaderGLES3::OMNI_LIGHT_INDICES, shader->version, instance_variant, spec_constants), inst->omni_light_gl_cache.size(), inst->omni_light_gl_cache.ptr());
+					if (fellow_omni_list.size()) {
+						glUniform1uiv(material_storage->shaders.scene_shader.version_get_uniform(SceneShaderGLES3::OMNI_LIGHT_INDICES, shader->version, instance_variant, spec_constants), fellow_omni_list.size(), fellow_omni_list.ptr());
 					}
 
-					if (inst->spot_light_gl_cache.size()) {
-						glUniform1uiv(material_storage->shaders.scene_shader.version_get_uniform(SceneShaderGLES3::SPOT_LIGHT_INDICES, shader->version, instance_variant, spec_constants), inst->spot_light_gl_cache.size(), inst->spot_light_gl_cache.ptr());
+					if (fellow_spot_list.size()) {
+						glUniform1uiv(material_storage->shaders.scene_shader.version_get_uniform(SceneShaderGLES3::SPOT_LIGHT_INDICES, shader->version, instance_variant, spec_constants), fellow_spot_list.size(), fellow_spot_list.ptr());
 					}
 
 					if (inst->area_light_gl_cache.size()) {
@@ -5658,6 +5953,7 @@ void fragment() {
 		}
 		// FellowEngine (milestone 411, decision 0568): the volumetric fog (over the sky: a specialization, drawn with it).
 		fellow_vfog_option = Fellow::volumetric_fog_compatibility();
+		fellow_grid_option = Fellow::compatibility_light_grid(); // FellowEngine (milestone 414)
 		if (fellow_vfog_option) {
 			environment_set_volumetric_fog_volume_size(GLOBAL_GET("rendering/environment/volumetric_fog/volume_size"), GLOBAL_GET("rendering/environment/volumetric_fog/volume_depth"));
 			environment_set_volumetric_fog_filter_active(GLOBAL_GET("rendering/environment/volumetric_fog/use_filter"));
@@ -5806,6 +6102,12 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	}
 	if (scene_state.fellow_wind_buffer != 0) { // FellowEngine (milestone 365)
 		GLES3::Utilities::get_singleton()->buffer_free_data(scene_state.fellow_wind_buffer);
+	}
+	if (fellow_grid_light_texture != 0) { // FellowEngine (milestone 414)
+		GLES3::Utilities::get_singleton()->texture_free_data(fellow_grid_light_texture);
+	}
+	if (fellow_grid_texture != 0) {
+		GLES3::Utilities::get_singleton()->texture_free_data(fellow_grid_texture);
 	}
 	if (scene_state.fellow_occlusion_sampler != 0) { // FellowEngine (milestone 391)
 		glDeleteSamplers(1, &scene_state.fellow_occlusion_sampler);

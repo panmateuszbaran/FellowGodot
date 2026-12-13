@@ -135,6 +135,10 @@ public:
 		// the volume's) and its effect on the sky; the slices' width, height and count and the atlas's columns; 1 / the
 		// atlas's size (x, y). Written by the scene renderer.
 		float volumetric_fog[3][4];
+		// Milestone 414 (decision 0571): the frame's light grid (lights/compatibility_light_grid) — its tiles across and
+		// down, the words of a tile's mask, 1 when the frame is drawn the right way up; 1 / the near plane, the depth bins
+		// over log2 of the depth's ratio to it, the bins, the lights (0: no grid). Written by the scene renderer.
+		float light_grid[2][4];
 	};
 
 private:

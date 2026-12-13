@@ -567,6 +567,14 @@ inline bool compatibility_probe_ambient() {
 inline bool compatibility_linear_sum_all() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_linear_sum_all");
 }
+// lights/compatibility_light_grid (milestone 414, decision 0571): the Compatibility renderer's omni and spot lights
+// without a shadow this frame read per pixel from a grid of the screen's tiles and depth bins (two textures), as Forward+
+// reads its clusters, not from each object's eight. Stock draws at most 32 of each kind a frame (the first the scene's cull
+// finds) and 8 of each on an object (the nearest its centre), so a scene with many lights loses most of them. Read at
+// start-up; changes the image of a scene with more lights than those limits.
+inline bool compatibility_light_grid() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_light_grid");
+}
 // post/local_exposure/* (decision 0106): Unreal-style local exposure in the tone mapping pass (a visual feature, off by
 // default).
 inline bool local_exposure_enabled() {
