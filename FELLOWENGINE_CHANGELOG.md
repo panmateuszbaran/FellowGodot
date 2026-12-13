@@ -9,6 +9,18 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 419 — Compatibility's environment BRDF: Forward+'s table (2026-12-13)
+
+- Decision 0577, inside `rendering/fellow/shading/compatibility_multiscatter`. Decision 0564's table integrated
+  height-correlated Smith visibility in 16 steps linear in NdotV; Forward+'s (`integrate_dfg.glsl`) integrates the
+  separable Smith-Schlick term. A rough dielectric seen at a grazing angle came out up to 30 levels brighter on
+  Compatibility. The table now holds Forward+'s lookup, its steps crowded towards grazing angles and smooth surfaces
+  (by the square roots of roughness and NdotV): off by 0.0006 on average against 0.013.
+- `glossy_horizon` (new: a black floor of roughness 0.25 to the horizon) 4.9 → 1.2 levels from Forward+; `water` 6.8 →
+  5.9 (without its screen-space reflections 3.8 → 1.0); of the 53 base scenes 27 closer, 9 further by 0.12 at most.
+- 48 Compatibility goldens with the option re-blessed; `glossy_horizon` in `base`, `compatibility_multiscatter` and
+  `compatibility_linear_sky`.
+
 ## Milestone 418 — the rainbow on Compatibility, and over surfaces everywhere (2026-12-13)
 
 - Decision 0575: FellowRain3D's rainbow on the Compatibility renderer. The opaque draws' base pass and the sky add the

@@ -84,3 +84,8 @@ KEEP, off as the other Compatibility options are. It is the other renderers' for
 Limits:
 * The table is computed here, not copied from the other renderers' DFG texture, and has a coarser grid.
 * Sheen's own DFG term (Forward+'s `prefiltered_dfg(...).z`) is not part of it.
+
+Milestone 419 (decision 0577): the table above was not Forward+'s integral, which uses the separable Smith-Schlick term
+(`k = roughness² / 2`), and the Mobile renderer uses Lazarov's fit, not a table. Rough dielectrics at grazing angles were
+up to 30 levels brighter than on Forward+. The table now holds Forward+'s lookup, by the square roots of roughness and
+NdotV.
