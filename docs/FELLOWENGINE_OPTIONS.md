@@ -433,7 +433,10 @@ scene where the rain falls (Forward+; Mobile from milestone 373 and Compatibilit
 * **rainbows** (milestone 34, decision 0134): while it rains or lately rained (fading over 90 s once it stops; none
   once it snows) and the sun shines on the rain, the primary and secondary bows around the point opposite the sun,
   over the sky and over what stands behind the rain (`rainbow` scales them, 0: none); on Mobile too from milestone
-  376 (decision 0533: drawn and blended into the colour attachment between the opaque and transparent passes);
+  376 (decision 0533: drawn and blended into the colour attachment between the opaque and transparent passes), on
+  Compatibility from milestone 418 (decision 0575: added by the opaque draws and the sky, as the fog is). Until
+  milestone 418 (decision 0576) Forward+ and Mobile read a surface's distance wrong and drew the bows over the sky
+  only;
 * **rain shafts** (milestone 35, decision 0135): with the volumetric clouds on, grey curtains of rain below their dense
   parts, from 2 km to 40 km away (`shafts` scales them, 0: none);
 * **ice and hoarfrost** (milestone 36, decision 0136): `freeze` (0-1) freezes the water on the ground — no ripples, the
@@ -1807,7 +1810,7 @@ from Forward+'s to none.
 
 With the eight options before it on (milestone 405's survey), 41 of the suite's 50 base scenes are within 8 levels
 of Forward+'s pictures, 31 within 4 and 8 within 2 (36, 10 and 8 without the sky's radiance). The rest is what
-Compatibility does not draw: GI, fog, rainbows. FellowWater3D's FFT waves are drawn there since milestone 404 (Water
+Compatibility did not draw then: GI, fog (milestone 411), rainbows (milestone 418). FellowWater3D's FFT waves are drawn there since milestone 404 (Water
 bodies).
 
 ## Terrain (milestone 57)

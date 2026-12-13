@@ -33,7 +33,6 @@
 #include "fellow_camera_relative.h"
 
 #include "servers/rendering/fellow_rainbow_table.h"
-
 #include "servers/rendering/renderer_rd/storage_rd/material_storage.h"
 #include "servers/rendering/renderer_rd/uniform_set_cache_rd.h"
 

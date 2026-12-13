@@ -42,11 +42,32 @@ Not in reflection probes, nor with several views; the clouds' shadow on the bow 
 Compatibility.
 
 The table's code moved to `servers/rendering/fellow_rainbow_table.cpp` unchanged (the same doubles, then halves):
-Forward+'s and Mobile's pictures are identical.
+with the move alone Forward+'s and Mobile's pictures were identical. Comparing the renderers showed their pass reading
+a surface's distance wrong, no bow over any surface: decision 0576 corrects it.
 
 ## Measurements
 
-MEASUREMENTS
+The suite's `rain` scene (lavapipe: a shower with the sun 45° up behind the camera, the bows over the sky and, faint,
+over the wet ground), Compatibility against Forward+'s picture (with decision 0576's correction):
+
+| Compatibility's options | without the bow | **with it** |
+|---|---:|---:|
+| none (`compatibility`) | 40.8 | **37.0** |
+| `compatibility_linear` | 15.2 | **11.3** |
+| `compatibility_multiscatter` | 7.8 | **3.5** |
+| every option, linear sky (`compatibility_linear_sky`) | 5.1 | **1.17** |
+
+With every option the pixels more than 16 levels off go from 13 950 to 3 703, nearly all of them on the drops, which
+the renderers' particles do not draw alike. Without the options the rest is the wet ground in stock's sRGB light.
+
+The draws keep the bow's code once a rain node can show one (decision 0161's stable bits, `frame/stable_scene_bits`):
+without a bow its light and anti-sun are 0, no direction falls in the table, and the pixels are the same. The suite's
+snow scenes on Compatibility (`snow_patches`, `snow_tracks`: a rain node with its rainbow on, no bow) are unchanged
+with it. So that the materials do not compile again as the sun comes out after the rain, as the weather's code stays
+(decision 0548).
+
+Each opaque pixel then pays an arc cosine and a comparison while a rain node with a rainbow is in the scene; inside
+the bows a table sample more. No GPU here: not measured.
 
 The suite: SUITE_LINE
 

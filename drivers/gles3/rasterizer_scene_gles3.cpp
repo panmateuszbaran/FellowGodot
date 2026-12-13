@@ -56,8 +56,8 @@
 #include "servers/camera/camera_server.h"
 #include "servers/rendering/fellow_compatibility_water.h"
 #include "servers/rendering/fellow_compatibility_wind.h"
-#include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/fellow_rainbow_table.h"
+#include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/rendering_server_default.h"
 #include "servers/rendering/rendering_server_globals.h"
 #include "servers/rendering/rendering_server_types.h"
@@ -1963,9 +1963,12 @@ void RasterizerSceneGLES3::_fellow_light_grid_update(const RenderDataGLES3 *p_re
 // scene (above the horizon), its light the sun's (π or the physical units, the camera's exposure normalization) times
 // 0.12 times the node's rainbow (at most 4), more of it the further a surface is (half at 150 m). The table is made as
 // soon as a rain node can show a bow. Not in reflection probes, nor with several views; no clouds' shadow here.
+// With decision 0161's stable bits the draws keep the bow's code from then on, without a bow its light 0 (the same
+// pixels), so that materials do not compile again as the sun comes out after the rain.
 void RasterizerSceneGLES3::_fellow_rainbow_update(const RenderDataGLES3 *p_render_data, bool p_reflection_probe) {
 	scene_state.fellow_rainbow = false;
 	float values[8] = {};
+	memset(scene_state.fellow_rainbow_sky, 0, sizeof(scene_state.fellow_rainbow_sky));
 	const FellowCompatibilityWind::Surfaces &surfaces = FellowCompatibilityWind::get_surfaces();
 	if (Fellow::fluid_enabled() && surfaces.enabled && surfaces.rainbow_enabled && fellow_rainbow_table == 0) {
 		LocalVector<float> rgb;
@@ -2039,11 +2042,16 @@ void RasterizerSceneGLES3::_fellow_rainbow_update(const RenderDataGLES3 *p_rende
 				scene_state.fellow_rainbow_sky[6] = light_color.b;
 				scene_state.fellow_rainbow_sky[7] = 1.0f;
 				scene_state.fellow_rainbow = true;
-				glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(14)); // (scene.glsl's and sky.glsl's -1038)
-				glBindTexture(GL_TEXTURE_2D, fellow_rainbow_table);
-				glActiveTexture(GL_TEXTURE0);
 			}
 		}
+	}
+	if (!scene_state.fellow_rainbow && fellow_rainbow_table != 0 && Fellow::fluid_enabled() && Fellow::frame_stable_scene_bits() && !p_reflection_probe && p_render_data->view_count == 1) {
+		scene_state.fellow_rainbow = true; // (no bow now: its light 0, the anti-sun 0, which no direction is 30-60° from)
+	}
+	if (scene_state.fellow_rainbow) {
+		glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(14)); // (scene.glsl's and sky.glsl's -1038)
+		glBindTexture(GL_TEXTURE_2D, fellow_rainbow_table);
+		glActiveTexture(GL_TEXTURE0);
 	}
 	if (memcmp(values, scene_state.fellow_rainbow_written, sizeof(values)) != 0 && scene_state.fellow_wind_buffer != 0) {
 		glBindBuffer(GL_UNIFORM_BUFFER, scene_state.fellow_wind_buffer);

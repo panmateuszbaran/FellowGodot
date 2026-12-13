@@ -209,8 +209,8 @@ grass blades stay Forward+'s). Compatibility wets and snows on surfaces, ripples
 (milestones 391-394), draws the terrain and interiors (392-397), and with its options sums light in linear light, draws
 IES profiles, light functions, textured area lights and decals (395-403) and keeps the sky's reflections and the
 reflection probes in linear light (405, 406) with Forward+'s multiscattering (407) and the probes' ambient light blended
-as there (408); the water's FFT waves (404) and the environment's volumetric fog (411, its froxels made with fragment
-passes) are drawn there too. Other GPUs are checked by simulating them (`FELLOW_VULKAN_PROFILE`: Android's baselines,
+as there (408); the water's FFT waves (404), the environment's volumetric fog (411, its froxels made with fragment
+passes) and the rain's rainbows (418) are drawn there too. Other GPUs are checked by simulating them (`FELLOW_VULKAN_PROFILE`: Android's baselines,
 Intel, AMD, older NVIDIA, Apple M1), the Windows and Linux arm64 templates by running them under Wine and qemu
 ([decision 0150](docs/decisions/0150-platform-checks.md)); the web template runs in a headless browser with threads,
 its image desktop OpenGL's.
