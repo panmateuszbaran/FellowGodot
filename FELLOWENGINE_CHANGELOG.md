@@ -9,6 +9,23 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 412 — Compatibility on the RTX; its specializations as 64-bit constants (2026-12-13)
+
+- The Compatibility options of milestones 391-411 checked on a real GPU for the first time: the laptop's RTX 5070 Ti,
+  NVIDIA's OpenGL 3.3, a Windows build.
+- Decision 0569 fixes what that found. The generated GLES3 shader headers wrote specializations as an unscoped enum,
+  which MSVC makes 32-bit:
+  - on Windows, the scene shader's specializations from bit 32 on were 0: area textures, light functions, decals,
+    linear output, the volumetric fog;
+  - bit 31, the projectors, set every higher bit.
+
+  They are now `static constexpr uint64_t` constants. Fifteen suite pictures were 3.8-59.6 levels from the cloud's on
+  the RTX; all 79 Compatibility pictures are now within 1.81. GCC's builds were right before and are unchanged.
+- Cost on the RTX at 1080p: the twelve options add 0.63 ms to `blend` (fog included) and 0.32 ms to `pbr`. Compatibility
+  with all of them still takes 16-36 % less GPU time than Forward+.
+- Found: a scene with hundreds of lights (FellowBench's `lights`) is nearly black on Compatibility. Stock draws at most
+  32 omni and 32 spot lights a frame, the first the cull finds, and 8 of each per object.
+
 ## Milestone 411 — the volumetric fog on Compatibility (2026-12-12)
 
 - Decision 0568: `rendering/fellow/post/volumetric_fog/compatibility` (off, start-up). The environment's volumetric fog

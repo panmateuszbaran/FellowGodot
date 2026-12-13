@@ -282,13 +282,16 @@ public:
 """)
 
         if header_data.specialization_names:
-            specialization_names = ",\n\t\t".join(
-                f"{name.upper()} = {1 << index}" for index, name in enumerate(header_data.specialization_names)
+            # FellowEngine (milestone 412, decision 0569): 64-bit constants, not an unscoped enum. MSVC makes an enum
+            # without a fixed type an int: the scene shader's specializations from bit 32 on (FellowEngine's) were
+            # truncated to 0 and bit 31 made negative, sign-extended into every higher bit of a uint64_t mask (warning
+            # C4309); an enum fixed to uint64_t warns in stock's "condition ? SPEC : 0" (-Wenum-conversion).
+            specialization_names = "\n\t".join(
+                f"static constexpr uint64_t {name.upper()} = {1 << index}ULL;"
+                for index, name in enumerate(header_data.specialization_names)
             )
             file.write(f"""\
-	enum Specializations {{
-		{specialization_names},
-	}};
+	{specialization_names}
 
 """)
         for index, specialization_value in enumerate(header_data.specialization_values):

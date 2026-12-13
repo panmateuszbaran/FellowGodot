@@ -6,9 +6,7 @@ public:
 		MODE_NINEPATCH,
 	};
 
-	enum Specializations {
-		DISABLE_LIGHTING = 1,
-	};
+	static constexpr uint64_t DISABLE_LIGHTING = 1ULL;
 
 	_FORCE_INLINE_ bool version_bind_shader(RID p_version, ShaderVariant p_variant, uint64_t p_specialization = 0) {
 		return _version_bind_shader(p_version, p_variant, p_specialization);
