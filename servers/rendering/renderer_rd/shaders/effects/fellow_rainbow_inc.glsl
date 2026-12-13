@@ -29,7 +29,9 @@ bool fellow_rainbow_at(ivec2 pos, out vec3 r_add) {
 	vec3 d;
 	float rain = 1.0;
 	if (depth > 0.0) {
-		vec4 wp = params.inv_view_projection * vec4(ndc, depth, 1.0);
+		// (Milestone 418, decision 0576: the depth buffer's 0-1 to the matrix's -1-1, as the other effects read it; read
+		// as it was, every surface came out about 0.1 m from the camera, and no bow showed over any.)
+		vec4 wp = params.inv_view_projection * vec4(ndc, depth * 2.0 - 1.0, 1.0);
 		vec3 v = wp.xyz / wp.w;
 		float dist = length(v);
 		d = v / max(dist, 1e-4);

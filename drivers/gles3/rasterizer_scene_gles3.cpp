@@ -56,6 +56,7 @@
 #include "servers/camera/camera_server.h"
 #include "servers/rendering/fellow_compatibility_water.h"
 #include "servers/rendering/fellow_compatibility_wind.h"
+#include "servers/rendering/fellow_rainbow_table.h"
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/rendering_server_default.h"
 #include "servers/rendering/rendering_server_globals.h"
@@ -865,6 +866,9 @@ void RasterizerSceneGLES3::_draw_sky(RID p_env, const Projection &p_projection, 
 	if (scene_state.fellow_vfog && !p_fellow_linear_output) {
 		spec_constants |= SkyShaderGLES3::FELLOW_VOLUMETRIC_FOG; // FellowEngine (milestone 411): the volumetric fog over the sky
 	}
+	if (scene_state.fellow_rainbow && !p_fellow_linear_output) {
+		spec_constants |= SkyShaderGLES3::FELLOW_RAINBOW; // FellowEngine (milestone 418): the rainbow over the sky
+	}
 	if (p_fellow_linear_output) {
 		// FellowEngine (milestone 406, decision 0563): a reflection probe's face in linear light, neither tone mapped nor
 		// encoded (shading/compatibility_linear_probes).
@@ -948,6 +952,12 @@ void RasterizerSceneGLES3::_draw_sky(RID p_env, const Projection &p_projection, 
 		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::FELLOW_VFOG0, v[0], v[1], v[2], v[3], shader_data->version, SkyShaderGLES3::MODE_BACKGROUND, spec_constants);
 		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::FELLOW_VFOG1, v[4], v[5], v[6], v[7], shader_data->version, SkyShaderGLES3::MODE_BACKGROUND, spec_constants);
 		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::FELLOW_VFOG2, v[8], v[9], v[10], v[11], shader_data->version, SkyShaderGLES3::MODE_BACKGROUND, spec_constants);
+	}
+	if (spec_constants & SkyShaderGLES3::FELLOW_RAINBOW) {
+		// FellowEngine (milestone 418, decision 0575): the rainbow's anti-sun (world space) and light.
+		const float *r = scene_state.fellow_rainbow_sky;
+		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::FELLOW_RAINBOW0, r[0], r[1], r[2], r[3], shader_data->version, SkyShaderGLES3::MODE_BACKGROUND, spec_constants);
+		material_storage->shaders.sky_shader.version_set_uniform(SkyShaderGLES3::FELLOW_RAINBOW1, r[4], r[5], r[6], r[7], shader_data->version, SkyShaderGLES3::MODE_BACKGROUND, spec_constants);
 	}
 
 	if (p_use_multiview) {
@@ -1349,6 +1359,7 @@ void RasterizerSceneGLES3::_fellow_wind_bind() {
 		memcpy(block.light_function, scene_state.fellow_lf_written, sizeof(block.light_function)); // (milestone 401)
 		memcpy(block.volumetric_fog, scene_state.fellow_vfog_written, sizeof(block.volumetric_fog)); // (milestone 411)
 		memcpy(block.light_grid, scene_state.fellow_grid_written, sizeof(block.light_grid)); // (milestone 414)
+		memcpy(block.rainbow, scene_state.fellow_rainbow_written, sizeof(block.rainbow)); // (milestone 418)
 		if (trampled) {
 			block.trample[0] = 1.0f;
 			block.trample[1] = float(Math::fmod(RSG::rasterizer->get_total_time(), 4096.0));
@@ -1945,6 +1956,109 @@ void RasterizerSceneGLES3::_fellow_light_grid_update(const RenderDataGLES3 *p_re
 		}
 	}
 	_fellow_grid_write(values);
+}
+
+// FellowEngine (milestone 418, decision 0575): FellowRain3D's rainbow (decision 0134), as the other renderers draw it
+// (RendererSceneRenderRD::_fellow_draw_rainbow()): around the point opposite the first directional light that lights the
+// scene (above the horizon), its light the sun's (π or the physical units, the camera's exposure normalization) times
+// 0.12 times the node's rainbow (at most 4), more of it the further a surface is (half at 150 m). The table is made as
+// soon as a rain node can show a bow. Not in reflection probes, nor with several views; no clouds' shadow here.
+// With decision 0161's stable bits the draws keep the bow's code from then on, without a bow its light 0 (the same
+// pixels), so that materials do not compile again as the sun comes out after the rain.
+void RasterizerSceneGLES3::_fellow_rainbow_update(const RenderDataGLES3 *p_render_data, bool p_reflection_probe) {
+	scene_state.fellow_rainbow = false;
+	float values[8] = {};
+	memset(scene_state.fellow_rainbow_sky, 0, sizeof(scene_state.fellow_rainbow_sky));
+	const FellowCompatibilityWind::Surfaces &surfaces = FellowCompatibilityWind::get_surfaces();
+	if (Fellow::fluid_enabled() && surfaces.enabled && surfaces.rainbow_enabled && fellow_rainbow_table == 0) {
+		LocalVector<float> rgb;
+		rgb.resize(Fellow::RAINBOW_TABLE_SIZE * 3);
+		Fellow::rainbow_table(rgb.ptr());
+		LocalVector<uint16_t> data;
+		data.resize(Fellow::RAINBOW_TABLE_SIZE * 4);
+		for (int k = 0; k < Fellow::RAINBOW_TABLE_SIZE; k++) {
+			for (int c = 0; c < 3; c++) {
+				data[k * 4 + c] = Math::make_half_float(rgb[k * 3 + c]);
+			}
+			data[k * 4 + 3] = Math::make_half_float(1.0f);
+		}
+		glGenTextures(1, &fellow_rainbow_table);
+		glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(14));
+		glBindTexture(GL_TEXTURE_2D, fellow_rainbow_table);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, Fellow::RAINBOW_TABLE_SIZE, 1, 0, GL_RGBA, GL_HALF_FLOAT, data.ptr());
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+		glActiveTexture(GL_TEXTURE0);
+		GLES3::Utilities::get_singleton()->texture_allocated_data(fellow_rainbow_table, Fellow::RAINBOW_TABLE_SIZE * 8, "FellowEngine rainbow table");
+	}
+	if (fellow_rainbow_table != 0 && Fellow::fluid_enabled() && surfaces.enabled && surfaces.rainbow > 0.0f && !p_reflection_probe && p_render_data->view_count == 1 && p_render_data->lights) {
+		GLES3::LightStorage *light_storage = GLES3::LightStorage::get_singleton();
+		RID light_instance;
+		for (uint32_t i = 0; i < (uint32_t)p_render_data->lights->size(); i++) {
+			RID li = (*p_render_data->lights)[i];
+			RID base = light_storage->light_instance_get_base_light(li);
+			if (light_storage->light_get_type(base) != RSE::LIGHT_DIRECTIONAL || light_storage->light_directional_get_sky_mode(base) == RSE::LIGHT_DIRECTIONAL_SKY_MODE_LIGHT_ONLY) {
+				continue;
+			}
+			light_instance = li;
+			break;
+		}
+		if (light_instance.is_valid()) {
+			RID light = light_storage->light_instance_get_base_light(light_instance);
+			const Vector3 sun = light_storage->light_instance_get_base_transform(light_instance).basis.get_column(Vector3::AXIS_Z).normalized();
+			if (sun.y >= -0.01f) {
+				float energy = light_storage->light_get_param(light, RSE::LIGHT_PARAM_ENERGY);
+				if (is_using_physical_light_units()) {
+					energy *= light_storage->light_get_param(light, RSE::LIGHT_PARAM_INTENSITY);
+				} else {
+					energy *= Math::PI;
+				}
+				if (p_render_data->camera_attributes.is_valid()) {
+					energy *= RSG::camera_attributes->camera_attributes_get_exposure_normalization_factor(p_render_data->camera_attributes);
+				}
+				const float k = 0.12f * MIN(surfaces.rainbow, 4.0f);
+				const Color light_color = light_storage->light_get_color(light).srgb_to_linear() * (energy * k);
+				const Vector3 anti_sun = -sun;
+				const Vector3 view_anti_sun = p_render_data->inv_cam_transform.basis.xform(anti_sun).normalized();
+				const float ln2_distance = 1.0f / 150.0f * 0.6931472f; // (half at FellowRainbow::Params::distance, as there)
+				values[0] = view_anti_sun.x;
+				values[1] = view_anti_sun.y;
+				values[2] = view_anti_sun.z;
+				values[3] = ln2_distance;
+				values[4] = light_color.r;
+				values[5] = light_color.g;
+				values[6] = light_color.b;
+				values[7] = 1.0f;
+				scene_state.fellow_rainbow_sky[0] = anti_sun.x;
+				scene_state.fellow_rainbow_sky[1] = anti_sun.y;
+				scene_state.fellow_rainbow_sky[2] = anti_sun.z;
+				scene_state.fellow_rainbow_sky[3] = ln2_distance;
+				scene_state.fellow_rainbow_sky[4] = light_color.r;
+				scene_state.fellow_rainbow_sky[5] = light_color.g;
+				scene_state.fellow_rainbow_sky[6] = light_color.b;
+				scene_state.fellow_rainbow_sky[7] = 1.0f;
+				scene_state.fellow_rainbow = true;
+			}
+		}
+	}
+	if (!scene_state.fellow_rainbow && fellow_rainbow_table != 0 && Fellow::fluid_enabled() && Fellow::frame_stable_scene_bits() && !p_reflection_probe && p_render_data->view_count == 1) {
+		scene_state.fellow_rainbow = true; // (no bow now: its light 0, the anti-sun 0, which no direction is 30-60° from)
+	}
+	if (scene_state.fellow_rainbow) {
+		glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(14)); // (scene.glsl's and sky.glsl's -1038)
+		glBindTexture(GL_TEXTURE_2D, fellow_rainbow_table);
+		glActiveTexture(GL_TEXTURE0);
+	}
+	if (memcmp(values, scene_state.fellow_rainbow_written, sizeof(values)) != 0 && scene_state.fellow_wind_buffer != 0) {
+		glBindBuffer(GL_UNIFORM_BUFFER, scene_state.fellow_wind_buffer);
+		glBufferSubData(GL_UNIFORM_BUFFER, offsetof(FellowCompatibilityWind::Block, rainbow), sizeof(values), values);
+		glBindBuffer(GL_UNIFORM_BUFFER, 0);
+		memcpy(scene_state.fellow_rainbow_written, values, sizeof(values));
+	}
 }
 
 void RasterizerSceneGLES3::_fellow_grid_write(const float *p_values) {
@@ -3692,6 +3806,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 
 	_setup_lights(&render_data, true, render_data.directional_light_count, render_data.omni_light_count, render_data.spot_light_count, render_data.area_light_count, render_data.directional_shadow_count);
 	_fellow_light_grid_update(&render_data, screen_size, flip_y, render_data.view_count); // FellowEngine (milestone 414)
+	_fellow_rainbow_update(&render_data, is_reflection_probe); // FellowEngine (milestone 418)
 	_fellow_projectors_bind(); // FellowEngine (milestone 399)
 	_fellow_light_function_bind(); // FellowEngine (milestone 401)
 	_fellow_decals_setup(&render_data, p_decals); // FellowEngine (milestone 403)
@@ -4893,7 +5008,25 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 						spec_constants &= ~SceneShaderGLES3::FELLOW_VOLUMETRIC_FOG;
 					}
 				}
-				const int fellow_fog_unit = ((spec_constants & SceneShaderGLES3::FELLOW_VOLUMETRIC_FOG) ? 1 : 0) + ((spec_constants & SceneShaderGLES3::FELLOW_LIGHT_GRID) ? 2 : 0); // (and milestone 414's grid)
+				// Milestone 418 (decision 0575): an opaque draw's base pass adds the rainbow, lit or not, where its textures
+				// and stock's samplers leave a unit of the fragment stage (counted after the weather, the fog and the grid,
+				// before FellowEngine's other samplers).
+				if constexpr (p_pass_mode == PASS_MODE_COLOR) {
+					if (scene_state.fellow_rainbow && pass == 0) {
+						int units = shader->fellow_textures + 2; // (the radiance and the shadows, counted always)
+						units += (spec_constants & SceneShaderGLES3::USE_LIGHTMAP) ? 2 : 0;
+						units += (spec_constants & SceneShaderGLES3::DISABLE_REFLECTION_PROBE) ? 0 : ((spec_constants & SceneShaderGLES3::SECOND_REFLECTION_PROBE) ? 2 : 1);
+						units += (spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA) ? 0 : 2;
+						units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
+						units += (spec_constants & SceneShaderGLES3::FELLOW_VOLUMETRIC_FOG) ? 1 : 0;
+						units += (spec_constants & SceneShaderGLES3::FELLOW_LIGHT_GRID) ? 2 : 0;
+						units += (spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0;
+						if (units + 1 <= GLES3::Config::get_singleton()->max_texture_image_units) {
+							spec_constants |= SceneShaderGLES3::FELLOW_RAINBOW;
+						}
+					}
+				}
+				const int fellow_fog_unit = ((spec_constants & SceneShaderGLES3::FELLOW_VOLUMETRIC_FOG) ? 1 : 0) + ((spec_constants & SceneShaderGLES3::FELLOW_LIGHT_GRID) ? 2 : 0) + ((spec_constants & SceneShaderGLES3::FELLOW_RAINBOW) ? 1 : 0); // (and milestone 414's grid, milestone 418's rainbow)
 				const bool positional = !(spec_constants & SceneShaderGLES3::DISABLE_LIGHT_OMNI) || !(spec_constants & SceneShaderGLES3::DISABLE_LIGHT_SPOT) || (spec_constants & (SceneShaderGLES3::ADDITIVE_OMNI | SceneShaderGLES3::ADDITIVE_SPOT));
 				if (scene_state.fellow_projectors && shader->fellow_weather_textures >= 0 && positional) {
 					int units = shader->fellow_weather_textures + 2; // (the radiance and the shadows, counted always)
@@ -6174,6 +6307,9 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	}
 	if (fellow_grid_texture != 0) {
 		GLES3::Utilities::get_singleton()->texture_free_data(fellow_grid_texture);
+	}
+	if (fellow_rainbow_table != 0) { // FellowEngine (milestone 418)
+		GLES3::Utilities::get_singleton()->texture_free_data(fellow_rainbow_table);
 	}
 	if (scene_state.fellow_occlusion_sampler != 0) { // FellowEngine (milestone 391)
 		glDeleteSamplers(1, &scene_state.fellow_occlusion_sampler);

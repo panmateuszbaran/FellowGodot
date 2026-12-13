@@ -87,6 +87,9 @@ public:
 		// Milestone 394: the snow tracks' window (its centre, m, and side, m; 0: no tracks).
 		Vector2 tracks_origin;
 		float tracks_window = 0.0f;
+		// Milestone 418 (decision 0575): the rainbow's strength (the rain seen lately) and whether the node can show one.
+		float rainbow = 0.0f;
+		bool rainbow_enabled = false;
 	};
 
 	// Milestone 394 (decision 0551): the snow tracks' work for the renderer's pass, as FellowRain3D gives its compute
@@ -139,6 +142,9 @@ public:
 		// down, the words of a tile's mask, 1 when the frame is drawn the right way up; 1 / the near plane, the depth bins
 		// over log2 of the depth's ratio to it, the bins, the lights (0: no grid). Written by the scene renderer.
 		float light_grid[2][4];
+		// Milestone 418 (decision 0575): the frame's rainbow — the point opposite the sun (view space) and ln 2 / the
+		// distance at which half the bow shows; its light (rgb). Written by the scene renderer.
+		float rainbow[2][4];
 	};
 
 private:

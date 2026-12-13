@@ -538,6 +538,12 @@ private:
 		// (FellowCompatibilityWind::Block's light_grid) as written.
 		bool fellow_grid = false;
 		float fellow_grid_written[8] = {};
+		// Milestone 418 (decision 0575): the rainbow drawn this render, its parameters in FellowEngine's block
+		// (FellowCompatibilityWind::Block's rainbow, the anti-sun in view space) as written, and for the sky (in world
+		// space).
+		bool fellow_rainbow = false;
+		float fellow_rainbow_written[8] = {};
+		float fellow_rainbow_sky[8] = {};
 
 		int prev_data_state = 0; // 0 = Motion vectors not used, 1 = use data (first frame only), 2 = use previous data
 
@@ -861,6 +867,11 @@ private:
 	Size2i fellow_grid_size;
 	void _fellow_light_grid_update(const RenderDataGLES3 *p_render_data, const Size2i &p_screen_size, bool p_flip_y, uint32_t p_view_count);
 	void _fellow_grid_write(const float *p_values);
+	// Milestone 418 (decision 0575): FellowRain3D's rainbow (decision 0134) on Compatibility, added by the opaque draws and
+	// the sky before tone mapping, as the other renderers add it to their colour buffer: the bows' table (Fellow::
+	// rainbow_table(), an RGBA16F texture of 512 texels) on the fourteenth unit from the top.
+	GLuint fellow_rainbow_table = 0;
+	void _fellow_rainbow_update(const RenderDataGLES3 *p_render_data, bool p_reflection_probe);
 	// FellowEngine (milestone 405, decision 0562): shading/compatibility_sky_radiance with float colour targets: the sky's
 	// radiance cubemaps half float, in linear light (read at start-up).
 	bool fellow_linear_radiance = false;

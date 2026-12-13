@@ -56,3 +56,6 @@ street, and the primary and secondary bows stand over it; in the weather time-la
 ## Decision
 
 **KEEP.**
+
+Milestone 418 (decision 0576): until then the pass read the depth buffer's 0-1 where its matrix takes -1-1, so every
+surface came out within 0.1 m of the camera and no bow showed over any; it reads them as written above since.
