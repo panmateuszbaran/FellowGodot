@@ -9,6 +9,18 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 417 — Compatibility's sky shaders in linear light (2026-12-13)
+
+- Decision 0574: `rendering/fellow/shading/compatibility_linear_sky` (off, start-up). Compatibility ran a sky shader's
+  code on sRGB values (its colours uploaded as they are, its textures sampled as stored) and linearized the result, so
+  ProceduralSkyMaterial's gradients were darker under the horizon and a panorama's energy washed it out. With the option
+  a sky material's colours are linearized when uploaded, its `source_color` textures decoded where sampled (each
+  sampling call wrapped when the shader is compiled), and `COLOR` taken as linear, as on Forward+ and Mobile.
+- The sky alone goes from 3.9 to 1.0 levels from Forward+, a panorama sky from 27.0 to 0.8. Through the radiance
+  cubemap, of the 50 base scenes 33 move closer to Forward+ and none further: 34 within 2 levels (14), 3.38 on average
+  (4.71) with every Compatibility option on.
+- New suite group `compatibility_linear_sky`; `sky_gradient` and `sky_panorama` in `base` and `compatibility_all`.
+
 ## Milestone 416 — Compatibility's volumetric fog lit by the light grid (2026-12-13)
 
 - Decision 0573, part of the fog option with `rendering/fellow/lights/compatibility_light_grid`. The fog's density pass

@@ -73,7 +73,9 @@ more saturated than Forward+'s on Compatibility with or without the option: the 
 No GPU here: the cost is an sRGB decode per texture sample of a sky with textures (none in ProceduralSkyMaterial's
 default), and nothing per pixel otherwise.
 
-The suite: SUITE_LINE
+The suite: 214 of 215 scenes (14 new: `sky_gradient` and `sky_panorama` in `base` and `compatibility_all`, the
+`compatibility_linear_sky` group's 10) identical to their goldens and `gi_cover` 1 level off in 0.08 % of its pixels
+(SDFGI's known variation); the release template's pictures identical to the editor build's; no errors; 80 minutes.
 
 ## Decision
 
