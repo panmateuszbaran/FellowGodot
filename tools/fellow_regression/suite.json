@@ -73,7 +73,8 @@
     "shadowed_street",
     "many_lights_fog",
     "sky_gradient",
-    "sky_panorama"
+    "sky_panorama",
+    "glossy_horizon"
    ]
   },
   "stock": {
@@ -556,7 +557,7 @@
    ]
   },
   "compatibility_multiscatter": {
-   "comment": "Milestone 407 (decision 0564): rendering/fellow/shading/compatibility_multiscatter — the Compatibility renderer's specular light with the other renderers' environment BRDF (a 16 x 16 table of the same integral in place of Lazarov's fit) and their multiscattering compensation, on the reflections and the lights' specular light. With decisions 0552's, 0555's, 0562's and 0563's options. Scenes with wet, metallic or glossy surfaces under the sun and the sky: `ripples`, `terrain`, `shadows`, `blades`, `rain`.",
+   "comment": "Milestone 407 (decision 0564): rendering/fellow/shading/compatibility_multiscatter — the Compatibility renderer's specular light with the other renderers' environment BRDF (a 16 x 16 table of the same integral in place of Lazarov's fit) and their multiscattering compensation, on the reflections and the lights' specular light. With decisions 0552's, 0555's, 0562's and 0563's options. Scenes with wet, metallic or glossy surfaces under the sun and the sky: `ripples`, `terrain`, `shadows`, `blades`, `rain`. Milestone 419 (decision 0577): the table Forward+'s as it reads it (integrate_dfg.glsl's separable Smith-Schlick integral) — `glossy_horizon` (a black floor of roughness 0.25 to the horizon: the reflection at grazing angles).",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility",
     "rendering/fellow/lights/compatibility_linear_sum": true,
@@ -570,7 +571,8 @@
     "terrain",
     "shadows",
     "blades",
-    "rain"
+    "rain",
+    "glossy_horizon"
    ]
   },
   "compatibility_probe_ambient": {
@@ -728,7 +730,7 @@
    ]
   },
   "compatibility_linear_sky": {
-   "comment": "Milestone 417 (decision 0574): rendering/fellow/shading/compatibility_linear_sky — the Compatibility renderer's sky shaders in linear light, as the other renderers' (their colour uniforms linearized when uploaded, their source_color textures decoded where sampled, COLOR taken as linear); stock runs the sky's code on sRGB values. With every other Compatibility option (compatibility_all's). `sky_gradient` (ProceduralSkyMaterial at the horizon, a glossy and a rough ball), `sky_panorama` (a PanoramaSkyMaterial from a texture made in the scene, at 1.5 times its energy), and scenes under the procedural sky: `crowd`, `materials`, `ripples`, `shadows`, `face`, `hair`, `water`, `probe_room`. Milestone 418 (decision 0575): `rain` — FellowRain3D's rainbow, the bows over the sky and, faint, over the ground, with every option.",
+   "comment": "Milestone 417 (decision 0574): rendering/fellow/shading/compatibility_linear_sky — the Compatibility renderer's sky shaders in linear light, as the other renderers' (their colour uniforms linearized when uploaded, their source_color textures decoded where sampled, COLOR taken as linear); stock runs the sky's code on sRGB values. With every other Compatibility option (compatibility_all's). `sky_gradient` (ProceduralSkyMaterial at the horizon, a glossy and a rough ball), `sky_panorama` (a PanoramaSkyMaterial from a texture made in the scene, at 1.5 times its energy), and scenes under the procedural sky: `crowd`, `materials`, `ripples`, `shadows`, `face`, `hair`, `water`, `probe_room`. Milestone 418 (decision 0575): `rain` — FellowRain3D's rainbow, the bows over the sky and, faint, over the ground, with every option. Milestone 419 (decision 0577): `glossy_horizon`.",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility",
     "rendering/fellow/lights/compatibility_linear_sum": true,
@@ -756,7 +758,8 @@
     "hair",
     "water",
     "probe_room",
-    "rain"
+    "rain",
+    "glossy_horizon"
    ]
   }
  },

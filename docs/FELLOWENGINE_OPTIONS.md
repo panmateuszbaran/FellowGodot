@@ -1777,7 +1777,9 @@ Compatibility renderer's specular light the other renderers' environment BRDF (a
 place of Lazarov's fit) and their multiscattering compensation, on the reflections and on every light's specular term.
 Without it a rough metal reflects about half its light there. A rough white metal ball goes from (92, 101, 121) to (136,
 148, 173), against Forward+'s (138, 149, 174); `ripples` from 3.4 to 1.5 levels; the 51 base scenes from 5.84 to 5.67 on
-average.
+average. Since milestone 419 (decision 0577) the table is Forward+'s own lookup (its separable Smith-Schlick integral),
+its steps crowded towards grazing angles: a rough black floor to the horizon (`glossy_horizon`) goes from 4.9 to 1.2
+levels from Forward+, the water without its screen-space reflections from 3.8 to 1.0.
 
 `rendering/fellow/shading/compatibility_probe_ambient` (milestone 408, decision 0565, off, start-up) blends the
 reflection probes' ambient light over the environment's as the other renderers do. Stock's Compatibility renderer mixed
