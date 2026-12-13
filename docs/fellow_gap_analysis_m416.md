@@ -41,8 +41,8 @@ The mean over the 50 is 4.71 (8.38 at milestone 405, before its option). With th
 * **Under 2:** `snow_tracks`, `ies_lights`, `sun_shafts`, `pos_cache`, `sun_function`, `decals`, `ies_fog`,
   `light_function`, `terrain_albedo`, `shadows`, `ripples`, `materials`, `lights`, `impostors`.
 * **Between 2 and 6** (28 scenes, most of them 2.4-3.6): the shared lighting of the scenes without a special light
-  (`geometry` 3.3, `crowd` 3.2, `cloth` 3.2), the snow (`snow` 3.1, `snow_patches` 4.1), `meadow` 4.4, `spot_shadows` 4.6,
-  `fire` 4.8.
+  (`geometry` 3.3, `crowd` 3.2, `cloth` 3.2), the snow (`snow` 3.1, `snow_patches` 4.1), `meadow` 4.4, `spot_shadows`
+  4.6, `fire` 4.8.
 * **Between 6 and 12:** `water` 7.1, `rain` 7.6, `hair` 7.7, `hair_strands` 8.0.
 * **Over 12, all GI:** `ies_gi` 16.8, `gi_cover` 20.4, `sun_gi` 21.4, `weather_gi` 38.5. Stock Godot draws no GI on
   Compatibility.
