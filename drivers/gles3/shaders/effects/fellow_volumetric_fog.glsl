@@ -4,12 +4,16 @@
 mode_density = #define MODE_DENSITY
 mode_filter = #define MODE_FILTER
 mode_scan = #define MODE_SCAN
+mode_light = #define MODE_LIGHT
 
 #[specializations]
 
 USE_SHADOWS = false
 USE_LIGHT_FUNCTION = false
 USE_SKY = false
+USE_POSITIONAL = false
+USE_PROJECTORS = false
+LIGHT_SPOT = false
 
 #[vertex]
 
@@ -42,7 +46,8 @@ void main() {
 // directional lights, the light with the light function (-1: none), the samples, the filter's axis or the scan's step.
 // dir_color: a directional light's colour times energy and fog energy, w: its shadow's slot (-1: none). dir_direction:
 // its direction (view space, towards the light), w: its shadow's opacity. lf: the light function's axes and offsets,
-// then its strength and layer. (The builder reads these lines: no comments on them.)
+// then its strength and layer. positional (milestone 413): the omni and spot lights in their blocks, and for a light's
+// own pass its index in its block and its shadow's. (The builder reads these lines: no comments on them.)
 uniform highp vec4 volume;
 uniform highp vec4 frustum;
 uniform highp vec4 fog;
@@ -56,6 +61,61 @@ uniform highp vec4 lf_x;
 uniform highp vec4 lf_y;
 uniform highp vec4 lf_params;
 uniform highp mat4 radiance_xform;
+uniform highp ivec4 positional;
+
+#if defined(USE_POSITIONAL) || defined(MODE_LIGHT)
+// FellowEngine (milestone 413, decision 0570): the omni and spot lights, from the scene's own blocks. pad.x holds a
+// light's fog energy, pad.y 1 when its shadow is in the fog through a pass of its own (MODE_LIGHT), pad.z its shadow's
+// index; area_width a projector's layer + 1 and the light's +X, area_height.x a spot light's cotangent (decision 0556).
+struct LightData {
+	highp vec3 position;
+	highp float inv_radius;
+	highp vec3 direction;
+	highp float size;
+	highp vec3 color;
+	highp float attenuation;
+	highp float inv_spot_attenuation;
+	highp float cos_spot_angle;
+	highp float specular_amount;
+	highp float shadow_opacity;
+	highp vec3 pad;
+	highp uint bake_mode;
+	highp vec4 area_width;
+	highp vec4 area_height;
+};
+
+layout(std140) uniform OmniLightData { // ubo:5
+	LightData omni_lights[MAX_LIGHT_DATA_STRUCTS];
+};
+
+layout(std140) uniform SpotLightData { // ubo:6
+	LightData spot_lights[MAX_LIGHT_DATA_STRUCTS];
+};
+
+#ifdef USE_PROJECTORS
+uniform mediump sampler2DArray projectors; // texunit:6
+#endif
+#endif
+
+#ifdef MODE_LIGHT
+struct PositionalShadowData {
+	highp mat4 shadow_matrix;
+	highp vec3 light_position;
+	highp float shadow_normal_bias;
+	vec3 pad;
+	highp float shadow_atlas_pixel_size;
+};
+
+layout(std140) uniform PositionalShadows { // ubo:10
+	PositionalShadowData positional_shadows[MAX_LIGHT_DATA_STRUCTS];
+};
+
+#ifdef LIGHT_SPOT
+uniform highp sampler2DShadow spot_shadow; // texunit:5
+#else
+uniform highp samplerCubeShadow omni_shadow; // texunit:4
+#endif
+#endif
 
 #ifdef MODE_DENSITY
 
@@ -89,10 +149,10 @@ uniform mediump sampler2DArray light_function; // texunit:1
 uniform mediump samplerCube radiance_map; // texunit:2
 #endif
 
-#else
+#endif
 
+#if !defined(MODE_DENSITY)
 uniform highp sampler2D source; // texunit:3
-
 #endif
 
 layout(location = 0) out highp vec4 frag_color;
@@ -110,7 +170,7 @@ ivec2 texel_of(ivec3 p_froxel) {
 	return ivec2(p_froxel.z % cols, p_froxel.z / cols) * ivec2(volume.xy) + p_froxel.xy;
 }
 
-#ifdef MODE_DENSITY
+#if defined(MODE_DENSITY) || defined(MODE_LIGHT)
 
 const vec3 halton_map[16] = vec3[](
 		vec3(0.5, 0.33333333, 0.2),
@@ -146,6 +206,100 @@ vec3 srgb_to_linear(vec3 color) {
 	return color * (color * (color * 0.305306011 + 0.682171111) + 0.012522878);
 }
 #endif
+
+// The froxel's place at a sample, as Forward+'s density pass places it (a Halton offset within the froxel).
+vec3 froxel_view_pos(ivec3 p_froxel, int p_sample, int p_samples) {
+	vec3 unit = (vec3(p_froxel) + (p_samples == 1 ? vec3(0.5) : halton_map[p_sample * (16 / p_samples)])) / volume.xyz;
+	unit.z = pow(unit.z, fog.y);
+	vec3 view_pos;
+	view_pos.xy = (unit.xy * 2.0 - 1.0) * mix(frustum.xy, frustum.zw, vec2(unit.z));
+	view_pos.z = -fog.x * unit.z;
+	view_pos.y = -view_pos.y;
+	return view_pos;
+}
+
+#if defined(USE_POSITIONAL) || defined(MODE_LIGHT)
+float get_omni_attenuation(float dist, float inv_range, float decay) {
+	float nd = dist * inv_range;
+	nd *= nd;
+	nd *= nd; // nd^4
+	nd = max(1.0 - nd, 0.0);
+	nd *= nd; // nd^2
+	return nd * pow(max(dist, 0.0001), -decay);
+}
+
+#ifdef USE_PROJECTORS
+// A projector's texel, decoded after filtering (the array holds the textures as stored, decision 0556).
+vec3 projector_decode(vec4 p_texel) {
+	vec3 c = p_texel.rgb;
+	vec3 lin = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+	return lin * p_texel.a;
+}
+
+// The scene shader's (decision 0556) at the base level, as Forward+'s fog reads its projectors (lod 0).
+vec3 projector_omni(highp vec3 p_to_light, vec3 p_dir, vec4 p_axes) {
+	vec3 z = -p_dir;
+	vec3 x = p_axes.xyz;
+	vec3 y = cross(z, x);
+	highp vec3 n = safe_normalize(vec3(dot(p_to_light, x), dot(p_to_light, y), dot(p_to_light, z)));
+	highp vec2 uv = vec2(atan(n.x, n.z) * 0.159154943, acos(clamp(n.y, -1.0, 1.0)) * 0.318309886);
+	uv.x = fract(uv.x);
+	return projector_decode(textureLod(projectors, vec3(uv, p_axes.w - 1.0), 0.0));
+}
+
+vec3 projector_spot(highp vec3 p_to_light, vec3 p_dir, vec4 p_axes, float p_cot) {
+	highp vec3 d = -p_to_light;
+	vec3 x = p_axes.xyz;
+	vec3 y = cross(-p_dir, x);
+	highp float depth = max(dot(d, p_dir), 1e-4);
+	highp vec2 ndc = vec2(dot(d, x), dot(d, y)) * (p_cot / depth);
+	highp vec2 uv = vec2(0.5 + 0.5 * ndc.x, 0.5 - 0.5 * ndc.y);
+	highp float half_texel = 0.5 / float(textureSize(projectors, 0).x);
+	uv = clamp(uv, vec2(half_texel), vec2(1.0 - half_texel));
+	return projector_decode(textureLod(projectors, vec3(uv, p_axes.w - 1.0), 0.0));
+}
+#endif
+
+// An omni or spot light's in-scattering at a point, without its shadow: Forward+'s fog (volumetric_fog_process.glsl's
+// omni and spot loops): the range's attenuation, a spot light's cone, the projector, the phase, the fog energy.
+vec3 omni_light(LightData p_light, vec3 view_pos) {
+	float d = distance(p_light.position, view_pos);
+	if (p_light.pad.x <= 0.001 || d * p_light.inv_radius >= 1.0) {
+		return vec3(0.0);
+	}
+	vec3 light = p_light.color * get_omni_attenuation(d, p_light.inv_radius, p_light.attenuation);
+#ifdef USE_PROJECTORS
+	if (p_light.area_width.w > 0.5) {
+		light *= projector_omni(p_light.position - view_pos, p_light.direction, p_light.area_width);
+	}
+#endif
+	return light * henyey_greenstein(dot(safe_normalize(p_light.position - view_pos), safe_normalize(view_pos)), fog.w) * p_light.pad.x;
+}
+
+vec3 spot_light(LightData p_light, vec3 view_pos) {
+	vec3 light_rel_vec = p_light.position - view_pos;
+	float d = length(light_rel_vec);
+	if (p_light.pad.x <= 0.001 || d * p_light.inv_radius >= 1.0) {
+		return vec3(0.0);
+	}
+	float attenuation = get_omni_attenuation(d, p_light.inv_radius, p_light.attenuation);
+	float cone_angle = p_light.cos_spot_angle;
+	float scos = max(dot(-safe_normalize(light_rel_vec), p_light.direction), cone_angle);
+	float spot_rim = max(0.0001, (1.0 - scos) / (1.0 - cone_angle));
+	attenuation *= 1.0 - pow(spot_rim, 1.0 / p_light.inv_spot_attenuation);
+	vec3 light = p_light.color * attenuation;
+#ifdef USE_PROJECTORS
+	if (p_light.area_width.w > 0.5) {
+		light *= projector_spot(light_rel_vec, p_light.direction, p_light.area_width, p_light.area_height.x);
+	}
+#endif
+	return light * henyey_greenstein(dot(safe_normalize(light_rel_vec), safe_normalize(view_pos)), fog.w) * p_light.pad.x;
+}
+#endif
+
+#endif // MODE_DENSITY || MODE_LIGHT
+
+#ifdef MODE_DENSITY
 
 // The in-scattered light and emission at a point of the volume (view space), and the density.
 vec4 froxel_light(vec3 view_pos) {
@@ -187,6 +341,20 @@ vec4 froxel_light(vec3 view_pos) {
 #endif
 			total_light += attenuation * dir_color[i].rgb * henyey_greenstein(dot(safe_normalize(view_pos), dir_direction[i].xyz), fog.w);
 		}
+
+#ifdef USE_POSITIONAL
+		// The omni and spot lights whose shadows are not in the fog through their own passes (milestone 413).
+		for (int i = 0; i < positional.x; i++) {
+			if (omni_lights[i].pad.y < 0.5) {
+				total_light += omni_light(omni_lights[i], view_pos);
+			}
+		}
+		for (int i = 0; i < positional.y; i++) {
+			if (spot_lights[i].pad.y < 0.5) {
+				total_light += spot_light(spot_lights[i], view_pos);
+			}
+		}
+#endif
 
 		if (scattering.w > 0.0) {
 			vec3 isotropic = vec3(0.0);
@@ -236,16 +404,40 @@ void main() {
 	vec4 sum = vec4(0.0);
 	int samples = max(counts.z, 1);
 	for (int s = 0; s < samples; s++) {
-		// The froxel's place at this sample, as their density pass places it (a Halton offset within the froxel).
-		vec3 unit = (vec3(froxel) + (samples == 1 ? vec3(0.5) : halton_map[s * (16 / samples)])) / volume.xyz;
-		unit.z = pow(unit.z, fog.y);
-		vec3 view_pos;
-		view_pos.xy = (unit.xy * 2.0 - 1.0) * mix(frustum.xy, frustum.zw, vec2(unit.z));
-		view_pos.z = -fog.x * unit.z;
-		view_pos.y = -view_pos.y;
-		sum += froxel_light(view_pos);
+		sum += froxel_light(froxel_view_pos(froxel, s, samples));
 	}
 	frag_color = clamp(sum / float(samples), vec4(0.0), vec4(65504.0));
+#endif
+
+#ifdef MODE_LIGHT
+	// One shadowed omni or spot light added to the froxels (milestone 413): its in-scattering times its shadow (the
+	// scene's comparison at the point, as its own light pass reads it), times the scattering.
+	vec4 current = texelFetch(source, texel_of(froxel), 0);
+	if (fog.z > 0.00005) {
+		int samples = max(counts.z, 1);
+		vec3 sum = vec3(0.0);
+		for (int s = 0; s < samples; s++) {
+			vec3 view_pos = froxel_view_pos(froxel, s, samples);
+#ifdef LIGHT_SPOT
+			LightData light = spot_lights[positional.z];
+			vec3 l = spot_light(light, view_pos);
+			if (l != vec3(0.0)) {
+				vec4 coord = positional_shadows[positional.w].shadow_matrix * vec4(view_pos, 1.0);
+				l *= mix(1.0 - light.shadow_opacity, 1.0, textureProjLod(spot_shadow, coord, 0.0));
+			}
+#else
+			LightData light = omni_lights[positional.z];
+			vec3 l = omni_light(light, view_pos);
+			if (l != vec3(0.0)) {
+				vec3 light_ray = (positional_shadows[positional.w].shadow_matrix * vec4(view_pos, 1.0)).xyz;
+				l *= mix(1.0 - light.shadow_opacity, 1.0, texture(omni_shadow, vec4(light_ray, 1.0 - length(light_ray) * light.inv_radius)));
+			}
+#endif
+			sum += l;
+		}
+		current.rgb += sum / float(samples) * scattering.rgb;
+	}
+	frag_color = clamp(current, vec4(0.0), vec4(65504.0));
 #endif
 
 #ifdef MODE_FILTER

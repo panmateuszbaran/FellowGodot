@@ -9,6 +9,18 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 413 — omni and spot lights in Compatibility's volumetric fog (2026-12-13)
+
+- Decision 0570, part of `rendering/fellow/post/volumetric_fog/compatibility`. Milestone 411's fog on Compatibility is
+  now lit by the omni and spot lights too, as on Forward+: each light's fog energy, range, cone, projector (an IES profile
+  or a light function) and shadow.
+  - The density pass reads the lights from the scene's own light blocks.
+  - A light with a shadow this frame (the first sixteen) is added in a pass of its own over the fog's atlas, with its
+    shadow's texture: Compatibility binds positional shadows one at a time.
+- `ies_fog` (two IES spot lights in fog) goes from 7.6 to 0.87 levels from Forward+ (the RTX: 7.7 to 0.94).
+- Cost on the RTX at 1080p: 0.26 ms in FellowBench's `lights` (240 lights), nothing in a scene without positional lights.
+- Area lights are not in the fog yet.
+
 ## Milestone 412 — Compatibility on the RTX; its specializations as 64-bit constants (2026-12-13)
 
 - The Compatibility options of milestones 391-411 checked on a real GPU for the first time: the laptop's RTX 5070 Ti,

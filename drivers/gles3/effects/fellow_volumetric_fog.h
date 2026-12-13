@@ -32,6 +32,7 @@
 
 #ifdef GLES3_ENABLED
 
+#include "core/templates/local_vector.h"
 #include "drivers/gles3/shaders/effects/fellow_volumetric_fog.glsl.gen.h"
 
 namespace GLES3 {
@@ -77,6 +78,22 @@ public:
 		int shadow_buffer_binding = 0;
 		GLuint light_functions = 0;
 		GLuint radiance = 0;
+		// Milestone 413 (decision 0570): the omni and spot lights in the scene's blocks (their fog energies in their pad),
+		// those whose shadows reach the fog drawn a pass each, and the projector array.
+		int omni_count = 0;
+		int spot_count = 0;
+		GLuint light_buffers[2] = {}; // (the omni and spot blocks)
+		int light_buffer_bindings[2] = {};
+		GLuint positional_shadow_buffer = 0;
+		int positional_shadow_binding = 0;
+		struct ShadowedLight {
+			bool spot = false;
+			int index = 0;
+			int shadow = 0;
+			GLuint texture = 0;
+		};
+		LocalVector<ShadowedLight> shadowed;
+		GLuint projectors = 0;
 	};
 
 private:

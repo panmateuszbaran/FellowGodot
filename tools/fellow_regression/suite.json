@@ -585,7 +585,7 @@
    ]
   },
   "compatibility_fog": {
-   "comment": "Milestone 411 (decision 0568): rendering/fellow/post/volumetric_fog/compatibility — the environment's volumetric fog on the Compatibility renderer, which stock draws on Forward+ only: the froxel volume made with fragment passes into an atlas of its slices, lit by the directional lights with their shadows, the sun's light function and the ambient light, read by the scene shader and the sky. With every other Compatibility option. `sun_shafts` (a sun's light function in the fog over a black background), `materials` (the fog over the sky and the scene), `ies_fog` (two IES spot lights in fog: positional lights are not in the fog yet).",
+   "comment": "Milestone 411 (decision 0568): rendering/fellow/post/volumetric_fog/compatibility — the environment's volumetric fog on the Compatibility renderer, which stock draws on Forward+ only: the froxel volume made with fragment passes into an atlas of its slices, lit by the directional lights with their shadows, the sun's light function and the ambient light, read by the scene shader and the sky. With every other Compatibility option. `sun_shafts` (a sun's light function in the fog over a black background), `materials` (the fog over the sky and the scene), `ies_fog` (two IES spot lights in fog; milestone 413, decision 0570: the omni and spot lights in the fog with their shadows and projectors, re-blessed).",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility",
     "rendering/fellow/lights/compatibility_linear_sum": true,
