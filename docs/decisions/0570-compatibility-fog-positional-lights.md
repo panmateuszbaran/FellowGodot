@@ -50,7 +50,15 @@ Compatibility on llvmpipe against Forward+'s golden on lavapipe, with every Comp
 The plumes of the two IES profiles stand in the fog as on Forward+. The fog in front of the cube lights it as there. The
 rest is in the plumes' tops and the cube's edges.
 
-The suite: SUITE_LINE
+On the RTX (milestone 412's check, a Windows build): `ies_fog` 7.68 → 0.94 levels from the RTX's own Forward+ picture,
+0.15 from the cloud's; the other 78 Compatibility pictures as with milestone 412's build.
+
+Cost on the RTX at 1080p, every Compatibility option on: 0.26 ms in FellowBench's `lights` (240 omni and spot lights;
+the blocks hold 32 of each kind), 0.005 ms in `blend` (none).
+
+The suite: 180 scenes, 179 identical to their goldens (`compatibility_fog/ies_fog` re-blessed) and `gi_cover` 1 level
+off in 0.08 % of its pixels (SDFGI's known variation); the release template's pictures identical to the editor build's;
+no errors; 65 minutes.
 
 ## Decision
 
