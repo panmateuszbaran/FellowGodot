@@ -1237,6 +1237,11 @@ void vertex() {)";
 				lessThan(COLOR.rgb, vec3(0.04045)));
 	}
 )";
+		// FellowEngine (milestone 421, decision 0579): the Compatibility renderer with its linear materials decodes them
+		// as the other renderers do (OUTPUT_IS_SRGB stays true there, for the depth's range further on).
+		if (Fellow::compatibility_linear_materials() && OS::get_singleton()->get_current_rendering_method() == "gl_compatibility") {
+			code = code.replace("\t// Vertex Color is sRGB: Enabled\n\tif (!OUTPUT_IS_SRGB) {", "\t// Vertex Color is sRGB: Enabled\n\tif (true) {");
+		}
 	}
 	if (flags[FLAG_USE_POINT_SIZE]) {
 		code += R"(
@@ -1528,7 +1533,8 @@ vec4 triplanar_texture(sampler2D p_sampler, vec3 p_weights, vec3 p_triplanar_pos
 	// FellowEngine (milestone 420, decision 0578): with rendering/fellow/shading/compatibility_hdr_screen, the Compatibility
 	// renderer's screen texture holds the light before tone mapping (encoded to sRGB) and the renderer takes ALBEDO and
 	// EMISSION in sRGB (decoding them with a cubic): the refraction is weighed in linear light, as on the other renderers.
-	const bool fellow_hdr_refraction = features[FEATURE_REFRACTION] && Fellow::compatibility_hdr_screen() && OS::get_singleton()->get_current_rendering_method() == "gl_compatibility";
+	// (Milestone 421: not with its linear materials, where the screen and the outputs are linear as on the others.)
+	const bool fellow_hdr_refraction = features[FEATURE_REFRACTION] && Fellow::compatibility_hdr_screen() && !Fellow::compatibility_linear_materials() && OS::get_singleton()->get_current_rendering_method() == "gl_compatibility";
 	if (fellow_hdr_refraction) {
 		code += R"(
 vec3 fellow_compat_decode(vec3 c) {

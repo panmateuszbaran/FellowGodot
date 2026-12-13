@@ -32,6 +32,7 @@
 
 #include "core/io/resource_loader.h"
 #include "core/os/os.h"
+#include "servers/rendering/fellow_settings.h" // FellowEngine (milestones 420, 421)
 #include "servers/rendering/shader_expression.h"
 
 const char32_t CURSOR = 0xFFFF;
@@ -1363,6 +1364,17 @@ Error ShaderPreprocessor::preprocess(const String &p_code, const String &p_filen
 		insert_builtin_define("RENDERER_COMPATIBILITY", _MKSTR(0), pp_state);
 		insert_builtin_define("RENDERER_MOBILE", _MKSTR(1), pp_state);
 		insert_builtin_define("RENDERER_FORWARD_PLUS", _MKSTR(2), pp_state);
+
+		// FellowEngine (milestones 420, 421): the Compatibility renderer's options that change what a shader's colours
+		// mean, for the shaders that convert them there (FellowEngine's, a user's).
+		if (rendering_method == "gl_compatibility") {
+			if (Fellow::compatibility_hdr_screen()) {
+				insert_builtin_define("FELLOW_COMPATIBILITY_HDR_SCREEN", _MKSTR(1), pp_state);
+			}
+			if (Fellow::compatibility_linear_materials()) {
+				insert_builtin_define("FELLOW_COMPATIBILITY_LINEAR_MATERIALS", _MKSTR(1), pp_state);
+			}
+		}
 	}
 
 	Error err = preprocess(&pp_state, p_code, r_result);

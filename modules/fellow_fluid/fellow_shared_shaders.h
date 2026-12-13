@@ -39,10 +39,10 @@ class Shader;
 // FellowEngine (milestone 397, decision 0554): for the shaders FellowEngine writes in the shading language, which work
 // out their colours in linear light. The Compatibility renderer passes `source_color` colours and textures undecoded and
 // takes ALBEDO and EMISSION as sRGB (its scene shader converts them after the material's code): there FELLOW_COLOR_IN
-// decodes a colour and FELLOW_COLOR_OUT encodes the result; elsewhere both leave it as it is. A string literal, to be
-// placed in a shader's code after its render_mode.
+// decodes a colour and FELLOW_COLOR_OUT encodes the result; elsewhere, and with its linear materials (milestone 421),
+// both leave it as it is. A string literal, to be placed in a shader's code after its render_mode.
 #define FELLOW_COMPATIBILITY_COLOR_GLSL                                                                                \
-	"\n#if CURRENT_RENDERER == RENDERER_COMPATIBILITY\n"                                                               \
+	"\n#if CURRENT_RENDERER == RENDERER_COMPATIBILITY && !defined(FELLOW_COMPATIBILITY_LINEAR_MATERIALS)\n"               \
 	"vec3 fellow_color_in(vec3 c) {\n"                                                                                 \
 	"\treturn mix(c / 12.92, pow((max(c, vec3(0.0)) + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));\n"          \
 	"}\n"                                                                                                              \

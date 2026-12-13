@@ -590,6 +590,15 @@ out highp vec4 clip_position;
 out highp vec4 prev_clip_position;
 #endif
 
+#ifdef FELLOW_LINEAR_MATERIALS
+// FellowEngine (milestone 421, decision 0579): a source_color texture's texel decoded from sRGB to linear light, exactly,
+// as the other renderers' sRGB views return it (the material's code calls it round each sampling of such a texture).
+vec4 fellow_srgb_texel(vec4 p_texel) {
+	vec3 c = p_texel.rgb;
+	return vec4(mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)), p_texel.a);
+}
+#endif
+
 #GLOBALS
 
 /* clang-format on */
@@ -1924,6 +1933,15 @@ layout(location = 0) out vec4 motion_vectors;
 
 #endif // !RENDER_MATERIAL
 
+#ifdef FELLOW_LINEAR_MATERIALS
+// FellowEngine (milestone 421, decision 0579): a source_color texture's texel decoded from sRGB to linear light, exactly,
+// as the other renderers' sRGB views return it (the material's code calls it round each sampling of such a texture).
+vec4 fellow_srgb_texel(vec4 p_texel) {
+	vec3 c = p_texel.rgb;
+	return vec4(mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)), p_texel.a);
+}
+#endif
+
 /* clang-format off */
 
 #GLOBALS
@@ -3037,9 +3055,11 @@ void main() {
 #endif
 #endif // !FOG_DISABLED
 
+#ifndef FELLOW_LINEAR_MATERIALS // (FellowEngine, milestone 421: the material's code already in linear light)
 	// Convert colors to linear
 	albedo = srgb_to_linear(albedo);
 	emission = srgb_to_linear(emission);
+#endif
 #ifdef FELLOW_DECALS_APPLIED
 	// FellowEngine (milestone 403, decision 0560): the draw's decals, as the Mobile renderer applies them (before the
 	// weather, as there).

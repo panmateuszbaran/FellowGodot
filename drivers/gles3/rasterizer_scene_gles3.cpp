@@ -6102,6 +6102,10 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		if (Fellow::compatibility_probe_ambient()) {
 			global_defines += "\n#define FELLOW_PROBE_AMBIENT\n";
 		}
+		// FellowEngine (milestone 421, decision 0579): the materials' code in linear light.
+		if (Fellow::compatibility_linear_materials()) {
+			global_defines += "\n#define FELLOW_LINEAR_MATERIALS\n";
+		}
 		material_storage->shaders.scene_shader.initialize(global_defines);
 		scene_globals.shader_default_version = material_storage->shaders.scene_shader.version_create();
 		material_storage->shaders.scene_shader.version_bind_shader(scene_globals.shader_default_version, SceneShaderGLES3::MODE_COLOR);
@@ -6113,7 +6117,8 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		material_storage->shader_initialize(scene_globals.default_shader);
 		// FellowEngine (milestone 398, decision 0555): this renderer takes ALBEDO as sRGB, so stock's 0.6 draws darker than
 		// on the other renderers (0.32 in linear light); with the option, 0.6 in linear light (0.7978 encoded) as theirs.
-		const String fellow_default_albedo = Fellow::compatibility_default_material() ? "0.7978" : "0.6";
+		// (Milestone 421: with the linear materials, 0.6 as it is, in linear light.)
+		const String fellow_default_albedo = (Fellow::compatibility_default_material() && !Fellow::compatibility_linear_materials()) ? "0.7978" : "0.6";
 		material_storage->shader_set_code(scene_globals.default_shader, String(R"(
 // Default 3D material shader (Compatibility).
 

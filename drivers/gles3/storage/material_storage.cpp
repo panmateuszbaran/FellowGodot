@@ -3315,6 +3315,18 @@ void SceneShaderData::set_code(const String &p_code) {
 	print_line("\n**fragment_globals:\n" + gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT]);
 #endif
 
+	// FellowEngine (milestone 421, decision 0579): with shading/compatibility_linear_materials, the source_color textures
+	// decoded to linear light where they are sampled, as the other renderers' sRGB views return them (scene.glsl's
+	// fellow_srgb_texel()).
+	if (Fellow::compatibility_linear_materials()) {
+		for (KeyValue<String, String> &E : gen_code.code) {
+			E.value = fellow_decode_color_textures(E.value, gen_code.texture_uniforms);
+		}
+		for (int stage = 0; stage < ShaderCompiler::STAGE_MAX; stage++) {
+			gen_code.stage_globals[stage] = fellow_decode_color_textures(gen_code.stage_globals[stage], gen_code.texture_uniforms);
+		}
+	}
+
 	LocalVector<ShaderGLES3::TextureUniformData> texture_uniform_data = get_texture_uniform_data(gen_code.texture_uniforms);
 
 	MaterialStorage::get_singleton()->shaders.scene_shader.version_set_code(version, gen_code.code, gen_code.uniforms, gen_code.stage_globals[ShaderCompiler::STAGE_VERTEX], gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT], gen_code.defines, texture_uniform_data);
@@ -3388,6 +3400,7 @@ void SceneMaterialData::set_next_pass(RID p_pass) {
 }
 
 void SceneMaterialData::update_parameters(const HashMap<StringName, Variant> &p_parameters, bool p_uniform_dirty, bool p_textures_dirty) {
+	fellow_linear_colors = Fellow::compatibility_linear_materials(); // FellowEngine (milestone 421, decision 0579)
 	update_parameters_internal(p_parameters, p_uniform_dirty, p_textures_dirty, shader_data->uniforms, shader_data->ubo_offsets.ptr(), shader_data->texture_uniforms, shader_data->default_texture_params, shader_data->ubo_size, true);
 }
 
