@@ -837,6 +837,7 @@ private:
 		bool operator<(const FellowGridLight &p_other) const { return distance < p_other.distance; }
 	};
 	bool fellow_grid_option = false;
+	bool fellow_spot_bias_option = false; // Milestone 415 (decision 0572): shadows/compatibility_spot_bias (read at start-up).
 	uint64_t fellow_grid_render = 0; // (counts renders; a light's fellow_grid_pass is the last whose grid held it)
 	LocalVector<FellowGridLight> fellow_grid_candidates; // (every omni and spot light in view, this frame)
 	LocalVector<FellowGridLight> fellow_grid_extras; // (those beyond the blocks)

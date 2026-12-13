@@ -4147,6 +4147,9 @@
 		<member name="rendering/fellow/shadows/batched_taps" type="bool" setter="" getter="" default="true">
 			Soft shadow filter taps fetched four at a time, added in stock's order: frame 2-5 % faster. Exact: the same image or results as stock Godot. Decision 0040.
 		</member>
+		<member name="rendering/fellow/shadows/compatibility_spot_bias" type="bool" setter="" getter="" default="false">
+			The Compatibility renderer applies a spot light's [member Light3D.shadow_bias] as Forward+ and Mobile do: [code]shadow_bias / 100[/code] added to the receiver's depth in the shadow map's space where the map is read, the map drawn without a bias. Stock pushes the casters away from the light while drawing the map, by [code]shadow_bias × range / 10[/code] over their distance from it: the bias shrinks with distance, and a surface ten metres from the light, lit nearly head-on, shadows itself in bands. Changes the image of scenes with spot lights' shadows. Read at start-up. Milestone 415, decision 0572.
+		</member>
 		<member name="rendering/fellow/shadows/contribution_cull_texels" type="float" setter="" getter="" default="0.0">
 			Changes the image, off: a caster whose box spans fewer than this many texels of a directional cascade is not drawn into it (0: off). Decision 0121.
 		</member>

@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 415 — Compatibility's spot shadow bias as Forward+'s (2026-12-13)
+
+- Decision 0572: `rendering/fellow/shadows/compatibility_spot_bias` (off, start-up). Compatibility applies a spot
+  light's `shadow_bias` as Forward+ and Mobile do: added to the receiver's depth where the map is read, the map drawn
+  without a bias. Stock pushes the casters away while drawing the map by an offset that shrinks with distance, so a
+  surface lit head-on ten metres from the light shadowed itself in bands (milestone 414's finding in the Lights Lab).
+- The suite's new `shadowed_street` goes from 1.32 to 0.81 levels from Forward+ (pixels more than 16 levels off: 578 →
+  4), `spot_shadows` from 5.02 to 4.64 (the rings on its ball gone).
+- New suite group `compatibility_spot_bias`; `shadowed_street` in `base` and `compatibility_all`.
+
 ## Milestone 414 — the light grid on Compatibility: every light in view (2026-12-13)
 
 - Decision 0571: `rendering/fellow/lights/compatibility_light_grid` (off, start-up). Stock Compatibility draws at most
