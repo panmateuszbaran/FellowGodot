@@ -42,7 +42,10 @@ part of the sky's error there.
 
 **Cost:** two square roots a fragment with the option; the same 256 values. Not measured, no GPU.
 
-**The suite:** SUITE_LINE
+**The suite:** 218 of 219 scenes (3 new: `glossy_horizon` in `base`, `compatibility_multiscatter` and
+`compatibility_linear_sky`; 48 re-blessed in the eight Compatibility groups with the option) identical to their goldens
+and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation; the release template's 1 level off in 2.3
+%); the release template's other pictures identical to the editor build's; no errors; 86 minutes.
 
 ## Next
 

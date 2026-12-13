@@ -58,7 +58,10 @@ pixels over 16), `interiors` 303 → 12 pixels over 16. Nine move further, by 0.
 * `soft_lights` 0.10, `snow_patches` 0.05, `lights` 0.04, the others less.
 These were nearer with the brighter table for another reason, which is not this one. On average 3.13 → 3.07 levels.
 
-The suite: SUITE_LINE
+The suite: 218 of 219 scenes (3 new: `glossy_horizon` in `base`, `compatibility_multiscatter` and
+`compatibility_linear_sky`; 48 re-blessed in the eight Compatibility groups with the option) identical to their goldens
+and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation; the release template's 1 level off in 2.3
+%); the release template's other pictures identical to the editor build's; no errors; 86 minutes.
 
 ## Decision
 
