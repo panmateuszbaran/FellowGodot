@@ -41,6 +41,7 @@ SECOND_REFLECTION_PROBE = false
 LIGHTMAP_BICUBIC_FILTER = false
 RENDER_MOTION_VECTORS = false
 FELLOW_WETNESS = false
+FELLOW_WEATHERING = false
 FELLOW_PROJECTORS = false
 FELLOW_AREA_TEXTURES = false
 FELLOW_LIGHT_FUNCTION = false
@@ -1605,7 +1606,14 @@ float fellow_wx_value_noise(highp vec2 p_uv, float p_lod) {
 #define FELLOW_WX_TRACKS_SIZE() vec2(textureSize(fellow_snow_tracks, 0))
 #define FELLOW_WX_INV_VIEW(m_scene) (m_scene).inv_view_matrix
 #define FELLOW_WX_VIEW(m_scene) (m_scene).view_matrix
+#ifdef FELLOW_WEATHERING
+// Milestone 428 (decision 0586): FellowWeathering3D's layers (FellowCompatibilityWind's array of depth layers, each a
+// layer's heightfield), read through the heightfield's nearest sampler object, on the sixteenth unit from the top.
+uniform highp sampler2DArray fellow_weathering_layers; // texunit:-1040
+#define FELLOW_WX_LAYERS(m_uv, m_layer) textureLod(fellow_weathering_layers, vec3(m_uv, float(m_layer)), 0.0).r
+#else
 #define FELLOW_WX_NO_WEATHERING
+#endif
 #include "../../../servers/rendering/renderer_rd/shaders/fellow_weather_surface_inc.glsl"
 #endif
 
@@ -3346,6 +3354,13 @@ void main() {
 	}
 #endif
 #ifdef FELLOW_WETNESS_APPLIED
+#ifdef FELLOW_WEATHERING
+	// FellowEngine weathering (milestone 428, decision 0586): before the wetting, on the albedo, as on the other renderers
+	// (decision 0332), for the instances in its cull mask.
+	if (fellow_weather.data.weathering.x > 0.0 && bool(uint(fellow_weather.data.weathering2.z) & layer_mask)) {
+		fellow_weathering_apply(scene_data_block.data, albedo, metallic, vertex, normalize(normal_interp));
+	}
+#endif
 	// FellowEngine weather on surfaces (milestone 391): after the material's code, on the linear albedo, as on the other
 	// renderers (in every colour pass: each light's pass draws the same wet surface).
 	fellow_wetness_apply(scene_data_block.data, albedo, roughness, metallic, normal, vertex, normalize(normal_interp));

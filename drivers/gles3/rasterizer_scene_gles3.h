@@ -520,6 +520,13 @@ private:
 		// the nearest sampler its heightfield is read through.
 		bool fellow_wet = false;
 		GLuint fellow_occlusion_sampler = 0;
+		// Milestone 428 (decision 0586): FellowWeathering3D's layers this frame (the opaque colour passes' specialization)
+		// and their array (depth layers, drawn into by the layers' heightfields).
+		bool fellow_weathering = false;
+		GLuint fellow_weathering_array = 0;
+		int fellow_weathering_size = 0;
+		int fellow_weathering_layers = 0;
+		RID fellow_weathering_targeted[16];
 		// Milestone 399 (decision 0556): a light with a projector in this render (the colour passes' specialization).
 		bool fellow_projectors = false;
 		bool fellow_area_textures = false; // (milestone 400: an area light with a texture)
@@ -812,6 +819,8 @@ private:
 	void _setup_environment(const RenderDataGLES3 *p_render_data, bool p_no_fog, const Size2i &p_screen_size, bool p_flip_y, const Color &p_default_bg_color, bool p_pancake_shadows, float p_shadow_bias = 0.0);
 	void _fill_render_list(RenderListType p_render_list, const RenderDataGLES3 *p_render_data, PassMode p_pass_mode, bool p_append = false);
 	void _fellow_wind_bind(); // FellowEngine (milestone 365)
+	void _fellow_weathering_update(); // FellowEngine (milestone 428)
+	void _fellow_weathering_untarget();
 	// FellowEngine (milestone 368): the trampled plants — the effect, made when a pusher that tramples appears, and how long
 	// they lie down.
 	GLES3::FellowTrample *fellow_trample = nullptr;

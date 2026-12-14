@@ -1287,6 +1287,10 @@ void ParticlesStorage::particles_collision_initialize(RID p_rid) {
 void ParticlesStorage::particles_collision_free(RID p_rid) {
 	ParticlesCollision *particles_collision = particles_collision_owner.get_or_null(p_rid);
 
+	if (particles_collision->fellow_target_fb != 0) { // FellowEngine (milestone 428)
+		glDeleteFramebuffers(1, &particles_collision->fellow_target_fb);
+		particles_collision->fellow_target_fb = 0;
+	}
 	if (particles_collision->heightfield_texture != 0) {
 		GLES3::Utilities::get_singleton()->texture_free_data(particles_collision->heightfield_texture);
 		particles_collision->heightfield_texture = 0;
@@ -1305,10 +1309,43 @@ GLuint ParticlesStorage::fellow_particles_collision_get_heightfield_texture(RID 
 	return particles_collision->heightfield_texture;
 }
 
+void ParticlesStorage::fellow_particles_collision_set_heightfield_target(RID p_particles_collision, GLuint p_array, int p_layer, const Size2i &p_size) {
+	ParticlesCollision *particles_collision = particles_collision_owner.get_or_null(p_particles_collision);
+	if (!particles_collision || (particles_collision->fellow_target == p_array && particles_collision->fellow_target_layer == p_layer && particles_collision->fellow_target_size == p_size)) {
+		return;
+	}
+	if (particles_collision->heightfield_texture != 0) {
+		GLES3::Utilities::get_singleton()->texture_free_data(particles_collision->heightfield_texture);
+		particles_collision->heightfield_texture = 0;
+		glDeleteFramebuffers(1, &particles_collision->heightfield_fb);
+		particles_collision->heightfield_fb = 0;
+	}
+	if (particles_collision->fellow_target_fb != 0) {
+		glDeleteFramebuffers(1, &particles_collision->fellow_target_fb);
+		particles_collision->fellow_target_fb = 0;
+	}
+	particles_collision->fellow_target = p_array;
+	particles_collision->fellow_target_layer = p_layer;
+	particles_collision->fellow_target_size = p_size;
+	particles_collision->dependency.changed_notify(Dependency::DEPENDENCY_CHANGED_AABB); // drawn again
+}
+
 GLuint ParticlesStorage::particles_collision_get_heightfield_framebuffer(RID p_particles_collision) const {
 	ParticlesCollision *particles_collision = particles_collision_owner.get_or_null(p_particles_collision);
 	ERR_FAIL_NULL_V(particles_collision, 0);
 	ERR_FAIL_COND_V(particles_collision->type != RSE::PARTICLES_COLLISION_TYPE_HEIGHTFIELD_COLLIDE, 0);
+
+	if (particles_collision->fellow_target != 0) {
+		// FellowEngine (milestone 428, decision 0586): a layer of the array.
+		if (particles_collision->fellow_target_fb == 0) {
+			glGenFramebuffers(1, &particles_collision->fellow_target_fb);
+			glBindFramebuffer(GL_FRAMEBUFFER, particles_collision->fellow_target_fb);
+			glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, particles_collision->fellow_target, 0, particles_collision->fellow_target_layer);
+			glBindFramebuffer(GL_FRAMEBUFFER, GLES3::TextureStorage::system_fbo);
+		}
+		particles_collision->heightfield_fb_size = particles_collision->fellow_target_size;
+		return particles_collision->fellow_target_fb;
+	}
 
 	if (particles_collision->heightfield_texture == 0) {
 		//create

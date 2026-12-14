@@ -292,6 +292,12 @@ private:
 		GLuint heightfield_fb = 0;
 		Size2i heightfield_fb_size;
 		uint32_t heightfield_mask = (1 << 20) - 1;
+		// FellowEngine (milestone 428, decision 0586): drawn into a layer of another texture (a depth array, its size) in
+		// place of its own (FellowWeathering3D's layers), through a framebuffer of that layer.
+		GLuint fellow_target = 0;
+		int fellow_target_layer = 0;
+		Size2i fellow_target_size;
+		GLuint fellow_target_fb = 0;
 
 		RSE::ParticlesCollisionHeightfieldResolution heightfield_resolution = RSE::PARTICLES_COLLISION_HEIGHTFIELD_RESOLUTION_1024;
 
@@ -458,6 +464,10 @@ public:
 	GLuint particles_collision_get_heightfield_framebuffer(RID p_particles_collision) const;
 	// FellowEngine (milestone 391): the heightfield's depth texture, 0 until it is first drawn (FellowRain3D's shelter).
 	GLuint fellow_particles_collision_get_heightfield_texture(RID p_particles_collision) const;
+	// FellowEngine (milestone 428, decision 0586): the heightfield drawn into layer p_layer of p_array (a depth texture
+	// array, p_size texels a layer) in place of its own texture (0: its own again); drawn again at once. As the
+	// RenderingDevice renderers' (decision 0332).
+	void fellow_particles_collision_set_heightfield_target(RID p_particles_collision, GLuint p_array, int p_layer, const Size2i &p_size);
 	virtual uint32_t particles_collision_get_height_field_mask(RID p_particles_collision) const override;
 	virtual void particles_collision_set_height_field_mask(RID p_particles_collision, uint32_t p_heightfield_mask) override;
 	virtual uint32_t particles_collision_get_cull_mask(RID p_particles_collision) const override;

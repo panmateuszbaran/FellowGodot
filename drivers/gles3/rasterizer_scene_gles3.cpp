@@ -1347,19 +1347,22 @@ void RasterizerSceneGLES3::_fellow_wind_bind() {
 	// the first rain node on, so that materials do not compile again as the rain starts and stops.
 	const FellowCompatibilityWind::Surfaces &surfaces = FellowCompatibilityWind::get_surfaces();
 	scene_state.fellow_wet = Fellow::fluid_enabled() && (FellowCompatibilityWind::is_wet() || (Fellow::frame_stable_scene_bits() && FellowCompatibilityWind::is_wetting_node_seen()));
+	// Milestone 428 (decision 0586): the weathering, with its layers drawn (the colour passes' specialization; it wets too).
+	scene_state.fellow_weathering = Fellow::fluid_enabled() && FellowCompatibilityWind::is_weathering() && scene_state.fellow_weathering_array != 0;
+	scene_state.fellow_wet = scene_state.fellow_wet || scene_state.fellow_weathering;
 	GLuint occlusion = 0;
 	if (surfaces.enabled && surfaces.occlusion_collider.is_valid()) {
 		occlusion = GLES3::ParticlesStorage::get_singleton()->fellow_particles_collision_get_heightfield_texture(surfaces.occlusion_collider);
 	}
 	const GLuint ripples = fellow_ripples ? fellow_ripples->get_texture() : 0; // (milestone 393)
 	const GLuint snow_tracks = fellow_snow_tracks ? fellow_snow_tracks->get_texture() : 0; // (milestone 394)
-	const uint64_t version = FellowCompatibilityWind::get_version() * 16 + (gusts ? 1 : 0) + (occlusion ? 2 : 0) + (ripples ? 4 : 0) + (snow_tracks ? 8 : 0);
+	const uint64_t version = FellowCompatibilityWind::get_version() * 32 + (gusts ? 1 : 0) + (occlusion ? 2 : 0) + (ripples ? 4 : 0) + (snow_tracks ? 8 : 0) + (scene_state.fellow_weathering ? 16 : 0);
 	// Milestone 368: while plants lie down the block carries the renderer's clock: written every time, and once more as
 	// they have all stood up.
 	const bool trampled = _fellow_trampled();
 	if (scene_state.fellow_wind_buffer == 0 || version != scene_state.fellow_wind_version || trampled || trampled != scene_state.fellow_wind_trampled) {
 		FellowCompatibilityWind::Block block;
-		FellowCompatibilityWind::fill(block, gusts != nullptr, occlusion != 0, ripples != 0, snow_tracks != 0);
+		FellowCompatibilityWind::fill(block, gusts != nullptr, occlusion != 0, ripples != 0, snow_tracks != 0, scene_state.fellow_weathering ? scene_state.fellow_weathering_layers : 0, scene_state.fellow_weathering_size); // (milestone 428: the weathering's layers)
 		memcpy(block.light_function, scene_state.fellow_lf_written, sizeof(block.light_function)); // (milestone 401)
 		memcpy(block.volumetric_fog, scene_state.fellow_vfog_written, sizeof(block.volumetric_fog)); // (milestone 411)
 		memcpy(block.light_grid, scene_state.fellow_grid_written, sizeof(block.light_grid)); // (milestone 414)
@@ -1423,8 +1426,79 @@ void RasterizerSceneGLES3::_fellow_wind_bind() {
 		// Milestone 394: the snow's tracks (black: none, read only while the block's snow says they are there).
 		glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->fellow_texunit(5)); // (-1029)
 		glBindTexture(GL_TEXTURE_2D, snow_tracks ? snow_tracks : (black ? black->tex_id : 0));
+		// Milestone 428: the weathering's layers (depth layers, read through the same nearest sampler object as the
+		// heightfield, on this unit alone), on the sixteenth unit from the top; read only with the specialization.
+		if (scene_state.fellow_weathering) {
+			const GLuint wunit = GLES3::Config::get_singleton()->fellow_texunit(16); // (-1040)
+			glBindSampler(wunit, scene_state.fellow_occlusion_sampler);
+			glActiveTexture(GL_TEXTURE0 + wunit);
+			glBindTexture(GL_TEXTURE_2D_ARRAY, scene_state.fellow_weathering_array);
+		}
 	}
 	glActiveTexture(GL_TEXTURE0);
+}
+
+// FellowEngine (milestone 428, decision 0586): FellowWeathering3D's layers — an array of depth layers, `resolution` texels
+// square, each layer's heightfield drawn into its layer (drawn again when it changes), as RendererRD::FellowWeather keeps
+// them (decision 0332); freed when the weathering stops. At the scene's start: a heightfield retargeted is drawn into the
+// array from the next frame.
+void RasterizerSceneGLES3::_fellow_weathering_untarget() {
+	GLES3::ParticlesStorage *ps = GLES3::ParticlesStorage::get_singleton();
+	for (int i = 0; i < 16; i++) {
+		if (scene_state.fellow_weathering_targeted[i].is_valid() && ps) {
+			ps->fellow_particles_collision_set_heightfield_target(scene_state.fellow_weathering_targeted[i], 0, 0, Size2i()); // (a freed one is ignored)
+		}
+		scene_state.fellow_weathering_targeted[i] = RID();
+	}
+}
+
+void RasterizerSceneGLES3::_fellow_weathering_update() {
+	const FellowCompatibilityWind::Weathering &we = FellowCompatibilityWind::get_weathering();
+	const int count = (Fellow::fluid_enabled() && FellowCompatibilityWind::is_weathering()) ? MIN(int(we.layer_count), 16) : 0;
+	if (count == 0) {
+		if (scene_state.fellow_weathering_array != 0) {
+			_fellow_weathering_untarget();
+			GLES3::Utilities::get_singleton()->texture_free_data(scene_state.fellow_weathering_array);
+			scene_state.fellow_weathering_array = 0;
+			scene_state.fellow_weathering_size = 0;
+			scene_state.fellow_weathering_layers = 0;
+		}
+		return;
+	}
+	const int size = CLAMP(int(we.resolution), 16, GLES3::Config::get_singleton()->max_texture_size);
+	if (scene_state.fellow_weathering_array == 0 || scene_state.fellow_weathering_size != size || scene_state.fellow_weathering_layers != count) {
+		_fellow_weathering_untarget();
+		if (scene_state.fellow_weathering_array != 0) {
+			GLES3::Utilities::get_singleton()->texture_free_data(scene_state.fellow_weathering_array);
+		}
+		glGenTextures(1, &scene_state.fellow_weathering_array);
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D_ARRAY, scene_state.fellow_weathering_array);
+		glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_DEPTH_COMPONENT32F, size, size, count, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_BASE_LEVEL, 0);
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, 0);
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+		GLES3::Utilities::get_singleton()->texture_allocated_data(scene_state.fellow_weathering_array, uint64_t(size) * size * count * 4, "FellowEngine weathering layers");
+		scene_state.fellow_weathering_size = size;
+		scene_state.fellow_weathering_layers = count;
+	}
+	GLES3::ParticlesStorage *ps = GLES3::ParticlesStorage::get_singleton();
+	for (int i = 0; i < 16; i++) {
+		const RID want = i < count ? we.layers[i] : RID();
+		if (scene_state.fellow_weathering_targeted[i] != want) {
+			if (scene_state.fellow_weathering_targeted[i].is_valid()) {
+				ps->fellow_particles_collision_set_heightfield_target(scene_state.fellow_weathering_targeted[i], 0, 0, Size2i());
+			}
+			if (want.is_valid()) {
+				ps->fellow_particles_collision_set_heightfield_target(want, scene_state.fellow_weathering_array, i, Size2i(size, size));
+			}
+			scene_state.fellow_weathering_targeted[i] = want;
+		}
+	}
 }
 
 // FellowEngine (milestone 393, decision 0550): FellowRain3D's ripples — its kernel as a pass, at the scene's start, once for
@@ -3683,6 +3757,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 	_fellow_snow_tracks_update(); // FellowEngine (milestone 394)
 	_fellow_water_update(); // FellowEngine (milestone 404)
 	_fellow_projectors_update(p_reflection_probe.is_valid()); // FellowEngine (milestone 399)
+	_fellow_weathering_update(); // FellowEngine (milestone 428)
 
 	bool apply_environment_effects_in_post = false;
 	bool is_reflection_probe = p_reflection_probe.is_valid();
@@ -5119,6 +5194,10 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 					units += (spec_constants & SceneShaderGLES3::FELLOW_LIGHT_GRID) ? 2 : 0; // (milestone 414)
 					if (units + 3 <= GLES3::Config::get_singleton()->max_texture_image_units) {
 						spec_constants |= SceneShaderGLES3::FELLOW_WETNESS;
+						// Milestone 428 (decision 0586): and the weathering, with a unit more for its layers.
+						if (scene_state.fellow_weathering && units + 4 <= GLES3::Config::get_singleton()->max_texture_image_units) {
+							spec_constants |= SceneShaderGLES3::FELLOW_WEATHERING;
+						}
 					}
 				}
 			}
@@ -5152,7 +5231,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 						units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
 						units += (spec_constants & SceneShaderGLES3::FELLOW_VOLUMETRIC_FOG) ? 1 : 0;
 						units += (spec_constants & SceneShaderGLES3::FELLOW_LIGHT_GRID) ? 2 : 0;
-						units += (spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0;
+						units += ((spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0) + ((spec_constants & SceneShaderGLES3::FELLOW_WEATHERING) ? 1 : 0);
 						if (units + 1 <= GLES3::Config::get_singleton()->max_texture_image_units) {
 							spec_constants |= SceneShaderGLES3::FELLOW_RAINBOW;
 						}
@@ -5166,7 +5245,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 					units += (spec_constants & SceneShaderGLES3::DISABLE_REFLECTION_PROBE) ? 0 : ((spec_constants & SceneShaderGLES3::SECOND_REFLECTION_PROBE) ? 2 : 1);
 					units += (spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA) ? 0 : 2;
 					units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
-					units += (spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0;
+					units += ((spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0) + ((spec_constants & SceneShaderGLES3::FELLOW_WEATHERING) ? 1 : 0);
 					units += fellow_fog_unit;
 
 					if (units + 1 <= GLES3::Config::get_singleton()->max_texture_image_units) {
@@ -5181,7 +5260,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 					units += (spec_constants & SceneShaderGLES3::DISABLE_REFLECTION_PROBE) ? 0 : ((spec_constants & SceneShaderGLES3::SECOND_REFLECTION_PROBE) ? 2 : 1);
 					units += (spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA) ? 0 : 2;
 					units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
-					units += (spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0;
+					units += ((spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0) + ((spec_constants & SceneShaderGLES3::FELLOW_WEATHERING) ? 1 : 0);
 					units += (spec_constants & SceneShaderGLES3::FELLOW_PROJECTORS) ? 1 : 0;
 					units += fellow_fog_unit;
 
@@ -5198,7 +5277,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 						units += (spec_constants & SceneShaderGLES3::DISABLE_REFLECTION_PROBE) ? 0 : ((spec_constants & SceneShaderGLES3::SECOND_REFLECTION_PROBE) ? 2 : 1);
 						units += (spec_constants & SceneShaderGLES3::DISABLE_LIGHT_AREA) ? 0 : 2;
 						units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
-						units += (spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0;
+						units += ((spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0) + ((spec_constants & SceneShaderGLES3::FELLOW_WEATHERING) ? 1 : 0);
 						units += (spec_constants & SceneShaderGLES3::FELLOW_PROJECTORS) ? 1 : 0;
 						units += (spec_constants & SceneShaderGLES3::FELLOW_LIGHT_FUNCTION) ? 1 : 0;
 						units += (spec_constants & SceneShaderGLES3::FELLOW_AREA_TEXTURES) ? 1 : 0;
@@ -5221,7 +5300,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 					units += (spec_constants & SceneShaderGLES3::USE_LIGHTMAP) ? 2 : 0;
 					units += (spec_constants & SceneShaderGLES3::DISABLE_REFLECTION_PROBE) ? 0 : ((spec_constants & SceneShaderGLES3::SECOND_REFLECTION_PROBE) ? 2 : 1);
 					units += (shader->uses_screen_texture ? 1 : 0) + (shader->uses_depth_texture ? 1 : 0);
-					units += (spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0;
+					units += ((spec_constants & SceneShaderGLES3::FELLOW_WETNESS) ? 3 : 0) + ((spec_constants & SceneShaderGLES3::FELLOW_WEATHERING) ? 1 : 0);
 					units += (spec_constants & SceneShaderGLES3::FELLOW_PROJECTORS) ? 1 : 0;
 					units += (spec_constants & SceneShaderGLES3::FELLOW_LIGHT_FUNCTION) ? 1 : 0;
 					units += fellow_fog_unit;
@@ -6499,6 +6578,10 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	}
 	if (fellow_rainbow_table != 0) { // FellowEngine (milestone 418)
 		GLES3::Utilities::get_singleton()->texture_free_data(fellow_rainbow_table);
+	}
+	if (scene_state.fellow_weathering_array != 0) { // FellowEngine (milestone 428)
+		GLES3::Utilities::get_singleton()->texture_free_data(scene_state.fellow_weathering_array);
+		scene_state.fellow_weathering_array = 0;
 	}
 	if (scene_state.fellow_occlusion_sampler != 0) { // FellowEngine (milestone 391)
 		glDeleteSamplers(1, &scene_state.fellow_occlusion_sampler);

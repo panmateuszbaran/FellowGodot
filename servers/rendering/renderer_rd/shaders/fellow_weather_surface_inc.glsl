@@ -249,6 +249,10 @@ void fellow_snow_cover(in SceneData p_scene, in FellowWeatherData w, float snow,
 }
 
 #ifndef FELLOW_WX_NO_WEATHERING
+#ifndef FELLOW_WX_LAYERS
+// A layer's height at uv, nearest (milestone 428: a macro, the Compatibility renderer's scene shader defines its own).
+#define FELLOW_WX_LAYERS(m_uv, m_layer) textureLod(sampler2DArray(fellow_weathering_layers, SAMPLER_NEAREST_CLAMP), vec3(m_uv, float(m_layer)), 0.0).r
+#endif
 // FellowEngine weathering (decision 0332): years of weather on the opaque surfaces of the instances in a
 // FellowWeathering3D's layers, from the scene's shape seen from above in horizontal layers (binding 55: each layer's
 // highest surface, so that a sill is seen under the cornice above it):
@@ -298,7 +302,7 @@ float fellow_wx_layer(in FellowWeatherData w, int p_layer, vec2 p_xz, out int r_
 	if (any(lessThan(uv, vec2(0.001))) || any(greaterThan(uv, vec2(0.999)))) {
 		return 0.0;
 	}
-	float h = textureLod(sampler2DArray(fellow_weathering_layers, SAMPLER_NEAREST_CLAMP), vec3(uv, float(p_layer)), 0.0).r;
+	float h = FELLOW_WX_LAYERS(uv, p_layer);
 	float span = w.weathering_occ2.y + w.weathering4.w; // the layer's box: its height and the overlap below it
 	r_state = h <= 1e-6 ? FELLOW_WX_EMPTY : (h >= 1.0 - 0.01 / span ? FELLOW_WX_SOLID : FELLOW_WX_SURFACE);
 	return w.weathering_occ2.x + float(p_layer + 1) * w.weathering_occ2.y - (1.0 - h) * span;
