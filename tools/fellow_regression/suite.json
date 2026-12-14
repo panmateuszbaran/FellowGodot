@@ -1014,6 +1014,43 @@
     "background_color",
     "glow_levels"
    ]
+  },
+  "compatibility_sky_debanding": {
+   "comment": "Milestone 427 (decision 0585): rendering/fellow/shading/compatibility_sky_debanding — a sky's debanding noise (its material's use_debanding) added to its light in linear light, before the exposure and the tone mapping, as the other renderers add it: the same noise at the same pixels. With every other Compatibility option. `sky_gradient` (its ground half dark), `face`, `hair`, `interiors`, `snow` and `crowd`.",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true,
+    "rendering/fellow/shading/compatibility_linear_sky": true,
+    "rendering/fellow/shading/compatibility_hdr_screen": true,
+    "rendering/fellow/shading/compatibility_linear_materials": true,
+    "rendering/fellow/lights/compatibility_light_grid": true,
+    "rendering/fellow/shadows/compatibility_spot_bias": true,
+    "rendering/fellow/shadows/compatibility_soft_shadows": true,
+    "rendering/fellow/shadows/compatibility_shadow_filter": true,
+    "rendering/fellow/shading/compatibility_background_color": true,
+    "rendering/fellow/shading/compatibility_exact_srgb": true,
+    "rendering/fellow/post/compatibility_glow": true,
+    "rendering/fellow/shading/compatibility_sky_debanding": true
+   },
+   "scenes": [
+    "sky_gradient",
+    "face",
+    "hair",
+    "interiors",
+    "snow",
+    "crowd"
+   ]
   }
  },
  "renderer_known_errors_comment": "regression.py renderers (milestone 369): a renderer's own limits a scene meets — errors containing the text, reported and not failed.",

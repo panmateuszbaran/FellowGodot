@@ -1828,6 +1828,13 @@ With every other option, `light_function` goes from 1.58 to 0.59 levels from For
 post-processing had brightened it, which `compatibility_glow` makes up for). On stock
 Compatibility alone it moves 11 of 17 scenes closer and 4 further, by 0.46 at most.
 
+`rendering/fellow/shading/compatibility_sky_debanding` (milestone 427, decision 0585, off, start-up) adds a sky's
+debanding noise (its material's `use_debanding`, on by default in ProceduralSkyMaterial and PhysicalSkyMaterial) to its
+light in linear light, before the exposure and the tone mapping, as Forward+ and Mobile add it. It is the same noise at
+the same pixels, and it reaches the radiance too. Stock adds it after the encoding, where it is weaker in the dark. With
+every other option, 36 of the 59 base scenes move closer to Forward+ and none further: `sky_gradient` from 1.10 to 0.21
+levels, `face` from 1.28 to 0.45, `hair` from 1.18 to 0.66, `interiors` from 0.91 to 0.43.
+
 `rendering/fellow/shading/compatibility_linear_probes` (milestone 406, decision 0563, off, start-up) does the same for
 the reflection probes: their cubemaps half float, a probe's faces (the scene with its lights added in linear light, and
 its sky) neither tone mapped nor encoded, filtered and read as they are. Stock renders them as the screen and tone maps

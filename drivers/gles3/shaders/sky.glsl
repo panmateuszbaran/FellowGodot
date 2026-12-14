@@ -321,6 +321,12 @@ void main() {
 	}
 #endif
 
+#if defined(USE_DEBANDING) && defined(FELLOW_SKY_DEBANDING)
+	// FellowEngine (milestone 427, decision 0585): the debanding noise added to the sky's light, before the exposure and
+	// the tone mapping, as the other renderers add it (into their linear colour buffer and radiance): the same noise at
+	// the same pixels. Stock adds it after the encoding, a third as strong in the dark.
+	color += interleaved_gradient_noise(gl_FragCoord.xy);
+#endif
 	color *= exposure;
 #ifdef APPLY_TONEMAPPING
 	color = apply_tonemapping(color);
@@ -336,7 +342,7 @@ void main() {
 	frag_color.rgb = color * luminance_multiplier;
 	frag_color.a = alpha;
 
-#if defined(USE_DEBANDING) && !(defined(FELLOW_LINEAR_RADIANCE) && defined(USE_CUBEMAP_PASS)) && !defined(FELLOW_LINEAR_OUTPUT)
+#if defined(USE_DEBANDING) && !(defined(FELLOW_LINEAR_RADIANCE) && defined(USE_CUBEMAP_PASS)) && !defined(FELLOW_LINEAR_OUTPUT) && !defined(FELLOW_SKY_DEBANDING)
 	frag_color.rgb += interleaved_gradient_noise(gl_FragCoord.xy) * sky_energy_multiplier * luminance_multiplier;
 #endif
 }

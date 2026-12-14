@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 427 — a sky's debanding noise in linear light on Compatibility (2026-12-14)
+
+- Decision 0585: `rendering/fellow/shading/compatibility_sky_debanding` (off, start-up). Forward+ adds a sky's debanding
+  noise (ProceduralSkyMaterial's and PhysicalSkyMaterial's `use_debanding`, on by default) before its tone mapper,
+  where a dark sky amplifies it to several levels. Compatibility added the same noise after its encoding, at a level.
+  With the option it is added in linear light before the exposure, the same noise at the same pixels.
+- 36 of the 59 base scenes closer to Forward+, none further: `sky_gradient` 1.10 → 0.21 levels, `face` 1.28 → 0.45,
+  `hair` 1.18 → 0.66, `interiors` 0.91 → 0.43; average without the GI scenes 0.84 → 0.74.
+- New suite group `compatibility_sky_debanding`.
+
 ## Milestone 426 — Forward+'s glow on Compatibility (2026-12-14)
 
 - Decision 0584: `rendering/fellow/post/compatibility_glow` (off, start-up). Compatibility blurred its sRGB-encoded
