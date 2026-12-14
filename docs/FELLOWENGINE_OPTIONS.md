@@ -1754,6 +1754,17 @@ cube-mapped omni and a spot light with sizes) goes from 2.17 to 1.41 levels from
 → 1 047 pixels more than 16 levels off); most of the rest is the per-pixel rotation's noise and the sun's angular distance,
 which stays hard there.
 
+`rendering/fellow/shadows/compatibility_shadow_filter` (milestone 423, decision 0581, off, start-up) filters the
+Compatibility renderer's shadows as Forward+ and Mobile filter them: a Vogel disk of the soft shadow quality's sample
+count (positional and directional each), rotated per pixel, as wide as the quality's radius times the light's shadow
+blur. It brings their biases with it: a directional light's depth bias is added where its map is read, along the light,
+its normal bias loses its part along the light, and the depth bias widens with the filter (a spot light's too, with
+`compatibility_spot_bias`). Stock takes 1, 5 or 13 taps in a fixed cross, does not filter an omni light's shadow, and
+draws a directional light's map with a bias that fades with distance, so grass and other surfaces at a slant to the sun
+shadow themselves. With every other option, `meadow` goes from 4.15 to 1.39 levels from Forward+, `spot_shadows` from
+4.64 to 3.13, `hair` from 2.33 to 1.19 and `geometry` from 1.84 to 0.77; of the 58 base scenes 28 move closer and 2
+further (`materials` by 0.10). Lights with a size keep `compatibility_soft_shadows`'s filter.
+
 `rendering/fellow/shading/compatibility_decals` (milestone 403, decision 0560, off, start-up) gives the Compatibility
 renderer decals, which stock does not draw there. They are drawn as the Mobile renderer draws them: at most 8 on a mesh
 and 32 in a view, their textures in two texture arrays, on lit materials. The suite's `decals` scene goes from 3.7 to

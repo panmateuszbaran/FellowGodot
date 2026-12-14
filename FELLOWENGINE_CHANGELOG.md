@@ -9,6 +9,19 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 423 — Forward+'s shadow filter and biases on Compatibility (2026-12-14)
+
+- Decision 0581: `rendering/fellow/shadows/compatibility_shadow_filter` (off, start-up). Compatibility filtered shadows
+  with 1, 5 or 13 taps in a fixed cross, left omni lights' unfiltered, and biased a directional light's map so little
+  far out that grass shadowed itself. With the option, shadows are filtered as on Forward+ and Mobile: a rotated Vogel
+  disk of the soft shadow quality's sample count, as wide as its radius times the light's blur. Forward+'s biases come
+  with it: a directional light's depth bias is added where its map is read and widened with the filter, and its normal
+  bias loses its part along the light.
+- `meadow` 4.15 → 1.39 levels from Forward+, `spot_shadows` 4.64 → 3.13, `hair` 2.33 → 1.19, `geometry` 1.84 → 0.77;
+  of the 58 base scenes 28 closer, 2 further (`materials` by 0.10); average 2.72 → 2.55.
+- Directional lights' angular distance (PCSS) tried and set aside: a sun-lit ground shadowed itself (2.28 → 4.92).
+- New suite group `compatibility_shadow_filter`.
+
 ## Milestone 422 — soft shadows from a light's size on Compatibility (2026-12-14)
 
 - Decision 0580: `rendering/fellow/shadows/compatibility_soft_shadows` (off, start-up). Compatibility ignored a light's
