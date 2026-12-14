@@ -356,6 +356,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/lights/compatibility_linear_sum_all", false); // milestone 402, decision 0559 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/lights/compatibility_light_grid", false); // milestone 414, decision 0571 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shadows/compatibility_spot_bias", false); // milestone 415, decision 0572 (changes the image)
+	GLOBAL_DEF_RST("rendering/fellow/shadows/compatibility_soft_shadows", false); // milestone 422, decision 0580 (changes the image)
 	GLOBAL_DEF("rendering/fellow/lights/projectors_in_fog", true); // decision 0468 (changes the image)
 	GLOBAL_DEF("rendering/fellow/lights/projectors_in_gi", true); // decision 0469 (changes the image)
 	GLOBAL_DEF("rendering/fellow/decal_atlas/dynamic_textures", true); // decision 0471 (light functions: ViewportTexture projectors)

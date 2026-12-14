@@ -1773,6 +1773,16 @@ uniform lowp uint omni_light_index;
 uniform highp sampler2DShadow spot_shadow_texture; // texunit:-3
 uniform lowp uint spot_light_index;
 #endif
+#if defined(FELLOW_SOFT_SHADOWS) && !defined(SHADOWS_DISABLED)
+// FellowEngine (milestone 422, decision 0580): the light's map read as depths (a sampler object without the comparison)
+// for the soft shadows' blocker search, on the fifteenth unit from the top.
+#ifdef ADDITIVE_OMNI
+uniform highp samplerCube fellow_omni_shadow_depth; // texunit:-1039
+#endif
+#ifdef ADDITIVE_SPOT
+uniform highp sampler2D fellow_spot_shadow_depth; // texunit:-1039
+#endif
+#endif
 
 #if defined(ADDITIVE_OMNI) || defined(ADDITIVE_SPOT)
 struct PositionalShadowData {
@@ -1855,6 +1865,152 @@ float sample_shadow(highp sampler2DShadow shadow, float shadow_pixel_size, vec4 
 	return avg;
 }
 #endif //!defined(ADDITIVE_OMNI)
+
+#if defined(FELLOW_SOFT_SHADOWS) && !defined(SHADOWS_DISABLED) && (defined(ADDITIVE_OMNI) || defined(ADDITIVE_SPOT))
+// FellowEngine (milestone 422, decision 0580): soft shadows from the light's size, as the other renderers draw them
+// (scene_forward_lights_inc.glsl): a blocker search over a Vogel disk (FELLOW_PENUMBRA_SAMPLES taps, rotated per pixel),
+// the penumbra from the blockers' mean depth, then the same disk as wide as the penumbra through the comparison sampler.
+// With FELLOW_RECEIVER_PLANE (Forward+'s decision 0457) a tap is also compared with the receiver's own plane: where no
+// tap is nearer the light than both, the blockers found were the receiver itself, and the pixel is lit.
+float fellow_quick_hash(vec2 p_pos) {
+	const vec3 magic = vec3(0.06711056, 0.00583715, 52.9829189);
+	return fract(magic.z * fract(dot(p_pos, magic.xy)));
+}
+
+vec2 fellow_vogel_disk(int p_i) {
+	float r = sqrt(float(p_i) + 0.5) / sqrt(float(FELLOW_PENUMBRA_SAMPLES));
+	float theta = float(p_i) * 2.4;
+	return vec2(cos(theta), sin(theta)) * r;
+}
+
+mat2 fellow_disk_rotation() {
+	float r = fellow_quick_hash(gl_FragCoord.xy) * 2.0 * M_PI;
+	float sr = sin(r);
+	float cr = cos(r);
+	return mat2(vec2(cr, -sr), vec2(sr, cr));
+}
+#endif
+
+#if defined(FELLOW_SOFT_SHADOWS) && !defined(SHADOWS_DISABLED) && defined(ADDITIVE_SPOT)
+float fellow_spot_soft_shadow(highp vec4 p_coord, highp vec3 p_vertex, uint p_light, uint p_shadow) {
+	highp vec3 splane = p_coord.xyz / p_coord.w;
+	highp vec3 light_rel_vec = spot_lights[p_light].position - p_vertex;
+	float z_norm = dot(spot_lights[p_light].direction, -light_rel_vec) * spot_lights[p_light].inv_radius;
+	highp vec2 shadow_uv = splane.xy;
+	mat2 disk_rotation = fellow_disk_rotation();
+	float uv_size = positional_shadows[p_shadow].pad.y * z_norm * positional_shadows[p_shadow].pad.z;
+
+	highp vec2 rp_grad = vec2(0.0);
+	bool rp_on = false;
+#ifdef FELLOW_RECEIVER_PLANE
+	{
+		highp vec3 vertex_ddx = dFdx(p_vertex);
+		highp vec3 vertex_ddy = dFdy(p_vertex);
+		highp vec4 sx = positional_shadows[p_shadow].shadow_matrix * vec4(p_vertex + vertex_ddx, 1.0);
+		highp vec4 sy = positional_shadows[p_shadow].shadow_matrix * vec4(p_vertex + vertex_ddy, 1.0);
+		highp vec4 s0 = positional_shadows[p_shadow].shadow_matrix * vec4(p_vertex, 1.0);
+		highp vec3 dx = sx.xyz / sx.w - s0.xyz / s0.w;
+		highp vec3 dy = sy.xyz / sy.w - s0.xyz / s0.w;
+		highp float det = dx.x * dy.y - dx.y * dy.x;
+		if (abs(det) > 1e-14) {
+			rp_grad = vec2(dx.z * dy.y - dy.z * dx.y, dy.z * dx.x - dx.z * dy.x) / det;
+			rp_on = all(lessThan(abs(rp_grad), vec2(1e6)));
+		}
+	}
+#endif
+
+	float blocker_count = 0.0;
+	float blocker_average = 0.0;
+	float rp_blockers = 0.0;
+	for (int i = 0; i < FELLOW_PENUMBRA_SAMPLES; i++) {
+		highp vec2 suv = clamp(shadow_uv + (disk_rotation * fellow_vogel_disk(i)) * uv_size, vec2(0.0), vec2(1.0));
+		float d = textureLod(fellow_spot_shadow_depth, suv, 0.0).r;
+		float ref = rp_on ? max(splane.z, splane.z + dot(rp_grad, suv - shadow_uv)) : splane.z;
+		rp_blockers += d > ref ? 1.0 : 0.0;
+		if (d > splane.z) {
+			blocker_average += d;
+			blocker_count += 1.0;
+		}
+	}
+	if (blocker_count == 0.0 || (rp_on && rp_blockers == 0.0)) {
+		return 1.0;
+	}
+	blocker_average /= blocker_count;
+	float penumbra = (-z_norm + blocker_average) / (1.0 - blocker_average);
+	uv_size *= penumbra;
+	float shadow = 0.0;
+	for (int i = 0; i < FELLOW_PENUMBRA_SAMPLES; i++) {
+		highp vec2 suv = clamp(shadow_uv + (disk_rotation * fellow_vogel_disk(i)) * uv_size, vec2(0.0), vec2(1.0));
+		shadow += textureProjLod(spot_shadow_texture, vec4(suv, splane.z, 1.0), 0.0);
+	}
+	return shadow / float(FELLOW_PENUMBRA_SAMPLES);
+}
+#endif
+
+#if defined(FELLOW_SOFT_SHADOWS) && !defined(SHADOWS_DISABLED) && defined(ADDITIVE_OMNI)
+float fellow_rp_reference(highp vec3 p_u, highp vec3 p_n, highp float p_nv, highp float p_z, highp float p_eps, highp float p_inv_radius) {
+	highp float nu = dot(p_n, p_u);
+	if (p_nv == 0.0 || abs(nu) < 1e-5) {
+		return p_z;
+	}
+	highp float t = p_nv / nu;
+	return t > 0.0 ? max(p_z, 1.0 - t * p_inv_radius + p_eps) : p_z;
+}
+
+float fellow_omni_soft_shadow(highp vec3 p_local_vert, highp vec3 p_vertex, uint p_light, uint p_shadow) {
+	highp float inv_radius = omni_lights[p_light].inv_radius;
+	highp float shadow_len = length(p_local_vert);
+	highp vec3 shadow_dir = p_local_vert / max(shadow_len, 1e-6);
+	mat2 disk_rotation = fellow_disk_rotation();
+	highp vec3 v0 = abs(shadow_dir.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+	highp vec3 tangent = normalize(cross(v0, shadow_dir));
+	highp vec3 bitangent = normalize(cross(tangent, shadow_dir));
+	highp float z_norm = 1.0 - shadow_len * inv_radius;
+	tangent *= positional_shadows[p_shadow].pad.y * positional_shadows[p_shadow].pad.z;
+	bitangent *= positional_shadows[p_shadow].pad.y * positional_shadows[p_shadow].pad.z;
+
+	highp float rp_nv = 0.0;
+	highp vec3 rp_n = vec3(0.0);
+	highp float rp_eps = inv_radius * positional_shadows[p_shadow].pad.x;
+#ifdef FELLOW_RECEIVER_PLANE
+	{
+		highp vec3 gn = cross(dFdx(p_vertex), dFdy(p_vertex));
+		if (dot(gn, gn) > 1e-24) {
+			rp_n = normalize(mat3(positional_shadows[p_shadow].shadow_matrix) * gn);
+			rp_nv = dot(rp_n, p_local_vert);
+		}
+	}
+#endif
+
+	float blocker_count = 0.0;
+	float blocker_average = 0.0;
+	float rp_blockers = 0.0;
+	for (int i = 0; i < FELLOW_PENUMBRA_SAMPLES; i++) {
+		vec2 disk = disk_rotation * fellow_vogel_disk(i);
+		highp vec3 pos = normalize(p_local_vert + tangent * disk.x + bitangent * disk.y);
+		float d = textureLod(fellow_omni_shadow_depth, pos, 0.0).r;
+		rp_blockers += d > fellow_rp_reference(pos, rp_n, rp_nv, z_norm, rp_eps, inv_radius) ? 1.0 : 0.0;
+		if (d > z_norm) {
+			blocker_average += d;
+			blocker_count += 1.0;
+		}
+	}
+	if (blocker_count == 0.0 || (rp_nv != 0.0 && rp_blockers == 0.0)) {
+		return 1.0;
+	}
+	blocker_average /= blocker_count;
+	float penumbra = (-z_norm + blocker_average) / (1.0 - blocker_average);
+	tangent *= penumbra;
+	bitangent *= penumbra;
+	float shadow = 0.0;
+	for (int i = 0; i < FELLOW_PENUMBRA_SAMPLES; i++) {
+		vec2 disk = disk_rotation * fellow_vogel_disk(i);
+		highp vec3 pos = normalize(p_local_vert + tangent * disk.x + bitangent * disk.y);
+		shadow += texture(omni_shadow_texture, vec4(pos, z_norm));
+	}
+	return shadow / float(FELLOW_PENUMBRA_SAMPLES);
+}
+#endif
 #endif // USE_ADDITIVE_LIGHTING
 
 #endif // !MODE_RENDER_DEPTH
@@ -3830,7 +3986,14 @@ void main() {
 	float omni_shadow = 1.0f;
 #ifndef SHADOWS_DISABLED
 	vec3 light_ray = ((positional_shadows[positional_shadow_index].shadow_matrix * vec4(shadow_coord.xyz, 1.0))).xyz;
-	omni_shadow = texture(omni_shadow_texture, vec4(light_ray, 1.0 - length(light_ray) * omni_lights[omni_light_index].inv_radius));
+#ifdef FELLOW_SOFT_SHADOWS
+	if (positional_shadows[positional_shadow_index].pad.y > 0.0) {
+		omni_shadow = fellow_omni_soft_shadow(light_ray, vertex, omni_light_index, positional_shadow_index); // (milestone 422)
+	} else
+#endif
+	{
+		omni_shadow = texture(omni_shadow_texture, vec4(light_ray, 1.0 - length(light_ray) * omni_lights[omni_light_index].inv_radius));
+	}
 	omni_shadow = mix(1.0, omni_shadow, omni_lights[omni_light_index].shadow_opacity);
 #endif // SHADOWS_DISABLED
 
@@ -3860,7 +4023,14 @@ void main() {
 #ifdef ADDITIVE_SPOT
 	float spot_shadow = 1.0f;
 #ifndef SHADOWS_DISABLED
-	spot_shadow = sample_shadow(spot_shadow_texture, positional_shadows[positional_shadow_index].shadow_atlas_pixel_size, shadow_coord);
+#ifdef FELLOW_SOFT_SHADOWS
+	if (positional_shadows[positional_shadow_index].pad.y > 0.0) {
+		spot_shadow = fellow_spot_soft_shadow(shadow_coord, vertex, spot_light_index, positional_shadow_index); // (milestone 422)
+	} else
+#endif
+	{
+		spot_shadow = sample_shadow(spot_shadow_texture, positional_shadows[positional_shadow_index].shadow_atlas_pixel_size, shadow_coord);
+	}
 	spot_shadow = mix(1.0, spot_shadow, spot_lights[spot_light_index].shadow_opacity);
 #endif // SHADOWS_DISABLED
 

@@ -1746,6 +1746,14 @@ the map, by `shadow_bias × range / 10` over their distance: the bias shrinks wi
 ten metres away shadows itself in bands. The suite's `shadowed_street` (22 shadowed lights) goes from 1.32 to 0.81 levels from Forward+ (pixels more than 16 levels off: 578
 → 4), `spot_shadows` from 5.02 to 4.64 (its ball's rings gone).
 
+`rendering/fellow/shadows/compatibility_soft_shadows` (milestone 422, decision 0580, off, start-up) gives the
+Compatibility renderer's omni and spot lights soft shadows from their size, as on Forward+ and Mobile: a blocker search
+in the light's map, then a filter as wide as the penumbra it finds (PCSS), with the positional soft shadow quality's
+sample count and Forward+'s receiver plane. Stock ignores a light's size there. The suite's `soft_lights` (an omni, a
+cube-mapped omni and a spot light with sizes) goes from 2.17 to 1.41 levels from Forward+ with every other option (3 870
+→ 1 047 pixels more than 16 levels off); most of the rest is the per-pixel rotation's noise and the sun's angular distance,
+which stays hard there.
+
 `rendering/fellow/shading/compatibility_decals` (milestone 403, decision 0560, off, start-up) gives the Compatibility
 renderer decals, which stock does not draw there. They are drawn as the Mobile renderer draws them: at most 8 on a mesh
 and 32 in a view, their textures in two texture arrays, on lit materials. The suite's `decals` scene goes from 3.7 to

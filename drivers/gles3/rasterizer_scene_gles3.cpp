@@ -3265,6 +3265,26 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 			// FellowEngine (milestone 415, decision 0572): a spot light's depth bias as the other renderers apply it, added to
 			// the receiver's depth in the map's space (shadows/compatibility_spot_bias; the shader reads it only then).
 			shadow_data.pad[0] = (fellow_spot_bias_option && type == RSE::LIGHT_SPOT) ? light_storage->light_get_param(base, RSE::LIGHT_PARAM_SHADOW_BIAS) / 100.0f : 0.0f;
+			// FellowEngine (milestone 422, decision 0580): a light with a size (and a shadow blur) casts soft shadows: the
+			// light's size as the other renderers scale it (an omni light's in metres, a spot light's in its map's
+			// coordinates at its range), the blur, and an omni light's bias (its receiver plane's margin).
+			shadow_data.pad[1] = 0.0f;
+			shadow_data.pad[2] = 0.0f;
+			if (fellow_soft_shadows_option && (type == RSE::LIGHT_OMNI || type == RSE::LIGHT_SPOT)) {
+				const float size = light_storage->light_get_param(base, RSE::LIGHT_PARAM_SIZE);
+				const float blur = light_storage->light_get_param(base, RSE::LIGHT_PARAM_SHADOW_BLUR);
+				if (size > 0.0f && blur > 0.0f) {
+					if (type == RSE::LIGHT_OMNI) {
+						shadow_data.pad[1] = size;
+						shadow_data.pad[0] = light_storage->light_get_param(base, RSE::LIGHT_PARAM_SHADOW_BIAS);
+					} else {
+						const float radius = light_storage->light_get_param(base, RSE::LIGHT_PARAM_RANGE);
+						const float spot_angle = light_storage->light_get_param(base, RSE::LIGHT_PARAM_SPOT_ANGLE);
+						shadow_data.pad[1] = (size * 0.5f / MAX(radius, 0.001f)) / MAX(Math::tan(Math::deg_to_rad(spot_angle)), 0.001f);
+					}
+					shadow_data.pad[2] = blur;
+				}
+			}
 
 			shadow_data.light_position[0] = light_data.position[0];
 			shadow_data.light_position[1] = light_data.position[1];
@@ -5160,6 +5180,23 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 							} else {
 								glBindTexture(GL_TEXTURE_2D, tex);
 							}
+							if (fellow_soft_shadows_option) {
+								// FellowEngine (milestone 422, decision 0580): the same map read as depths (a sampler object
+								// without the comparison) for the soft shadows' blocker search.
+								if (fellow_shadow_depth_sampler == 0) {
+									glGenSamplers(1, &fellow_shadow_depth_sampler);
+									glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+									glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+									glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+									glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+									glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+									glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+								}
+								const int fellow_unit = config->fellow_texunit(15); // (scene.glsl's -1039)
+								glActiveTexture(GL_TEXTURE0 + fellow_unit);
+								glBindTexture(is_omni ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D, tex);
+								glBindSampler(fellow_unit, fellow_shadow_depth_sampler);
+							}
 						}
 					} else {
 						uint32_t shadow_id = MAX_DIRECTIONAL_LIGHTS - 1 - (pass - int32_t(inst->light_passes.size()));
@@ -6084,6 +6121,20 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		if (Fellow::compatibility_spot_shadow_bias()) {
 			global_defines += "\n#define FELLOW_SPOT_SHADOW_BIAS\n";
 		}
+		// FellowEngine (milestone 422, decision 0580): omni and spot lights with a size cast soft shadows (PCSS) with the
+		// positional soft shadow quality's sample count, as the other renderers (none at Hard).
+		fellow_soft_shadows_option = false;
+		if (Fellow::compatibility_soft_shadows()) {
+			static const int penumbra_samples[] = { 0, 4, 8, 12, 24, 32 };
+			const int quality = CLAMP(int(GLOBAL_GET("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality")), 0, 5);
+			if (penumbra_samples[quality] > 0) {
+				fellow_soft_shadows_option = true;
+				global_defines += "\n#define FELLOW_SOFT_SHADOWS\n#define FELLOW_PENUMBRA_SAMPLES " + itos(penumbra_samples[quality]) + "\n";
+				if (Fellow::shadow_positional_receiver_plane()) {
+					global_defines += "\n#define FELLOW_RECEIVER_PLANE\n";
+				}
+			}
+		}
 		// FellowEngine (milestone 405, decision 0562): the sky's radiance in linear light (half float), read as it is.
 		fellow_linear_radiance = Fellow::compatibility_sky_radiance() && config->float_texture_supported;
 		if (fellow_linear_radiance) {
@@ -6377,6 +6428,10 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	if (fellow_light_accum) { // FellowEngine (milestone 402)
 		memdelete(fellow_light_accum);
 		fellow_light_accum = nullptr;
+	}
+	if (fellow_shadow_depth_sampler != 0) { // FellowEngine (milestone 422)
+		glDeleteSamplers(1, &fellow_shadow_depth_sampler);
+		fellow_shadow_depth_sampler = 0;
 	}
 	if (fellow_hdr_screen) { // FellowEngine (milestone 420)
 		memdelete(fellow_hdr_screen);

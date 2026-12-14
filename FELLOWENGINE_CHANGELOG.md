@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 422 — soft shadows from a light's size on Compatibility (2026-12-14)
+
+- Decision 0580: `rendering/fellow/shadows/compatibility_soft_shadows` (off, start-up). Compatibility ignored a light's
+  size. Its omni and spot lights with a size (and a shadow blur) now cast soft shadows as on Forward+ and Mobile: a
+  blocker search in the light's map, read as depths through a sampler object, a filter as wide as the penumbra found
+  (PCSS) with the positional soft shadow quality's sample count, and Forward+'s receiver plane.
+- `soft_lights` 2.17 → 1.41 levels from Forward+ (3 870 → 1 047 pixels over 16); lights without a size unchanged.
+- New suite group `compatibility_soft_shadows`.
+
 ## Milestone 421 — Compatibility's scene materials in linear light (2026-12-14)
 
 - Decision 0579: `rendering/fellow/shading/compatibility_linear_materials` (off, start-up). Compatibility ran a material's
