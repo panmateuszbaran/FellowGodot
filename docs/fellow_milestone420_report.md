@@ -42,7 +42,10 @@ Together with milestone 419 the water goes from 6.8 to 0.44 levels; it was the l
 
 **Cost:** not measured, no GPU. A full-screen pass in frames where a material reads the screen; a half-float texture.
 
-**The suite:** SUITE_LINE
+**The suite:** 221 of 223 scenes (4 new: `refraction` in `base`, the `compatibility_hdr_screen` group's 3) identical to
+their goldens and `gi_cover` 1 level off in 0.08 % of its pixels in `base` and 0.7 % in `sdfgi_gather` (SDFGI's known
+variation; the release template's there too); the release template's other pictures identical to the editor build's; no
+errors; 86 minutes.
 
 ## Next
 

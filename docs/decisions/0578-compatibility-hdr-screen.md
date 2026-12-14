@@ -75,7 +75,10 @@ Compatibility with every option against Forward+'s picture (lavapipe):
 
 No GPU here: the cost is a full-screen pass a frame in which a material reads the screen, and 8 bytes a pixel.
 
-The suite: SUITE_LINE
+The suite: 221 of 223 scenes (4 new: `refraction` in `base`, the `compatibility_hdr_screen` group's 3) identical to
+their goldens and `gi_cover` 1 level off in 0.08 % of its pixels in `base` and 0.7 % in `sdfgi_gather` (SDFGI's known
+variation; the release template's there too); the release template's other pictures identical to the editor build's; no
+errors; 86 minutes.
 
 ## Decision
 
