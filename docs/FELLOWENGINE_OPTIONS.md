@@ -1804,6 +1804,17 @@ by 0.08 levels at most but for `materials` (its emissive ball's glow, 0.98 to 1.
 gains: `hair` from 3.49 to 2.33 levels, `hair_strands` from 3.92 to 2.81, the terrains by 0.3, `interiors` from 1.16 to
 0.92, `screen_light` from 2.27 to 2.02. On average 2.78 to 2.73.
 
+`rendering/fellow/shading/compatibility_background_color` (milestone 424, decision 0582, off, start-up) draws a
+background colour (Clear Color or Custom Color) on Compatibility as Forward+ and Mobile draw it: through the sky pass,
+linearized, exposed and tone mapped with the scene, or left in linear light where the scene is post-processed and in
+linear reflection probes. It is drawn in place of the environment's sky when the environment has one, and its energy
+counts once when there is no fog. Stock clears the screen with the colour as it is: with ACES a dark sky came out
+brighter, with glow a dark blue one turned white (53 levels from Forward+ in the suite's `background_color`; 0.5 with
+it), and a reflection probe with `compatibility_linear_probes` took it as linear light and reflected grey. With every
+other option `lightning` goes from 2.45 to 0.20 levels from Forward+, `lights` from 1.84 to 0.11, `meadow` from 1.39 to
+0.15, `sun_function` from 0.75 to 0.11. Four scenes with a near-black background go further by up to 0.46: the
+shaders' approximate sRGB encoding turns colours darker than about 3 levels of 255 black.
+
 `rendering/fellow/shading/compatibility_linear_probes` (milestone 406, decision 0563, off, start-up) does the same for
 the reflection probes: their cubemaps half float, a probe's faces (the scene with its lights added in linear light, and
 its sky) neither tone mapped nor encoded, filtered and read as they are. Stock renders them as the screen and tone maps
