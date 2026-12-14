@@ -820,6 +820,35 @@
     "materials",
     "crowd"
    ]
+  },
+  "compatibility_soft_shadows": {
+   "comment": "Milestone 422 (decision 0580): rendering/fellow/shadows/compatibility_soft_shadows — the Compatibility renderer's omni and spot lights with a size (and a shadow blur) cast soft shadows as on the other renderers: a blocker search in the light's map (read as depths through a sampler object), a filter as wide as the penumbra found, the positional soft shadow quality's sample count, Forward+'s receiver plane. With every other Compatibility option, the light grid and the spot lights' bias included. `soft_lights` (an omni light, a cube-mapped omni light and a spot light with sizes), `lights` and `shadowed_street` (lights without a size: unchanged).",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true,
+    "rendering/fellow/shading/compatibility_linear_sky": true,
+    "rendering/fellow/shading/compatibility_hdr_screen": true,
+    "rendering/fellow/shading/compatibility_linear_materials": true,
+    "rendering/fellow/lights/compatibility_light_grid": true,
+    "rendering/fellow/shadows/compatibility_spot_bias": true,
+    "rendering/fellow/shadows/compatibility_soft_shadows": true
+   },
+   "scenes": [
+    "soft_lights",
+    "lights",
+    "shadowed_street"
+   ]
   }
  },
  "renderer_known_errors_comment": "regression.py renderers (milestone 369): a renderer's own limits a scene meets — errors containing the text, reported and not failed.",
