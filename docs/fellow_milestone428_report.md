@@ -29,7 +29,10 @@ included. Stock Compatibility weathers too.
 **Cost:** not measured, no GPU. The layers take 64 MB at the node's defaults, as on the other renderers. A weathered
 surface's fragments run Forward+'s code.
 
-**The suite:** SUITE_LINE
+**The suite:** 271 of 272 scenes (2 new: `weathering` in the `compatibility` group and the `compatibility_weathering`
+group) identical to their goldens and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every
+other picture unchanged; the release template's pictures identical to the editor build's (`gi_cover` the same 1 level in
+0.07 %); no errors; 82 minutes.
 
 ## Next
 
