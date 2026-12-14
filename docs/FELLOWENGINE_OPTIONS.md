@@ -1824,8 +1824,8 @@ turns colours darker than about 3 levels of 255 black, and its decoding gives a 
 * FellowWater3D's and StandardMaterial3D's refraction, and VisualShader's sRGB conversion nodes.
 
 With every other option, `light_function` goes from 1.58 to 0.59 levels from Forward+, `shadowed_street` from 1.06 to
-0.77 and `ies_fog` from 0.88 to 0.65: 10 base scenes move closer, none further. On stock Compatibility alone it moves 11
-of 17 scenes closer and 4 further, by 0.46 at most.
+0.18 and `ies_fog` from 0.88 to 0.65: 11 base scenes move closer and `materials` further (1.25 to 1.52; its
+post-processing had brightened it, which `compatibility_glow` makes up for). STOCK_LINE
 
 `rendering/fellow/shading/compatibility_linear_probes` (milestone 406, decision 0563, off, start-up) does the same for
 the reflection probes: their cubemaps half float, a probe's faces (the scene with its lights added in linear light, and
@@ -1846,6 +1846,15 @@ levels from Forward+, the water without its screen-space reflections from 3.8 to
 reflection probes' ambient light over the environment's as the other renderers do. Stock's Compatibility renderer mixed
 an exterior probe's ambient light with the scene's ambient light before computing it, black there: near the box's faces,
 where walls and floors are, the ambient light went to black. `probe_room` goes from 7.0 to 1.9 levels from Forward+.
+
+`rendering/fellow/post/compatibility_glow` (milestone 426, decision 0584, off, start-up) makes and applies the
+environment's glow on Compatibility as Forward+ and Mobile do. Its levels are a chain at half the scene's size and
+smaller, each a 9-tap Gaussian of the one above. The first is made from the scene in linear light, with the threshold,
+bloom and luminance cap. The levels the environment weighs are summed and blended with its blend mode in linear light
+(soft light after the tone mapping), with the glow map and the project's upscale mode. Stock blurs the sRGB-encoded
+picture once, whatever the levels, and adds it with the screen blend in that encoding. With every other option
+`materials` goes from 1.52 to 1.22 levels from Forward+ and the suite's `glow_levels` (soft light, four levels, a glow
+map) from 2.08 to 0.81. It needs float colour targets (stock's glow otherwise) and one view.
 
 `rendering/fellow/post/volumetric_fog/compatibility` (milestone 411, decision 0568, off, start-up) draws the
 environment's volumetric fog on Compatibility, which stock leaves out there. It is Forward+'s froxel volume, made with
