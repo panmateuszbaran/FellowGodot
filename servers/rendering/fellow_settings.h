@@ -583,6 +583,14 @@ inline bool compatibility_light_grid() {
 inline bool compatibility_spot_shadow_bias() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/compatibility_spot_bias");
 }
+// shadows/compatibility_soft_shadows (milestone 422, decision 0580): the Compatibility renderer's omni and spot lights
+// with a size (and a shadow blur) cast soft shadows as on the other renderers: a blocker search in the light's map, then
+// a filter as wide as the penumbra it finds (PCSS), with the positional soft shadow quality's sample count and Forward+'s
+// receiver plane. Stock filters every shadow with a fixed kernel (or none, an omni light's). Read at start-up; changes
+// the image of scenes with such lights.
+inline bool compatibility_soft_shadows() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/compatibility_soft_shadows");
+}
 // shading/compatibility_linear_sky (milestone 417, decision 0574): the Compatibility renderer's sky shaders work in linear
 // light, as the other renderers': their colour uniforms (source_color, and every Color a material sets) linearized when
 // uploaded, their source_color textures decoded where sampled, their COLOR taken as linear (the sky's energy applied to
