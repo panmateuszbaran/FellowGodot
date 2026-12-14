@@ -3724,6 +3724,9 @@
 		<member name="rendering/fellow/post/clouds/wind" type="float" setter="" getter="" default="0.01">
 			How fast the clouds drift, in kilometres per second.
 		</member>
+		<member name="rendering/fellow/post/compatibility_glow" type="bool" setter="" getter="" default="false">
+			The Compatibility renderer makes and applies the environment's glow as Forward+ and Mobile do: a chain of levels at half the scene's size and smaller, each a 9-tap Gaussian of the one above, the first from the scene in linear light with its [member Environment.glow_hdr_threshold], [member Environment.glow_hdr_scale], [member Environment.glow_bloom] and [member Environment.glow_hdr_luminance_cap]; the levels weighed by [member Environment.glow_levels/1] to [member Environment.glow_levels/7], summed and blended with [member Environment.glow_blend_mode] in linear light (soft light after the tone mapping), with [member Environment.glow_map] and [member rendering/environment/glow/upscale_mode]. Stock blurs the sRGB-encoded picture once, whatever the levels, and adds it with the screen blend in that encoding. Needs float colour targets (stock's glow otherwise); not with several views. Changes the image of scenes with glow. Read at start-up. Milestone 426, decision 0584.
+		</member>
 		<member name="rendering/fellow/post/contact_shadows/enabled" type="bool" setter="" getter="" default="false">
 			Screen-space contact shadows of the first directional light: what its shadow map misses where objects touch. Needs the depth pre-pass, no MSAA. Decision 0107.
 		</member>

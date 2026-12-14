@@ -76,7 +76,8 @@
     "sky_panorama",
     "glossy_horizon",
     "refraction",
-    "background_color"
+    "background_color",
+    "glow_levels"
    ]
   },
   "stock": {
@@ -979,6 +980,39 @@
    "scenes": [
     "water",
     "refraction"
+   ]
+  },
+  "compatibility_glow": {
+   "comment": "Milestone 426 (decision 0584): rendering/fellow/post/compatibility_glow — the Compatibility renderer makes the environment's glow as the other renderers do: a half-size chain of levels, each a 9-tap Gaussian of the one above (the first from the scene in linear light, its threshold, bloom and luminance cap), the levels the environment weighs summed and blended with its blend mode in linear light (soft light after the tone mapping), with its glow map and the project's upscale mode. With every other Compatibility option. `materials` (screen, levels 3 and 5), `background_color` (screen) and `glow_levels` (soft light, levels 1, 2, 4 and 6, bloom, a glow map).",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true,
+    "rendering/fellow/shading/compatibility_linear_sky": true,
+    "rendering/fellow/shading/compatibility_hdr_screen": true,
+    "rendering/fellow/shading/compatibility_linear_materials": true,
+    "rendering/fellow/lights/compatibility_light_grid": true,
+    "rendering/fellow/shadows/compatibility_spot_bias": true,
+    "rendering/fellow/shadows/compatibility_soft_shadows": true,
+    "rendering/fellow/shadows/compatibility_shadow_filter": true,
+    "rendering/fellow/shading/compatibility_background_color": true,
+    "rendering/fellow/shading/compatibility_exact_srgb": true,
+    "rendering/fellow/post/compatibility_glow": true
+   },
+   "scenes": [
+    "materials",
+    "background_color",
+    "glow_levels"
    ]
   }
  },
