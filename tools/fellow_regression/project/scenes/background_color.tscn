@@ -1,0 +1,63 @@
+[gd_scene format=3]
+
+[sub_resource type="PlaneMesh" id="Ground"]
+size = Vector2(60, 60)
+
+[sub_resource type="BoxMesh" id="Box"]
+size = Vector3(2, 3, 2)
+
+[sub_resource type="SphereMesh" id="Ball"]
+
+[sub_resource type="StandardMaterial3D" id="Chrome"]
+metallic = 1.0
+roughness = 0.15
+
+[sub_resource type="StandardMaterial3D" id="Glowing"]
+emission_enabled = true
+emission = Color(1, 0.55, 0.2, 1)
+emission_energy_multiplier = 4.0
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
+
+[sub_resource type="Sky" id="Sky"]
+sky_material = SubResource("SkyMat")
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.18, 0.24, 0.36, 1)
+background_energy_multiplier = 1.5
+sky = SubResource("Sky")
+ambient_light_source = 2
+ambient_light_color = Color(0.2, 0.2, 0.24, 1)
+reflected_light_source = 2
+tonemap_mode = 3
+glow_enabled = true
+
+[node name="BackgroundColor" type="Node3D"]
+
+[node name="Env" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.25, 0.433, 0, 0.866, 0.5, -0.5, -0.433, 0.75, 0, 8, 0)
+light_energy = 0.6
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.966, 0.259, 0, -0.259, 0.966, 0, 3, 10)
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("Ground")
+
+[node name="Box" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 1.5, 0)
+mesh = SubResource("Box")
+
+[node name="Ball" type="MeshInstance3D" parent="."]
+transform = Transform3D(1.6, 0, 0, 0, 1.6, 0, 0, 0, 1.6, 1.5, 0.8, 1)
+mesh = SubResource("Ball")
+surface_material_override/0 = SubResource("Chrome")
+
+[node name="Ember" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 4, 0.25, 2.5)
+mesh = SubResource("Ball")
+surface_material_override/0 = SubResource("Glowing")

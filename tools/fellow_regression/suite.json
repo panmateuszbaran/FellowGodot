@@ -75,7 +75,8 @@
     "sky_gradient",
     "sky_panorama",
     "glossy_horizon",
-    "refraction"
+    "refraction",
+    "background_color"
    ]
   },
   "stock": {
@@ -882,6 +883,40 @@
     "shadowed_street",
     "soft_lights",
     "lights"
+   ]
+  },
+  "compatibility_background_color": {
+   "comment": "Milestone 424 (decision 0582): rendering/fellow/shading/compatibility_background_color — the Compatibility renderer draws a background colour (Clear Color, Custom Color) through the sky pass, exposed and tone mapped with the scene (or in linear light for the post-processing and for linear reflection probes), over the environment's sky when it has one, its energy applied once without fog, as the other renderers draw it. With every other Compatibility option. `lightning` (ACES), `lights` (a reflection probe that sees the background), `meadow` and `sun_function`, `background_color` (glow, a sky for the reflections, an energy of 1.5) and `shadowed_street` (a near-black background, where the shaders' approximate sRGB encoding rounds to black).",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true,
+    "rendering/fellow/shading/compatibility_linear_sky": true,
+    "rendering/fellow/shading/compatibility_hdr_screen": true,
+    "rendering/fellow/shading/compatibility_linear_materials": true,
+    "rendering/fellow/lights/compatibility_light_grid": true,
+    "rendering/fellow/shadows/compatibility_spot_bias": true,
+    "rendering/fellow/shadows/compatibility_soft_shadows": true,
+    "rendering/fellow/shadows/compatibility_shadow_filter": true,
+    "rendering/fellow/shading/compatibility_background_color": true
+   },
+   "scenes": [
+    "lightning",
+    "lights",
+    "meadow",
+    "sun_function",
+    "background_color",
+    "shadowed_street"
    ]
   }
  },
