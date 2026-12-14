@@ -33,6 +33,7 @@
 
 #include "core/object/class_db.h"
 #include "core/os/os.h"
+#include "servers/rendering/fellow_settings.h" // FellowEngine (milestone 425)
 #include "servers/rendering/rendering_server.h"
 
 ////////////// Vector Base
@@ -3260,7 +3261,7 @@ String VisualShaderNodeColorFunc::generate_code(Shader::Mode p_mode, VisualShade
 			break;
 		case FUNC_LINEAR_TO_SRGB:
 			code += "	{\n";
-			if (RenderingServer::get_singleton()->is_low_end()) {
+			if (RenderingServer::get_singleton()->is_low_end() && !Fellow::compatibility_exact_srgb()) { // (FellowEngine, milestone 425: the exact curve with the renderer's)
 				code += "		vec3 c = " + p_input_vars[0] + ";\n";
 				code += "		" + p_output_vars[0] + " = max(vec3(1.055) * pow(c, vec3(0.416666667)) - vec3(0.055), vec3(0.0));\n";
 			} else {
@@ -3272,7 +3273,7 @@ String VisualShaderNodeColorFunc::generate_code(Shader::Mode p_mode, VisualShade
 			break;
 		case FUNC_SRGB_TO_LINEAR:
 			code += "	{\n";
-			if (RenderingServer::get_singleton()->is_low_end()) {
+			if (RenderingServer::get_singleton()->is_low_end() && !Fellow::compatibility_exact_srgb()) { // (FellowEngine, milestone 425)
 				code += "		vec3 c = " + p_input_vars[0] + ";\n";
 				code += "		" + p_output_vars[0] + " = c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n";
 			} else {

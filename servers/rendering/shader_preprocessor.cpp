@@ -1374,6 +1374,9 @@ Error ShaderPreprocessor::preprocess(const String &p_code, const String &p_filen
 			if (Fellow::compatibility_linear_materials()) {
 				insert_builtin_define("FELLOW_COMPATIBILITY_LINEAR_MATERIALS", _MKSTR(1), pp_state);
 			}
+			if (Fellow::compatibility_exact_srgb()) {
+				insert_builtin_define("FELLOW_COMPATIBILITY_EXACT_SRGB", _MKSTR(1), pp_state); // (milestone 425, decision 0583)
+			}
 		}
 	}
 
