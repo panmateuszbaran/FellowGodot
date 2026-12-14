@@ -85,6 +85,33 @@ identical to their goldens; `gi_cover` 1 level off in 0.08 % of its pixels and i
 (SDFGI's known variation; the release template's 1 level from the editor build's in 0.02 %); every other picture
 unchanged; the release template's other pictures identical to the editor build's; no errors; 86 minutes.
 
+## Correction (milestone 426)
+
+The measurements above were taken with stale shader headers (decision 0584).
+* The effect shaders include the parent folder's `tonemap_inc.glsl`, but their headers did not depend on it.
+* `post.glsl` and `fellow_light_resolve.glsl` kept the approximate curves with the option on: the post-processing
+  pass's decoding, and the encoding of the light sum (decision 0552).
+
+Built correctly, with every other option, against Forward+'s goldens:
+
+| scene | without | measured | **correct** |
+|---|---:|---:|---:|
+| `shadowed_street` | 1.06 | 0.77 | **0.18** |
+| `ies_lights` | 0.57 | 0.41 | **0.26** |
+| `many_lights` | 0.22 | 0.12 | **0.09** |
+| `materials` | 1.25 | 1.25 | **1.52** |
+| average without the 4 GI scenes | 0.91 | 0.87 | **0.86** |
+
+* 11 base scenes come closer and 1 goes further.
+* `materials` is post-processed (glow, SSAO), and its picture went through the cubic decoding. That decoding
+  overestimates values above 1 (its HDR range) by up to 4 %, which had hidden a part of its missing glow. Decision 0584's glow takes it
+  to 1.22.
+* The other scenes are as measured.
+
+Four goldens of `compatibility_exact_srgb` are blessed again: `shadowed_street`, `ies_lights`, `many_lights` and
+`background_color`. Measured again on stock Compatibility alone, the figures stand: 11 of 17 scenes closer, 4 further
+by 0.46 at most.
+
 ## Decision
 
 KEEP, off as the other Compatibility options.

@@ -37,6 +37,7 @@
 #include "drivers/gles3/effects/copy_effects.h"
 #include "drivers/gles3/effects/cubemap_filter.h"
 #include "drivers/gles3/effects/feed_effects.h"
+#include "drivers/gles3/effects/fellow_glow.h"
 #include "drivers/gles3/effects/fellow_hdr_screen.h"
 #include "drivers/gles3/effects/fellow_light_accum.h"
 #include "drivers/gles3/effects/fellow_projectors.h"
@@ -4323,6 +4324,45 @@ void RasterizerSceneGLES3::_render_post_processing(const RenderDataGLES3 *p_rend
 		srgb_white = environment_get_white(p_render_data->environment, false, 1.0f);
 	}
 
+	// FellowEngine (milestone 426, decision 0584): with post/compatibility_glow the glow is made and applied as on the
+	// other renderers, in place of stock's (one view, an internal buffer; float colour targets, which FellowGlow checks).
+	const float fellow_white = srgb_white;
+	GLES3::PostEffects::FellowGlowState fellow_glow_state;
+	GLES3::FellowGlow::Params fellow_glow_params;
+	bool fellow_glow_wanted = false;
+	if (glow_enabled && fellow_glow_option && view_count == 1 && GLES3::Config::get_singleton()->float_texture_supported) {
+		Vector<float> levels = environment_get_glow_levels(p_render_data->environment);
+		int highest = -1;
+		for (int i = 0; i < MIN(levels.size(), 7); i++) {
+			if (levels[i] > 0.01f) {
+				highest = i;
+			}
+		}
+		if (highest >= 0) {
+			fellow_glow_wanted = true;
+			fellow_glow_params.strength = environment_get_glow_strength(p_render_data->environment);
+			fellow_glow_params.bloom = glow_bloom;
+			fellow_glow_params.hdr_threshold = glow_hdr_bleed_threshold;
+			fellow_glow_params.hdr_scale = glow_hdr_bleed_scale;
+			fellow_glow_params.luminance_cap = glow_hdr_luminance_cap;
+			fellow_glow_params.luminance_multiplier = p_render_data->luminance_multiplier;
+			fellow_glow_params.levels = highest + 1;
+			for (int i = 0; i < 7; i++) {
+				fellow_glow_state.weights[i] = (i < levels.size() && i <= highest) ? levels[i] : 0.0f;
+			}
+			fellow_glow_state.blend_mode = environment_get_glow_blend_mode(p_render_data->environment);
+			fellow_glow_state.intensity = fellow_glow_state.blend_mode == RSE::ENV_GLOW_BLEND_MODE_MIX ? environment_get_glow_mix(p_render_data->environment) : glow_intensity;
+			fellow_glow_state.white = fellow_white;
+			const RID map = environment_get_glow_map(p_render_data->environment);
+			if (map.is_valid()) {
+				fellow_glow_state.map = texture_storage->texture_get_texid(map);
+				fellow_glow_state.map_strength = environment_get_glow_map_strength(p_render_data->environment);
+			}
+			fellow_glow_state.bicubic = glow_bicubic_upscale;
+			glow_enabled = false; // (stock's glow neither made nor applied)
+		}
+	}
+
 	if (glow_enabled) {
 		// Only glow requires srgb_white to be calculated.
 		srgb_white = 1.055 * Math::pow(srgb_white, 1.0f / 2.4f) - 0.055;
@@ -4394,6 +4434,17 @@ void RasterizerSceneGLES3::_render_post_processing(const RenderDataGLES3 *p_rend
 			GLuint depth_buffer = fbo_int != 0 ? rb->get_internal_depth() : texture_storage->render_target_get_depth(render_target);
 
 			const GLES3::Glow::Level *glow_buffers = nullptr;
+			if (fellow_glow_wanted) {
+				// FellowEngine (milestone 426): the levels from the resolved picture.
+				if (!fellow_glow) {
+					fellow_glow = memnew(GLES3::FellowGlow);
+				}
+				fellow_glow_state.texture = fellow_glow->process(color, internal_size, fellow_glow_params);
+				fellow_glow_state.size = fellow_glow->get_size();
+				for (int i = fellow_glow->get_level_count(); i < 7; i++) {
+					fellow_glow_state.weights[i] = 0.0f; // (a level too small to make at this size)
+				}
+			}
 			if (glow_enabled) {
 				glow_buffers = rb->get_glow_buffers();
 
@@ -4409,10 +4460,12 @@ void RasterizerSceneGLES3::_render_post_processing(const RenderDataGLES3 *p_rend
 			}
 
 			// Copy color buffer
+			post_effects->fellow_glow = fellow_glow_state; // FellowEngine (milestone 426)
 			post_effects->post_copy(fbo_rt, target_size, color,
 					depth_buffer, ssao_enabled, ssao_quality, ssao_strength, ssao_radius,
 					internal_size, p_render_data->luminance_multiplier, glow_buffers, glow_intensity,
 					srgb_white, 0, false, bcs_spec_constants, p_render_data->render_buffers->scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_NEAREST);
+			post_effects->fellow_glow = GLES3::PostEffects::FellowGlowState();
 
 			// Copy depth buffer
 			glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo_int);
@@ -6177,6 +6230,7 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		// qualities' sample counts and radii (none at Hard: one tap).
 		fellow_shadow_filter_option = false;
 		fellow_background_color_option = Fellow::compatibility_background_color(); // FellowEngine (milestone 424, decision 0582)
+		fellow_glow_option = Fellow::compatibility_glow(); // FellowEngine (milestone 426, decision 0584)
 		if (Fellow::compatibility_shadow_filter()) {
 			static const int soft_samples[] = { 0, 1, 4, 8, 16, 32 };
 			static const float quality_radius[] = { 1.0f, 1.5f, 2.0f, 2.0f, 3.0f, 4.0f };
@@ -6490,6 +6544,10 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	if (fellow_hdr_screen) { // FellowEngine (milestone 420)
 		memdelete(fellow_hdr_screen);
 		fellow_hdr_screen = nullptr;
+	}
+	if (fellow_glow) { // FellowEngine (milestone 426)
+		memdelete(fellow_glow);
+		fellow_glow = nullptr;
 	}
 	if (fellow_decal_srgb) { // FellowEngine (milestone 403)
 		memdelete(fellow_decal_srgb);

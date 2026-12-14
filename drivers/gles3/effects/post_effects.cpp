@@ -109,6 +109,16 @@ void PostEffects::post_copy(
 	if (p_glow_buffers != nullptr) {
 		flags |= PostShaderGLES3::USE_GLOW;
 	}
+	const bool fellow = fellow_glow.texture != 0 && p_glow_buffers == nullptr && !p_use_multiview; // FellowEngine (milestone 426)
+	if (fellow) {
+		flags |= PostShaderGLES3::FELLOW_GLOW;
+		if (fellow_glow.bicubic) {
+			flags |= PostShaderGLES3::FELLOW_GLOW_BICUBIC;
+		}
+		if (fellow_glow.map != 0) {
+			flags |= PostShaderGLES3::FELLOW_GLOW_MAP;
+		}
+	}
 	if (p_ssao_enabled) {
 		if (p_ssao_quality_level == RSE::ENV_SSAO_QUALITY_VERY_LOW) {
 			flags |= PostShaderGLES3::USE_SSAO_ABYSS;
@@ -161,14 +171,32 @@ void PostEffects::post_copy(
 		post.shader.version_set_uniform(PostShaderGLES3::SRGB_WHITE, p_srgb_white, post.shader_version, mode, flags);
 	}
 
+	if (fellow) {
+		glActiveTexture(GL_TEXTURE1);
+		glBindTexture(GL_TEXTURE_2D, fellow_glow.texture);
+		const float *w = fellow_glow.weights;
+		post.shader.version_set_uniform(PostShaderGLES3::FELLOW_GLOW_WEIGHTS_A, w[0], w[1], w[2], w[3], post.shader_version, mode, flags);
+		post.shader.version_set_uniform(PostShaderGLES3::FELLOW_GLOW_WEIGHTS_B, w[4], w[5], w[6], 0.0f, post.shader_version, mode, flags);
+		post.shader.version_set_uniform(PostShaderGLES3::FELLOW_GLOW_PARAMS, fellow_glow.intensity, float(fellow_glow.blend_mode), fellow_glow.white, fellow_glow.map_strength, post.shader_version, mode, flags);
+		post.shader.version_set_uniform(PostShaderGLES3::FELLOW_GLOW_SIZE, float(fellow_glow.size.x), float(fellow_glow.size.y), post.shader_version, mode, flags);
+		if (fellow_glow.map != 0) {
+			glActiveTexture(GL_TEXTURE4);
+			glBindTexture(GL_TEXTURE_2D, fellow_glow.map);
+		}
+	}
+
 	post.shader.version_set_uniform(PostShaderGLES3::VIEW, float(p_view), post.shader_version, mode, flags);
 	post.shader.version_set_uniform(PostShaderGLES3::LUMINANCE_MULTIPLIER, p_luminance_multiplier, post.shader_version, mode, flags);
 
 	_draw_screen_triangle();
 
 	// Reset state
-	if (p_glow_buffers != nullptr) {
+	if (p_glow_buffers != nullptr || fellow) {
 		glActiveTexture(GL_TEXTURE1);
+		glBindTexture(GL_TEXTURE_2D, 0);
+	}
+	if (fellow && fellow_glow.map != 0) {
+		glActiveTexture(GL_TEXTURE4);
 		glBindTexture(GL_TEXTURE_2D, 0);
 	}
 	if (p_ssao_enabled) {

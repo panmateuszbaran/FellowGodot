@@ -9,6 +9,21 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 426 — Forward+'s glow on Compatibility (2026-12-14)
+
+- Decision 0584: `rendering/fellow/post/compatibility_glow` (off, start-up). Compatibility blurred its sRGB-encoded
+  picture once and screened the result in, whatever the environment's levels and blend mode. With the option it makes
+  Forward+'s glow: a half-size chain of levels, each a 9-tap Gaussian of the one above, the first from the scene in
+  linear light with its threshold, bloom and luminance cap. The levels the environment weighs are summed (bicubic or
+  bilinear) and blended with its blend mode in linear light, with its glow map.
+- `materials` 1.52 → 1.22 levels from Forward+ (2 369 → 834 pixels over 16), `background_color` 0.48 → 0.41; new scene
+  `glow_levels` (soft light, levels 1, 2, 4 and 6, bloom, a glow map) 2.08 → 0.81.
+- A build fix: the effect shaders' generated headers now depend on the parent folder's includes (`tonemap_inc.glsl`).
+  Milestone 425's builds had kept the approximate curves in the post-processing and the light resolve. Decision 0583 is
+  corrected: `shadowed_street` reaches 0.18 (0.77 measured), `materials` goes further (1.25 → 1.52), and four of its
+  goldens are blessed again.
+- New suite group `compatibility_glow`; `glow_levels` in the base group.
+
 ## Milestone 425 — the exact sRGB curves on Compatibility (2026-12-14)
 
 - Decision 0583: `rendering/fellow/shading/compatibility_exact_srgb` (off, start-up). Compatibility's shaders converted
