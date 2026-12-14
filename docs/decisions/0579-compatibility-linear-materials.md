@@ -95,7 +95,10 @@ Of the scenes further away:
 
 No GPU here: the cost is an sRGB decode per colour texture sample, in place of a cubic per fragment.
 
-The suite: SUITE_LINE
+The suite: 232 of 233 scenes (10 new: the `compatibility_linear_materials` group) identical to their goldens and
+`gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every other picture, Forward+'s, Mobile's and
+Compatibility's without the option, unchanged; the release template's pictures identical to the editor build's; no
+errors; 81 minutes.
 
 ## Decision
 
