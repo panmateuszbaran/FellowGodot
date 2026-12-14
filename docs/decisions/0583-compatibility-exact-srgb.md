@@ -80,7 +80,10 @@ the cubic).
 No GPU here, so the cost is counted, not measured. Each conversion takes a power, a multiplication and a select where
 stock takes a power or a cubic: one encoding per pixel and pass, and the decodings of colours and radiance.
 
-SUITE_LINE
+The suite: 258 of 260 scenes (10 new: the `compatibility_exact_srgb` and `compatibility_exact_srgb_hdr_screen` groups)
+identical to their goldens; `gi_cover` 1 level off in 0.08 % of its pixels and its `sdfgi_gather` picture in 0.11 %
+(SDFGI's known variation; the release template's 1 level from the editor build's in 0.02 %); every other picture
+unchanged; the release template's other pictures identical to the editor build's; no errors; 86 minutes.
 
 ## Decision
 

@@ -41,7 +41,10 @@ On stock Compatibility alone, 11 of 17 scenes come closer and 4 go further, by 0
 
 **Cost:** not measured, no GPU. A select and a multiplication more per conversion.
 
-**The suite:** SUITE_LINE
+**The suite:** 258 of 260 scenes (10 new: the `compatibility_exact_srgb` and `compatibility_exact_srgb_hdr_screen`
+groups) identical to their goldens; `gi_cover` 1 level off in 0.08 % of its pixels and its `sdfgi_gather` picture in
+0.11 % (SDFGI's known variation; the release template's 1 level from the editor build's in 0.02 %); every other picture
+unchanged; the release template's other pictures identical to the editor build's; no errors; 86 minutes.
 
 ## Next
 
