@@ -9,6 +9,19 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 425 — the exact sRGB curves on Compatibility (2026-12-14)
+
+- Decision 0583: `rendering/fellow/shading/compatibility_exact_srgb` (off, start-up). Compatibility's shaders converted
+  between linear light and sRGB with fast approximations: the encoding turned colours darker than about 3 levels of 255
+  black, the decoding gave 0.01 a quarter of its light. With the option they use the exact curves, as Forward+, Mobile
+  and the GPU's sRGB formats do. That covers the scene, sky, post, copy and radiance filtering shaders, FellowEngine's
+  passes, user shaders (`FELLOW_COMPATIBILITY_EXACT_SRGB`), FellowWater3D's and StandardMaterial3D's refraction, and
+  VisualShader's sRGB nodes.
+- `light_function` 1.58 → 0.59 levels from Forward+, `shadowed_street` 1.06 → 0.77, `ies_fog` 0.88 → 0.65; 10 base
+  scenes closer, none further; average 2.47 → 2.43. The near-black backgrounds milestone 424 took further are back
+  within 0.07 of where they were, or closer.
+- New suite groups `compatibility_exact_srgb` and `compatibility_exact_srgb_hdr_screen`.
+
 ## Milestone 424 — a background colour as on the other renderers, on Compatibility (2026-12-14)
 
 - Decision 0582: `rendering/fellow/shading/compatibility_background_color` (off, start-up). Compatibility cleared the
