@@ -591,6 +591,14 @@ inline bool compatibility_spot_shadow_bias() {
 inline bool compatibility_soft_shadows() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/compatibility_soft_shadows");
 }
+// shadows/compatibility_shadow_filter (milestone 423, decision 0581): the Compatibility renderer filters its shadows as
+// the other renderers do: a Vogel disk of the soft shadow quality's sample count (directional and positional each),
+// rotated per pixel, as wide as the quality's radius times the light's shadow blur (and, for a directional light's
+// farther cascades, the splits' ratio). Stock takes 1, 5 or 13 taps in a fixed cross. Read at start-up; changes the image
+// of every scene with shadows.
+inline bool compatibility_shadow_filter() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/compatibility_shadow_filter");
+}
 // shading/compatibility_linear_sky (milestone 417, decision 0574): the Compatibility renderer's sky shaders work in linear
 // light, as the other renderers': their colour uniforms (source_color, and every Color a material sets) linearized when
 // uploaded, their source_color textures decoded where sampled, their COLOR taken as linear (the sky's energy applied to

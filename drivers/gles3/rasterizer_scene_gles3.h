@@ -253,6 +253,12 @@ private:
 		float fade_to;
 		uint32_t blend_splits; // Not exposed to the shader.
 		uint32_t pad;
+		// FellowEngine (milestone 423, decision 0581): Forward+'s filter — its width (the quality's radius times the shadow
+		// blur, in the atlas's pixels; 0: stock's), whether the splits blend (1.0), -, -.
+		float fellow_filter[4];
+		// FellowEngine (milestone 423, decision 0581): each split's depth bias as Forward+ adds it where the map is read
+		// (along the light; the map drawn without one).
+		float fellow_bias[4];
 	};
 	static_assert(sizeof(DirectionalShadowData) % 16 == 0, "DirectionalShadowData size must be a multiple of 16 bytes");
 
@@ -851,6 +857,9 @@ private:
 	// Milestone 422 (decision 0580): shadows/compatibility_soft_shadows (read at start-up) and the shadow maps' depth
 	// sampler for the blocker search.
 	bool fellow_soft_shadows_option = false;
+	bool fellow_shadow_filter_option = false; // Milestone 423 (decision 0581): shadows/compatibility_shadow_filter.
+	float fellow_shadow_filter_radius = 1.0f;
+	float fellow_shadow_filter_dir_radius = 1.0f;
 	GLuint fellow_shadow_depth_sampler = 0;
 	GLES3::FellowHDRScreen *fellow_hdr_screen = nullptr;
 	uint64_t fellow_grid_render = 0; // (counts renders; a light's fellow_grid_pass is the last whose grid held it)
