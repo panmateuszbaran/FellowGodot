@@ -1658,7 +1658,8 @@ layout(std140) uniform DirectionalLights { // ubo:8
 // Directional shadows can be in the base pass or in the additive passes
 uniform highp sampler2DShadow directional_shadow_atlas; // texunit:-3
 #if defined(FELLOW_DIR_SOFT_SHADOWS) && !defined(SHADOWS_DISABLED)
-uniform highp sampler2D fellow_directional_shadow_depth; // texunit:-1039 (FellowEngine, milestone 423: read as depths)
+// (FellowEngine, milestone 423: the directional map read as depths.)
+uniform highp sampler2D fellow_directional_shadow_depth; // texunit:-1039
 #endif
 #endif // defined(USE_ADDITIVE_LIGHTING) && (!defined(ADDITIVE_OMNI) && !defined(ADDITIVE_SPOT))
 
