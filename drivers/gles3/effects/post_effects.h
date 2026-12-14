@@ -53,6 +53,20 @@ private:
 	void _draw_screen_triangle();
 
 public:
+	// FellowEngine (milestone 426, decision 0584): Forward+'s glow for the next post_copy() (with p_glow_buffers null),
+	// its levels made by FellowGlow; reset by the caller after it. Not with multiview.
+	struct FellowGlowState {
+		GLuint texture = 0; // 0: none
+		Size2i size; // level 0's
+		float weights[7] = {};
+		float intensity = 0.8f; // the mix's amount with the mix mode
+		int blend_mode = 2;
+		float white = 1.0f;
+		GLuint map = 0;
+		float map_strength = 0.0f;
+		bool bicubic = true;
+	} fellow_glow;
+
 	static PostEffects *get_singleton();
 
 	PostEffects();

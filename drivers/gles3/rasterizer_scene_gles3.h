@@ -51,6 +51,7 @@ class FellowLightAccum; // FellowEngine (milestone 402): drivers/gles3/effects/f
 class FellowWater; // FellowEngine (milestone 404): drivers/gles3/effects/fellow_water.h
 class FellowVolumetricFog; // FellowEngine (milestone 411): drivers/gles3/effects/fellow_volumetric_fog.h
 class FellowHDRScreen; // FellowEngine (milestone 420): drivers/gles3/effects/fellow_hdr_screen.h
+class FellowGlow; // FellowEngine (milestone 426): drivers/gles3/effects/fellow_glow.h
 } // namespace GLES3
 
 class RenderSceneBuffersGLES3;
@@ -859,6 +860,8 @@ private:
 	bool fellow_soft_shadows_option = false;
 	bool fellow_shadow_filter_option = false; // Milestone 423 (decision 0581): shadows/compatibility_shadow_filter.
 	bool fellow_background_color_option = false; // Milestone 424 (decision 0582): shading/compatibility_background_color.
+	bool fellow_glow_option = false; // Milestone 426 (decision 0584): post/compatibility_glow.
+	GLES3::FellowGlow *fellow_glow = nullptr;
 	float fellow_shadow_filter_radius = 1.0f;
 	float fellow_shadow_filter_dir_radius = 1.0f;
 	GLuint fellow_shadow_depth_sampler = 0;

@@ -489,6 +489,15 @@ inline bool volumetric_fog_mobile() {
 inline bool volumetric_fog_compatibility() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/volumetric_fog/compatibility");
 }
+// post/compatibility_glow (milestone 426, decision 0584): the Compatibility renderer makes and applies the environment's
+// glow as the other renderers do: its levels (each a 9-tap Gaussian of the one above, the first from the scene in linear
+// light with its threshold, bloom and luminance cap), weighed and summed, blended with the environment's blend mode
+// (add, screen, soft light, replace, mix) in linear light, with its glow map and the project's upscale mode. Stock blurs
+// the sRGB-encoded picture once and adds it with the screen blend in that encoding. Needs float colour targets (stock's
+// glow otherwise), one view. Read at start-up; changes the image of scenes with glow.
+inline bool compatibility_glow() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/compatibility_glow");
+}
 // lights/compatibility_linear_sum (milestone 395, decision 0552): on the Compatibility renderer a draw's base pass and its
 // first additive light (its first shadowed light) summed in linear light and tone mapped once, as the other renderers
 // do; stock encodes each to sRGB and adds the two, which draws a sunlit scene with shadows brighter. Read at start-up;
