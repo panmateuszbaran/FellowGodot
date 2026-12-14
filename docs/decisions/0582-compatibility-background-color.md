@@ -83,7 +83,9 @@ next milestone is to replace it.
 
 No GPU here, so the cost is counted, not measured: one draw of the background's pixels with the default sky shader.
 
-SUITE_LINE
+The suite: 249 of 250 scenes (7 new: the `compatibility_background_color` group and `background_color` in the base
+group) identical to their goldens and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every
+other picture unchanged; the release template's pictures identical to the editor build's; no errors; 85 minutes.
 
 ## Decision
 
