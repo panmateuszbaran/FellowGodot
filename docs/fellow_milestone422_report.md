@@ -32,7 +32,10 @@ texture units, as in a web browser, the scene draws the same, without errors.
 
 **Cost:** not measured, no GPU. Up to twice the sample count's taps (16 at Soft Low) in a soft light's pass.
 
-**The suite:** SUITE_LINE
+**The suite:** 235 of 236 scenes (3 new: the `compatibility_soft_shadows` group) identical to their goldens and
+`gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation; the release template's 1 level off in 2.4 %);
+every other picture unchanged; the release template's other pictures identical to the editor build's; no errors; 80
+minutes.
 
 ## Next
 

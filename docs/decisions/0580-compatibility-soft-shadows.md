@@ -61,7 +61,9 @@ a web browser's 16 texture units (`debug/gl_texture_units`) `soft_lights` draws 
 No GPU here: the cost is twice the sample count's taps (8 + 8 at Soft Low) in a soft light's pass where its blockers are
 found, and 8 where they are not.
 
-The suite: SUITE_LINE
+The suite: 235 of 236 scenes (3 new: the `compatibility_soft_shadows` group) identical to their goldens and `gi_cover` 1
+level off in 0.08 % of its pixels (SDFGI's known variation; the release template's 1 level off in 2.4 %); every other
+picture unchanged; the release template's other pictures identical to the editor build's; no errors; 80 minutes.
 
 ## Decision
 
