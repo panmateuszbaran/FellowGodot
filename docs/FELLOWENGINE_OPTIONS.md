@@ -1825,7 +1825,8 @@ turns colours darker than about 3 levels of 255 black, and its decoding gives a 
 
 With every other option, `light_function` goes from 1.58 to 0.59 levels from Forward+, `shadowed_street` from 1.06 to
 0.18 and `ies_fog` from 0.88 to 0.65: 11 base scenes move closer and `materials` further (1.25 to 1.52; its
-post-processing had brightened it, which `compatibility_glow` makes up for). STOCK_LINE
+post-processing had brightened it, which `compatibility_glow` makes up for). On stock
+Compatibility alone it moves 11 of 17 scenes closer and 4 further, by 0.46 at most.
 
 `rendering/fellow/shading/compatibility_linear_probes` (milestone 406, decision 0563, off, start-up) does the same for
 the reflection probes: their cubemaps half float, a probe's faces (the scene with its lights added in linear light, and

@@ -25,7 +25,8 @@ generated headers did not depend on it. Milestone 425's builds therefore kept th
 post-processing and the light resolve. The headers depend on it now. Measured again, milestone 425's exact curves do
 more than reported: `shadowed_street` 1.06 → 0.18, where 0.77 was reported. They also move one scene further:
 `materials` 1.25 → 1.52. Its post-processing's approximate decoding had brightened it, which this milestone's glow makes
-up for. Four goldens of that group are blessed again.
+up for. Four goldens of that group are blessed again. On stock Compatibility alone the
+figures stand: 11 of 17 scenes closer, 4 further by 0.46 at most.
 
 ## Measurements
 
@@ -37,12 +38,15 @@ Every Compatibility option, against Forward+'s goldens:
 | `background_color` (screen) | 0.48 | **0.41** |
 | `glow_levels` (soft light, levels 1, 2, 4 and 6, a glow map) | 2.08 | **0.81** |
 
-The base scenes without glow are unchanged. STOCK_LINE
+The base scenes without glow are unchanged.
 
 **Cost:** not measured, no GPU. Two 9-tap passes per level, 36 texel fetches per pixel for the first at half size, up
 to 7 levels read in the post-processing.
 
-**The suite:** SUITE_LINE
+**The suite:** 263 of 264 scenes (4 new: the `compatibility_glow` group and `glow_levels` in the base group; 4 goldens
+of `compatibility_exact_srgb` blessed again) identical to their goldens and `gi_cover` 1 level off in 0.08 % of its
+pixels (SDFGI's known variation); every other picture unchanged; the release template's pictures identical to the editor
+build's; no errors; 86 minutes.
 
 ## Next
 

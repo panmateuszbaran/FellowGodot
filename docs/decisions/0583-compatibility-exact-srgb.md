@@ -109,7 +109,8 @@ Built correctly, with every other option, against Forward+'s goldens:
 * The other scenes are as measured.
 
 Four goldens of `compatibility_exact_srgb` are blessed again: `shadowed_street`, `ies_lights`, `many_lights` and
-`background_color`. The figures on stock Compatibility alone were measured again as well (decision 0584).
+`background_color`. Measured again on stock Compatibility alone, the figures stand: 11 of 17 scenes closer, 4 further
+by 0.46 at most.
 
 ## Decision
 

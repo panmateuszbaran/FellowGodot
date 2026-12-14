@@ -88,7 +88,10 @@ No GPU here, so the cost is counted, not measured. At 1080p with levels up to 5:
 
 Stock's dual filter takes 4 levels of 5-8 taps.
 
-SUITE_LINE
+The suite: 263 of 264 scenes (4 new: the `compatibility_glow` group and `glow_levels` in the base group; 4 goldens of
+`compatibility_exact_srgb` blessed again) identical to their goldens and `gi_cover` 1 level off in 0.08 % of its pixels
+(SDFGI's known variation); every other picture unchanged; the release template's pictures identical to the editor
+build's; no errors; 86 minutes.
 
 ## Decision
 
