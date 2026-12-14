@@ -33,6 +33,7 @@
 #ifdef GLES3_ENABLED
 
 #include "drivers/gles3/storage/texture_storage.h"
+#include "servers/rendering/fellow_settings.h"
 
 using namespace GLES3;
 
@@ -45,7 +46,7 @@ PostEffects *PostEffects::get_singleton() {
 PostEffects::PostEffects() {
 	singleton = this;
 
-	post.shader.initialize();
+	post.shader.initialize(Fellow::compatibility_exact_srgb_define()); // FellowEngine (milestone 425, decision 0583)
 	post.shader_version = post.shader.version_create();
 	post.shader.version_bind_shader(post.shader_version, PostShaderGLES3::MODE_DEFAULT);
 

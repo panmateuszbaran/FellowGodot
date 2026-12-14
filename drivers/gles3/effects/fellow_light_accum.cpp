@@ -33,6 +33,7 @@
 #ifdef GLES3_ENABLED
 
 #include "drivers/gles3/storage/config.h"
+#include "servers/rendering/fellow_settings.h"
 
 using namespace GLES3;
 
@@ -45,7 +46,7 @@ bool FellowLightAccum::prepare(const Size2i &p_size) {
 			failed = true; // (OpenGL ES without EXT_color_buffer_float: no float colour targets)
 			return false;
 		}
-		shader.initialize();
+		shader.initialize(Fellow::compatibility_exact_srgb_define()); // (milestone 425, decision 0583)
 		shader_version = shader.version_create();
 		// (compiled now, not at the first resolve)
 		if (!shader.version_bind_shader(shader_version, FellowLightResolveShaderGLES3::MODE_DEFAULT) || !shader.version_bind_shader(shader_version, FellowLightResolveShaderGLES3::MODE_TONEMAP)) {

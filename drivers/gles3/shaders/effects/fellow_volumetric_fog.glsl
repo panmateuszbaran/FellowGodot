@@ -218,7 +218,13 @@ vec3 safe_normalize(vec3 v) {
 #if defined(USE_SKY) && !defined(FELLOW_LINEAR_RADIANCE)
 vec3 srgb_to_linear(vec3 color) {
 	// The scene shader's (tonemap_inc.glsl): the radiance as it reads it.
+#ifdef FELLOW_EXACT_SRGB
+	// FellowEngine (milestone 425, decision 0583): the exact curve, as the other renderers' (shading/compatibility_exact_srgb).
+	color = max(color, vec3(0.0));
+	return mix(pow((color + vec3(0.055)) * (1.0 / 1.055), vec3(2.4)), color * (1.0 / 12.92), lessThan(color, vec3(0.04045)));
+#else
 	return color * (color * (color * 0.305306011 + 0.682171111) + 0.012522878);
+#endif
 }
 #endif
 

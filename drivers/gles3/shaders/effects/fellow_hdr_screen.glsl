@@ -38,7 +38,11 @@ layout(location = 0) out vec4 frag_color;
 
 // The inverse of linear_to_srgb()'s curve.
 vec3 fellow_srgb_decode(vec3 c) {
+#ifdef FELLOW_EXACT_SRGB
+	return srgb_to_linear(c); // (milestone 425: the exact curve both ways)
+#else
 	return pow((max(c, vec3(0.0)) + vec3(0.055)) / 1.055, vec3(2.4));
+#endif
 }
 
 #ifdef APPLY_TONEMAPPING

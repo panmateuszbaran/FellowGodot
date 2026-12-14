@@ -1771,6 +1771,7 @@ bool RasterizerSceneGLES3::_fellow_volumetric_fog_wanted(const RenderDataGLES3 *
 			defines += "\n#define FELLOW_LINEAR_RADIANCE\n";
 		}
 		defines += "\n#define MAX_LIGHT_DATA_STRUCTS " + itos(GLES3::Config::get_singleton()->max_renderable_lights) + "\n"; // (milestone 413)
+		defines += Fellow::compatibility_exact_srgb_define(); // (milestone 425)
 		fellow_volumetric_fog = memnew(GLES3::FellowVolumetricFog(defines));
 	}
 	return fellow_volumetric_fog->is_supported();
@@ -6208,6 +6209,7 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		if (Fellow::compatibility_linear_materials()) {
 			global_defines += "\n#define FELLOW_LINEAR_MATERIALS\n";
 		}
+		global_defines += Fellow::compatibility_exact_srgb_define(); // FellowEngine (milestone 425, decision 0583)
 		material_storage->shaders.scene_shader.initialize(global_defines);
 		scene_globals.shader_default_version = material_storage->shaders.scene_shader.version_create();
 		material_storage->shaders.scene_shader.version_bind_shader(scene_globals.shader_default_version, SceneShaderGLES3::MODE_COLOR);
@@ -6286,6 +6288,7 @@ void fragment() {
 			environment_set_volumetric_fog_volume_size(GLOBAL_GET("rendering/environment/volumetric_fog/volume_size"), GLOBAL_GET("rendering/environment/volumetric_fog/volume_depth"));
 			environment_set_volumetric_fog_filter_active(GLOBAL_GET("rendering/environment/volumetric_fog/use_filter"));
 		}
+		global_defines += Fellow::compatibility_exact_srgb_define(); // FellowEngine (milestone 425, decision 0583)
 		material_storage->shaders.sky_shader.initialize(global_defines);
 		sky_globals.shader_default_version = material_storage->shaders.sky_shader.version_create();
 	}
