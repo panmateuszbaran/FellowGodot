@@ -650,7 +650,14 @@ inline bool compatibility_background_color() {
 inline bool compatibility_exact_srgb() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_exact_srgb");
 }
-// The shader define for it ("" when off).
+// shading/compatibility_sky_debanding (milestone 427, decision 0585): a sky's debanding noise (its material's
+// use_debanding) is added to its light in linear light, before the exposure and the tone mapping, as the other renderers
+// add it. Stock adds it to the encoded colour, where it is a third as strong in the dark and does not reach the
+// reflections. Read at start-up; changes the image of scenes with such a sky.
+inline bool compatibility_sky_debanding() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_sky_debanding");
+}
+// The shader define for shading/compatibility_exact_srgb ("" when off).
 inline const char *compatibility_exact_srgb_define() {
 	return compatibility_exact_srgb() ? "\n#define FELLOW_EXACT_SRGB\n" : "";
 }
