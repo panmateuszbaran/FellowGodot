@@ -56,7 +56,9 @@ The base scenes, every Compatibility option (decision 0584's glow included), aga
 No GPU here, so the cost is counted, not measured: the same noise, added in a different place. A sky drawn every frame
 pays nothing more, and the radiance passes add it.
 
-SUITE_LINE
+The suite: 269 of 270 scenes (6 new: the `compatibility_sky_debanding` group) identical to their goldens and `gi_cover`
+1 level off in 0.08 % of its pixels (SDFGI's known variation); every other picture unchanged; the release template's
+pictures identical to the editor build's; no errors; 81 minutes.
 
 ## Decision
 
