@@ -849,6 +849,40 @@
     "lights",
     "shadowed_street"
    ]
+  },
+  "compatibility_shadow_filter": {
+   "comment": "Milestone 423 (decision 0581): rendering/fellow/shadows/compatibility_shadow_filter — the Compatibility renderer filters its shadows as the other renderers do: a Vogel disk of the soft shadow quality's sample count, rotated per pixel, as wide as the quality's radius times the light's shadow blur, and Forward+'s biases (a directional light's depth bias added where the map is read, along the light, its normal bias without its part along the light; the depth bias widened with the filter). With every other Compatibility option, the soft shadows, the light grid and the spot lights' bias included. `spot_shadows` (spot lights), `meadow` and `geometry` (the sun's cascades), `hair`, `shadowed_street` (22 shadowed lights), `soft_lights` (lights with sizes and the sun) and `lights` (an omni light's cube map).",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true,
+    "rendering/fellow/shading/compatibility_linear_sky": true,
+    "rendering/fellow/shading/compatibility_hdr_screen": true,
+    "rendering/fellow/shading/compatibility_linear_materials": true,
+    "rendering/fellow/lights/compatibility_light_grid": true,
+    "rendering/fellow/shadows/compatibility_spot_bias": true,
+    "rendering/fellow/shadows/compatibility_soft_shadows": true,
+    "rendering/fellow/shadows/compatibility_shadow_filter": true
+   },
+   "scenes": [
+    "spot_shadows",
+    "meadow",
+    "geometry",
+    "hair",
+    "shadowed_street",
+    "soft_lights",
+    "lights"
+   ]
   }
  },
  "renderer_known_errors_comment": "regression.py renderers (milestone 369): a renderer's own limits a scene meets — errors containing the text, reported and not failed.",
