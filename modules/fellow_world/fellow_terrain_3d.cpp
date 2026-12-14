@@ -387,9 +387,10 @@ vec2 unpack_normal(vec4 t, float strength) {
 
 // Milestone 396 (decision 0553): the albedo worked out in linear light on every renderer. The Compatibility renderer
 // reads source_color textures undecoded and takes ALBEDO as sRGB (its scene shader converts it to linear after the
-// material's code): there the layers' texels are decoded here and the result encoded back.
+// material's code): there the layers' texels are decoded here and the result encoded back (milestone 421: not with its
+// linear materials, which do both).
 vec4 albedo_texel(vec4 t) {
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY && !defined(FELLOW_COMPATIBILITY_LINEAR_MATERIALS)
 	return vec4(mix(t.rgb / 12.92, pow((t.rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), t.rgb)), t.a);
 #else
 	return t;
@@ -397,7 +398,7 @@ vec4 albedo_texel(vec4 t) {
 }
 
 vec3 albedo_out(vec3 c) {
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY && !defined(FELLOW_COMPATIBILITY_LINEAR_MATERIALS)
 	c = max(c, vec3(0.0));
 	return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
 #else

@@ -9,6 +9,19 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 421 — Compatibility's scene materials in linear light (2026-12-14)
+
+- Decision 0579: `rendering/fellow/shading/compatibility_linear_materials` (off, start-up). Compatibility ran a material's
+  code on sRGB values and decoded `ALBEDO` and `EMISSION` after it. With the option, colour uniforms are linearized when
+  uploaded, `source_color` textures decoded where sampled (StandardMaterial3D's triplanar function included), and the
+  outputs taken as linear, as on Forward+ and Mobile. The shader preprocessor defines
+  `FELLOW_COMPATIBILITY_LINEAR_MATERIALS` and `FELLOW_COMPATIBILITY_HDR_SCREEN` there, and FellowEngine's own shaders'
+  conversions step aside; with milestone 420's option the screen texture holds linear light.
+- `hair` 3.5 → 2.3 levels from Forward+, `hair_strands` 3.9 → 2.8, the terrains by 0.3, `interiors` 1.2 → 0.9; of the 58
+  base scenes 19 closer, 22 further (`materials` 0.98 → 1.26, `rain` 1.13 → 1.26, the rest by 0.08 at most); average
+  2.78 → 2.73.
+- New suite group `compatibility_linear_materials`.
+
 ## Milestone 420 — Compatibility's screen texture before tone mapping (2026-12-13)
 
 - Decision 0578: `rendering/fellow/shading/compatibility_hdr_screen` (off, start-up). Compatibility's screen texture

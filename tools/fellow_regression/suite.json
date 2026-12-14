@@ -787,6 +787,39 @@
     "refraction",
     "ripples"
    ]
+  },
+  "compatibility_linear_materials": {
+   "comment": "Milestone 421 (decision 0579): rendering/fellow/shading/compatibility_linear_materials — the Compatibility renderer's scene materials in linear light, as the other renderers' (colour uniforms linearized when uploaded, source_color textures decoded where sampled, also through the shader's own sampling functions such as StandardMaterial3D's triplanar_texture(), ALBEDO and EMISSION taken as linear; FellowEngine's shaders leave their own conversions out). With every other Compatibility option, the screen before tone mapping (milestone 420) included, which it then leaves linear. `hair` (cards), `terrain`, `terrain_albedo` (a terrain beside a triplanar StandardMaterial3D plane), `interiors`, `screen_light`, `decals`, `water`, `refraction`, `materials`, `crowd`.",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true,
+    "rendering/fellow/shading/compatibility_linear_sky": true,
+    "rendering/fellow/shading/compatibility_hdr_screen": true,
+    "rendering/fellow/shading/compatibility_linear_materials": true
+   },
+   "scenes": [
+    "hair",
+    "terrain",
+    "terrain_albedo",
+    "interiors",
+    "screen_light",
+    "decals",
+    "water",
+    "refraction",
+    "materials",
+    "crowd"
+   ]
   }
  },
  "renderer_known_errors_comment": "regression.py renderers (milestone 369): a renderer's own limits a scene meets — errors containing the text, reported and not failed.",

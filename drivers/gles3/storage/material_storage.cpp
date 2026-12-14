@@ -2860,7 +2860,9 @@ GLES3::MaterialData *GLES3::_create_canvas_material_func(ShaderData *p_shader) {
 // fellow_srgb_texel() (sky.glsl): its colour decoded to linear light, as the other renderers' sRGB views return it. The
 // generated code names a uniform m_<name>, an element of an array m_<name>[i]. A sampler passed to a function of the
 // shader's own is sampled there under the parameter's name: not decoded.
-static String fellow_decode_color_textures(const String &p_code, const Vector<ShaderCompiler::GeneratedCode::Texture> &p_textures) {
+// Milestone 421 (decision 0579): also calls of the shader's own functions given in p_functions (m_<name>, returning a
+// vec4) whose first argument is such a texture, wrapped whole: StandardMaterial3D's triplanar_texture().
+static String fellow_decode_color_textures(const String &p_code, const Vector<ShaderCompiler::GeneratedCode::Texture> &p_textures, const Vector<String> &p_functions = Vector<String>()) {
 	Vector<String> names;
 	for (const ShaderCompiler::GeneratedCode::Texture &t : p_textures) {
 		if (t.use_color && !t.global) {
@@ -2870,15 +2872,16 @@ static String fellow_decode_color_textures(const String &p_code, const Vector<Sh
 	if (names.is_empty()) {
 		return p_code;
 	}
-	static const char *functions[] = { "texture", "textureLod", "textureGrad", "textureProj", "textureProjLod", "texelFetch" };
+	Vector<String> functions = { "texture", "textureLod", "textureGrad", "textureProj", "textureProjLod", "texelFetch" };
+	functions.append_array(p_functions);
 	String code = p_code;
 	int from = 0;
 	while (true) {
 		// The next call of a sampling function.
 		int best = -1;
 		int best_len = 0;
-		for (const char *fn : functions) {
-			const String f = String(fn) + "(";
+		for (const String &fn : functions) {
+			const String f = fn + "(";
 			int at = code.find(f, from);
 			while (at > 0 && (is_unicode_identifier_continue(code[at - 1]))) {
 				at = code.find(f, at + 1); // (part of a longer name)
@@ -3315,6 +3318,37 @@ void SceneShaderData::set_code(const String &p_code) {
 	print_line("\n**fragment_globals:\n" + gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT]);
 #endif
 
+	// FellowEngine (milestone 421, decision 0579): with shading/compatibility_linear_materials, the source_color textures
+	// decoded to linear light where they are sampled, as the other renderers' sRGB views return them (scene.glsl's
+	// fellow_srgb_texel()).
+	if (Fellow::compatibility_linear_materials()) {
+		// The shader's own functions that return a vec4 and take a sampler first (their calls wrapped whole).
+		Vector<String> sampling_functions;
+		for (int stage = 0; stage < ShaderCompiler::STAGE_MAX; stage++) {
+			const String &globals = gen_code.stage_globals[stage];
+			int at = 0;
+			while ((at = globals.find("vec4 m_", at)) >= 0) {
+				const int name_from = at + 5;
+				const int paren = globals.find("(", name_from);
+				if (paren < 0) {
+					break;
+				}
+				const String name = globals.substr(name_from, paren - name_from);
+				const String first = globals.substr(paren + 1, 64).strip_edges();
+				if (name.is_valid_ascii_identifier() && (first.begins_with("sampler2D") || first.contains(" sampler2D ")) && !sampling_functions.has(name)) {
+					sampling_functions.push_back(name);
+				}
+				at = paren;
+			}
+		}
+		for (KeyValue<String, String> &E : gen_code.code) {
+			E.value = fellow_decode_color_textures(E.value, gen_code.texture_uniforms, sampling_functions);
+		}
+		for (int stage = 0; stage < ShaderCompiler::STAGE_MAX; stage++) {
+			gen_code.stage_globals[stage] = fellow_decode_color_textures(gen_code.stage_globals[stage], gen_code.texture_uniforms, sampling_functions);
+		}
+	}
+
 	LocalVector<ShaderGLES3::TextureUniformData> texture_uniform_data = get_texture_uniform_data(gen_code.texture_uniforms);
 
 	MaterialStorage::get_singleton()->shaders.scene_shader.version_set_code(version, gen_code.code, gen_code.uniforms, gen_code.stage_globals[ShaderCompiler::STAGE_VERTEX], gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT], gen_code.defines, texture_uniform_data);
@@ -3388,6 +3422,7 @@ void SceneMaterialData::set_next_pass(RID p_pass) {
 }
 
 void SceneMaterialData::update_parameters(const HashMap<StringName, Variant> &p_parameters, bool p_uniform_dirty, bool p_textures_dirty) {
+	fellow_linear_colors = Fellow::compatibility_linear_materials(); // FellowEngine (milestone 421, decision 0579)
 	update_parameters_internal(p_parameters, p_uniform_dirty, p_textures_dirty, shader_data->uniforms, shader_data->ubo_offsets.ptr(), shader_data->texture_uniforms, shader_data->default_texture_params, shader_data->ubo_size, true);
 }
 

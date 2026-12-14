@@ -158,11 +158,20 @@ vec3 view_position(vec2 uv, float depth, mat4 inv_projection) {
 // Newton steps from the power curve: the renderer gets the linear values back). Milestone 404 (decision 0561): without
 // them the water was dark and grey there, and its reflections black where a ray met the sky (an sRGB colour times
 // Fresnel, linearized).
+// Milestone 421 (decision 0579): with the renderer's linear materials its outputs are taken as they are, and with its
+// screen before tone mapping too (milestone 420) the screen holds linear light.
 vec3 compat_screen_linear(vec3 c) {
+#if defined(FELLOW_COMPATIBILITY_LINEAR_MATERIALS) && defined(FELLOW_COMPATIBILITY_HDR_SCREEN)
+	return c;
+#else
 	return pow((max(c, vec3(0.0)) + 0.055) / 1.055, vec3(2.4));
+#endif
 }
 
 vec3 compat_output(vec3 x) {
+#ifdef FELLOW_COMPATIBILITY_LINEAR_MATERIALS
+	return x;
+#endif
 	x = max(x, vec3(0.0));
 	vec3 c = max(vec3(1.055) * pow(x, vec3(0.416666667)) - vec3(0.055), vec3(0.0));
 	for (int i = 0; i < 2; i++) {

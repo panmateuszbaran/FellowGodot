@@ -600,6 +600,14 @@ inline bool compatibility_linear_sky() {
 inline bool compatibility_hdr_screen() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_hdr_screen");
 }
+// shading/compatibility_linear_materials (milestone 421, decision 0579): the Compatibility renderer's scene materials
+// work in linear light, as the other renderers': their colour uniforms (source_color, and every Color a material sets)
+// linearized when uploaded, their source_color textures decoded where sampled, ALBEDO and EMISSION taken as linear.
+// Stock runs a material's code on sRGB values and decodes ALBEDO and EMISSION after it: mixing, scaling and blending
+// colours happen in sRGB. Read at start-up; changes the image of every scene.
+inline bool compatibility_linear_materials() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_linear_materials");
+}
 // post/local_exposure/* (decision 0106): Unreal-style local exposure in the tone mapping pass (a visual feature, off by
 // default).
 inline bool local_exposure_enabled() {

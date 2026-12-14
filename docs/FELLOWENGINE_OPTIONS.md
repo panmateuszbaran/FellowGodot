@@ -1775,6 +1775,16 @@ FellowWater3D's reflected sky came out brighter and flatter, `water` 5.9 levels 
 option, StandardMaterial3D's refraction is weighed in linear light too: `refraction` from 1.4 to 0.26. It needs float
 colour targets, and is not used with several views.
 
+`rendering/fellow/shading/compatibility_linear_materials` (milestone 421, decision 0579, off, start-up) runs the
+Compatibility renderer's scene materials in linear light, as milestone 417 did its sky shaders: colour uniforms
+linearized when uploaded, `source_color` textures decoded where sampled (StandardMaterial3D's triplanar mapping
+included), `ALBEDO` and `EMISSION` taken as linear. Stock mixes and scales a material's colours in sRGB.
+FellowEngine's own shaders leave out the conversions they make there; with `compatibility_hdr_screen` the screen
+texture stays in linear light. With every other option, of the 58 base scenes 19 move closer to Forward+ and 22 further,
+by 0.08 levels at most but for `materials` (its emissive ball's glow, 0.98 to 1.26) and `rain` (1.13 to 1.26). The
+gains: `hair` from 3.49 to 2.33 levels, `hair_strands` from 3.92 to 2.81, the terrains by 0.3, `interiors` from 1.16 to
+0.92, `screen_light` from 2.27 to 2.02. On average 2.78 to 2.73.
+
 `rendering/fellow/shading/compatibility_linear_probes` (milestone 406, decision 0563, off, start-up) does the same for
 the reflection probes: their cubemaps half float, a probe's faces (the scene with its lights added in linear light, and
 its sky) neither tone mapped nor encoded, filtered and read as they are. Stock renders them as the screen and tone maps
