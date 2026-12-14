@@ -37,6 +37,7 @@
 #include "drivers/gles3/effects/copy_effects.h"
 #include "drivers/gles3/effects/cubemap_filter.h"
 #include "drivers/gles3/effects/feed_effects.h"
+#include "drivers/gles3/effects/fellow_hdr_screen.h"
 #include "drivers/gles3/effects/fellow_light_accum.h"
 #include "drivers/gles3/effects/fellow_projectors.h"
 #include "drivers/gles3/effects/fellow_ripples.h"
@@ -4159,8 +4160,28 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 				glBlitFramebuffer(0, 0, size.x, size.y,
 						0, 0, size.x, size.y,
 						GL_COLOR_BUFFER_BIT, GL_NEAREST);
+				GLuint screen_texture = backbuffer;
+				if (fellow_hdr_screen_option && !is_reflection_probe && p_camera_data->view_count == 1) {
+					// FellowEngine (milestone 420, decision 0578): the copy with the light before tone mapping (the scene
+					// shader's own, unless the environment's effects come after the draws), as the other renderers' holds
+					// it.
+					if (!fellow_hdr_screen) {
+						fellow_hdr_screen = memnew(GLES3::FellowHDRScreen);
+					}
+					scene_state.enable_gl_blend(false);
+					scene_state.enable_gl_depth_test(false);
+					scene_state.enable_gl_depth_draw(false);
+					scene_state.enable_gl_stencil_test(false);
+					scene_state.enable_gl_scissor_test(false);
+					scene_state.set_gl_cull_mode(RSE::CULL_MODE_DISABLED);
+					const GLuint hdr = fellow_hdr_screen->convert(backbuffer, size, !apply_environment_effects_in_post && render_data.environment.is_valid(), render_data.luminance_multiplier);
+					if (hdr != 0) {
+						screen_texture = hdr;
+					}
+					glViewport(0, 0, size.x, size.y);
+				}
 				glActiveTexture(GL_TEXTURE0 + config->max_texture_image_units - 6);
-				glBindTexture(GL_TEXTURE_2D, backbuffer);
+				glBindTexture(GL_TEXTURE_2D, screen_texture);
 			}
 			if (scene_state.used_depth_texture) {
 				glBlitFramebuffer(0, 0, size.x, size.y,
@@ -6153,6 +6174,7 @@ void fragment() {
 		fellow_vfog_option = Fellow::volumetric_fog_compatibility();
 		fellow_grid_option = Fellow::compatibility_light_grid(); // FellowEngine (milestone 414)
 		fellow_spot_bias_option = Fellow::compatibility_spot_shadow_bias(); // FellowEngine (milestone 415)
+		fellow_hdr_screen_option = Fellow::compatibility_hdr_screen(); // FellowEngine (milestone 420)
 		if (fellow_vfog_option) {
 			environment_set_volumetric_fog_volume_size(GLOBAL_GET("rendering/environment/volumetric_fog/volume_size"), GLOBAL_GET("rendering/environment/volumetric_fog/volume_depth"));
 			environment_set_volumetric_fog_filter_active(GLOBAL_GET("rendering/environment/volumetric_fog/use_filter"));
@@ -6350,6 +6372,10 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	if (fellow_light_accum) { // FellowEngine (milestone 402)
 		memdelete(fellow_light_accum);
 		fellow_light_accum = nullptr;
+	}
+	if (fellow_hdr_screen) { // FellowEngine (milestone 420)
+		memdelete(fellow_hdr_screen);
+		fellow_hdr_screen = nullptr;
 	}
 	if (fellow_decal_srgb) { // FellowEngine (milestone 403)
 		memdelete(fellow_decal_srgb);

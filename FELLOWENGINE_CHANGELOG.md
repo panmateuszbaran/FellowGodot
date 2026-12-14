@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 420 — Compatibility's screen texture before tone mapping (2026-12-13)
+
+- Decision 0578: `rendering/fellow/shading/compatibility_hdr_screen` (off, start-up). Compatibility's screen texture
+  held the picture as shown, tone-mapped in the draws; what a material took from it went through the tone mapping a
+  second time. A full-screen pass now gives materials a half-float copy with the tone mapping undone (each of Godot's
+  five tone mappers inverted), the exposure divided out and the sRGB encoding Compatibility takes colours in.
+  StandardMaterial3D's refraction does its arithmetic in linear light with it.
+- `water` 5.9 → 0.44 levels from Forward+ (6.8 before milestone 419), `refraction` (new) 1.4 → 0.26; an unshaded quad
+  showing the screen vanishes into the picture with every tone mapper (7.7 levels with filmic, 9.0 with ACES before).
+- New suite group `compatibility_hdr_screen`; `refraction` in `base`.
+
 ## Milestone 419 — Compatibility's environment BRDF: Forward+'s table (2026-12-13)
 
 - Decision 0577, inside `rendering/fellow/shading/compatibility_multiscatter`. Decision 0564's table integrated

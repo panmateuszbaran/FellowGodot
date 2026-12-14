@@ -1,0 +1,70 @@
+[gd_scene format=3]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
+
+[sub_resource type="Sky" id="Sky"]
+sky_material = SubResource("SkyMat")
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 2
+sky = SubResource("Sky")
+tonemap_mode = 2
+
+[sub_resource type="PlaneMesh" id="Ground"]
+size = Vector2(40, 40)
+
+[sub_resource type="StandardMaterial3D" id="Stone"]
+albedo_color = Color(0.45, 0.42, 0.4, 1)
+roughness = 0.8
+
+[sub_resource type="SphereMesh" id="Ball"]
+
+[sub_resource type="StandardMaterial3D" id="White"]
+albedo_color = Color(0.9, 0.9, 0.9, 1)
+roughness = 0.4
+
+[sub_resource type="BoxMesh" id="Box"]
+
+[sub_resource type="StandardMaterial3D" id="Red"]
+albedo_color = Color(0.8, 0.15, 0.1, 1)
+
+[sub_resource type="BoxMesh" id="Pane"]
+size = Vector3(3, 2, 0.05)
+
+[sub_resource type="StandardMaterial3D" id="Glass"]
+transparency = 1
+albedo_color = Color(0.85, 0.95, 1, 0.15)
+roughness = 0.0
+refraction_enabled = true
+refraction_scale = 0.08
+
+[node name="Refraction" type="Node3D"]
+
+[node name="Env" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 10, 0)
+shadow_enabled = true
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.985, 0.174, 0, -0.174, 0.985, 0, 1.8, 4)
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("Ground")
+surface_material_override/0 = SubResource("Stone")
+
+[node name="Ball" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 0.5, -2)
+mesh = SubResource("Ball")
+surface_material_override/0 = SubResource("White")
+
+[node name="Box" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.866, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866, 0.8, 0.5, -2.5)
+mesh = SubResource("Box")
+surface_material_override/0 = SubResource("Red")
+
+[node name="Pane" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0.3)
+mesh = SubResource("Pane")
+surface_material_override/0 = SubResource("Glass")

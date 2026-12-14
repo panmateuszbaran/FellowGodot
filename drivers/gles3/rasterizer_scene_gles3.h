@@ -50,6 +50,7 @@ class FellowProjectors; // FellowEngine (milestone 399): drivers/gles3/effects/f
 class FellowLightAccum; // FellowEngine (milestone 402): drivers/gles3/effects/fellow_light_accum.h
 class FellowWater; // FellowEngine (milestone 404): drivers/gles3/effects/fellow_water.h
 class FellowVolumetricFog; // FellowEngine (milestone 411): drivers/gles3/effects/fellow_volumetric_fog.h
+class FellowHDRScreen; // FellowEngine (milestone 420): drivers/gles3/effects/fellow_hdr_screen.h
 } // namespace GLES3
 
 class RenderSceneBuffersGLES3;
@@ -844,6 +845,10 @@ private:
 	};
 	bool fellow_grid_option = false;
 	bool fellow_spot_bias_option = false; // Milestone 415 (decision 0572): shadows/compatibility_spot_bias (read at start-up).
+	// Milestone 420 (decision 0578): with shading/compatibility_hdr_screen (read at start-up), the screen texture's copy
+	// with the light before tone mapping.
+	bool fellow_hdr_screen_option = false;
+	GLES3::FellowHDRScreen *fellow_hdr_screen = nullptr;
 	uint64_t fellow_grid_render = 0; // (counts renders; a light's fellow_grid_pass is the last whose grid held it)
 	LocalVector<FellowGridLight> fellow_grid_candidates; // (every omni and spot light in view, this frame)
 	LocalVector<FellowGridLight> fellow_grid_extras; // (those beyond the blocks)

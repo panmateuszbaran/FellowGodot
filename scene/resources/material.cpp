@@ -40,6 +40,7 @@
 #include "core/version.h"
 #include "scene/main/scene_tree.h"
 #include "scene/resources/texture.h"
+#include "servers/rendering/fellow_settings.h" // FellowEngine (milestone 420)
 #include "servers/rendering/rendering_server.h"
 
 void Material::set_next_pass(const Ref<Material> &p_pass) {
@@ -1524,6 +1525,27 @@ vec4 triplanar_texture(sampler2D p_sampler, vec3 p_weights, vec3 p_triplanar_pos
 )";
 	}
 
+	// FellowEngine (milestone 420, decision 0578): with rendering/fellow/shading/compatibility_hdr_screen, the Compatibility
+	// renderer's screen texture holds the light before tone mapping (encoded to sRGB) and the renderer takes ALBEDO and
+	// EMISSION in sRGB (decoding them with a cubic): the refraction is weighed in linear light, as on the other renderers.
+	const bool fellow_hdr_refraction = features[FEATURE_REFRACTION] && Fellow::compatibility_hdr_screen() && OS::get_singleton()->get_current_rendering_method() == "gl_compatibility";
+	if (fellow_hdr_refraction) {
+		code += R"(
+vec3 fellow_compat_decode(vec3 c) {
+	return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
+}
+
+vec3 fellow_compat_encode(vec3 x) {
+	x = max(x, vec3(0.0));
+	vec3 c = max(vec3(1.055) * pow(x, vec3(0.416666667)) - vec3(0.055), vec3(0.0));
+	for (int i = 0; i < 2; i++) {
+		c -= (fellow_compat_decode(c) - x) / (c * (c * 0.915918033 + 1.364342222) + 0.012522878);
+	}
+	return max(c, vec3(0.0));
+}
+)";
+	}
+
 	// Generate fragment shader.
 	code += R"(
 void fragment() {)";
@@ -1849,17 +1871,32 @@ void fragment() {)";
 	// If the depth buffer is lower then the model's Z position, use the refracted UV, otherwise use the normal screen UV.
 	// At low depth differences, decrease refraction intensity to avoid sudden discontinuities.
 	EMISSION += textureLod(screen_texture, mix(SCREEN_UV, ref_ofs, smoothstep(0.0, 1.0, VERTEX.z - refraction_view_pos.z)), ROUGHNESS * 8.0).rgb * ref_amount * EXPOSURE)";
+		if (fellow_hdr_refraction) {
+			// FellowEngine (milestone 420): the refracted light decoded, scaled and summed in linear light, encoded again.
+			code = code.trim_suffix("	EMISSION += textureLod(screen_texture, mix(SCREEN_UV, ref_ofs, smoothstep(0.0, 1.0, VERTEX.z - refraction_view_pos.z)), ROUGHNESS * 8.0).rgb * ref_amount * EXPOSURE");
+			code += "	vec3 fellow_refracted = textureLod(screen_texture, mix(SCREEN_UV, ref_ofs, smoothstep(0.0, 1.0, VERTEX.z - refraction_view_pos.z)), ROUGHNESS * 8.0).rgb;\n";
+			code += "	fellow_refracted = pow((max(fellow_refracted, vec3(0.0)) + 0.055) / 1.055, vec3(2.4)) * ref_amount * EXPOSURE";
+		}
 		if (refraction_tint) {
 			// FellowEngine (decision 0393): coloured glass — the light through it tinted by its albedo, and weighed by
 			// what its surface does not reflect (Schlick's Fresnel at the view's angle, its F0 from the specular): at
 			// grazing angles glass shows its reflection, not what is behind it.
-			code += " * ALBEDO * (1.0 - (0.16 * SPECULAR * SPECULAR + (1.0 - 0.16 * SPECULAR * SPECULAR) * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0)))";
+			code += String(fellow_hdr_refraction ? " * fellow_compat_decode(ALBEDO)" : " * ALBEDO") + " * (1.0 - (0.16 * SPECULAR * SPECULAR + (1.0 - 0.16 * SPECULAR * SPECULAR) * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0)))";
 		}
-		code += R"(;
+		if (fellow_hdr_refraction) {
+			code += R"(;
+	EMISSION = fellow_compat_encode(fellow_compat_decode(EMISSION) + fellow_refracted);
+	ALBEDO = fellow_compat_encode(fellow_compat_decode(ALBEDO) * (1.0 - ref_amount));
+	// Force transparency on the material (required for refraction).
+	ALPHA = 1.0;
+)";
+		} else {
+			code += R"(;
 	ALBEDO *= 1.0 - ref_amount;
 	// Force transparency on the material (required for refraction).
 	ALPHA = 1.0;
 )";
+		}
 
 	} else if (transparency != TRANSPARENCY_DISABLED || flags[FLAG_USE_SHADOW_TO_OPACITY] || (distance_fade == DISTANCE_FADE_PIXEL_ALPHA) || proximity_fade_enabled) {
 		code += "	ALPHA *= albedo.a * albedo_tex.a;\n";
