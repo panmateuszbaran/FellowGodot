@@ -286,6 +286,7 @@ struct DirectionalShadowData {
 	mediump float fade_from;
 	mediump float fade_to;
 	mediump vec2 pad;
+	highp vec4 fellow_filter; // (FellowEngine, milestone 423: Forward+'s filter's width, the splits' blending)
 };
 
 layout(std140) uniform DirectionalShadows { // ubo:11
@@ -1811,6 +1812,7 @@ struct DirectionalShadowData {
 	mediump float fade_from;
 	mediump float fade_to;
 	mediump vec2 pad;
+	highp vec4 fellow_filter; // (FellowEngine, milestone 423: Forward+'s filter's width, the splits' blending)
 };
 
 layout(std140) uniform DirectionalShadows { // ubo:11
@@ -1866,7 +1868,7 @@ float sample_shadow(highp sampler2DShadow shadow, float shadow_pixel_size, vec4 
 }
 #endif //!defined(ADDITIVE_OMNI)
 
-#if defined(FELLOW_SOFT_SHADOWS) && !defined(SHADOWS_DISABLED) && (defined(ADDITIVE_OMNI) || defined(ADDITIVE_SPOT))
+#if (defined(FELLOW_SOFT_SHADOWS) || defined(FELLOW_SHADOW_FILTER)) && !defined(SHADOWS_DISABLED) && defined(USE_ADDITIVE_LIGHTING)
 // FellowEngine (milestone 422, decision 0580): soft shadows from the light's size, as the other renderers draw them
 // (scene_forward_lights_inc.glsl): a blocker search over a Vogel disk (FELLOW_PENUMBRA_SAMPLES taps, rotated per pixel),
 // the penumbra from the blockers' mean depth, then the same disk as wide as the penumbra through the comparison sampler.
@@ -1877,17 +1879,82 @@ float fellow_quick_hash(vec2 p_pos) {
 	return fract(magic.z * fract(dot(p_pos, magic.xy)));
 }
 
-vec2 fellow_vogel_disk(int p_i) {
-	float r = sqrt(float(p_i) + 0.5) / sqrt(float(FELLOW_PENUMBRA_SAMPLES));
-	float theta = float(p_i) * 2.4;
-	return vec2(cos(theta), sin(theta)) * r;
-}
-
 mat2 fellow_disk_rotation() {
 	float r = fellow_quick_hash(gl_FragCoord.xy) * 2.0 * M_PI;
 	float sr = sin(r);
 	float cr = cos(r);
 	return mat2(vec2(cr, -sr), vec2(sr, cr));
+}
+
+vec2 fellow_vogel_disk_n(int p_i, int p_count) {
+	float r = sqrt(float(p_i) + 0.5) / sqrt(float(p_count));
+	float theta = float(p_i) * 2.4;
+	return vec2(cos(theta), sin(theta)) * r;
+}
+
+#ifdef FELLOW_SOFT_SHADOWS
+vec2 fellow_vogel_disk(int p_i) {
+	return fellow_vogel_disk_n(p_i, FELLOW_PENUMBRA_SAMPLES);
+}
+#endif
+
+#ifdef FELLOW_SHADOW_FILTER
+// FellowEngine (milestone 423, decision 0581): the other renderers' shadow filter (sample_pcf_shadow()): p_samples taps
+// of a Vogel disk p_radius wide (in the map's coordinates), rotated per pixel; one tap without samples.
+float fellow_pcf_shadow(highp sampler2DShadow p_shadow, highp vec2 p_radius, highp vec4 p_coord, int p_samples) {
+	highp vec3 pos = p_coord.xyz / p_coord.w;
+	if (p_samples == 0) {
+		return textureProjLod(p_shadow, vec4(pos, 1.0), 0.0);
+	}
+	mat2 disk_rotation = fellow_disk_rotation();
+	float avg = 0.0;
+	for (int i = 0; i < p_samples; i++) {
+		avg += textureProjLod(p_shadow, vec4(pos.xy + p_radius * (disk_rotation * fellow_vogel_disk_n(i, p_samples)), pos.z, 1.0), 0.0);
+	}
+	return avg / float(p_samples);
+}
+#endif
+
+#endif
+
+#if defined(FELLOW_SHADOW_FILTER) && !defined(SHADOWS_DISABLED) && !defined(ADDITIVE_OMNI) && !defined(ADDITIVE_SPOT)
+// FellowEngine (milestone 423, decision 0581): a directional cascade's sample through the other renderers' filter, as wide
+// as the quality's radius times the blur in the atlas's pixels, narrowed for the farther cascades by the splits' ratio
+// unless the splits blend (Forward+'s blur_factor).
+float fellow_directional_pcf(highp vec4 p_coord, int p_cascade) {
+	highp vec4 splits = directional_shadows[directional_shadow_index].shadow_split_offsets;
+	float blur_factor = p_cascade == 0 ? 1.0 : splits.x / (p_cascade == 1 ? splits.y : (p_cascade == 2 ? splits.z : splits.w));
+	blur_factor = mix(blur_factor, 1.0, directional_shadows[directional_shadow_index].fellow_filter.y);
+	highp float radius = directional_shadows[directional_shadow_index].shadow_atlas_pixel_size * directional_shadows[directional_shadow_index].fellow_filter.x * blur_factor;
+	return fellow_pcf_shadow(directional_shadow_atlas, vec2(radius), p_coord, FELLOW_DIR_SOFT_SAMPLES);
+}
+#define FELLOW_DIRECTIONAL_SHADOW(m_coord, m_cascade) fellow_directional_pcf(m_coord, m_cascade)
+#else
+#define FELLOW_DIRECTIONAL_SHADOW(m_coord, m_cascade) sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, m_coord)
+#endif
+
+#if defined(FELLOW_SHADOW_FILTER) && !defined(SHADOWS_DISABLED) && defined(ADDITIVE_OMNI)
+// FellowEngine (milestone 423, decision 0581): an omni light's sample through the filter, its disk in the plane across
+// the direction to the pixel, as wide as the quality's radius times the blur in the cube map's texels (stock: one tap).
+float fellow_omni_pcf(highp vec3 p_local_vert, uint p_light, uint p_shadow) {
+	highp float len = length(p_local_vert);
+	highp vec3 dir = p_local_vert / max(len, 1e-6);
+	highp float depth = 1.0 - len * omni_lights[p_light].inv_radius;
+	if (FELLOW_SOFT_SAMPLES == 0) {
+		return texture(omni_shadow_texture, vec4(dir, depth));
+	}
+	highp vec3 v0 = abs(dir.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+	highp vec3 tangent = normalize(cross(v0, dir));
+	highp vec3 bitangent = normalize(cross(tangent, dir));
+	// A cube face's texel spans about 2 / its size in the plane at distance 1 from the light (its centre).
+	highp float radius = positional_shadows[p_shadow].pad.z * 2.0 * positional_shadows[p_shadow].shadow_atlas_pixel_size;
+	mat2 disk_rotation = fellow_disk_rotation();
+	float avg = 0.0;
+	for (int i = 0; i < FELLOW_SOFT_SAMPLES; i++) {
+		vec2 disk = disk_rotation * fellow_vogel_disk_n(i, FELLOW_SOFT_SAMPLES) * radius;
+		avg += texture(omni_shadow_texture, vec4(normalize(dir + tangent * disk.x + bitangent * disk.y), depth));
+	}
+	return avg / float(FELLOW_SOFT_SAMPLES);
 }
 #endif
 
@@ -3833,7 +3900,7 @@ void main() {
 
 // Orthogonal shadows
 #if !defined(LIGHT_USE_PSSM2) && !defined(LIGHT_USE_PSSM4)
-		directional_shadow = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord);
+		directional_shadow = FELLOW_DIRECTIONAL_SHADOW(shadow_coord, 0);
 #endif // !defined(LIGHT_USE_PSSM2) && !defined(LIGHT_USE_PSSM4)
 
 // PSSM2 shadows
@@ -3841,8 +3908,8 @@ void main() {
 		float depth_z = -vertex.z;
 		vec4 light_split_offsets = directional_shadows[directional_shadow_index].shadow_split_offsets;
 		//take advantage of prefetch
-		float shadow1 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord);
-		float shadow2 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord2);
+		float shadow1 = FELLOW_DIRECTIONAL_SHADOW(shadow_coord, 0);
+		float shadow2 = FELLOW_DIRECTIONAL_SHADOW(shadow_coord2, 1);
 
 		if (depth_z < light_split_offsets.y) {
 
@@ -3877,10 +3944,10 @@ void main() {
 		float depth_z = -vertex.z;
 		vec4 light_split_offsets = directional_shadows[directional_shadow_index].shadow_split_offsets;
 
-		float shadow1 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord);
-		float shadow2 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord2);
-		float shadow3 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord3);
-		float shadow4 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord4);
+		float shadow1 = FELLOW_DIRECTIONAL_SHADOW(shadow_coord, 0);
+		float shadow2 = FELLOW_DIRECTIONAL_SHADOW(shadow_coord2, 1);
+		float shadow3 = FELLOW_DIRECTIONAL_SHADOW(shadow_coord3, 2);
+		float shadow4 = FELLOW_DIRECTIONAL_SHADOW(shadow_coord4, 3);
 
 		if (depth_z < light_split_offsets.w) {
 #ifdef LIGHT_USE_PSSM_BLEND
@@ -3992,7 +4059,11 @@ void main() {
 	} else
 #endif
 	{
+#ifdef FELLOW_SHADOW_FILTER
+		omni_shadow = fellow_omni_pcf(light_ray, omni_light_index, positional_shadow_index); // (milestone 423)
+#else
 		omni_shadow = texture(omni_shadow_texture, vec4(light_ray, 1.0 - length(light_ray) * omni_lights[omni_light_index].inv_radius));
+#endif
 	}
 	omni_shadow = mix(1.0, omni_shadow, omni_lights[omni_light_index].shadow_opacity);
 #endif // SHADOWS_DISABLED
@@ -4029,7 +4100,12 @@ void main() {
 	} else
 #endif
 	{
+#ifdef FELLOW_SHADOW_FILTER
+		// (Milestone 423: the other renderers' filter, as wide as the quality's radius times the blur in the map's texels.)
+		spot_shadow = fellow_pcf_shadow(spot_shadow_texture, vec2(positional_shadows[positional_shadow_index].shadow_atlas_pixel_size * positional_shadows[positional_shadow_index].pad.z), shadow_coord, FELLOW_SOFT_SAMPLES);
+#else
 		spot_shadow = sample_shadow(spot_shadow_texture, positional_shadows[positional_shadow_index].shadow_atlas_pixel_size, shadow_coord);
+#endif
 	}
 	spot_shadow = mix(1.0, spot_shadow, spot_lights[spot_light_index].shadow_opacity);
 #endif // SHADOWS_DISABLED

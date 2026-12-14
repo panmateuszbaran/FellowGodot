@@ -2925,6 +2925,11 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 					float fade_start = light_storage->light_get_param(base, RSE::LIGHT_PARAM_SHADOW_FADE_START);
 					shadow_data.fade_from = -shadow_data.shadow_split_offsets[3] * MIN(fade_start, 0.999);
 					shadow_data.fade_to = -shadow_data.shadow_split_offsets[3];
+					// FellowEngine (milestone 423, decision 0581): Forward+'s filter's width and the splits' blending.
+					shadow_data.fellow_filter[0] = fellow_shadow_filter_option ? light_storage->light_get_param(base, RSE::LIGHT_PARAM_SHADOW_BLUR) * fellow_shadow_filter_dir_radius : 0.0f;
+					shadow_data.fellow_filter[1] = shadow_data.blend_splits ? 1.0f : 0.0f;
+					shadow_data.fellow_filter[2] = 0.0f;
+					shadow_data.fellow_filter[3] = 0.0f;
 
 					r_directional_shadow_count++;
 				}
@@ -3284,6 +3289,11 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 					}
 					shadow_data.pad[2] = blur;
 				}
+			}
+			// FellowEngine (milestone 423, decision 0581): a light without a soft shadow filtered as on the other renderers,
+			// as wide as the quality's radius times its blur (pad[2]; pad[1] 0).
+			if (fellow_shadow_filter_option && shadow_data.pad[1] == 0.0f && (type == RSE::LIGHT_OMNI || type == RSE::LIGHT_SPOT)) {
+				shadow_data.pad[2] = light_storage->light_get_param(base, RSE::LIGHT_PARAM_SHADOW_BLUR) * fellow_shadow_filter_radius;
 			}
 
 			shadow_data.light_position[0] = light_data.position[0];
@@ -6134,6 +6144,19 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 					global_defines += "\n#define FELLOW_RECEIVER_PLANE\n";
 				}
 			}
+		}
+		// FellowEngine (milestone 423, decision 0581): shadows filtered as the other renderers filter them: the soft shadow
+		// qualities' sample counts and radii (none at Hard: one tap).
+		fellow_shadow_filter_option = false;
+		if (Fellow::compatibility_shadow_filter()) {
+			static const int soft_samples[] = { 0, 1, 4, 8, 16, 32 };
+			static const float quality_radius[] = { 1.0f, 1.5f, 2.0f, 2.0f, 3.0f, 4.0f };
+			const int quality = CLAMP(int(GLOBAL_GET("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality")), 0, 5);
+			const int dir_quality = CLAMP(int(GLOBAL_GET("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality")), 0, 5);
+			fellow_shadow_filter_option = true;
+			fellow_shadow_filter_radius = quality_radius[quality];
+			fellow_shadow_filter_dir_radius = quality_radius[dir_quality];
+			global_defines += "\n#define FELLOW_SHADOW_FILTER\n#define FELLOW_SOFT_SAMPLES " + itos(soft_samples[quality]) + "\n#define FELLOW_DIR_SOFT_SAMPLES " + itos(soft_samples[dir_quality]) + "\n";
 		}
 		// FellowEngine (milestone 405, decision 0562): the sky's radiance in linear light (half float), read as it is.
 		fellow_linear_radiance = Fellow::compatibility_sky_radiance() && config->float_texture_supported;
