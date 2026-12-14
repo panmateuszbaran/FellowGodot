@@ -138,6 +138,8 @@ struct DirectionalShadowData {
 	mediump float fade_from;
 	mediump float fade_to;
 	mediump vec2 pad;
+	highp vec4 fellow_filter; // (milestone 423: the scene shader's; the array's stride)
+	highp vec4 fellow_bias;
 };
 
 layout(std140) uniform DirectionalShadows { // ubo:11

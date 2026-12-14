@@ -287,6 +287,7 @@ struct DirectionalShadowData {
 	mediump float fade_to;
 	mediump vec2 pad;
 	highp vec4 fellow_filter; // (FellowEngine, milestone 423: Forward+'s filter's width, the splits' blending)
+	highp vec4 fellow_bias; // (each split's depth bias, added where the map is read)
 };
 
 layout(std140) uniform DirectionalShadows { // ubo:11
@@ -916,20 +917,28 @@ void vertex_shader(vec4 vertex_angle_attrib_input,
 #endif
 #else // ADDITIVE_DIRECTIONAL
 	vec3 base_normal_bias = normalize(normal_interp) * (1.0 - max(0.0, dot(directional_shadows[directional_shadow_index].direction, -normalize(normal_interp))));
+#ifdef FELLOW_SHADOW_FILTER
+	// FellowEngine (milestone 423, decision 0581): Forward+'s biases: the depth bias along the light, the normal bias
+	// without its part along the light.
+#define FELLOW_DIR_BIASED(m_c) (vertex_interp + directional_shadows[directional_shadow_index].direction * directional_shadows[directional_shadow_index].fellow_bias.m_c + (normal_offset - directional_shadows[directional_shadow_index].direction * dot(directional_shadows[directional_shadow_index].direction, normal_offset)))
+#else
+#define FELLOW_DIR_BIASED(m_c) (vertex_interp + normal_offset)
+#endif
 	vec3 normal_offset = base_normal_bias * directional_shadows[directional_shadow_index].shadow_normal_bias.x;
-	shadow_coord = directional_shadows[directional_shadow_index].shadow_matrix1 * vec4(vertex_interp + normal_offset, 1.0);
+	shadow_coord = directional_shadows[directional_shadow_index].shadow_matrix1 * vec4(FELLOW_DIR_BIASED(x), 1.0);
 
 #if defined(LIGHT_USE_PSSM2) || defined(LIGHT_USE_PSSM4)
 	normal_offset = base_normal_bias * directional_shadows[directional_shadow_index].shadow_normal_bias.y;
-	shadow_coord2 = directional_shadows[directional_shadow_index].shadow_matrix2 * vec4(vertex_interp + normal_offset, 1.0);
+	shadow_coord2 = directional_shadows[directional_shadow_index].shadow_matrix2 * vec4(FELLOW_DIR_BIASED(y), 1.0);
 #endif
 
 #ifdef LIGHT_USE_PSSM4
 	normal_offset = base_normal_bias * directional_shadows[directional_shadow_index].shadow_normal_bias.z;
-	shadow_coord3 = directional_shadows[directional_shadow_index].shadow_matrix3 * vec4(vertex_interp + normal_offset, 1.0);
+	shadow_coord3 = directional_shadows[directional_shadow_index].shadow_matrix3 * vec4(FELLOW_DIR_BIASED(z), 1.0);
 	normal_offset = base_normal_bias * directional_shadows[directional_shadow_index].shadow_normal_bias.w;
-	shadow_coord4 = directional_shadows[directional_shadow_index].shadow_matrix4 * vec4(vertex_interp + normal_offset, 1.0);
+	shadow_coord4 = directional_shadows[directional_shadow_index].shadow_matrix4 * vec4(FELLOW_DIR_BIASED(w), 1.0);
 #endif //LIGHT_USE_PSSM4
+#undef FELLOW_DIR_BIASED
 
 #endif // !(defined(ADDITIVE_OMNI) || defined(ADDITIVE_SPOT))
 #endif // USE_ADDITIVE_LIGHTING
@@ -1813,6 +1822,7 @@ struct DirectionalShadowData {
 	mediump float fade_to;
 	mediump vec2 pad;
 	highp vec4 fellow_filter; // (FellowEngine, milestone 423: Forward+'s filter's width, the splits' blending)
+	highp vec4 fellow_bias; // (each split's depth bias, added where the map is read)
 };
 
 layout(std140) uniform DirectionalShadows { // ubo:11
