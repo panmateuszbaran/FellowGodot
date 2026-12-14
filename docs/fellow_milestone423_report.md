@@ -55,7 +55,10 @@ from 2.28 to 4.92 levels from Forward+: the blocker search found the ground itse
 
 **Cost:** not measured, no GPU. At Soft Low it takes 4 taps where stock takes 5, plus a hash and a rotation per pixel.
 
-**The suite:** SUITE_LINE
+**The suite:** 242 of 243 scenes (7 new: the `compatibility_shadow_filter` group) identical to their goldens and
+`gi_cover` 1 level off in 2.3 % of its pixels (SDFGI's known variation; the release template's 1 level from the editor
+build's in 2.4 %); every other picture unchanged; the release template's other pictures identical to the editor build's;
+no errors; 87 minutes.
 
 ## Next
 

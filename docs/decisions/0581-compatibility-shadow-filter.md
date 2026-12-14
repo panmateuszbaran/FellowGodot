@@ -106,7 +106,10 @@ No GPU here, so the cost is counted, not measured:
 * At Soft High and Ultra, 16 or 32 where stock takes 13.
 * A few more instructions per vertex for a directional light's biases.
 
-SUITE_LINE
+The suite: 242 of 243 scenes (7 new: the `compatibility_shadow_filter` group) identical to their goldens and `gi_cover`
+1 level off in 2.3 % of its pixels (SDFGI's known variation; the release template's 1 level from the editor build's in
+2.4 %); every other picture unchanged; the release template's other pictures identical to the editor build's; no errors;
+87 minutes.
 
 ## Decision
 
