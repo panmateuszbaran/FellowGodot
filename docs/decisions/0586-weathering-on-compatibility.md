@@ -72,8 +72,8 @@ No GPU here, so the cost is counted, not measured:
 
 The suite: 271 of 272 scenes (2 new: `weathering` in the `compatibility` group and the `compatibility_weathering` group)
 identical to their goldens and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every other
-picture unchanged; the release template's pictures identical to the editor build's (`gi_cover` the same 1 level in 0.07
-%); no errors; 82 minutes.
+picture unchanged; the release template's pictures identical to the editor build's (`gi_cover` the same 1 level in
+0.07 %); no errors; 82 minutes.
 
 ## Decision
 
