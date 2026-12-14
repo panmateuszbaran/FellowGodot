@@ -163,6 +163,9 @@ vec3 view_position(vec2 uv, float depth, mat4 inv_projection) {
 vec3 compat_screen_linear(vec3 c) {
 #if defined(FELLOW_COMPATIBILITY_LINEAR_MATERIALS) && defined(FELLOW_COMPATIBILITY_HDR_SCREEN)
 	return c;
+#elif defined(FELLOW_COMPATIBILITY_EXACT_SRGB)
+	c = max(c, vec3(0.0)); // (milestone 425: the renderer's exact encoding undone)
+	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
 #else
 	return pow((max(c, vec3(0.0)) + 0.055) / 1.055, vec3(2.4));
 #endif
@@ -173,6 +176,10 @@ vec3 compat_output(vec3 x) {
 	return x;
 #endif
 	x = max(x, vec3(0.0));
+#ifdef FELLOW_COMPATIBILITY_EXACT_SRGB
+	// (Milestone 425: the renderer decodes exactly; this is its inverse.)
+	return mix(x * 12.92, 1.055 * pow(x, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), x));
+#endif
 	vec3 c = max(vec3(1.055) * pow(x, vec3(0.416666667)) - vec3(0.055), vec3(0.0));
 	for (int i = 0; i < 2; i++) {
 		vec3 f = c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878) - x;

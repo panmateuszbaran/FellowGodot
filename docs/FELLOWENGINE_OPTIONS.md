@@ -1815,6 +1815,18 @@ other option `lightning` goes from 2.45 to 0.20 levels from Forward+, `lights` f
 0.15, `sun_function` from 0.75 to 0.11. Four scenes with a near-black background go further by up to 0.46: the
 shaders' approximate sRGB encoding turns colours darker than about 3 levels of 255 black.
 
+`rendering/fellow/shading/compatibility_exact_srgb` (milestone 425, decision 0583, off, start-up) makes the
+Compatibility renderer's shaders encode and decode sRGB with the exact curves, as Forward+, Mobile and the GPU's sRGB
+formats do: a linear segment near black and the 2.4 power above it. Stock uses fast approximations there. Its encoding
+turns colours darker than about 3 levels of 255 black, and its decoding gives a quarter of the light at 0.01. It covers:
+* the scene, sky, post-processing, copy and radiance filtering shaders;
+* shaders written by users, which see `FELLOW_COMPATIBILITY_EXACT_SRGB` defined;
+* FellowWater3D's and StandardMaterial3D's refraction, and VisualShader's sRGB conversion nodes.
+
+With every other option, `light_function` goes from 1.58 to 0.59 levels from Forward+, `shadowed_street` from 1.06 to
+0.77 and `ies_fog` from 0.88 to 0.65: 10 base scenes move closer, none further. On stock Compatibility alone it moves 11
+of 17 scenes closer and 4 further, by 0.46 at most.
+
 `rendering/fellow/shading/compatibility_linear_probes` (milestone 406, decision 0563, off, start-up) does the same for
 the reflection probes: their cubemaps half float, a probe's faces (the scene with its lights added in linear light, and
 its sky) neither tone mapped nor encoded, filtered and read as they are. Stock renders them as the screen and tone maps

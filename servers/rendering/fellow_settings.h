@@ -633,6 +633,18 @@ inline bool compatibility_linear_materials() {
 inline bool compatibility_background_color() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_background_color");
 }
+// shading/compatibility_exact_srgb (milestone 425, decision 0583): the Compatibility renderer's shaders encode and decode
+// sRGB with the exact curves, as the other renderers (and the GPU's sRGB formats) do: a linear segment near black and the
+// 2.4 power above it. Stock uses fast approximations: the encoding turns linear values below about 0.0008 (3 levels of
+// 255) black and darkens those above, the decoding gives a quarter of the light at 0.01. Read at start-up; changes the
+// image of every scene, near black most.
+inline bool compatibility_exact_srgb() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_exact_srgb");
+}
+// The shader define for it ("" when off).
+inline const char *compatibility_exact_srgb_define() {
+	return compatibility_exact_srgb() ? "\n#define FELLOW_EXACT_SRGB\n" : "";
+}
 // post/local_exposure/* (decision 0106): Unreal-style local exposure in the tone mapping pass (a visual feature, off by
 // default).
 inline bool local_exposure_enabled() {

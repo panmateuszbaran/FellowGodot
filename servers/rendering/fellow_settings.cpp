@@ -491,6 +491,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_hdr_screen", false); // milestone 420, decision 0578 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_linear_materials", false); // milestone 421, decision 0579 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_background_color", false); // milestone 424, decision 0582 (changes the image)
+	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_exact_srgb", false); // milestone 425, decision 0583 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_linear_probes", false); // milestone 406, decision 0563 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_multiscatter", false); // milestone 407, decision 0564 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_probe_ambient", false); // milestone 408, decision 0565 (changes the image)

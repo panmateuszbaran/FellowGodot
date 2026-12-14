@@ -47,7 +47,7 @@ GLuint FellowHDRScreen::convert(GLuint p_source, const Size2i &p_size, bool p_to
 			failed = true; // (OpenGL ES without EXT_color_buffer_float: no float colour targets)
 			return 0;
 		}
-		shader.initialize(Fellow::compatibility_linear_materials() ? "\n#define FELLOW_LINEAR_MATERIALS\n" : ""); // (milestone 421: left linear)
+		shader.initialize(String(Fellow::compatibility_linear_materials() ? "\n#define FELLOW_LINEAR_MATERIALS\n" : "") + Fellow::compatibility_exact_srgb_define()); // (milestone 421: left linear; 425: exact sRGB)
 		shader_version = shader.version_create();
 		// (compiled now, both, not at the first frame with the other)
 		if (!shader.version_bind_shader(shader_version, FellowHdrScreenShaderGLES3::MODE_DEFAULT) || !shader.version_bind_shader(shader_version, FellowHdrScreenShaderGLES3::MODE_TONEMAP)) {

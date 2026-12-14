@@ -33,6 +33,7 @@
 #ifdef GLES3_ENABLED
 
 #include "core/config/project_settings.h"
+#include "servers/rendering/fellow_settings.h"
 #include "drivers/gles3/storage/texture_storage.h"
 
 using namespace GLES3;
@@ -49,6 +50,7 @@ CubemapFilter::CubemapFilter() {
 	{
 		String defines;
 		defines += "\n#define MAX_SAMPLE_COUNT " + itos(ggx_samples) + "\n";
+		defines += Fellow::compatibility_exact_srgb_define(); // FellowEngine (milestone 425, decision 0583)
 		cubemap_filter.shader.initialize(defines);
 		cubemap_filter.shader_version = cubemap_filter.shader.version_create();
 	}

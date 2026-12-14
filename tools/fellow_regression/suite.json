@@ -918,6 +918,68 @@
     "background_color",
     "shadowed_street"
    ]
+  },
+  "compatibility_exact_srgb": {
+   "comment": "Milestone 425 (decision 0583): rendering/fellow/shading/compatibility_exact_srgb — the Compatibility renderer's shaders encode and decode sRGB with the exact curves (a linear segment near black, the 2.4 power above), as the other renderers and the GPU's sRGB formats do, in place of stock's approximations, which turn colours darker than about 3 levels of 255 black. With every other Compatibility option. Scenes with near-black backgrounds and dark lit areas: `light_function`, `shadowed_street`, `ies_fog`, `ies_lights`, `many_lights`, `lightning`, `sun_shafts`, and `background_color`.",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true,
+    "rendering/fellow/shading/compatibility_linear_sky": true,
+    "rendering/fellow/shading/compatibility_hdr_screen": true,
+    "rendering/fellow/shading/compatibility_linear_materials": true,
+    "rendering/fellow/lights/compatibility_light_grid": true,
+    "rendering/fellow/shadows/compatibility_spot_bias": true,
+    "rendering/fellow/shadows/compatibility_soft_shadows": true,
+    "rendering/fellow/shadows/compatibility_shadow_filter": true,
+    "rendering/fellow/shading/compatibility_background_color": true,
+    "rendering/fellow/shading/compatibility_exact_srgb": true
+   },
+   "scenes": [
+    "light_function",
+    "shadowed_street",
+    "ies_fog",
+    "ies_lights",
+    "many_lights",
+    "lightning",
+    "sun_shafts",
+    "background_color"
+   ]
+  },
+  "compatibility_exact_srgb_hdr_screen": {
+   "comment": "Milestone 425 (decision 0583): the exact sRGB curves where materials are not linear (milestone 420's options, without milestone 421's): FellowWater3D's and StandardMaterial3D's refraction undo the renderer's curves with their exact inverses. `water`, `refraction`.",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true,
+    "rendering/fellow/shading/compatibility_linear_sky": true,
+    "rendering/fellow/shading/compatibility_hdr_screen": true,
+    "rendering/fellow/shading/compatibility_exact_srgb": true
+   },
+   "scenes": [
+    "water",
+    "refraction"
+   ]
   }
  },
  "renderer_known_errors_comment": "regression.py renderers (milestone 369): a renderer's own limits a scene meets — errors containing the text, reported and not failed.",

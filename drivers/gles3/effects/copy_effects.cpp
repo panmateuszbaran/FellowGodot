@@ -33,6 +33,7 @@
 #ifdef GLES3_ENABLED
 
 #include "drivers/gles3/storage/texture_storage.h"
+#include "servers/rendering/fellow_settings.h"
 
 using namespace GLES3;
 
@@ -45,7 +46,7 @@ CopyEffects *CopyEffects::get_singleton() {
 CopyEffects::CopyEffects() {
 	singleton = this;
 
-	copy.shader.initialize();
+	copy.shader.initialize(Fellow::compatibility_exact_srgb_define()); // FellowEngine (milestone 425, decision 0583)
 	copy.shader_version = copy.shader.version_create();
 	copy.shader.version_bind_shader(copy.shader_version, CopyShaderGLES3::MODE_DEFAULT);
 

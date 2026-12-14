@@ -1535,7 +1535,20 @@ vec4 triplanar_texture(sampler2D p_sampler, vec3 p_weights, vec3 p_triplanar_pos
 	// EMISSION in sRGB (decoding them with a cubic): the refraction is weighed in linear light, as on the other renderers.
 	// (Milestone 421: not with its linear materials, where the screen and the outputs are linear as on the others.)
 	const bool fellow_hdr_refraction = features[FEATURE_REFRACTION] && Fellow::compatibility_hdr_screen() && !Fellow::compatibility_linear_materials() && OS::get_singleton()->get_current_rendering_method() == "gl_compatibility";
-	if (fellow_hdr_refraction) {
+	if (fellow_hdr_refraction && Fellow::compatibility_exact_srgb()) {
+		// (Milestone 425, decision 0583: the renderer's exact sRGB curves, both ways.)
+		code += R"(
+vec3 fellow_compat_decode(vec3 c) {
+	c = max(c, vec3(0.0));
+	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+
+vec3 fellow_compat_encode(vec3 x) {
+	x = max(x, vec3(0.0));
+	return mix(x * 12.92, 1.055 * pow(x, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), x));
+}
+)";
+	} else if (fellow_hdr_refraction) {
 		code += R"(
 vec3 fellow_compat_decode(vec3 c) {
 	return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
@@ -1881,7 +1894,7 @@ void fragment() {)";
 			// FellowEngine (milestone 420): the refracted light decoded, scaled and summed in linear light, encoded again.
 			code = code.trim_suffix("	EMISSION += textureLod(screen_texture, mix(SCREEN_UV, ref_ofs, smoothstep(0.0, 1.0, VERTEX.z - refraction_view_pos.z)), ROUGHNESS * 8.0).rgb * ref_amount * EXPOSURE");
 			code += "	vec3 fellow_refracted = textureLod(screen_texture, mix(SCREEN_UV, ref_ofs, smoothstep(0.0, 1.0, VERTEX.z - refraction_view_pos.z)), ROUGHNESS * 8.0).rgb;\n";
-			code += "	fellow_refracted = pow((max(fellow_refracted, vec3(0.0)) + 0.055) / 1.055, vec3(2.4)) * ref_amount * EXPOSURE";
+			code += Fellow::compatibility_exact_srgb() ? "	fellow_refracted = fellow_compat_decode(fellow_refracted) * ref_amount * EXPOSURE" : "	fellow_refracted = pow((max(fellow_refracted, vec3(0.0)) + 0.055) / 1.055, vec3(2.4)) * ref_amount * EXPOSURE";
 		}
 		if (refraction_tint) {
 			// FellowEngine (decision 0393): coloured glass — the light through it tinted by its albedo, and weighed by

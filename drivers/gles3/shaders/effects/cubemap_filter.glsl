@@ -47,12 +47,24 @@ layout(location = 0) out vec4 frag_color;
 // Don't include tonemap_inc.glsl because all we want is these functions, we don't want the uniforms
 // This approximation expects non-negative input; negative input is undefined behavior.
 vec3 linear_to_srgb(vec3 color) {
+#ifdef FELLOW_EXACT_SRGB
+	// FellowEngine (milestone 425, decision 0583): the exact curve, as the other renderers' (shading/compatibility_exact_srgb).
+	color = max(color, vec3(0.0));
+	return mix(vec3(1.055) * pow(color, vec3(1.0 / 2.4)) - vec3(0.055), color * 12.92, lessThan(color, vec3(0.0031308)));
+#else
 	return max(vec3(1.055) * pow(color, vec3(0.416666667)) - vec3(0.055), vec3(0.0));
+#endif
 }
 
 // This approximation expects non-negative input; negative input behaves poorly.
 vec3 srgb_to_linear(vec3 color) {
+#ifdef FELLOW_EXACT_SRGB
+	// FellowEngine (milestone 425, decision 0583): the exact curve, as the other renderers' (shading/compatibility_exact_srgb).
+	color = max(color, vec3(0.0));
+	return mix(pow((color + vec3(0.055)) * (1.0 / 1.055), vec3(2.4)), color * (1.0 / 12.92), lessThan(color, vec3(0.04045)));
+#else
 	return color * (color * (color * 0.305306011 + 0.682171111) + 0.012522878);
+#endif
 }
 
 vec3 texelCoordToVec(vec2 uv, int faceID) {
