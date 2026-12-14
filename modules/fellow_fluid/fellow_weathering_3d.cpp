@@ -36,6 +36,7 @@
 #include "scene/3d/camera_3d.h"
 #include "scene/3d/gpu_particles_collision_3d.h"
 #include "scene/main/viewport.h"
+#include "servers/rendering/fellow_compatibility_wind.h"
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/renderer_rd/effects/fellow_weather.h"
 #include "servers/rendering/rendering_server.h"
@@ -177,12 +178,44 @@ void FellowWeathering3D::_rt_set(PackedByteArray p_state) {
 	if (p_state.size() != int64_t(sizeof(RendererRD::FellowWeather::WeatheringState))) {
 		return;
 	}
+	RendererRD::FellowWeather::WeatheringState st;
+	memcpy(&st, p_state.ptr(), sizeof(st));
 	RendererRD::FellowWeather *w = RendererRD::FellowWeather::get_singleton();
+	if (!w && !RS::get_singleton()->get_rendering_device()) {
+		// Milestone 428 (decision 0586): the Compatibility renderer (no RenderingDevice) weathers from the same state, its
+		// layers drawn into its own array.
+		FellowCompatibilityWind::Weathering cw;
+		cw.enabled = st.enabled;
+		cw.strength = st.strength;
+		cw.streaks = st.streaks;
+		cw.streak_length = st.streak_length;
+		cw.damp = st.damp;
+		cw.damp_height = st.damp_height;
+		cw.patina = st.patina;
+		cw.seed = st.seed;
+		for (int i = 0; i < 3; i++) {
+			cw.stain_color[i] = st.stain_color.components[i];
+			cw.damp_color[i] = st.damp_color.components[i];
+		}
+		cw.cull_mask = st.cull_mask;
+		cw.layer_count = MIN(st.layer_count, uint32_t(FellowCompatibilityWind::WEATHERING_MAX_LAYERS));
+		for (uint32_t i = 0; i < cw.layer_count; i++) {
+			cw.layers[i] = st.layers[i];
+			cw.layer_center[i][0] = st.layer_center[i][0];
+			cw.layer_center[i][1] = st.layer_center[i][1];
+		}
+		cw.resolution = st.resolution;
+		cw.base = st.base;
+		cw.size_x = st.size_x;
+		cw.size_z = st.size_z;
+		cw.layer_height = st.layer_height;
+		cw.layer_overlap = st.layer_overlap;
+		FellowCompatibilityWind::set_weathering(cw);
+		return;
+	}
 	if (!w) {
 		return;
 	}
-	RendererRD::FellowWeather::WeatheringState st;
-	memcpy(&st, p_state.ptr(), sizeof(st));
 	if (st.enabled) {
 		w->fellow_note_wetting_node(); // decision 0161: materials keep the weather's code from now on
 	}
@@ -197,10 +230,7 @@ PackedStringArray FellowWeathering3D::get_configuration_warnings() const {
 	if (cull_mask == 0) {
 		warnings.push_back(RTR("The cull mask has no layer: nothing is weathered."));
 	}
-	if (FellowWarnings::compatibility()) {
-		// (milestone 373: Mobile weathers as Forward+ does)
-		warnings.push_back(RTR("Weathering is drawn only with the Forward+ and Mobile renderers."));
-	}
+	// (Milestone 373: Mobile weathers as Forward+ does; milestone 428: Compatibility too.)
 	return warnings;
 }
 

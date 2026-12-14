@@ -51,6 +51,15 @@ ObjectID FellowCompatibilityWind::surfaces_owner;
 bool FellowCompatibilityWind::wetting_node_seen = false;
 FellowCompatibilityWind::Tracks FellowCompatibilityWind::tracks;
 bool FellowCompatibilityWind::tracks_pending = false;
+FellowCompatibilityWind::Weathering FellowCompatibilityWind::weathering;
+
+void FellowCompatibilityWind::set_weathering(const Weathering &p_weathering) {
+	version++;
+	weathering = p_weathering;
+	if (weathering.enabled) {
+		wetting_node_seen = true; // (decision 0161: the materials keep the weather's code from now on)
+	}
+}
 
 void FellowCompatibilityWind::add_tracks(const int32_t p_origin[2], int p_size, float p_cell, float p_refill, const float *p_stamps, int p_count) {
 	if (!tracks_pending) {
@@ -145,7 +154,7 @@ void FellowCompatibilityWind::set_pushers(const float *p_now, int p_count, const
 
 // As RendererRD::FellowWeather fills its block's wind and pushers (decisions 0125, 0515) and (milestone 391) the weather
 // on surfaces (decisions 0124, 0128, 0136-0140).
-void FellowCompatibilityWind::fill(Block &r_block, bool p_gusts, bool p_occlusion, bool p_ripples, bool p_tracks) {
+void FellowCompatibilityWind::fill(Block &r_block, bool p_gusts, bool p_occlusion, bool p_ripples, bool p_tracks, int p_weathering_layers, int p_weathering_size) {
 	memset(&r_block, 0, sizeof(Block));
 	const Surfaces &st = surfaces;
 	r_block.params[0] = st.enabled ? CLAMP(st.wetness, 0.0f, 1.0f) : 0.0f;
@@ -184,6 +193,35 @@ void FellowCompatibilityWind::fill(Block &r_block, bool p_gusts, bool p_occlusio
 	r_block.slant[0] = st.enabled ? st.rain_drift.x : 0.0f;
 	r_block.slant[1] = st.enabled ? st.rain_drift.y : 0.0f;
 	r_block.slant[2] = st.enabled ? CLAMP(st.rain_slant, 0.0f, 1.0f) : 0.0f;
+	// Milestone 428 (decision 0586): the weathering, as RendererRD::FellowWeather fills it.
+	if (is_weathering()) {
+		const Weathering &we = weathering;
+		r_block.weathering[0] = CLAMP(we.strength, 0.0f, 1.0f);
+		r_block.weathering[1] = CLAMP(we.streaks, 0.0f, 1.0f);
+		r_block.weathering[2] = 1.0f / MAX(we.streak_length, 0.01f);
+		r_block.weathering[3] = CLAMP(we.damp, 0.0f, 1.0f);
+		r_block.weathering2[0] = MAX(we.damp_height, 0.0f);
+		r_block.weathering2[1] = CLAMP(we.patina, 0.0f, 1.0f);
+		r_block.weathering2[2] = float(we.cull_mask & 0xFFFFFu); // exact in a float
+		r_block.weathering2[3] = we.seed;
+		for (int i = 0; i < 3; i++) {
+			r_block.weathering3[i] = we.stain_color[i];
+			r_block.weathering4[i] = we.damp_color[i];
+		}
+		r_block.weathering4[3] = MAX(we.layer_overlap, 0.0f);
+		if (p_weathering_layers > 0 && p_weathering_size > 0 && we.size_x > 0.0f && we.size_z > 0.0f && we.layer_height > 0.0f) {
+			r_block.weathering_occ[0] = 1.0f / we.size_x;
+			r_block.weathering_occ[1] = 1.0f / we.size_z;
+			for (int i = 0; i < WEATHERING_MAX_LAYERS; i++) {
+				r_block.weathering_centers[i / 2][(i % 2) * 2 + 0] = we.layer_center[i][0];
+				r_block.weathering_centers[i / 2][(i % 2) * 2 + 1] = we.layer_center[i][1];
+			}
+			r_block.weathering_occ2[0] = we.base;
+			r_block.weathering_occ2[1] = we.layer_height;
+			r_block.weathering_occ2[2] = float(p_weathering_layers);
+			r_block.weathering_occ2[3] = float(p_weathering_size) / we.size_x;
+		}
+	}
 	const Wind *ws[2] = { &wind, &wind_prev };
 	float *w0[2] = { r_block.wind, r_block.wind_prev };
 	float *w1[2] = { r_block.wind2, r_block.wind2_prev };

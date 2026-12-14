@@ -16,6 +16,14 @@ struct FellowWeatherData {
 	vec4 tracks;
 	vec4 frost; // ice, hoarfrost, drying patches, slush
 	vec4 slant; // the drops' drift per metre of fall (x, z), how slanted the shelter is
+	// Milestone 428 (decision 0586): the weathering (FellowCompatibilityWind::Block's, as RendererRD::FellowWeather's).
+	vec4 weathering; // strength, streaks, 1 / streak length, damp
+	vec4 weathering2; // damp height, patina, cull mask (a float), seed
+	vec4 weathering3; // the stain's colour
+	vec4 weathering4; // the damp's colour, the layers' overlap
+	vec4 weathering_occ; // 1 / the layers' width x, z
+	vec4 weathering_occ2; // their base (m), a layer's height (m), their count, texels a metre
+	vec4 weathering_centers[8]; // the layers' centres (xz), two a vector
 };
 
 /* clang-format off */

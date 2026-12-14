@@ -92,6 +92,34 @@ public:
 		bool rainbow_enabled = false;
 	};
 
+	// Milestone 428 (decision 0586): FellowWeathering3D's state, as it gives RendererRD::FellowWeather its WeatheringState:
+	// the weathering's strengths and colours, and its layers (RS base RIDs of particles collision heightfields, bottom up,
+	// drawn into the renderer's array of depth layers, `resolution` texels square; layer i spans
+	// [base + i * layer_height - layer_overlap, base + (i + 1) * layer_height] around its own centre).
+	static constexpr int WEATHERING_MAX_LAYERS = 16;
+	struct Weathering {
+		bool enabled = false;
+		float strength = 1.0f;
+		float streaks = 1.0f;
+		float streak_length = 1.5f;
+		float damp = 1.0f;
+		float damp_height = 0.8f;
+		float patina = 0.5f;
+		float seed = 0.0f;
+		float stain_color[3] = { 0.56f, 0.53f, 0.48f };
+		float damp_color[3] = { 0.6f, 0.6f, 0.52f };
+		uint32_t cull_mask = 0xFFFFF;
+		RID layers[WEATHERING_MAX_LAYERS];
+		float layer_center[WEATHERING_MAX_LAYERS][2] = {};
+		uint32_t layer_count = 0;
+		uint32_t resolution = 1024;
+		float base = 0.0f;
+		float size_x = 0.0f;
+		float size_z = 0.0f;
+		float layer_height = 3.0f;
+		float layer_overlap = 0.1f;
+	};
+
 	// Milestone 394 (decision 0551): the snow tracks' work for the renderer's pass, as FellowRain3D gives its compute
 	// kernel: the window (its centre in cells, its texels a side, a cell in m), the refill since the last pass (m) and the
 	// stamps (8 floats each: x0, z0, x1, z1; radius, depth, the presser's height, its contact height).
@@ -120,6 +148,17 @@ public:
 		float tracks[4];
 		float frost[4]; // ice, hoarfrost, drying patches, slush
 		float slant[4]; // the drops' drift per metre of fall (x, z), how slanted the shelter is
+		// Milestone 428 (decision 0586): the weathering, as RendererRD::FellowWeather's UBO has it — strength, streaks,
+		// 1 / streak length, damp; damp height, patina, cull mask (a float), seed; the stain's colour; the damp's colour
+		// and the layers' overlap; 1 / the layers' width (x, z); their base, a layer's height, their count, texels a metre;
+		// the layers' centres (xz, two a vector).
+		float weathering[4];
+		float weathering2[4];
+		float weathering3[4];
+		float weathering4[4];
+		float weathering_occ[4];
+		float weathering_occ2[4];
+		float weathering_centers[WEATHERING_MAX_LAYERS / 2][4];
 		float pushers_info[4];
 		float pushers_bounds[4];
 		float pushers_bounds_prev[4];
@@ -165,6 +204,7 @@ private:
 	static bool wetting_node_seen;
 	static Tracks tracks;
 	static bool tracks_pending;
+	static Weathering weathering;
 
 public:
 	// Each frame while a FellowWind3D blows (disabled: no wind, at once).
@@ -178,7 +218,13 @@ public:
 	// p_occlusion: the heightfield's texture is there to read (its part of the block left zero otherwise: no shelter);
 	// p_ripples: the ripples' texture (milestone 393; without it the puddles lie still); p_tracks: the snow tracks'
 	// texture (milestone 394).
-	static void fill(Block &r_block, bool p_gusts, bool p_occlusion = false, bool p_ripples = false, bool p_tracks = false);
+	// p_weathering_layers: the layers drawn into the renderer's array (0: none), p_weathering_size its side (milestone 428).
+	static void fill(Block &r_block, bool p_gusts, bool p_occlusion = false, bool p_ripples = false, bool p_tracks = false, int p_weathering_layers = 0, int p_weathering_size = 0);
+
+	// Milestone 428 (decision 0586): FellowWeathering3D's state (on the render thread; disabled: none).
+	static void set_weathering(const Weathering &p_weathering);
+	static const Weathering &get_weathering() { return weathering; }
+	static bool is_weathering() { return weathering.enabled && weathering.strength > 0.0f; }
 
 	// Milestone 391: the weather on surfaces from the rain node p_owner (on the render thread); cleared by the same node.
 	static void set_surfaces(const Surfaces &p_surfaces, ObjectID p_owner);

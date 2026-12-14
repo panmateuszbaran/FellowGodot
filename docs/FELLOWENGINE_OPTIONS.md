@@ -2088,8 +2088,9 @@ no measurable cost against the dark glass it replaced.
 ## Weathering (milestone 190)
 
 `FellowWeathering3D` (module `fellow_fluid`; decision 0332) weathers every opaque surface of the instances in its
-`cull_mask` as it is drawn (Forward+; Mobile from milestone 373), from the scene's shape — no textures, no painting:
-a patina (the albedo's tone over metres); streaks hanging from the nearest ledge above a wall's point (a sill, a hood,
+`cull_mask` as it is drawn (Forward+; Mobile from milestone 373; Compatibility from milestone 428), from the scene's
+shape — no textures, no painting: a patina (the albedo's tone over metres); streaks hanging from the nearest ledge
+above a wall's point (a sill, a hood,
 a cornice, a balcony, an eave), each lane its own width, length and darkness, darker under a ledge's ends where the water runs off, none under a
 mass that rises on (a recess, a jetty); damp at a wall's foot up to a ragged tide line with salt above it and the
 splashes' grime below. It finds the ledges and the ground in a stack of heightfields around the camera — the scene seen

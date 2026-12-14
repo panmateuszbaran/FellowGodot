@@ -368,7 +368,8 @@
     "terrain_holes",
     "terrain_albedo",
     "interiors",
-    "water"
+    "water",
+    "weathering"
    ]
   },
   "compatibility_units": {
@@ -1050,6 +1051,38 @@
     "interiors",
     "snow",
     "crowd"
+   ]
+  },
+  "compatibility_weathering": {
+   "comment": "Milestone 428 (decision 0586): FellowWeathering3D on the Compatibility renderer — its layers' heightfields drawn into the renderer's array of depth layers, the weathering (patina, streaks, damp) applied to the albedo of the instances in its cull mask before the wetting, as on the other renderers (the scene shader's FELLOW_WEATHERING). Not an option: the node weathers where it is. With every Compatibility option; `weathering` is in the `compatibility` group too (stock's other settings).",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true,
+    "rendering/fellow/shading/compatibility_linear_sky": true,
+    "rendering/fellow/shading/compatibility_hdr_screen": true,
+    "rendering/fellow/shading/compatibility_linear_materials": true,
+    "rendering/fellow/lights/compatibility_light_grid": true,
+    "rendering/fellow/shadows/compatibility_spot_bias": true,
+    "rendering/fellow/shadows/compatibility_soft_shadows": true,
+    "rendering/fellow/shadows/compatibility_shadow_filter": true,
+    "rendering/fellow/shading/compatibility_background_color": true,
+    "rendering/fellow/shading/compatibility_exact_srgb": true,
+    "rendering/fellow/post/compatibility_glow": true,
+    "rendering/fellow/shading/compatibility_sky_debanding": true
+   },
+   "scenes": [
+    "weathering"
    ]
   }
  },
