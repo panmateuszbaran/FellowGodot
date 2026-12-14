@@ -253,6 +253,11 @@ private:
 		float fade_to;
 		uint32_t blend_splits; // Not exposed to the shader.
 		uint32_t pad;
+		// FellowEngine (milestone 423, decision 0581): the soft shadow from the light's angular distance — its tangent and
+		// the shadow blur (0: hard), each cascade's range begin and its map's scale (coordinates a metre).
+		float fellow_soft[4];
+		float fellow_range_begin[4];
+		float fellow_uv_scale[8];
 	};
 	static_assert(sizeof(DirectionalShadowData) % 16 == 0, "DirectionalShadowData size must be a multiple of 16 bytes");
 
@@ -852,6 +857,7 @@ private:
 	// sampler for the blocker search.
 	bool fellow_soft_shadows_option = false;
 	GLuint fellow_shadow_depth_sampler = 0;
+	GLuint _fellow_shadow_depth_sampler();
 	GLES3::FellowHDRScreen *fellow_hdr_screen = nullptr;
 	uint64_t fellow_grid_render = 0; // (counts renders; a light's fellow_grid_pass is the last whose grid held it)
 	LocalVector<FellowGridLight> fellow_grid_candidates; // (every omni and spot light in view, this frame)

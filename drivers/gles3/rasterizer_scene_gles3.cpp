@@ -1959,6 +1959,21 @@ void RasterizerSceneGLES3::_fellow_light_grid_update(const RenderDataGLES3 *p_re
 	_fellow_grid_write(values);
 }
 
+// FellowEngine (milestones 422, 423): the sampler object that reads a shadow map as depths (no comparison, no filtering:
+// OpenGL ES filters depth textures only through a comparison), for the soft shadows' blocker search.
+GLuint RasterizerSceneGLES3::_fellow_shadow_depth_sampler() {
+	if (fellow_shadow_depth_sampler == 0) {
+		glGenSamplers(1, &fellow_shadow_depth_sampler);
+		glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+		glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+	}
+	return fellow_shadow_depth_sampler;
+}
+
 // FellowEngine (milestone 418, decision 0575): FellowRain3D's rainbow (decision 0134), as the other renderers draw it
 // (RendererSceneRenderRD::_fellow_draw_rainbow()): around the point opposite the first directional light that lights the
 // scene (above the horizon), its light the sun's (π or the physical units, the camera's exposure normalization) times
@@ -2925,6 +2940,25 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 					float fade_start = light_storage->light_get_param(base, RSE::LIGHT_PARAM_SHADOW_FADE_START);
 					shadow_data.fade_from = -shadow_data.shadow_split_offsets[3] * MIN(fade_start, 0.999);
 					shadow_data.fade_to = -shadow_data.shadow_split_offsets[3];
+					// FellowEngine (milestone 423, decision 0581): a sun with an angular distance (and a shadow blur) casts soft
+					// shadows, as on the other renderers.
+					memset(shadow_data.fellow_soft, 0, sizeof(shadow_data.fellow_soft));
+					memset(shadow_data.fellow_range_begin, 0, sizeof(shadow_data.fellow_range_begin));
+					memset(shadow_data.fellow_uv_scale, 0, sizeof(shadow_data.fellow_uv_scale));
+					if (fellow_soft_shadows_option) {
+						const float angular = light_storage->light_get_param(base, RSE::LIGHT_PARAM_SIZE);
+						const float blur = light_storage->light_get_param(base, RSE::LIGHT_PARAM_SHADOW_BLUR);
+						if (angular > 0.0f && blur > 0.0f) {
+							shadow_data.fellow_soft[0] = Math::tan(Math::deg_to_rad(angular));
+							shadow_data.fellow_soft[1] = blur;
+							for (int j = 0; j < 4; j++) {
+								const Vector2 uv_scale = li->shadow_transform[j].uv_scale * li->shadow_transform[j].atlas_rect.size;
+								shadow_data.fellow_range_begin[j] = li->shadow_transform[j].range_begin;
+								shadow_data.fellow_uv_scale[j * 2 + 0] = uv_scale.x;
+								shadow_data.fellow_uv_scale[j * 2 + 1] = uv_scale.y;
+							}
+						}
+					}
 
 					r_directional_shadow_count++;
 				}
@@ -5183,19 +5217,10 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 							if (fellow_soft_shadows_option) {
 								// FellowEngine (milestone 422, decision 0580): the same map read as depths (a sampler object
 								// without the comparison) for the soft shadows' blocker search.
-								if (fellow_shadow_depth_sampler == 0) {
-									glGenSamplers(1, &fellow_shadow_depth_sampler);
-									glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-									glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-									glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-									glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-									glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
-									glSamplerParameteri(fellow_shadow_depth_sampler, GL_TEXTURE_COMPARE_MODE, GL_NONE);
-								}
 								const int fellow_unit = config->fellow_texunit(15); // (scene.glsl's -1039)
 								glActiveTexture(GL_TEXTURE0 + fellow_unit);
 								glBindTexture(is_omni ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D, tex);
-								glBindSampler(fellow_unit, fellow_shadow_depth_sampler);
+								glBindSampler(fellow_unit, _fellow_shadow_depth_sampler());
 							}
 						}
 					} else {
@@ -5205,6 +5230,13 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 						GLuint tex = GLES3::LightStorage::get_singleton()->directional_shadow_get_texture();
 						glActiveTexture(GL_TEXTURE0 + config->max_texture_image_units - 3);
 						glBindTexture(GL_TEXTURE_2D, tex);
+						if (fellow_soft_shadows_option) {
+							// FellowEngine (milestone 423, decision 0581): the directional map read as depths too.
+							const int fellow_unit = config->fellow_texunit(15); // (scene.glsl's -1039)
+							glActiveTexture(GL_TEXTURE0 + fellow_unit);
+							glBindTexture(GL_TEXTURE_2D, tex);
+							glBindSampler(fellow_unit, _fellow_shadow_depth_sampler());
+						}
 
 						if (inst->lightmap_instance.is_valid()) {
 							// Use shadowmasks for directional light passes.
@@ -6127,14 +6159,21 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		if (Fellow::compatibility_soft_shadows()) {
 			static const int penumbra_samples[] = { 0, 4, 8, 12, 24, 32 };
 			const int quality = CLAMP(int(GLOBAL_GET("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality")), 0, 5);
+			// (Milestone 423: the directional lights' own quality.)
+			const int dir_quality = CLAMP(int(GLOBAL_GET("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality")), 0, 5);
+			fellow_soft_shadows_option = penumbra_samples[quality] > 0 || penumbra_samples[dir_quality] > 0;
+			global_defines += "\n#define FELLOW_PENUMBRA_SAMPLES " + itos(MAX(penumbra_samples[quality], 1)) + "\n#define FELLOW_DIR_PENUMBRA_SAMPLES " + itos(MAX(penumbra_samples[dir_quality], 1)) + "\n";
 			if (penumbra_samples[quality] > 0) {
-				fellow_soft_shadows_option = true;
-				global_defines += "\n#define FELLOW_SOFT_SHADOWS\n#define FELLOW_PENUMBRA_SAMPLES " + itos(penumbra_samples[quality]) + "\n";
+				global_defines += "\n#define FELLOW_SOFT_SHADOWS\n";
 				if (Fellow::shadow_positional_receiver_plane()) {
 					global_defines += "\n#define FELLOW_RECEIVER_PLANE\n";
 				}
 			}
+			if (penumbra_samples[dir_quality] > 0) {
+				global_defines += "\n#define FELLOW_DIR_SOFT_SHADOWS\n";
+			}
 		}
+
 		// FellowEngine (milestone 405, decision 0562): the sky's radiance in linear light (half float), read as it is.
 		fellow_linear_radiance = Fellow::compatibility_sky_radiance() && config->float_texture_supported;
 		if (fellow_linear_radiance) {

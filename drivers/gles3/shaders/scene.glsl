@@ -286,6 +286,10 @@ struct DirectionalShadowData {
 	mediump float fade_from;
 	mediump float fade_to;
 	mediump vec2 pad;
+	highp vec4 fellow_soft; // (FellowEngine, milestone 423: the angular distance's tangent, the shadow blur)
+	highp vec4 fellow_range_begin;
+	highp vec4 fellow_uv_scale12;
+	highp vec4 fellow_uv_scale34;
 };
 
 layout(std140) uniform DirectionalShadows { // ubo:11
@@ -1653,6 +1657,9 @@ layout(std140) uniform DirectionalLights { // ubo:8
 #if defined(USE_ADDITIVE_LIGHTING) && (!defined(ADDITIVE_OMNI) && !defined(ADDITIVE_SPOT))
 // Directional shadows can be in the base pass or in the additive passes
 uniform highp sampler2DShadow directional_shadow_atlas; // texunit:-3
+#if defined(FELLOW_DIR_SOFT_SHADOWS) && !defined(SHADOWS_DISABLED)
+uniform highp sampler2D fellow_directional_shadow_depth; // texunit:-1039 (FellowEngine, milestone 423: read as depths)
+#endif
 #endif // defined(USE_ADDITIVE_LIGHTING) && (!defined(ADDITIVE_OMNI) && !defined(ADDITIVE_SPOT))
 
 #endif // !DISABLE_LIGHT_DIRECTIONAL || USE_SUN_SCATTER
@@ -1811,6 +1818,10 @@ struct DirectionalShadowData {
 	mediump float fade_from;
 	mediump float fade_to;
 	mediump vec2 pad;
+	highp vec4 fellow_soft; // (FellowEngine, milestone 423: the angular distance's tangent, the shadow blur)
+	highp vec4 fellow_range_begin;
+	highp vec4 fellow_uv_scale12;
+	highp vec4 fellow_uv_scale34;
 };
 
 layout(std140) uniform DirectionalShadows { // ubo:11
@@ -1866,7 +1877,7 @@ float sample_shadow(highp sampler2DShadow shadow, float shadow_pixel_size, vec4 
 }
 #endif //!defined(ADDITIVE_OMNI)
 
-#if defined(FELLOW_SOFT_SHADOWS) && !defined(SHADOWS_DISABLED) && (defined(ADDITIVE_OMNI) || defined(ADDITIVE_SPOT))
+#if (defined(FELLOW_SOFT_SHADOWS) || defined(FELLOW_DIR_SOFT_SHADOWS)) && !defined(SHADOWS_DISABLED) && defined(USE_ADDITIVE_LIGHTING)
 // FellowEngine (milestone 422, decision 0580): soft shadows from the light's size, as the other renderers draw them
 // (scene_forward_lights_inc.glsl): a blocker search over a Vogel disk (FELLOW_PENUMBRA_SAMPLES taps, rotated per pixel),
 // the penumbra from the blockers' mean depth, then the same disk as wide as the penumbra through the comparison sampler.
@@ -1877,10 +1888,14 @@ float fellow_quick_hash(vec2 p_pos) {
 	return fract(magic.z * fract(dot(p_pos, magic.xy)));
 }
 
-vec2 fellow_vogel_disk(int p_i) {
-	float r = sqrt(float(p_i) + 0.5) / sqrt(float(FELLOW_PENUMBRA_SAMPLES));
+vec2 fellow_vogel_disk_n(int p_i, int p_count) {
+	float r = sqrt(float(p_i) + 0.5) / sqrt(float(p_count));
 	float theta = float(p_i) * 2.4;
 	return vec2(cos(theta), sin(theta)) * r;
+}
+
+vec2 fellow_vogel_disk(int p_i) {
+	return fellow_vogel_disk_n(p_i, FELLOW_PENUMBRA_SAMPLES);
 }
 
 mat2 fellow_disk_rotation() {
@@ -1889,6 +1904,57 @@ mat2 fellow_disk_rotation() {
 	float cr = cos(r);
 	return mat2(vec2(cr, -sr), vec2(sr, cr));
 }
+#endif
+
+#if defined(FELLOW_DIR_SOFT_SHADOWS) && !defined(SHADOWS_DISABLED) && !defined(ADDITIVE_OMNI) && !defined(ADDITIVE_SPOT)
+// FellowEngine (milestone 423, decision 0581): a directional light's soft shadow from its angular distance, as the
+// other renderers draw it: the disk as wide as the angle covers between the cascade's start and the pixel along the
+// light, a blocker search in the map read as depths, the penumbra from the blockers' depth, the filter that wide.
+float fellow_directional_soft_shadow(highp vec4 p_coord, int p_cascade, highp vec3 p_vertex) {
+	highp vec3 pssm_coord = p_coord.xyz / p_coord.w;
+	highp float range_begin = p_cascade == 0 ? directional_shadows[directional_shadow_index].fellow_range_begin.x : (p_cascade == 1 ? directional_shadows[directional_shadow_index].fellow_range_begin.y : (p_cascade == 2 ? directional_shadows[directional_shadow_index].fellow_range_begin.z : directional_shadows[directional_shadow_index].fellow_range_begin.w));
+	highp vec2 uv_scale = p_cascade == 0 ? directional_shadows[directional_shadow_index].fellow_uv_scale12.xy : (p_cascade == 1 ? directional_shadows[directional_shadow_index].fellow_uv_scale12.zw : (p_cascade == 2 ? directional_shadows[directional_shadow_index].fellow_uv_scale34.xy : directional_shadows[directional_shadow_index].fellow_uv_scale34.zw));
+	highp float range_pos = dot(directional_shadows[directional_shadow_index].direction, p_vertex);
+	highp float test_radius = (range_pos - range_begin) * directional_shadows[directional_shadow_index].fellow_soft.x;
+	highp vec2 tex_scale = uv_scale * test_radius * directional_shadows[directional_shadow_index].fellow_soft.y;
+	mat2 disk_rotation = fellow_disk_rotation();
+	float blocker_count = 0.0;
+	float blocker_average = 0.0;
+	for (int i = 0; i < FELLOW_DIR_PENUMBRA_SAMPLES; i++) {
+		highp vec2 suv = pssm_coord.xy + (disk_rotation * fellow_vogel_disk_n(i, FELLOW_DIR_PENUMBRA_SAMPLES)) * tex_scale;
+		float d = textureLod(fellow_directional_shadow_depth, suv, 0.0).r;
+		if (d > pssm_coord.z) {
+			blocker_average += d;
+			blocker_count += 1.0;
+		}
+	}
+	if (blocker_count == 0.0) {
+		return 1.0;
+	}
+	blocker_average /= blocker_count;
+	float penumbra = (-pssm_coord.z + blocker_average) / (1.0 - blocker_average);
+	tex_scale *= penumbra;
+	float shadow = 0.0;
+	for (int i = 0; i < FELLOW_DIR_PENUMBRA_SAMPLES; i++) {
+		highp vec2 suv = pssm_coord.xy + (disk_rotation * fellow_vogel_disk_n(i, FELLOW_DIR_PENUMBRA_SAMPLES)) * tex_scale;
+		shadow += textureProjLod(directional_shadow_atlas, vec4(suv, pssm_coord.z, 1.0), 0.0);
+	}
+	return shadow / float(FELLOW_DIR_PENUMBRA_SAMPLES);
+}
+
+// The directional map's sample: the soft shadow where the light has one, else stock's filter.
+float fellow_directional_shadow(highp vec4 p_coord, int p_cascade, highp vec3 p_vertex) {
+	if (directional_shadows[directional_shadow_index].fellow_soft.x > 0.0) {
+		return fellow_directional_soft_shadow(p_coord, p_cascade, p_vertex);
+	}
+	return sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, p_coord);
+}
+#endif
+
+#if defined(FELLOW_DIR_SOFT_SHADOWS) && !defined(SHADOWS_DISABLED) && !defined(ADDITIVE_OMNI) && !defined(ADDITIVE_SPOT)
+#define FELLOW_DIRECTIONAL_SHADOW(m_coord, m_cascade) fellow_directional_shadow(m_coord, m_cascade, vertex)
+#else
+#define FELLOW_DIRECTIONAL_SHADOW(m_coord, m_cascade) sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, m_coord)
 #endif
 
 #if defined(FELLOW_SOFT_SHADOWS) && !defined(SHADOWS_DISABLED) && defined(ADDITIVE_SPOT)
@@ -3833,7 +3899,7 @@ void main() {
 
 // Orthogonal shadows
 #if !defined(LIGHT_USE_PSSM2) && !defined(LIGHT_USE_PSSM4)
-		directional_shadow = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord);
+		directional_shadow = FELLOW_DIRECTIONAL_SHADOW(shadow_coord, 0);
 #endif // !defined(LIGHT_USE_PSSM2) && !defined(LIGHT_USE_PSSM4)
 
 // PSSM2 shadows
@@ -3841,8 +3907,8 @@ void main() {
 		float depth_z = -vertex.z;
 		vec4 light_split_offsets = directional_shadows[directional_shadow_index].shadow_split_offsets;
 		//take advantage of prefetch
-		float shadow1 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord);
-		float shadow2 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord2);
+		float shadow1 = FELLOW_DIRECTIONAL_SHADOW(shadow_coord, 0);
+		float shadow2 = FELLOW_DIRECTIONAL_SHADOW(shadow_coord2, 1);
 
 		if (depth_z < light_split_offsets.y) {
 
@@ -3877,10 +3943,10 @@ void main() {
 		float depth_z = -vertex.z;
 		vec4 light_split_offsets = directional_shadows[directional_shadow_index].shadow_split_offsets;
 
-		float shadow1 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord);
-		float shadow2 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord2);
-		float shadow3 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord3);
-		float shadow4 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord4);
+		float shadow1 = FELLOW_DIRECTIONAL_SHADOW(shadow_coord, 0);
+		float shadow2 = FELLOW_DIRECTIONAL_SHADOW(shadow_coord2, 1);
+		float shadow3 = FELLOW_DIRECTIONAL_SHADOW(shadow_coord3, 2);
+		float shadow4 = FELLOW_DIRECTIONAL_SHADOW(shadow_coord4, 3);
 
 		if (depth_z < light_split_offsets.w) {
 #ifdef LIGHT_USE_PSSM_BLEND
