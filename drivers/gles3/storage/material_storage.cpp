@@ -2860,7 +2860,9 @@ GLES3::MaterialData *GLES3::_create_canvas_material_func(ShaderData *p_shader) {
 // fellow_srgb_texel() (sky.glsl): its colour decoded to linear light, as the other renderers' sRGB views return it. The
 // generated code names a uniform m_<name>, an element of an array m_<name>[i]. A sampler passed to a function of the
 // shader's own is sampled there under the parameter's name: not decoded.
-static String fellow_decode_color_textures(const String &p_code, const Vector<ShaderCompiler::GeneratedCode::Texture> &p_textures) {
+// Milestone 421 (decision 0579): also calls of the shader's own functions given in p_functions (m_<name>, returning a
+// vec4) whose first argument is such a texture, wrapped whole: StandardMaterial3D's triplanar_texture().
+static String fellow_decode_color_textures(const String &p_code, const Vector<ShaderCompiler::GeneratedCode::Texture> &p_textures, const Vector<String> &p_functions = Vector<String>()) {
 	Vector<String> names;
 	for (const ShaderCompiler::GeneratedCode::Texture &t : p_textures) {
 		if (t.use_color && !t.global) {
@@ -2870,15 +2872,16 @@ static String fellow_decode_color_textures(const String &p_code, const Vector<Sh
 	if (names.is_empty()) {
 		return p_code;
 	}
-	static const char *functions[] = { "texture", "textureLod", "textureGrad", "textureProj", "textureProjLod", "texelFetch" };
+	Vector<String> functions = { "texture", "textureLod", "textureGrad", "textureProj", "textureProjLod", "texelFetch" };
+	functions.append_array(p_functions);
 	String code = p_code;
 	int from = 0;
 	while (true) {
 		// The next call of a sampling function.
 		int best = -1;
 		int best_len = 0;
-		for (const char *fn : functions) {
-			const String f = String(fn) + "(";
+		for (const String &fn : functions) {
+			const String f = fn + "(";
 			int at = code.find(f, from);
 			while (at > 0 && (is_unicode_identifier_continue(code[at - 1]))) {
 				at = code.find(f, at + 1); // (part of a longer name)
@@ -3319,11 +3322,30 @@ void SceneShaderData::set_code(const String &p_code) {
 	// decoded to linear light where they are sampled, as the other renderers' sRGB views return them (scene.glsl's
 	// fellow_srgb_texel()).
 	if (Fellow::compatibility_linear_materials()) {
+		// The shader's own functions that return a vec4 and take a sampler first (their calls wrapped whole).
+		Vector<String> sampling_functions;
+		for (int stage = 0; stage < ShaderCompiler::STAGE_MAX; stage++) {
+			const String &globals = gen_code.stage_globals[stage];
+			int at = 0;
+			while ((at = globals.find("vec4 m_", at)) >= 0) {
+				const int name_from = at + 5;
+				const int paren = globals.find("(", name_from);
+				if (paren < 0) {
+					break;
+				}
+				const String name = globals.substr(name_from, paren - name_from);
+				const String first = globals.substr(paren + 1, 64).strip_edges();
+				if (name.is_valid_ascii_identifier() && (first.begins_with("sampler2D") || first.contains(" sampler2D ")) && !sampling_functions.has(name)) {
+					sampling_functions.push_back(name);
+				}
+				at = paren;
+			}
+		}
 		for (KeyValue<String, String> &E : gen_code.code) {
-			E.value = fellow_decode_color_textures(E.value, gen_code.texture_uniforms);
+			E.value = fellow_decode_color_textures(E.value, gen_code.texture_uniforms, sampling_functions);
 		}
 		for (int stage = 0; stage < ShaderCompiler::STAGE_MAX; stage++) {
-			gen_code.stage_globals[stage] = fellow_decode_color_textures(gen_code.stage_globals[stage], gen_code.texture_uniforms);
+			gen_code.stage_globals[stage] = fellow_decode_color_textures(gen_code.stage_globals[stage], gen_code.texture_uniforms, sampling_functions);
 		}
 	}
 
