@@ -349,7 +349,7 @@
    ]
   },
   "compatibility": {
-   "comment": "Decision 0522: the Compatibility renderer (OpenGL, llvmpipe under xvfb) — the wind's plants bending, swaying, pushed aside and (decision 0525) trampled by the same code; milestone 371 (decision 0528): lights and materials too. Milestone 386 (decision 0543): MultiMesh instance ranges applied by the vertex shader — the terrain's foliage handing over to its impostors, the geometry scene's FellowHLOD3D with instanced proxies. Milestone 390 (decision 0547): FellowEngine's samplers at the top of the units both stages share — `wind_textured`, plants in the wind with five textures. Milestone 391 (decision 0548): the weather on surfaces — `rain` (wet ground, puddles, dry under the roof) and `snow_patches` (thin snow in patches and hoarfrost on dark stone). Milestone 392 (decision 0549): FellowTerrain3D's material reading only the layer textures it has — `terrain`, `terrain_holes`. Milestone 393 (decision 0550): the rain's ripples, the kernel as a pass — `ripples` (a puddle close up). Milestone 394 (decision 0551): the snow's tracks, the kernel as a pass — `snow_tracks`. Milestone 396 (decision 0553): the terrain's albedo in sRGB where this renderer takes it so — `terrain_albedo` (a terrain beside a plane of the same colour). Milestone 397 (decision 0554): FellowInteriorMaterial3D's rooms in the colour space this renderer takes — `interiors`. Milestone 404 (decision 0561): FellowWater3D's FFT waves, the compute kernels as fragment passes, and its shading in linear light — `water` (the open sea in a 9 m/s wind). Milestone 418 (decision 0575): FellowRain3D's rainbow — `rain`.",
+   "comment": "Decision 0522: the Compatibility renderer (OpenGL, llvmpipe under xvfb) — the wind's plants bending, swaying, pushed aside and (decision 0525) trampled by the same code; milestone 371 (decision 0528): lights and materials too. Milestone 386 (decision 0543): MultiMesh instance ranges applied by the vertex shader — the terrain's foliage handing over to its impostors, the geometry scene's FellowHLOD3D with instanced proxies. Milestone 390 (decision 0547): FellowEngine's samplers at the top of the units both stages share — `wind_textured`, plants in the wind with five textures. Milestone 391 (decision 0548): the weather on surfaces — `rain` (wet ground, puddles, dry under the roof) and `snow_patches` (thin snow in patches and hoarfrost on dark stone). Milestone 392 (decision 0549): FellowTerrain3D's material reading only the layer textures it has — `terrain`, `terrain_holes`. Milestone 393 (decision 0550): the rain's ripples, the kernel as a pass — `ripples` (a puddle close up). Milestone 394 (decision 0551): the snow's tracks, the kernel as a pass — `snow_tracks`. Milestone 396 (decision 0553): the terrain's albedo in sRGB where this renderer takes it so — `terrain_albedo` (a terrain beside a plane of the same colour). Milestone 397 (decision 0554): FellowInteriorMaterial3D's rooms in the colour space this renderer takes — `interiors`. Milestone 404 (decision 0561): FellowWater3D's FFT waves, the compute kernels as fragment passes, and its shading in linear light — `water` (the open sea in a 9 m/s wind). Milestone 418 (decision 0575): FellowRain3D's rainbow — `rain`. Milestone 428 (decision 0586): FellowWeathering3D's patina, streaks and damp — `weathering`. Milestone 429 (decision 0587): the terrain's grass blades as ribbons with the strand rasterizer's coverage, blended — `blades`.",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility"
    },
@@ -369,7 +369,8 @@
     "terrain_albedo",
     "interiors",
     "water",
-    "weathering"
+    "weathering",
+    "blades"
    ]
   },
   "compatibility_units": {
@@ -561,7 +562,7 @@
    ]
   },
   "compatibility_multiscatter": {
-   "comment": "Milestone 407 (decision 0564): rendering/fellow/shading/compatibility_multiscatter — the Compatibility renderer's specular light with the other renderers' environment BRDF (a 16 x 16 table of the same integral in place of Lazarov's fit) and their multiscattering compensation, on the reflections and the lights' specular light. With decisions 0552's, 0555's, 0562's and 0563's options. Scenes with wet, metallic or glossy surfaces under the sun and the sky: `ripples`, `terrain`, `shadows`, `blades`, `rain`. Milestone 419 (decision 0577): the table Forward+'s as it reads it (integrate_dfg.glsl's separable Smith-Schlick integral) — `glossy_horizon` (a black floor of roughness 0.25 to the horizon: the reflection at grazing angles).",
+   "comment": "Milestone 407 (decision 0564): rendering/fellow/shading/compatibility_multiscatter — the Compatibility renderer's specular light with the other renderers' environment BRDF (a 16 x 16 table of the same integral in place of Lazarov's fit) and their multiscattering compensation, on the reflections and the lights' specular light. With decisions 0552's, 0555's, 0562's and 0563's options. Scenes with wet, metallic or glossy surfaces under the sun and the sky: `ripples`, `terrain`, `shadows`, `blades`, `rain`. Milestone 419 (decision 0577): the table Forward+'s as it reads it (integrate_dfg.glsl's separable Smith-Schlick integral) — `glossy_horizon` (a black floor of roughness 0.25 to the horizon: the reflection at grazing angles). Milestone 429 (decision 0587): `blades` draws its grass blades (it drew the boxes within their range).",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility",
     "rendering/fellow/lights/compatibility_linear_sum": true,
@@ -1083,6 +1084,38 @@
    },
    "scenes": [
     "weathering"
+   ]
+  },
+  "compatibility_blades": {
+   "comment": "Milestone 429 (decision 0587): FellowTerrainFoliage's grass blades on the Compatibility renderer, which has no strand rasterizer (no compute shaders) — each tuft a MultiMesh instance of a mesh of ribbons a few pixels wide about the blades decision 0422 makes (the same hashes), each pixel given the rasterizer's coverage (the blade's true width box-filtered over at least 1.2 pixels along the screen's minor axis) and blended, lit with the strands' model; the meshes hidden within the blades' range by their instance ranges (decision 0543). Not an option: the kind's strand_range asks for them. With every Compatibility option; `blades` is in the `compatibility` group too (stock's other settings).",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true,
+    "rendering/fellow/shading/compatibility_linear_sky": true,
+    "rendering/fellow/shading/compatibility_hdr_screen": true,
+    "rendering/fellow/shading/compatibility_linear_materials": true,
+    "rendering/fellow/lights/compatibility_light_grid": true,
+    "rendering/fellow/shadows/compatibility_spot_bias": true,
+    "rendering/fellow/shadows/compatibility_soft_shadows": true,
+    "rendering/fellow/shadows/compatibility_shadow_filter": true,
+    "rendering/fellow/shading/compatibility_background_color": true,
+    "rendering/fellow/shading/compatibility_exact_srgb": true,
+    "rendering/fellow/post/compatibility_glow": true,
+    "rendering/fellow/shading/compatibility_sky_debanding": true
+   },
+   "scenes": [
+    "blades"
    ]
   }
  },

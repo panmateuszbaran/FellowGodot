@@ -9,6 +9,18 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 429 — the terrain's grass blades on Compatibility (2026-12-15)
+
+- Decision 0587: a foliage kind's grass blades (`strand_range`) are drawn by the Compatibility renderer, which has no
+  strand rasterizer. Each tuft is an instance of a mesh of ribbons about the blades decision 0422 makes, the same blades
+  from the same hashes. Each pixel gets the rasterizer's coverage and is blended over the scene, lit with the strands'
+  model. The meshes are hidden within the range by their instance ranges. No option: the kind's range asks for them.
+  Not drawn there: the wind's sway, the pushers and the trampling.
+- `blades` 3.48 → 1.37 levels from Forward+ with every Compatibility option. What is left is Compatibility's blending
+  of transparent draws after the tone mapping, which darkens the ground under the blades about twice as much.
+- New suite group `compatibility_blades`; `blades` in the `compatibility` group; `compatibility_multiscatter`'s golden
+  draws the blades.
+
 ## Milestone 428 — FellowWeathering3D on Compatibility (2026-12-14)
 
 - Decision 0586: the Compatibility renderer weathers as Forward+ and Mobile do. FellowWeathering3D hands it its state;

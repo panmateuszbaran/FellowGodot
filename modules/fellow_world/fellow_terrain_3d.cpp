@@ -1897,6 +1897,10 @@ void FellowTerrain3D::_foliage_changed() {
 	foliage_dirty = true;
 }
 
+// Milestone 429 (decision 0587): Compatibility's grass blades (below).
+static String _grass_blades_shader_code();
+static Ref<ArrayMesh> _grass_blades_mesh(int p_blades);
+
 void FellowTerrain3D::_update_foliage_kinds() {
 	foliage_kinds.clear();
 	foliage_blade_refs.clear();
