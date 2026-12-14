@@ -880,7 +880,9 @@ void RasterizerSceneGLES3::_draw_sky(RID p_env, const Projection &p_projection, 
 
 	RSE::EnvironmentBG background = environment_get_background(p_env);
 
-	if (sky) {
+	// FellowEngine (milestone 424, decision 0582): a background colour drawn over the environment's sky, as on the other
+	// renderers (stock drew the sky there when the environment had one).
+	if (sky && !(fellow_background_color_option && (background == RSE::ENV_BG_CLEAR_COLOR || background == RSE::ENV_BG_COLOR))) {
 		sky_material = sky->material;
 
 		if (sky_material.is_valid()) {
@@ -3865,6 +3867,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 
 	bool draw_sky = false;
 	bool draw_sky_fog_only = false;
+	bool fellow_background_once = false; // FellowEngine (milestone 424, decision 0582)
 	bool keep_color = false;
 	bool draw_canvas = false;
 	bool draw_feed = false;
@@ -3893,8 +3896,12 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 				clear_color.r *= bg_energy_multiplier;
 				clear_color.g *= bg_energy_multiplier;
 				clear_color.b *= bg_energy_multiplier;
-				if (!render_data.transparent_bg && (environment_get_fog_enabled(render_data.environment) || fellow_vfog_wanted)) {
+				// FellowEngine (milestone 424, decision 0582): with shading/compatibility_background_color the colour is drawn by
+				// the sky pass, exposed and tone mapped as on the other renderers.
+				if (!render_data.transparent_bg && (environment_get_fog_enabled(render_data.environment) || fellow_vfog_wanted || fellow_background_color_option)) {
 					draw_sky_fog_only = true;
+					// Without fog the colour carries the background energy once, as the other renderers clear with it.
+					fellow_background_once = !(environment_get_fog_enabled(render_data.environment) || fellow_vfog_wanted);
 					GLES3::MaterialStorage::get_singleton()->material_set_param(sky_globals.fog_material, "clear_color", Variant(clear_color));
 				}
 			} break;
@@ -3903,8 +3910,12 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 				clear_color.r *= bg_energy_multiplier;
 				clear_color.g *= bg_energy_multiplier;
 				clear_color.b *= bg_energy_multiplier;
-				if (!render_data.transparent_bg && (environment_get_fog_enabled(render_data.environment) || fellow_vfog_wanted)) {
+				// FellowEngine (milestone 424, decision 0582): with shading/compatibility_background_color the colour is drawn by
+				// the sky pass, exposed and tone mapped as on the other renderers.
+				if (!render_data.transparent_bg && (environment_get_fog_enabled(render_data.environment) || fellow_vfog_wanted || fellow_background_color_option)) {
 					draw_sky_fog_only = true;
+					// Without fog the colour carries the background energy once, as the other renderers clear with it.
+					fellow_background_once = !(environment_get_fog_enabled(render_data.environment) || fellow_vfog_wanted);
 					GLES3::MaterialStorage::get_singleton()->material_set_param(sky_globals.fog_material, "clear_color", Variant(clear_color));
 				}
 			} break;
@@ -4188,7 +4199,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 		Transform3D transform = render_data.cam_transform;
 		Projection projection = render_data.cam_projection;
 
-		_draw_sky(render_data.environment, projection, transform, sky_energy_multiplier, render_data.luminance_multiplier, p_camera_data->view_count > 1, flip_y, apply_environment_effects_in_post, is_reflection_probe && fellow_linear_probes);
+		_draw_sky(render_data.environment, projection, transform, fellow_background_once ? 1.0f : sky_energy_multiplier, render_data.luminance_multiplier, p_camera_data->view_count > 1, flip_y, apply_environment_effects_in_post, is_reflection_probe && fellow_linear_probes);
 	}
 
 	if (scene_state.used_screen_texture || scene_state.used_depth_texture) {
@@ -6164,6 +6175,7 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		// FellowEngine (milestone 423, decision 0581): shadows filtered as the other renderers filter them: the soft shadow
 		// qualities' sample counts and radii (none at Hard: one tap).
 		fellow_shadow_filter_option = false;
+		fellow_background_color_option = Fellow::compatibility_background_color(); // FellowEngine (milestone 424, decision 0582)
 		if (Fellow::compatibility_shadow_filter()) {
 			static const int soft_samples[] = { 0, 1, 4, 8, 16, 32 };
 			static const float quality_radius[] = { 1.0f, 1.5f, 2.0f, 2.0f, 3.0f, 4.0f };

@@ -9,6 +9,18 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 424 — a background colour as on the other renderers, on Compatibility (2026-12-14)
+
+- Decision 0582: `rendering/fellow/shading/compatibility_background_color` (off, start-up). Compatibility cleared the
+  screen with a background colour as it is: not exposed or tone mapped, taken as linear light under glow (a dark blue
+  sky turned white), and reflected grey by linear reflection probes. With the option the colour goes through the sky
+  pass as on Forward+ and Mobile: linearized, exposed and tone mapped with the scene, or kept linear for the
+  post-processing and the probes, drawn over the environment's sky, its energy applied once without fog.
+- `lightning` 2.45 → 0.20 levels from Forward+, `lights` 1.84 → 0.11, `meadow` 1.39 → 0.15, `sun_function` 0.75 →
+  0.11; new scene `background_color` (glow, ACES, energy 1.5) 53 → 0.49. Four near-black backgrounds go further by up to
+  0.46: the shaders' approximate sRGB encoding turns them black. Average 2.55 → 2.47.
+- New suite group `compatibility_background_color`; `background_color` in the base group.
+
 ## Milestone 423 — Forward+'s shadow filter and biases on Compatibility (2026-12-14)
 
 - Decision 0581: `rendering/fellow/shadows/compatibility_shadow_filter` (off, start-up). Compatibility filtered shadows

@@ -624,6 +624,15 @@ inline bool compatibility_hdr_screen() {
 inline bool compatibility_linear_materials() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_linear_materials");
 }
+// shading/compatibility_background_color (milestone 424, decision 0582): the Compatibility renderer draws a background
+// colour (Clear Color, Custom Color) as the other renderers do: through the sky pass with the default clear colour
+// shader, linearized, exposed and tone mapped with the scene (or left in linear light for the post-processing), and in
+// place of the environment's sky when it has one. Stock clears the screen with the colour as it is: neither exposed
+// nor tone mapped, and taken as linear where the scene is post-processed. Read at start-up; changes the image of scenes
+// with such a background and a tone mapper, an exposure or post-processing.
+inline bool compatibility_background_color() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_background_color");
+}
 // post/local_exposure/* (decision 0106): Unreal-style local exposure in the tone mapping pass (a visual feature, off by
 // default).
 inline bool local_exposure_enabled() {

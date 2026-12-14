@@ -858,6 +858,7 @@ private:
 	// sampler for the blocker search.
 	bool fellow_soft_shadows_option = false;
 	bool fellow_shadow_filter_option = false; // Milestone 423 (decision 0581): shadows/compatibility_shadow_filter.
+	bool fellow_background_color_option = false; // Milestone 424 (decision 0582): shading/compatibility_background_color.
 	float fellow_shadow_filter_radius = 1.0f;
 	float fellow_shadow_filter_dir_radius = 1.0f;
 	GLuint fellow_shadow_depth_sampler = 0;
