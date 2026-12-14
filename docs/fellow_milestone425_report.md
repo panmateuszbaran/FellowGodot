@@ -46,6 +46,17 @@ groups) identical to their goldens; `gi_cover` 1 level off in 0.08 % of its pixe
 0.11 % (SDFGI's known variation; the release template's 1 level from the editor build's in 0.02 %); every other picture
 unchanged; the release template's other pictures identical to the editor build's; no errors; 86 minutes.
 
+## Correction (milestone 426)
+
+This milestone's builds kept the approximate curves in two shaders: the post-processing and the light resolve. Their
+generated headers did not depend on `tonemap_inc.glsl` in the parent folder (decision 0584). Built correctly:
+* `shadowed_street` 1.06 → 0.18 (0.77 measured above), `ies_lights` 0.57 → 0.26, `many_lights` 0.22 → 0.09;
+* `materials` goes further, 1.25 → 1.52: its post-processing's approximate decoding had brightened it, which milestone
+  426's glow makes up for;
+* 11 base scenes come closer and 1 goes further.
+
+Four goldens of `compatibility_exact_srgb` are blessed again.
+
 ## Next
 
 * **GI on Compatibility**, the widest gap left (17-37 levels).
