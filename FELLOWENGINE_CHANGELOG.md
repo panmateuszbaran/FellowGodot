@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 428 — FellowWeathering3D on Compatibility (2026-12-14)
+
+- Decision 0586: the Compatibility renderer weathers as Forward+ and Mobile do. FellowWeathering3D hands it its state;
+  the renderer keeps an array of depth layers that the node's heightfields are drawn into (a GLES3 heightfield can now
+  be targeted at a layer of another texture); the scene shader compiles the shared weathering code as a specialization
+  and applies it before the wetting, for the instances in the cull mask. No option: the node weathers where it is.
+- `weathering` 2.34 → 0.74 levels from Forward+ with every Compatibility option; stock Compatibility weathers too; the
+  other scenes unchanged. The node's Compatibility warning is gone.
+- New suite group `compatibility_weathering`; `weathering` in the `compatibility` group.
+
 ## Milestone 427 — a sky's debanding noise in linear light on Compatibility (2026-12-14)
 
 - Decision 0585: `rendering/fellow/shading/compatibility_sky_debanding` (off, start-up). Forward+ adds a sky's debanding
