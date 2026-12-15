@@ -43,6 +43,8 @@
 #include "scene/3d/camera_3d.h"
 #include "scene/main/viewport.h"
 #include "scene/resources/3d/world_3d.h"
+#include "scene/resources/material.h"
+#include "scene/resources/mesh.h"
 #include "scene/resources/packed_scene.h"
 #include "servers/physics_3d/physics_server_3d.h"
 #include "servers/rendering/fellow_settings.h"
@@ -1258,10 +1260,12 @@ void FellowTerrain3D::_update_instance_settings() {
 				rs->fellow_instance_set_dither_alpha(inst, dither_alpha, dither_other);
 			}
 		}
-		// Decision 0422: the blades' shadows and the blades.
-		if (kv.value->strand_shadow_instance.is_valid()) {
-			rs->instance_set_layer_mask(kv.value->strand_shadow_instance, render_layer_mask);
-			rs->instance_set_visible(kv.value->strand_shadow_instance, is_visible_in_tree());
+		// Decision 0422: the blades' shadows and the blades (milestone 429: Compatibility's).
+		for (const RID &inst : { kv.value->strand_shadow_instance, kv.value->blade_instance }) {
+			if (inst.is_valid()) {
+				rs->instance_set_layer_mask(inst, render_layer_mask);
+				rs->instance_set_visible(inst, is_visible_in_tree());
+			}
 		}
 		if (kv.value->strands_id != 0) {
 			rs->call_on_render_thread(callable_mp_static(&FellowTerrain3D::_rt_strands_visible).bind(kv.value->strands_id, is_visible_in_tree(), render_layer_mask));
@@ -1893,8 +1897,13 @@ void FellowTerrain3D::_foliage_changed() {
 	foliage_dirty = true;
 }
 
+// Milestone 429 (decision 0587): Compatibility's grass blades (below).
+static String _grass_blades_shader_code();
+static Ref<ArrayMesh> _grass_blades_mesh(int p_blades);
+
 void FellowTerrain3D::_update_foliage_kinds() {
 	foliage_kinds.clear();
+	foliage_blade_refs.clear();
 	for (int i = 0; i < foliage.size(); i++) {
 		Ref<FellowTerrainFoliage> f = foliage[i];
 		FoliageKind k;
@@ -1928,8 +1937,9 @@ void FellowTerrain3D::_update_foliage_kinds() {
 			}
 			// Decision 0422: the blades (FellowStrands draws them: a rendering device's renderer), up to the meshes' or
 			// impostors' start; where the renderer applies the meshes' instance ranges, which hide the meshes within the
-			// blades' range (Forward+ with MultiMesh culling; Mobile, milestone 385, decision 0542).
-			if (f->get_strand_range() > 0.0f && Fellow::instance_ranges() && OS::get_singleton()->get_current_rendering_method() != "gl_compatibility") {
+			// blades' range (Forward+ with MultiMesh culling; Mobile, milestone 385, decision 0542; Compatibility,
+			// milestone 429, decision 0587, which draws them as ribbons).
+			if (f->get_strand_range() > 0.0f && Fellow::instance_ranges()) {
 				k.strand_range = MIN(f->get_strand_range(), k.impostor.is_valid() ? k.impostor_distance : k.range);
 				k.strand_band = MIN(k.strand_range * 0.2f, 4.0f);
 				k.strand_blades = f->get_strand_blades();
@@ -1940,6 +1950,27 @@ void FellowTerrain3D::_update_foliage_kinds() {
 				k.strand_bend = f->get_strand_bend();
 				k.strand_root_color = f->get_strand_root_color().srgb_to_linear();
 				k.strand_tip_color = f->get_strand_tip_color().srgb_to_linear();
+				if (FellowWarnings::compatibility()) {
+					// Milestone 429 (decision 0587): no strand rasterizer there (no compute shaders): a mesh of the kind's
+					// blades for each tuft, with the blades' material.
+					const Ref<ArrayMesh> blades = _grass_blades_mesh(MAX(k.strand_blades, 1));
+					Ref<ShaderMaterial> material;
+					material.instantiate();
+					material->set_shader(FellowSharedShaders::shader(_grass_blades_shader_code()));
+					material->set_shader_parameter("blade_height", k.strand_height);
+					material->set_shader_parameter("tuft_spread", k.strand_spread);
+					material->set_shader_parameter("blade_lean", k.strand_lean);
+					material->set_shader_parameter("root_width", k.strand_width);
+					material->set_shader_parameter("tip_width", k.strand_width * 0.3f);
+					material->set_shader_parameter("root_color", Vector3(k.strand_root_color.r, k.strand_root_color.g, k.strand_root_color.b));
+					material->set_shader_parameter("tip_color", Vector3(k.strand_tip_color.r, k.strand_tip_color.g, k.strand_tip_color.b));
+					material->set_shader_parameter("blade_range", k.strand_range);
+					material->set_shader_parameter("blade_band", k.strand_band);
+					k.blade_mesh = blades->get_rid();
+					k.blade_material = material->get_rid();
+					foliage_blade_refs.push_back(blades);
+					foliage_blade_refs.push_back(material);
+				}
 			}
 			if (is_inside_tree()) {
 				RenderingServer *rs = RenderingServer::get_singleton();
@@ -1949,6 +1980,13 @@ void FellowTerrain3D::_update_foliage_kinds() {
 					}
 					const RID warm = rs->instance_create2(m, get_world_3d()->get_scenario());
 					rs->instance_geometry_set_cast_shadows_setting(warm, k.shadows ? RSE::SHADOW_CASTING_SETTING_ON : RSE::SHADOW_CASTING_SETTING_OFF);
+					rs->instance_set_visible(warm, false);
+					foliage_warm.push_back(warm);
+				}
+				if (k.blade_mesh.is_valid()) {
+					const RID warm = rs->instance_create2(k.blade_mesh, get_world_3d()->get_scenario());
+					rs->instance_geometry_set_material_override(warm, k.blade_material);
+					rs->instance_geometry_set_cast_shadows_setting(warm, RSE::SHADOW_CASTING_SETTING_OFF);
 					rs->instance_set_visible(warm, false);
 					foliage_warm.push_back(warm);
 				}
@@ -1985,6 +2023,12 @@ void FellowTerrain3D::_free_foliage_cell(FoliageCell *p_cell) {
 	}
 	if (p_cell->strands_id != 0) {
 		rs->call_on_render_thread(callable_mp_static(&FellowTerrain3D::_rt_strands_free).bind(p_cell->strands_id));
+	}
+	if (p_cell->blade_instance.is_valid()) {
+		rs->free_rid(p_cell->blade_instance);
+	}
+	if (p_cell->blade_multimesh.is_valid()) {
+		rs->free_rid(p_cell->blade_multimesh);
 	}
 	memdelete(p_cell);
 }
@@ -2059,9 +2103,10 @@ void FellowTerrain3D::_make_foliage_cell_visible(FoliageCell *p_cell) {
 	}
 	if (strands) {
 		// Decision 0422: the meshes come in, dithered, over the band where the blades thin out; within it they only cast
-		// the shadows (an instance of the same instances, shadows only).
+		// the shadows (an instance of the same instances, shadows only). Compatibility applies the instances' ranges in
+		// the camera's passes only (decision 0543): there the meshes' instance casts every instance's shadow already.
 		rs->fellow_instance_set_instance_range_margins(p_cell->instance, k.strand_band * 0.5f, impostor ? k.impostor_fade : 0.0f);
-		if (k.shadows) {
+		if (k.shadows && k.blade_mesh.is_null()) {
 			p_cell->strand_shadow_instance = rs->instance_create2(p_cell->multimesh, get_world_3d()->get_scenario());
 			rs->instance_set_transform(p_cell->strand_shadow_instance, get_global_transform());
 			rs->instance_geometry_set_cast_shadows_setting(p_cell->strand_shadow_instance, RSE::SHADOW_CASTING_SETTING_SHADOWS_ONLY);
@@ -2107,6 +2152,203 @@ void FellowTerrain3D::_make_foliage_cell_visible(FoliageCell *p_cell) {
 	Fellow::request_redraw();
 }
 
+// Milestone 429 (decision 0587): the grass blades on the Compatibility renderer, which has no strand rasterizer (no
+// compute shaders). Each tuft is an instance of a mesh of the kind's blades (a ribbon of 4 segments each: UV.x -1 / +1
+// across, UV.y along, UV2.x the blade); its instance's transform holds the tuft's root (origin, world) and its up and
+// scale (the Y axis), its custom data the tuft's seed (three bytes: Compatibility keeps custom data in half floats). The
+// vertex shader makes each blade as decision 0422's strand_ref() and strand_at() make it, from the same hashes; the
+// ribbon is drawn a few pixels wide about the blade's line and the fragment shader gives each pixel the coverage the
+// strand rasterizer gives it (the blade's true width box-filtered across at least 1.2 pixels along the screen's minor
+// axis), blended over the scene; lit as the strand rasterizer lights the blades (FellowHair3D's ribbons' light model with
+// grass's parameters).
+static String _grass_blades_shader_code() {
+	return String(R"(// FellowEngine FellowTerrain3D's grass blades on Compatibility (milestone 429, decision 0587)
+shader_type spatial;
+render_mode skip_vertex_transform, cull_disabled, blend_mix, depth_draw_never;
+)") + String(FELLOW_COMPATIBILITY_COLOR_GLSL) +
+			String(R"(
+uniform float blade_height = 0.35;
+uniform float tuft_spread = 0.1;
+uniform float blade_lean = 0.35;
+uniform float root_width = 0.003;
+uniform float tip_width = 0.0009;
+uniform vec3 root_color = vec3(0.05, 0.08, 0.02); // linear
+uniform vec3 tip_color = vec3(0.2, 0.3, 0.08); // linear
+uniform float color_variation = 0.25;
+uniform float root_occlusion = 0.7;
+uniform float layer_occlusion = 0.3;
+uniform float specular_strength = 0.12;
+uniform float specular_sharpness = 24.0;
+uniform float transmission = 0.8;
+uniform float blade_range = 12.0;
+uniform float blade_band = 2.4;
+
+varying vec3 blade_tangent;
+varying float blade_t;
+varying float blade_seed;
+varying float blade_across; // the pixels across the blade from its line
+varying float blade_width; // its width, pixels
+varying float blade_fade; // its tip's and its range's
+
+uint grass_hash(uint x) {
+	x ^= x >> 16u;
+	x *= 2146121005u;
+	x ^= x >> 15u;
+	x *= 2221713035u;
+	x ^= x >> 16u;
+	return x;
+}
+
+float grass_rand(inout uint state) {
+	state = grass_hash(state + 2654435769u);
+	return float(state >> 8u) * (1.0 / 16777216.0);
+}
+
+void vertex() {
+	vec3 tuft = MODEL_MATRIX[3].xyz;
+	vec3 up_scaled = MODEL_MATRIX[1].xyz;
+	float scale = length(up_scaled);
+	vec3 up = up_scaled / max(scale, 1e-6);
+	uint seed = uint(INSTANCE_CUSTOM.x + 0.5) | (uint(INSTANCE_CUSTOM.y + 0.5) << 8u) | (uint(INSTANCE_CUSTOM.z + 0.5) << 16u);
+	int blade = int(UV2.x + 0.5);
+	// The blade from its tuft's seed: its root in a disc about the tuft's (across its up), its height, its lean.
+	uint state = grass_hash(floatBitsToUint(float(seed)) ^ uint(blade * 7919 + 1));
+	vec3 side = normalize(cross(up, abs(up.x) < 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0)));
+	vec3 side2 = cross(up, side);
+	float angle = grass_rand(state) * 6.2831853;
+	float radius = sqrt(grass_rand(state)) * tuft_spread * scale;
+	vec3 out_dir = side * cos(angle) + side2 * sin(angle);
+	vec3 root = tuft + out_dir * radius;
+	float height = blade_height * scale * mix(0.55, 1.0, grass_rand(state));
+	float lean_angle = grass_rand(state) * 6.2831853;
+	vec3 lean_dir = normalize(side * cos(lean_angle) + side2 * sin(lean_angle) + out_dir * 0.8);
+	vec3 lean = lean_dir * blade_lean * mix(0.25, 1.0, grass_rand(state));
+	grass_rand(state); // (its sway's phase: the wind is not applied here)
+	blade_seed = grass_rand(state) * 100.0;
+	// Up, leaning quadratically (the stem keeping its length).
+	float t = UV.y;
+	blade_t = t;
+	vec3 bend = lean * height;
+	vec3 tw = up * height + 2.0 * bend * t;
+	vec3 d = bend * (t * t);
+	float drop = 0.5 * dot(d, d) / max(t * height, 0.01);
+	vec3 p = root + up * (height * t - drop) + d;
+	// Thinning out over the band before the range's end (the meshes coming in there).
+	float range_fade = 1.0 - smoothstep(blade_range - blade_band, blade_range, length(root - CAMERA_POSITION_WORLD));
+	vec3 pv = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
+	vec3 tv = normalize(mat3(VIEW_MATRIX) * tw);
+	bool ortho = PROJECTION_MATRIX[3][3] != 0.0;
+	vec3 to_eye = ortho ? vec3(0.0, 0.0, 1.0) : normalize(-pv);
+	vec3 across = cross(tv, to_eye);
+	float sl = length(across);
+	across = sl > 1e-5 ? across / sl : vec3(1.0, 0.0, 0.0);
+	// (a pixel's size there: Compatibility's projection flips y)
+	float pixel = (ortho ? 2.0 : 2.0 * max(-pv.z, 1e-4)) / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
+	float width_px = mix(root_width, tip_width, t) / pixel;
+	// Wide enough for the pixels its coverage reaches (its width along the minor axis, 1.2 pixels at least, half a pixel
+	// either side); none beyond its range.
+	float half_px = range_fade > 0.0 ? 0.75 * width_px + 1.25 : 0.0;
+	blade_across = UV.x * half_px;
+	blade_width = width_px;
+	blade_fade = (1.0 - 0.7 * smoothstep(0.8, 1.0, t)) * range_fade;
+	VERTEX = pv + across * (UV.x * half_px * pixel);
+	NORMAL = normalize(to_eye - tv * dot(to_eye, tv) + vec3(1e-6));
+	TANGENT = tv;
+	BINORMAL = across;
+	blade_tangent = tv;
+}
+
+void fragment() {
+	float v = (fract(sin(blade_seed * 91.3 + 7.1) * 43758.5453) - 0.5) * 2.0 * color_variation;
+	vec3 col = clamp(mix(root_color, tip_color, smoothstep(0.0, 0.85, blade_t)) * (1.0 + v), vec3(0.0), vec3(1.0));
+	ALBEDO = FELLOW_COLOR_OUT(col);
+	vec3 t = normalize(blade_tangent);
+	NORMAL = normalize(VIEW - t * dot(VIEW, t) + vec3(1e-6));
+	// The coverage: the pixel's offset from the blade's line along the screen's minor axis (the strand rasterizer's rows
+	// or columns), the blade's extent there spread over at least 1.2 pixels, its area kept.
+	float a = blade_across;
+	vec2 g = vec2(dFdx(a), dFdy(a));
+	float gm = max(max(abs(g.x), abs(g.y)), 1e-4);
+	float m = a / gm;
+	float h = 0.5 * blade_width / gm;
+	float hh = max(h, 0.6);
+	float cov = max(min(0.5, m + hh) - max(-0.5, m - hh), 0.0) * (h / hh);
+	ALPHA = min(cov * blade_fade, 0.999);
+	ROUGHNESS = 0.6;
+	SPECULAR = 0.0;
+	float layer = fract(blade_seed * 0.6180339 + 0.31);
+	AO = mix(1.0 - root_occlusion, 1.0, smoothstep(0.0, 0.5, blade_t)) * mix(1.0 - layer_occlusion, 1.0, sqrt(layer));
+	AO_LIGHT_AFFECT = 0.4;
+}
+
+// The strands' light (Kajiya-Kay's diffuse, two specular lobes, light through the blade from behind).
+void light() {
+	vec3 t = normalize(blade_tangent);
+	float tl = dot(t, LIGHT);
+	float diffuse = sqrt(max(0.0, 1.0 - tl * tl));
+	float wrap = clamp(dot(NORMAL, LIGHT) * 0.5 + 0.5, 0.0, 1.0);
+	vec3 lc = LIGHT_COLOR * ATTENUATION;
+	DIFFUSE_LIGHT += lc * diffuse * mix(0.25, 1.0, wrap) / PI;
+	vec3 h = normalize(LIGHT + VIEW);
+	float h1 = dot(t, h);
+	float r = pow(sqrt(max(0.0, 1.0 - h1 * h1)), specular_sharpness);
+	float trt = pow(sqrt(max(0.0, 1.0 - h1 * h1)), specular_sharpness * 0.25);
+	float facing = clamp(dot(NORMAL, LIGHT) * 2.0 + 0.6, 0.0, 1.0);
+	SPECULAR_LIGHT += lc * facing * specular_strength * (vec3(r) * 0.025 + ALBEDO * trt * 0.3);
+	float back = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 4.0) * transmission;
+	SPECULAR_LIGHT += ALBEDO * LIGHT_COLOR * ATTENUATION * back;
+}
+)");
+}
+
+// Milestone 429: the mesh of a tuft of p_blades blades (shared: it depends on the count alone).
+static Ref<ArrayMesh> _grass_blades_mesh(int p_blades) {
+	const String key = vformat("fellow_terrain_grass_blades_%d", p_blades);
+	Ref<ArrayMesh> mesh = FellowSharedShaders::resource(key);
+	if (mesh.is_valid()) {
+		return mesh;
+	}
+	constexpr int SEGMENTS = 4;
+	PackedVector3Array vertices;
+	PackedVector2Array uvs;
+	PackedVector2Array uv2s;
+	PackedInt32Array indices;
+	vertices.resize(p_blades * (SEGMENTS + 1) * 2);
+	uvs.resize(vertices.size());
+	uv2s.resize(vertices.size());
+	indices.resize(p_blades * SEGMENTS * 6);
+	int v = 0;
+	int i = 0;
+	for (int b = 0; b < p_blades; b++) {
+		const int first = v;
+		for (int k = 0; k <= SEGMENTS; k++) {
+			for (int side = 0; side < 2; side++) {
+				vertices.set(v, Vector3());
+				uvs.set(v, Vector2(side == 0 ? -1.0f : 1.0f, float(k) / float(SEGMENTS)));
+				uv2s.set(v, Vector2(float(b), 0.0f));
+				v++;
+			}
+		}
+		for (int k = 0; k < SEGMENTS; k++) {
+			const int a = first + k * 2;
+			const int quad[6] = { a, a + 1, a + 2, a + 2, a + 1, a + 3 };
+			for (int q = 0; q < 6; q++) {
+				indices.set(i++, quad[q]);
+			}
+		}
+	}
+	Array arrays;
+	arrays.resize(Mesh::ARRAY_MAX);
+	arrays[Mesh::ARRAY_VERTEX] = vertices;
+	arrays[Mesh::ARRAY_TEX_UV] = uvs;
+	arrays[Mesh::ARRAY_TEX_UV2] = uv2s;
+	arrays[Mesh::ARRAY_INDEX] = indices;
+	mesh.instantiate();
+	mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays);
+	FellowSharedShaders::store(key, mesh);
+	return mesh;
+}
+
 // Decision 0422: a cell's instances as tufts of grass blades (FellowStrands): each tuft at its instance's origin, up its
 // instance's Y axis, its scale that axis' length (world).
 void FellowTerrain3D::_make_foliage_cell_strands(FoliageCell *p_cell, const FoliageKind &p_kind) {
@@ -2141,6 +2383,45 @@ void FellowTerrain3D::_make_foliage_cell_strands(FoliageCell *p_cell, const Foli
 	}
 	const float reach = (p_kind.strand_height * (1.0f + p_kind.strand_lean) + p_kind.strand_spread) * MAX(p_kind.scale_max, 1.0f);
 	box = box.grow(reach);
+	RenderingServer *rs = RenderingServer::get_singleton();
+	if (p_kind.blade_mesh.is_valid()) {
+		// Milestone 429 (decision 0587): Compatibility's blades, a MultiMesh of the tufts (world): each one's transform its
+		// root and its up and scale (the Y axis; the others across it), its custom data its seed's three bytes.
+		Vector<float> data;
+		data.resize(int64_t(count) * 16);
+		float *w = data.ptrw();
+		for (int i = 0; i < count; i++) {
+			const float *d = o + i * 8;
+			const Vector3 up(d[4], d[5], d[6]);
+			const Vector3 side = up.cross(Math::abs(up.x) < 0.9f ? Vector3(1, 0, 0) : Vector3(0, 0, 1)).normalized();
+			const Vector3 axes[3] = { side * d[3], up * d[3], up.cross(side) * d[3] };
+			float *m = w + i * 16;
+			for (int r = 0; r < 3; r++) {
+				m[r * 4 + 0] = axes[0][r];
+				m[r * 4 + 1] = axes[1][r];
+				m[r * 4 + 2] = axes[2][r];
+				m[r * 4 + 3] = d[r];
+			}
+			const uint32_t seed = uint32_t(d[7]);
+			m[12] = float(seed & 255u);
+			m[13] = float((seed >> 8) & 255u);
+			m[14] = float((seed >> 16) & 255u);
+			m[15] = 0.0f;
+		}
+		p_cell->blade_multimesh = rs->multimesh_create();
+		rs->multimesh_set_mesh(p_cell->blade_multimesh, p_kind.blade_mesh);
+		rs->multimesh_allocate_data(p_cell->blade_multimesh, count, RSE::MULTIMESH_TRANSFORM_3D, false, true);
+		rs->multimesh_set_buffer(p_cell->blade_multimesh, data);
+		rs->multimesh_set_custom_aabb(p_cell->blade_multimesh, box);
+		p_cell->blade_instance = rs->instance_create2(p_cell->blade_multimesh, get_world_3d()->get_scenario());
+		rs->instance_geometry_set_material_override(p_cell->blade_instance, p_kind.blade_material);
+		rs->instance_geometry_set_cast_shadows_setting(p_cell->blade_instance, RSE::SHADOW_CASTING_SETTING_OFF);
+		rs->instance_set_layer_mask(p_cell->blade_instance, render_layer_mask);
+		rs->instance_set_visible(p_cell->blade_instance, is_visible_in_tree());
+		// (a cell beyond the blades' range skipped: the distance to its box's centre less half its diagonal)
+		rs->instance_geometry_set_visibility_range(p_cell->blade_instance, 0.0f, p_kind.strand_range + box.size.length() * 0.5f, 0.0f, 0.0f, RSE::VISIBILITY_RANGE_FADE_DISABLED);
+		return;
+	}
 	RendererRD::FellowStrands::SetUBO u;
 	memset(&u, 0, sizeof(u));
 	u.info2[0] = 4; // segments a blade
@@ -2174,7 +2455,6 @@ void FellowTerrain3D::_make_foliage_cell_strands(FoliageCell *p_cell, const Foli
 	if (p_cell->strands_id == 0) {
 		p_cell->strands_id = RendererRD::FellowStrands::allocate_id();
 	}
-	RenderingServer *rs = RenderingServer::get_singleton();
 	rs->call_on_render_thread(callable_mp_static(&FellowTerrain3D::_rt_strands_set).bind(p_cell->strands_id, tufts, params, box, uint32_t(render_layer_mask)));
 	if (!is_visible_in_tree()) {
 		rs->call_on_render_thread(callable_mp_static(&FellowTerrain3D::_rt_strands_visible).bind(p_cell->strands_id, false, uint32_t(render_layer_mask)));
@@ -4049,10 +4329,10 @@ PackedStringArray FellowTerrain3D::get_configuration_warnings() const {
 	}
 	for (int i = 0; i < foliage.size(); i++) {
 		Ref<FellowTerrainFoliage> f = foliage[i];
-		if (f.is_valid() && f->get_strand_range() > 0.0f && (!Fellow::instance_ranges() || FellowWarnings::compatibility())) {
-			// Milestone 385 (decision 0542): the blades hide the meshes within their range by the instances' ranges, and
-			// the strand rasterizer needs a rendering device.
-			warnings.push_back(vformat(RTR("Foliage kind %d's grass blades need the Forward+ renderer with rendering/fellow/geometry/multimesh_culling, or the Mobile renderer: its meshes are drawn instead."), i));
+		if (f.is_valid() && f->get_strand_range() > 0.0f && !Fellow::instance_ranges()) {
+			// Milestone 385 (decision 0542): the blades hide the meshes within their range by the instances' ranges
+			// (milestone 429, decision 0587: Compatibility draws the blades too).
+			warnings.push_back(vformat(RTR("Foliage kind %d's grass blades need the instances' ranges: FellowEngine's geometry on, and on the Forward+ renderer rendering/fellow/geometry/multimesh_culling. Its meshes are drawn instead."), i));
 		}
 		if (f.is_null() || f->get_impostor_distance() <= 0.0f) {
 			continue;

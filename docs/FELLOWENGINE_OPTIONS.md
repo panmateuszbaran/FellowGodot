@@ -1954,17 +1954,19 @@ button (next to the scene, `impostors/`, undoable). Bench `bench/terrain_holes_c
 `impostor_fade` (metres, 0: a switch): each instance's mesh and impostor dithered into each other over that on each side
 of `impostor_distance`, on the GPU (the renderer's `fellow_instance_set_instance_range_margins()`); resolved by TAA or
 FSR (Forward+; Mobile switches each instance at the distance). Milestone 282 (decision 0422), **grass blades**:
-`strand_range` (metres, 0: off; Forward+ with `geometry/multimesh_culling`, and Mobile from milestone 385, decision
-0542: the renderers that apply the meshes' instance ranges and have the strand rasterizer; elsewhere, Compatibility
-included, the meshes, with a configuration warning) — within it each instance is a tuft of grass blades drawn by
-FellowEngine's strand rasterizer (the hair's, decision 0418): `strand_blades` (32) a tuft, `strand_height` (0.35 m at
+`strand_range` (metres, 0: off; Forward+ with `geometry/multimesh_culling`, Mobile from milestone 385, decision 0542,
+and Compatibility from milestone 429, decision 0587: the renderers that apply the meshes' instance ranges; elsewhere the
+meshes, with a configuration warning) — within it each instance is a tuft of grass blades drawn by FellowEngine's strand
+rasterizer (the hair's, decision 0418; on Compatibility, which has no compute shaders, each tuft a mesh of ribbons a few
+pixels wide about the blades, the same blades, each pixel given the rasterizer's coverage and blended, without the
+wind, the pushers or the trampling): `strand_blades` (32) a tuft, `strand_height` (0.35 m at
 scale 1, each 55-100 % of it), `strand_spread` (the tuft's radius, 0.15 m), `strand_width` (4 mm at the root, a third at
 the tip), `strand_lean` (0.35), `strand_bend` (0.3, milestone 283, decision 0423: the blades bend and sway in
 FellowEngine's wind as a `fellow_wind` material's plants — `WIND_BEND`, each tuft with the gust at its place),
 `strand_root_color`, `strand_tip_color`; lit as hair strands (every light and shadow, the sky, the fog), with motion
 vectors and their depth. Over the last fifth of the range (at most 4 m) the blades thin out and the meshes come in,
-dithered (on Mobile, without dithered fades, the meshes switch on at its middle); within it the meshes only cast the
-shadows. `bench/terrain_check.gd --foliage=1 --grass_strands=<m> [--grass_blades, --grass_width, --grass_spread,
+dithered (on Mobile and Compatibility, without dithered fades, the meshes switch on at its middle); within it the
+meshes only cast the shadows. `bench/terrain_check.gd --foliage=1 --grass_strands=<m> [--grass_blades, --grass_width, --grass_spread,
 --grass_shadows=0, --grass_view=1, --wind=<m/s>]`, `bench/strands_bench.gd`.
 
 Milestone 65 (decision 0173), **regions**: `region_group` (empty: a terrain on its own) makes terrains of one group,

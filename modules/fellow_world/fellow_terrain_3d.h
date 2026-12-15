@@ -369,8 +369,13 @@ private:
 		float strand_bend = 0.3f;
 		Color strand_root_color; // linear
 		Color strand_tip_color;
+		// Milestone 429 (decision 0587): on Compatibility the blades are a MultiMesh of tufts, this mesh of the kind's
+		// blades with this material (foliage_blade_refs holds them).
+		RID blade_mesh;
+		RID blade_material;
 	};
 	LocalVector<FoliageKind> foliage_kinds;
+	LocalVector<Ref<Resource>> foliage_blade_refs;
 	struct FoliageCell {
 		int kind = 0;
 		int cx = 0;
@@ -386,6 +391,8 @@ private:
 		RID impostor_instance;
 		uint32_t strands_id = 0; // decision 0422: its FellowStrands grass set (0: none)
 		RID strand_shadow_instance; // its meshes casting the shadows within the blades' range
+		RID blade_multimesh; // milestone 429: its blades on Compatibility (its tufts)
+		RID blade_instance;
 		// What its task reads, copied for it on the main thread when it starts (decision 0160): the terrain's edits and
 		// rebuilds never race it, and nothing waits for it.
 		FoliageKind k;
