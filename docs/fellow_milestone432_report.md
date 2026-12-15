@@ -36,7 +36,9 @@ No scene moved further; 49 of 60 are identical. The mean without the GI scenes w
 **Cost:** not measured, no GPU. The coordinate is computed per pixel in omni and spot passes: a few vector operations
 and a matrix product.
 
-**The suite:** SUITE_LINE
+**The suite:** 285 of 286 scenes (5 new: the `compatibility_pixel_normal_bias` group) identical to their goldens and
+`gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every other picture unchanged; the release
+template's pictures identical to the editor build's; no errors; 89 minutes.
 
 ## Next
 

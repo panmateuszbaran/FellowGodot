@@ -63,7 +63,9 @@ No GPU here, so the cost is counted, not measured. An omni or spot light's pass 
 normalize, a length, a dot product and a 4 × 4 matrix product. Stock's prefetching vertex-stage coordinate is no longer
 used.
 
-SUITE_LINE
+The suite: 285 of 286 scenes (5 new: the `compatibility_pixel_normal_bias` group) identical to their goldens and
+`gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every other picture unchanged; the release
+template's pictures identical to the editor build's; no errors; 89 minutes.
 
 ## Decision
 
