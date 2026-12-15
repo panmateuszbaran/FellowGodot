@@ -32,6 +32,7 @@
 
 #include "core/templates/paged_allocator.h"
 #include "servers/rendering/multi_uma_buffer.h"
+#include "servers/rendering/renderer_rd/cluster_builder_rd.h"
 #include "servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
 
@@ -93,11 +94,26 @@ private:
 
 		RID get_motion_vectors_fb();
 
+		// FellowEngine (milestone 435, decision 0593): the frame's light clusters (lights/mobile_clusters).
+		ClusterBuilderRD *fellow_cluster_builder = nullptr;
+		Size2i fellow_cluster_size;
+		~RenderBufferDataForwardMobile();
+
 	private:
 		RenderSceneBuffersRD *render_buffers = nullptr;
 	};
 
 	virtual void setup_render_buffer_data(Ref<RenderSceneBuffersRD> p_render_buffers) override;
+
+	// FellowEngine (milestone 435, decision 0593): every omni and spot light in view from Forward+'s clusters.
+	bool fellow_clusters_option = false;
+	ClusterBuilderSharedDataRD *fellow_cluster_shared = nullptr;
+	ClusterBuilderRD *fellow_current_cluster = nullptr; // this frame's, while the lights are set up and drawn
+	RID fellow_cluster_ubo; // FellowClusterData (the shader's set 1, binding 37)
+	RID fellow_cluster_dummy; // a storage buffer for binding 36 without clusters
+	void _fellow_clusters_begin(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers);
+	void _fellow_clusters_end(const Ref<RenderSceneBuffersRD> &p_render_buffers);
+	virtual void setup_added_light(const RSE::LightType p_type, const Transform3D &p_transform, float p_radius, float p_spot_aperture, const Vector2 &p_area_size) override;
 
 	struct LTC {
 		RID lut1_texture;

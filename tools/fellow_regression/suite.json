@@ -1236,6 +1236,21 @@
     "rain",
     "ripples"
    ]
+  },
+  "mobile_clusters": {
+   "comment": "Milestone 435 (decision 0593): rendering/fellow/lights/mobile_clusters — the Mobile renderer lights each pixel with every omni and spot light in view from Forward+'s clusters (ClusterBuilderRD, built each frame), in place of the 8 of each kind its cull pairs with each object; with its volumetric fog (post/volumetric_fog/mobile). `many_lights` (128 omni and 32 spot lights over a road and two façades of one mesh each), `many_lights_fog`, `lights`, `shadowed_street`.",
+   "settings": {
+    "rendering/renderer/rendering_method": "mobile",
+    "rendering/fellow/debug/mobile_full_precision": true,
+    "rendering/fellow/post/volumetric_fog/mobile": true,
+    "rendering/fellow/lights/mobile_clusters": true
+   },
+   "scenes": [
+    "many_lights",
+    "many_lights_fog",
+    "lights",
+    "shadowed_street"
+   ]
   }
  },
  "renderer_known_errors_comment": "regression.py renderers (milestone 369): a renderer's own limits a scene meets — errors containing the text, reported and not failed.",

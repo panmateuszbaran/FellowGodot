@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 435 — every light in view on Mobile (2026-12-15)
+
+- Decision 0593: `rendering/fellow/lights/mobile_clusters` (off, start-up). Mobile lit an object with at most 8 omni and
+  8 spot lights, chosen by distance to its centre. With the option it builds Forward+'s light clusters each frame and
+  lights each pixel with every light whose range reaches its cluster, as Forward+ does. Reflection probes' faces,
+  several views and vertex lighting keep the objects' lists.
+- `many_lights` 61.9 → 1.07 levels from Forward+, `many_lights_fog` 38.4 → 0.92; the other 59 base scenes unchanged;
+  Mobile's mean without the GI scenes 2.88 → 1.16.
+- New suite group `mobile_clusters`.
+
 ## Milestone 434 — the wind on Compatibility's grass blades (2026-12-15)
 
 - Decision 0592: the terrain's grass blades on Compatibility bend in FellowWind3D's wind, and are pushed aside by
