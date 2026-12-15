@@ -657,6 +657,14 @@ inline bool compatibility_exact_srgb() {
 inline bool compatibility_sky_debanding() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_sky_debanding");
 }
+// shading/compatibility_linear_blending (milestone 430, decision 0588): the Compatibility renderer's transparent pass
+// blended in linear light, as the other renderers blend it: the picture before it decoded (its tone mapping undone) into
+// a half-float target, the pass drawn there in linear light, and tone mapped and encoded back where it drew. Stock blends
+// each draw's encoded, tone-mapped colour into the encoded picture: a dark draw over a light background darkens it about
+// 2.2 times as much as in light. Read every frame; changes the image of scenes with transparent materials.
+inline bool compatibility_linear_blending() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_linear_blending");
+}
 // The shader define for shading/compatibility_exact_srgb ("" when off).
 inline const char *compatibility_exact_srgb_define() {
 	return compatibility_exact_srgb() ? "\n#define FELLOW_EXACT_SRGB\n" : "";

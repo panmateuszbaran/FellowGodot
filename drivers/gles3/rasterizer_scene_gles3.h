@@ -52,6 +52,7 @@ class FellowWater; // FellowEngine (milestone 404): drivers/gles3/effects/fellow
 class FellowVolumetricFog; // FellowEngine (milestone 411): drivers/gles3/effects/fellow_volumetric_fog.h
 class FellowHDRScreen; // FellowEngine (milestone 420): drivers/gles3/effects/fellow_hdr_screen.h
 class FellowGlow; // FellowEngine (milestone 426): drivers/gles3/effects/fellow_glow.h
+class FellowLinearBlend; // FellowEngine (milestone 430): drivers/gles3/effects/fellow_linear_blend.h
 } // namespace GLES3
 
 class RenderSceneBuffersGLES3;
@@ -924,6 +925,11 @@ private:
 	GLES3::FellowLightAccum *fellow_light_accum = nullptr;
 	bool _fellow_light_accum_begin(const RenderDataGLES3 *p_render_data, Ref<RenderSceneBuffersGLES3> p_render_buffers, GLuint p_fbo, bool p_reflection_probe);
 	void _fellow_light_accum_end(const RenderDataGLES3 *p_render_data, bool p_apply_environment_effects_in_post);
+	// Milestone 430 (decision 0588): the transparent pass blended in linear light.
+	GLES3::FellowLinearBlend *fellow_linear_blend = nullptr;
+	GLuint fellow_linear_blend_color = 0; // the picture's texture while the pass draws into the effect's target
+	bool _fellow_linear_blend_begin(const RenderDataGLES3 *p_render_data, Ref<RenderSceneBuffersGLES3> p_render_buffers, GLuint p_fbo, bool p_reflection_probe, bool p_apply_environment_effects_in_post);
+	void _fellow_linear_blend_end(const RenderDataGLES3 *p_render_data, GLuint p_fbo, bool p_apply_environment_effects_in_post);
 	void _render_shadows(const RenderDataGLES3 *p_render_data, const Size2i &p_viewport_size = Size2i(1, 1));
 	// FellowEngine (decision 0543): a 3D MultiMesh's instance range (decision 0122), applied by the vertex shader.
 	static bool _fellow_has_instance_range(const RenderGeometryInstanceBase *p_instance);
