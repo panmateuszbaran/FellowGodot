@@ -81,7 +81,11 @@ blends encoded colours, for every transparent material. That is the next change.
 No GPU here, so the cost is counted, not measured: a tuft is 56 bytes of instance data (its transform and its seed) and draws its blades × 8
 triangles; each blade covers a ribbon about 3 pixels wide, as many as the rasterizer visits.
 
-SUITE_LINE
+The suite: 272 of 274 scenes (2 new: `blades` in the `compatibility` group and the `compatibility_blades` group;
+`compatibility_multiscatter`'s `blades` blessed again) identical to their goldens, `gi_cover` 1 level off in 0.08 % of
+its pixels in `base` and 0.67 % in `sdfgi_gather` (SDFGI's known variation); every other picture unchanged; the release
+template's pictures identical to the editor build's (`sdfgi_gather`'s `gi_cover` the same 1 level); no errors; 88
+minutes.
 
 ## Decision
 

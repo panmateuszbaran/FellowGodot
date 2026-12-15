@@ -38,7 +38,11 @@ sums in linear light (decision 0559). The transparent pass does not, for any tra
 **Cost:** not measured, no GPU. A tuft is 56 bytes of instance data and draws its blades × 8 triangles; each blade is a
 ribbon about 3 pixels wide.
 
-**The suite:** SUITE_LINE
+**The suite:** 272 of 274 scenes (2 new: `blades` in the `compatibility` group and the `compatibility_blades` group;
+`compatibility_multiscatter`'s `blades` blessed again) identical to their goldens, `gi_cover` 1 level off in 0.08 % of
+its pixels in `base` and 0.67 % in `sdfgi_gather` (SDFGI's known variation); every other picture unchanged; the release
+template's pictures identical to the editor build's (`sdfgi_gather`'s `gi_cover` the same 1 level); no errors; 88
+minutes.
 
 ## Next
 
