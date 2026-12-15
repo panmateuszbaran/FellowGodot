@@ -478,6 +478,19 @@ layout(set = 1, binding = 34) uniform texture2D fellow_gas_shadow;
 // FellowEngine volumetric fog (milestone 388, post/volumetric_fog/mobile): Forward+'s froxel volume (its binding 33), the
 // light scattered towards the camera and the transmittance up to each depth.
 layout(set = 1, binding = 35) uniform texture3D fellow_volumetric_fog;
+#ifdef FELLOW_MOBILE_CLUSTERS
+// FellowEngine (milestone 435, decision 0593, lights/mobile_clusters): the frame's lights in Forward+'s clusters
+// (ClusterBuilderRD's buffer) and their layout: x the cluster's shift (log2 of its size in pixels), y the clusters a
+// row (0: no clusters this pass: the object's own lists), z the words a light type takes, w the elements / 32.
+layout(set = 1, binding = 36, std430) restrict readonly buffer FellowClusterBuffer {
+	uint data[];
+}
+fellow_cluster_buffer;
+layout(set = 1, binding = 37, std140) uniform FellowClusterData {
+	uvec4 params;
+}
+fellow_clusters;
+#endif
 
 /* Set 2 Skeleton & Instancing (can change per item) */
 

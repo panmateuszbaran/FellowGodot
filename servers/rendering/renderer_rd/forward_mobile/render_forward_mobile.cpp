@@ -178,6 +178,13 @@ void RenderForwardMobile::fill_push_constant_instance_indices(SceneState::Instan
 
 /* Render buffer */
 
+RenderForwardMobile::RenderBufferDataForwardMobile::~RenderBufferDataForwardMobile() {
+	if (fellow_cluster_builder) { // FellowEngine (milestone 435)
+		memdelete(fellow_cluster_builder);
+		fellow_cluster_builder = nullptr;
+	}
+}
+
 void RenderForwardMobile::RenderBufferDataForwardMobile::free_data() {
 	// this should already be done but JIC..
 	if (render_buffers) {
@@ -796,6 +803,12 @@ RID RenderForwardMobile::_setup_render_pass_uniform_set(RenderListType p_render_
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 34, gas_shadow.is_valid() ? gas_shadow : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE)));
 		// The environment's volumetric fog (milestone 388), read while the weather's block says it is on.
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 35, fellow_volumetric_fog_texture.is_valid() ? fellow_volumetric_fog_texture : ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_3D_BLACK)));
+		// The frame's light clusters (milestone 435, lights/mobile_clusters): their buffer while they are built for the
+		// colour passes, and their layout (zeros: none, the objects' own lists).
+		if (fellow_clusters_option) {
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 36, (fellow_current_cluster && p_render_data) ? fellow_current_cluster->get_cluster_buffer() : fellow_cluster_dummy));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 37, fellow_cluster_ubo));
+		}
 	}
 
 	return UniformSetCacheRD::get_singleton()->get_cache_vec(scene_shader.default_shader_rd, RENDER_PASS_UNIFORM_SET, uniforms);
@@ -1049,7 +1062,9 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	// Update light and decal buffer first so we know what lights and decals are safe to pair with.
 	uint32_t directional_light_count = 0;
 	uint32_t positional_light_count = 0;
+	_fellow_clusters_begin(p_render_data, rb); // FellowEngine (milestone 435): the lights added to the clusters too
 	light_storage->update_light_buffers(p_render_data, *p_render_data->lights, p_render_data->scene_data->cam_transform, p_render_data->shadow_atlas, using_shadows, directional_light_count, positional_light_count, p_render_data->directional_light_soft_shadows);
+	_fellow_clusters_end(rb);
 	texture_storage->update_decal_buffer(*p_render_data->decals, p_render_data->scene_data->cam_transform);
 
 	p_render_data->directional_light_count = directional_light_count;
@@ -2380,6 +2395,68 @@ void RenderForwardMobile::_fellow_update_volumetric_fog(RenderDataRD *p_render_d
 	const bool directional_shadows = light_storage->has_directional_shadows(directional_light_count);
 	RendererRD::Fog::get_singleton()->volumetric_fog_update(settings, p_render_data->scene_data->cam_projection, p_render_data->scene_data->cam_transform, p_render_data->scene_data->prev_cam_transform.affine_inverse(), p_render_data->shadow_atlas, directional_light_count, directional_shadows, 0, 0, *p_render_data->fog_volumes);
 	fellow_volumetric_fog_texture = fog->fog_map;
+}
+
+// FellowEngine (milestone 435, decision 0593): the frame's light clusters (lights/mobile_clusters), built as Forward+
+// builds its own: begun before the light buffers are filled (each light added as it is, setup_added_light()), baked
+// after. The render buffers keep the builder (made again when their size changes); 32 linear depth slices.
+void RenderForwardMobile::_fellow_clusters_begin(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers) {
+	fellow_current_cluster = nullptr;
+	if (!fellow_clusters_option || p_render_data->reflection_probe.is_valid() || p_render_buffers.is_null() || p_render_buffers->get_view_count() != 1 || !p_render_buffers->has_custom_data(RB_SCOPE_MOBILE)) {
+		return;
+	}
+	Ref<RenderBufferDataForwardMobile> rb_data = p_render_buffers->get_custom_data(RB_SCOPE_MOBILE);
+	if (rb_data.is_null()) {
+		return;
+	}
+	if (fellow_cluster_shared == nullptr) {
+		fellow_cluster_shared = memnew(ClusterBuilderSharedDataRD);
+	}
+	if (rb_data->fellow_cluster_builder == nullptr) {
+		rb_data->fellow_cluster_builder = memnew(ClusterBuilderRD);
+		rb_data->fellow_cluster_builder->set_shared(fellow_cluster_shared);
+		rb_data->fellow_cluster_size = Size2i();
+	}
+	const Size2i size = p_render_buffers->get_internal_size();
+	if (rb_data->fellow_cluster_size != size) {
+		rb_data->fellow_cluster_builder->setup(size, RendererRD::LightStorage::get_singleton()->get_max_cluster_elements(), RID(), RID(), RID());
+		rb_data->fellow_cluster_size = size;
+	}
+	fellow_current_cluster = rb_data->fellow_cluster_builder;
+	fellow_current_cluster->begin(p_render_data->scene_data->cam_transform, p_render_data->scene_data->cam_projection, true, false);
+}
+
+void RenderForwardMobile::_fellow_clusters_end(const Ref<RenderSceneBuffersRD> &p_render_buffers) {
+	if (!fellow_clusters_option) {
+		return;
+	}
+	uint32_t params[4] = { 0, 0, 0, 0 };
+	if (fellow_current_cluster) {
+		fellow_current_cluster->bake_cluster();
+		const uint32_t cluster_size = fellow_current_cluster->get_cluster_size();
+		const Size2i size = p_render_buffers->get_internal_size();
+		const uint32_t width = Math::division_round_up(uint32_t(size.x), cluster_size);
+		const uint32_t height = Math::division_round_up(uint32_t(size.y), cluster_size);
+		const uint32_t div_32 = fellow_current_cluster->get_max_cluster_elements() / 32;
+		params[0] = Math::get_shift_from_power_of_2(cluster_size);
+		params[1] = width;
+		params[2] = width * height * (div_32 + 32);
+		params[3] = div_32;
+	}
+	RD::get_singleton()->buffer_update(fellow_cluster_ubo, 0, sizeof(params), params);
+}
+
+void RenderForwardMobile::setup_added_light(const RSE::LightType p_type, const Transform3D &p_transform, float p_radius, float p_spot_aperture, const Vector2 &p_area_size) {
+	if (fellow_current_cluster == nullptr) {
+		return;
+	}
+	ClusterBuilderRD::LightType type = ClusterBuilderRD::LIGHT_TYPE_AREA;
+	if (p_type == RSE::LIGHT_SPOT) {
+		type = ClusterBuilderRD::LIGHT_TYPE_SPOT;
+	} else if (p_type == RSE::LIGHT_OMNI) {
+		type = ClusterBuilderRD::LIGHT_TYPE_OMNI;
+	}
+	fellow_current_cluster->add_light(type, p_transform, p_radius, p_spot_aperture, p_area_size);
 }
 
 void RenderForwardMobile::_fill_instance_data(RenderListType p_render_list, uint32_t p_offset, int32_t p_max_elements, bool p_update_buffer) {
@@ -3999,6 +4076,18 @@ RenderForwardMobile::RenderForwardMobile() {
 	}
 #endif
 
+	// FellowEngine (milestone 435, decision 0593): every omni and spot light in view from Forward+'s clusters.
+	fellow_clusters_option = Fellow::mobile_light_clusters();
+	if (fellow_clusters_option) {
+		defines += "\n#define FELLOW_MOBILE_CLUSTERS\n";
+		const uint32_t zeros[4] = { 0, 0, 0, 0 };
+		Vector<uint8_t> data;
+		data.resize(sizeof(zeros));
+		memcpy(data.ptrw(), zeros, sizeof(zeros));
+		fellow_cluster_ubo = RD::get_singleton()->uniform_buffer_create(sizeof(zeros), data);
+		fellow_cluster_dummy = RD::get_singleton()->storage_buffer_create(sizeof(zeros), data);
+	}
+
 	scene_shader.init(defines);
 
 	_update_shader_quality_settings();
@@ -4012,6 +4101,17 @@ RenderForwardMobile::RenderForwardMobile() {
 
 RenderForwardMobile::~RenderForwardMobile() {
 	RSG::light_storage->directional_shadow_atlas_set_size(0);
+	// FellowEngine (milestone 435)
+	if (fellow_cluster_ubo.is_valid()) {
+		RD::get_singleton()->free_rid(fellow_cluster_ubo);
+	}
+	if (fellow_cluster_dummy.is_valid()) {
+		RD::get_singleton()->free_rid(fellow_cluster_dummy);
+	}
+	if (fellow_cluster_shared) {
+		memdelete(fellow_cluster_shared);
+		fellow_cluster_shared = nullptr;
+	}
 	if (fellow_rainbow) {
 		memdelete(fellow_rainbow); // milestone 376
 		fellow_rainbow = nullptr;

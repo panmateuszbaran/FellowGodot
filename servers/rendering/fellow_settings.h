@@ -665,6 +665,14 @@ inline bool compatibility_exact_srgb() {
 inline bool compatibility_sky_debanding() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_sky_debanding");
 }
+// lights/mobile_clusters (milestone 435, decision 0593): the Mobile renderer lights each pixel with every omni and spot
+// light in view, read from Forward+'s clusters (ClusterBuilderRD, built each frame), in place of the 8 of each kind its
+// cull pairs with each object (by distance to the object's centre: a long road or façade gets the lights halfway down
+// it); its volumetric fog takes them too. Not in a reflection probe's faces, multiview or vertex lighting. Read at
+// start-up; changes the image of scenes with more lights on an object than the limit.
+inline bool mobile_light_clusters() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/mobile_clusters");
+}
 // shading/compatibility_weather_noise (milestone 433, decision 0591): the Compatibility renderer's weather on surfaces
 // reads its noise (the puddles', drying patches', snow patches' and frost's) from the ripple texture's alpha, with its
 // mip levels, as the other renderers read it: the ripple pass is drawn once for a scene with weather on its surfaces and

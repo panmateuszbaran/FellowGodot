@@ -1215,6 +1215,24 @@ hvec4 fog_process(vec3 vertex) {
 
 #endif //!MODE_RENDER DEPTH
 
+#if defined(FELLOW_MOBILE_CLUSTERS) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
+// Milestone 435 (decision 0593): Forward+'s cluster_get_item_range() and cluster_get_range_clip_mask(), on the clusters'
+// buffer here.
+void fellow_cluster_get_item_range(uint p_offset, out uint item_min, out uint item_max, out uint item_from, out uint item_to) {
+	uint item_min_max = fellow_cluster_buffer.data[p_offset];
+	item_min = item_min_max & 0xFFFFu;
+	item_max = item_min_max >> 16;
+	item_from = item_min >> 5;
+	item_to = (item_max == 0) ? 0 : ((item_max - 1) >> 5) + 1;
+}
+
+uint fellow_cluster_get_range_clip_mask(uint i, uint z_min, uint z_max) {
+	int local_min = clamp(int(z_min) - int(i) * 32, 0, 31);
+	int mask_width = min(int(z_max) - int(z_min), 32 - local_min);
+	return bitfieldInsert(uint(0), uint(0xFFFFFFFF), local_min, mask_width);
+}
+#endif
+
 void main() {
 #ifdef UBERSHADER
 	bool front_facing = gl_FrontFacing;
@@ -2368,68 +2386,168 @@ void main() {
 	} //directional light
 
 #ifndef USE_VERTEX_LIGHTING
-	uint omni_light_count = sc_omni_lights(8);
-	uvec2 omni_indices = instances.data[draw_call.instance_index].omni_lights;
-	for (uint i = 0; i < omni_light_count; i++) {
-		uint light_index = (i > 3) ? ((omni_indices.y >> ((i - 4) * 8)) & 0xFF) : ((omni_indices.x >> (i * 8)) & 0xFF);
-		if (i > 0 && light_index == 0xFF) {
-			break;
-		}
-
-		light_process_omni(light_index, vertex, view, normal, vertex_ddx, vertex_ddy, f0, roughness, metallic, scene_data.taa_frame_count, albedo, alpha, screen_uv, hvec3(1.0),
+#ifdef FELLOW_MOBILE_CLUSTERS
+	// FellowEngine (milestone 435, decision 0593): every omni and spot light in view, from the frame's clusters as Forward+
+	// reads them (the cluster under the pixel, its depth slice: 32 linear slices to the far plane), in place of the
+	// object's own eight a kind; the object's lists where the pass has no clusters (a reflection probe's faces).
+	if (fellow_clusters.params.y != 0u) {
+		uvec2 fellow_cluster_pos = uvec2(gl_FragCoord.xy) >> fellow_clusters.params.x;
+		uint fellow_cluster_offset = (fellow_clusters.params.y * fellow_cluster_pos.y + fellow_cluster_pos.x) * (fellow_clusters.params.w + 32u);
+		uint fellow_cluster_z = uint(clamp((-vertex.z / scene_data.z_far) * 32.0, 0.0, 31.0));
+		{ // omni lights
+			uint fellow_offset = fellow_cluster_offset;
+			uint item_min;
+			uint item_max;
+			uint item_from;
+			uint item_to;
+			fellow_cluster_get_item_range(fellow_offset + fellow_clusters.params.w + fellow_cluster_z, item_min, item_max, item_from, item_to);
+			for (uint i = item_from; i < item_to; i++) {
+				uint mask = fellow_cluster_buffer.data[fellow_offset + i] & fellow_cluster_get_range_clip_mask(i, item_min, item_max);
+				while (mask != 0u) {
+					uint bit = findMSB(mask);
+					mask &= ~(1u << bit);
+					uint light_index = 32u * i + bit;
+					if (!bool(omni_lights.data[light_index].mask & instances.data[draw_call.instance_index].layer_mask)) {
+						continue;
+					}
+					if (omni_lights.data[light_index].bake_mode == LIGHT_BAKE_STATIC && bool(instances.data[draw_call.instance_index].flags & INSTANCE_FLAGS_USE_LIGHTMAP)) {
+						continue;
+					}
+					light_process_omni(light_index, vertex, view, normal, vertex_ddx, vertex_ddy, f0, roughness, metallic, scene_data.taa_frame_count, albedo, alpha, screen_uv, hvec3(1.0),
 #ifdef LIGHT_BACKLIGHT_USED
-				backlight,
+					backlight,
 #endif
 /*
 #ifdef LIGHT_TRANSMITTANCE_USED
-				transmittance_color,
-				transmittance_depth,
-				transmittance_boost,
+					transmittance_color,
+					transmittance_depth,
+					transmittance_boost,
 #endif
 */
 #ifdef LIGHT_RIM_USED
-				rim,
-				rim_tint,
+					rim,
+					rim_tint,
 #endif
 #ifdef LIGHT_CLEARCOAT_USED
-				clearcoat, clearcoat_roughness, geo_normal,
+					clearcoat, clearcoat_roughness, geo_normal,
 #endif // LIGHT_CLEARCOAT_USED
 #ifdef LIGHT_ANISOTROPY_USED
-				binormal, tangent, anisotropy,
+					binormal, tangent, anisotropy,
 #endif
-				diffuse_light, direct_specular_light);
-	}
-
-	uint spot_light_count = sc_spot_lights(8);
-	uvec2 spot_indices = instances.data[draw_call.instance_index].spot_lights;
-	for (uint i = 0; i < spot_light_count; i++) {
-		uint light_index = (i > 3) ? ((spot_indices.y >> ((i - 4) * 8)) & 0xFF) : ((spot_indices.x >> (i * 8)) & 0xFF);
-		if (i > 0 && light_index == 0xFF) {
-			break;
+					diffuse_light, direct_specular_light);
+				}
+			}
 		}
-
-		light_process_spot(light_index, vertex, view, normal, vertex_ddx, vertex_ddy, f0, roughness, metallic, scene_data.taa_frame_count, albedo, alpha, screen_uv, hvec3(1.0),
+		{ // spot lights
+			uint fellow_offset = fellow_cluster_offset + fellow_clusters.params.z;
+			uint item_min;
+			uint item_max;
+			uint item_from;
+			uint item_to;
+			fellow_cluster_get_item_range(fellow_offset + fellow_clusters.params.w + fellow_cluster_z, item_min, item_max, item_from, item_to);
+			for (uint i = item_from; i < item_to; i++) {
+				uint mask = fellow_cluster_buffer.data[fellow_offset + i] & fellow_cluster_get_range_clip_mask(i, item_min, item_max);
+				while (mask != 0u) {
+					uint bit = findMSB(mask);
+					mask &= ~(1u << bit);
+					uint light_index = 32u * i + bit;
+					if (!bool(spot_lights.data[light_index].mask & instances.data[draw_call.instance_index].layer_mask)) {
+						continue;
+					}
+					if (spot_lights.data[light_index].bake_mode == LIGHT_BAKE_STATIC && bool(instances.data[draw_call.instance_index].flags & INSTANCE_FLAGS_USE_LIGHTMAP)) {
+						continue;
+					}
+					light_process_spot(light_index, vertex, view, normal, vertex_ddx, vertex_ddy, f0, roughness, metallic, scene_data.taa_frame_count, albedo, alpha, screen_uv, hvec3(1.0),
 #ifdef LIGHT_BACKLIGHT_USED
-				backlight,
+					backlight,
 #endif
 /*
 #ifdef LIGHT_TRANSMITTANCE_USED
-				transmittance_color,
-				transmittance_depth,
-				transmittance_boost,
+					transmittance_color,
+					transmittance_depth,
+					transmittance_boost,
 #endif
 */
 #ifdef LIGHT_RIM_USED
-				rim,
-				rim_tint,
+					rim,
+					rim_tint,
 #endif
 #ifdef LIGHT_CLEARCOAT_USED
-				clearcoat, clearcoat_roughness, geo_normal,
+					clearcoat, clearcoat_roughness, geo_normal,
 #endif // LIGHT_CLEARCOAT_USED
 #ifdef LIGHT_ANISOTROPY_USED
-				binormal, tangent, anisotropy,
+					binormal, tangent, anisotropy,
 #endif
-				diffuse_light, direct_specular_light);
+					diffuse_light, direct_specular_light);
+				}
+			}
+		}
+	} else
+#endif
+	{
+		uint omni_light_count = sc_omni_lights(8);
+		uvec2 omni_indices = instances.data[draw_call.instance_index].omni_lights;
+		for (uint i = 0; i < omni_light_count; i++) {
+			uint light_index = (i > 3) ? ((omni_indices.y >> ((i - 4) * 8)) & 0xFF) : ((omni_indices.x >> (i * 8)) & 0xFF);
+			if (i > 0 && light_index == 0xFF) {
+				break;
+			}
+
+			light_process_omni(light_index, vertex, view, normal, vertex_ddx, vertex_ddy, f0, roughness, metallic, scene_data.taa_frame_count, albedo, alpha, screen_uv, hvec3(1.0),
+#ifdef LIGHT_BACKLIGHT_USED
+					backlight,
+#endif
+/*
+#ifdef LIGHT_TRANSMITTANCE_USED
+					transmittance_color,
+					transmittance_depth,
+					transmittance_boost,
+#endif
+*/
+#ifdef LIGHT_RIM_USED
+					rim,
+					rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+					clearcoat, clearcoat_roughness, geo_normal,
+#endif // LIGHT_CLEARCOAT_USED
+#ifdef LIGHT_ANISOTROPY_USED
+					binormal, tangent, anisotropy,
+#endif
+					diffuse_light, direct_specular_light);
+		}
+
+		uint spot_light_count = sc_spot_lights(8);
+		uvec2 spot_indices = instances.data[draw_call.instance_index].spot_lights;
+		for (uint i = 0; i < spot_light_count; i++) {
+			uint light_index = (i > 3) ? ((spot_indices.y >> ((i - 4) * 8)) & 0xFF) : ((spot_indices.x >> (i * 8)) & 0xFF);
+			if (i > 0 && light_index == 0xFF) {
+				break;
+			}
+
+			light_process_spot(light_index, vertex, view, normal, vertex_ddx, vertex_ddy, f0, roughness, metallic, scene_data.taa_frame_count, albedo, alpha, screen_uv, hvec3(1.0),
+#ifdef LIGHT_BACKLIGHT_USED
+					backlight,
+#endif
+/*
+#ifdef LIGHT_TRANSMITTANCE_USED
+					transmittance_color,
+					transmittance_depth,
+					transmittance_boost,
+#endif
+*/
+#ifdef LIGHT_RIM_USED
+					rim,
+					rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+					clearcoat, clearcoat_roughness, geo_normal,
+#endif // LIGHT_CLEARCOAT_USED
+#ifdef LIGHT_ANISOTROPY_USED
+					binormal, tangent, anisotropy,
+#endif
+					diffuse_light, direct_specular_light);
+		}
 	}
 
 	uint area_light_count = sc_area_lights(8);
