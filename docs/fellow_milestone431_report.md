@@ -37,7 +37,10 @@ of `hair`'s pixels with more dither, which only TAA resolves. That needs a check
 
 **Cost:** not measured, no GPU. The ribbons are a few pixels wide and blended: a few times the fragments.
 
-**The suite:** SUITE_LINE
+**The suite:** 280 of 281 scenes (2 new: `hair_strands` in the `compatibility` and `compatibility_linear_blending`
+groups) identical to their goldens and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every
+other picture unchanged, `hair` (the ribbons mode) on every renderer included; the release template's pictures identical
+to the editor build's; no errors; 87 minutes.
 
 ## Next
 
