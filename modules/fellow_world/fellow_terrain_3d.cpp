@@ -1960,6 +1960,7 @@ void FellowTerrain3D::_update_foliage_kinds() {
 					material->set_shader_parameter("blade_height", k.strand_height);
 					material->set_shader_parameter("tuft_spread", k.strand_spread);
 					material->set_shader_parameter("blade_lean", k.strand_lean);
+					material->set_shader_parameter("blade_bend", k.strand_bend);
 					material->set_shader_parameter("root_width", k.strand_width);
 					material->set_shader_parameter("tip_width", k.strand_width * 0.3f);
 					material->set_shader_parameter("root_color", Vector3(k.strand_root_color.r, k.strand_root_color.g, k.strand_root_color.b));
@@ -2164,12 +2165,13 @@ void FellowTerrain3D::_make_foliage_cell_visible(FoliageCell *p_cell) {
 static String _grass_blades_shader_code() {
 	return String(R"(// FellowEngine FellowTerrain3D's grass blades on Compatibility (milestone 429, decision 0587)
 shader_type spatial;
-render_mode skip_vertex_transform, cull_disabled, blend_mix, depth_draw_never;
+render_mode skip_vertex_transform, cull_disabled, blend_mix, depth_draw_never, fellow_wind;
 )") + String(FELLOW_COMPATIBILITY_COLOR_GLSL) +
 			String(R"(
 uniform float blade_height = 0.35;
 uniform float tuft_spread = 0.1;
 uniform float blade_lean = 0.35;
+uniform float blade_bend = 0.3; // (milestone 434: the wind's WIND_BEND)
 uniform float root_width = 0.003;
 uniform float tip_width = 0.0009;
 uniform vec3 root_color = vec3(0.05, 0.08, 0.02); // linear
@@ -2223,7 +2225,7 @@ void vertex() {
 	float lean_angle = grass_rand(state) * 6.2831853;
 	vec3 lean_dir = normalize(side * cos(lean_angle) + side2 * sin(lean_angle) + out_dir * 0.8);
 	vec3 lean = lean_dir * blade_lean * mix(0.25, 1.0, grass_rand(state));
-	grass_rand(state); // (its sway's phase: the wind is not applied here)
+	grass_rand(state); // (its sway's phase: the wind sways the tuft as one plant here)
 	blade_seed = grass_rand(state) * 100.0;
 	// Up, leaning quadratically (the stem keeping its length).
 	float t = UV.y;
@@ -2256,6 +2258,10 @@ void vertex() {
 	TANGENT = tv;
 	BINORMAL = across;
 	blade_tangent = tv;
+	// Milestone 434 (decision 0592): the wind, the pushers and the trampling bend the tuft as one of the wind's plants
+	// (render_mode fellow_wind: the tuft's gust and phase, each point by its height in the tuft's space).
+	WIND_HEIGHT = blade_height;
+	WIND_BEND = blade_bend;
 }
 
 void fragment() {

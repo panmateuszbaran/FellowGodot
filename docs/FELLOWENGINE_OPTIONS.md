@@ -1985,8 +1985,8 @@ FSR (Forward+; Mobile switches each instance at the distance). Milestone 282 (de
 and Compatibility from milestone 429, decision 0587: the renderers that apply the meshes' instance ranges; elsewhere the
 meshes, with a configuration warning) — within it each instance is a tuft of grass blades drawn by FellowEngine's strand
 rasterizer (the hair's, decision 0418; on Compatibility, which has no compute shaders, each tuft a mesh of ribbons a few
-pixels wide about the blades, the same blades, each pixel given the rasterizer's coverage and blended, without the
-wind, the pushers or the trampling): `strand_blades` (32) a tuft, `strand_height` (0.35 m at
+pixels wide about the blades, the same blades, each pixel given the rasterizer's coverage and blended; from milestone
+434 each tuft bent by the wind, the pushers and the trampling as one of the wind's plants): `strand_blades` (32) a tuft, `strand_height` (0.35 m at
 scale 1, each 55-100 % of it), `strand_spread` (the tuft's radius, 0.15 m), `strand_width` (4 mm at the root, a third at
 the tip), `strand_lean` (0.35), `strand_bend` (0.3, milestone 283, decision 0423: the blades bend and sway in
 FellowEngine's wind as a `fellow_wind` material's plants — `WIND_BEND`, each tuft with the gust at its place),

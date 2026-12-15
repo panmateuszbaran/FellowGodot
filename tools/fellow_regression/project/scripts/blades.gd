@@ -4,6 +4,9 @@ extends Node3D
 # the boxes from there to the 30 m range: the meshes hidden within the blades' range by their instance ranges
 # (decision 0122), on Forward+ by its MultiMesh culling and (decision 0542) on Mobile by its vertex shader.
 
+## Milestone 434: a FellowWind3D blowing (the scene blades_wind).
+@export var wind := false
+
 
 func _ready() -> void:
 	var n := 129
@@ -32,3 +35,10 @@ func _ready() -> void:
 	t.foliage = [g]
 	t.position = Vector3(-64, 0, -128)
 	add_child(t)
+	if wind:
+		# (milestone 434, scene blades_wind: the blades swaying in a 10 m/s wind, its clock the frames' fixed step)
+		var w = ClassDB.instantiate("FellowWind3D")
+		w.speed = 10.0
+		w.rotation_degrees = Vector3(0, 30, 0)
+		w.sound_enabled = false
+		add_child(w)

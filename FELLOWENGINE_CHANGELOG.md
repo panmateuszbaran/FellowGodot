@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 434 — the wind on Compatibility's grass blades (2026-12-15)
+
+- Decision 0592: the terrain's grass blades on Compatibility bend in FellowWind3D's wind, and are pushed aside by
+  FellowFoliagePusher3D and trampled, each tuft as one of the wind's plants. Compatibility's scene shader now applies
+  the wind's bending to materials with `skip_vertex_transform` and `render_mode fellow_wind` too: their view-space
+  vertex is taken back into the plant's space and displaced in view space. No option.
+- New scene `blades_wind` (a 10 m/s wind) in `base`, `compatibility` and `compatibility_blades`: 1.51 levels from
+  Forward+ with the blades still, 1.41 swaying (every Compatibility option); `blades` unchanged.
+
 ## Milestone 433 — the weather's noise from the ripple texture on Compatibility (2026-12-15)
 
 - Decision 0591: `rendering/fellow/shading/compatibility_weather_noise` (off, start-up). Compatibility computed the

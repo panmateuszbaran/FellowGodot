@@ -67,6 +67,7 @@
     "meadow",
     "impostors",
     "blades",
+    "blades_wind",
     "decals",
     "probe_room",
     "many_lights",
@@ -349,7 +350,7 @@
    ]
   },
   "compatibility": {
-   "comment": "Decision 0522: the Compatibility renderer (OpenGL, llvmpipe under xvfb) — the wind's plants bending, swaying, pushed aside and (decision 0525) trampled by the same code; milestone 371 (decision 0528): lights and materials too. Milestone 386 (decision 0543): MultiMesh instance ranges applied by the vertex shader — the terrain's foliage handing over to its impostors, the geometry scene's FellowHLOD3D with instanced proxies. Milestone 390 (decision 0547): FellowEngine's samplers at the top of the units both stages share — `wind_textured`, plants in the wind with five textures. Milestone 391 (decision 0548): the weather on surfaces — `rain` (wet ground, puddles, dry under the roof) and `snow_patches` (thin snow in patches and hoarfrost on dark stone). Milestone 392 (decision 0549): FellowTerrain3D's material reading only the layer textures it has — `terrain`, `terrain_holes`. Milestone 393 (decision 0550): the rain's ripples, the kernel as a pass — `ripples` (a puddle close up). Milestone 394 (decision 0551): the snow's tracks, the kernel as a pass — `snow_tracks`. Milestone 396 (decision 0553): the terrain's albedo in sRGB where this renderer takes it so — `terrain_albedo` (a terrain beside a plane of the same colour). Milestone 397 (decision 0554): FellowInteriorMaterial3D's rooms in the colour space this renderer takes — `interiors`. Milestone 404 (decision 0561): FellowWater3D's FFT waves, the compute kernels as fragment passes, and its shading in linear light — `water` (the open sea in a 9 m/s wind). Milestone 418 (decision 0575): FellowRain3D's rainbow — `rain`. Milestone 428 (decision 0586): FellowWeathering3D's patina, streaks and damp — `weathering`. Milestone 429 (decision 0587): the terrain's grass blades as ribbons with the strand rasterizer's coverage, blended — `blades`. Milestone 431 (decision 0589): FellowHair3D's Render Mode Strands as ribbons with the strands' coverage, blended — `hair_strands`.",
+   "comment": "Decision 0522: the Compatibility renderer (OpenGL, llvmpipe under xvfb) — the wind's plants bending, swaying, pushed aside and (decision 0525) trampled by the same code; milestone 371 (decision 0528): lights and materials too. Milestone 386 (decision 0543): MultiMesh instance ranges applied by the vertex shader — the terrain's foliage handing over to its impostors, the geometry scene's FellowHLOD3D with instanced proxies. Milestone 390 (decision 0547): FellowEngine's samplers at the top of the units both stages share — `wind_textured`, plants in the wind with five textures. Milestone 391 (decision 0548): the weather on surfaces — `rain` (wet ground, puddles, dry under the roof) and `snow_patches` (thin snow in patches and hoarfrost on dark stone). Milestone 392 (decision 0549): FellowTerrain3D's material reading only the layer textures it has — `terrain`, `terrain_holes`. Milestone 393 (decision 0550): the rain's ripples, the kernel as a pass — `ripples` (a puddle close up). Milestone 394 (decision 0551): the snow's tracks, the kernel as a pass — `snow_tracks`. Milestone 396 (decision 0553): the terrain's albedo in sRGB where this renderer takes it so — `terrain_albedo` (a terrain beside a plane of the same colour). Milestone 397 (decision 0554): FellowInteriorMaterial3D's rooms in the colour space this renderer takes — `interiors`. Milestone 404 (decision 0561): FellowWater3D's FFT waves, the compute kernels as fragment passes, and its shading in linear light — `water` (the open sea in a 9 m/s wind). Milestone 418 (decision 0575): FellowRain3D's rainbow — `rain`. Milestone 428 (decision 0586): FellowWeathering3D's patina, streaks and damp — `weathering`. Milestone 429 (decision 0587): the terrain's grass blades as ribbons with the strand rasterizer's coverage, blended — `blades`. Milestone 431 (decision 0589): FellowHair3D's Render Mode Strands as ribbons with the strands' coverage, blended — `hair_strands`. Milestone 434 (decision 0592): the blades swaying in FellowWind3D's wind — `blades_wind`.",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility"
    },
@@ -371,7 +372,8 @@
     "water",
     "weathering",
     "blades",
-    "hair_strands"
+    "hair_strands",
+    "blades_wind"
    ]
   },
   "compatibility_units": {
@@ -1088,7 +1090,7 @@
    ]
   },
   "compatibility_blades": {
-   "comment": "Milestone 429 (decision 0587): FellowTerrainFoliage's grass blades on the Compatibility renderer, which has no strand rasterizer (no compute shaders) — each tuft a MultiMesh instance of a mesh of ribbons a few pixels wide about the blades decision 0422 makes (the same hashes), each pixel given the rasterizer's coverage (the blade's true width box-filtered over at least 1.2 pixels along the screen's minor axis) and blended, lit with the strands' model; the meshes hidden within the blades' range by their instance ranges (decision 0543). Not an option: the kind's strand_range asks for them. With every Compatibility option; `blades` is in the `compatibility` group too (stock's other settings).",
+   "comment": "Milestone 429 (decision 0587): FellowTerrainFoliage's grass blades on the Compatibility renderer, which has no strand rasterizer (no compute shaders) — each tuft a MultiMesh instance of a mesh of ribbons a few pixels wide about the blades decision 0422 makes (the same hashes), each pixel given the rasterizer's coverage (the blade's true width box-filtered over at least 1.2 pixels along the screen's minor axis) and blended, lit with the strands' model; the meshes hidden within the blades' range by their instance ranges (decision 0543). Not an option: the kind's strand_range asks for them. With every Compatibility option; `blades` is in the `compatibility` group too (stock's other settings). Milestone 434 (decision 0592): `blades_wind` (a 10 m/s wind: each tuft bent as one of the wind's plants, render_mode fellow_wind with skip_vertex_transform).",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility",
     "rendering/fellow/lights/compatibility_linear_sum": true,
@@ -1116,7 +1118,8 @@
     "rendering/fellow/shading/compatibility_sky_debanding": true
    },
    "scenes": [
-    "blades"
+    "blades",
+    "blades_wind"
    ]
   },
   "compatibility_linear_blending": {
