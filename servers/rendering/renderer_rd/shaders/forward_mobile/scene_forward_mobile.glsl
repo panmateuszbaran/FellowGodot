@@ -1796,7 +1796,7 @@ void main() {
 			indirect_specular_light = hvec3(mix(vec3(indirect_specular_light), vec3(dot(fellow_sky_mean, vec3(0.2126, 0.7152, 0.0722))), fellow_cover));
 		}
 #endif
-		indirect_specular_light *= REFLECTION_MULTIPLIER;
+		indirect_specular_light *= FELLOW_SKY_REFLECTION_MULTIPLIER;
 		indirect_specular_light *= half(scene_data.IBL_exposure_normalization);
 		indirect_specular_light *= horizon * horizon;
 		indirect_specular_light *= half(scene_data.ambient_light_color_energy.a);
@@ -1828,7 +1828,7 @@ void main() {
 				octmap_ambient = hvec3(mix(vec3(octmap_ambient), vec3(dot(vec3(octmap_ambient), vec3(0.2126, 0.7152, 0.0722))), fellow_weather.data.cloud_shadow3.y));
 			}
 #endif
-			octmap_ambient *= REFLECTION_MULTIPLIER;
+			octmap_ambient *= FELLOW_SKY_REFLECTION_MULTIPLIER;
 			octmap_ambient *= half(scene_data.IBL_exposure_normalization);
 			ambient_light = mix(ambient_light, octmap_ambient * half(scene_data.ambient_light_color_energy.a), half(scene_data.ambient_color_sky_mix));
 		}

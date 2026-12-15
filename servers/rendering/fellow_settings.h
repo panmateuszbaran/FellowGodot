@@ -665,6 +665,15 @@ inline bool compatibility_exact_srgb() {
 inline bool compatibility_sky_debanding() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_sky_debanding");
 }
+// post/mobile_float_buffers (milestone 436, decision 0594): the Mobile renderer's 3D buffers in half floats
+// (R16G16B16A16_SFLOAT, luminance multiplier 1), as Forward+'s are, the render target staying as it is; the sky's
+// textures too, read at their own scale. Stock uses a 10-bit unorm buffer holding the light times 0.5: everything
+// brighter than 2.0 before tone mapping clips (emission, the sun, the glow's sources) and the darks are quantized in
+// linear steps of about 0.002, which band. Read at start-up; changes the image of scenes with bright or dark light;
+// twice the colour buffer's memory and bandwidth.
+inline bool mobile_float_buffers() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/mobile_float_buffers");
+}
 // lights/mobile_clusters (milestone 435, decision 0593): the Mobile renderer lights each pixel with every omni and spot
 // light in view, read from Forward+'s clusters (ClusterBuilderRD, built each frame), in place of the 8 of each kind its
 // cull pairs with each object (by distance to the object's centre: a long road or façade gets the lights halfway down

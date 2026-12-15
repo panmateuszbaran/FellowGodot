@@ -3802,6 +3802,9 @@
 		<member name="rendering/fellow/post/local_exposure/shadow_contrast" type="float" setter="" getter="" default="0.8">
 			The contrast kept below middle grey (below 1 lifts the shadows).
 		</member>
+		<member name="rendering/fellow/post/mobile_float_buffers" type="bool" setter="" getter="" default="false">
+			The Mobile renderer draws its 3D scene into half-float buffers (R16G16B16A16_SFLOAT), as Forward+ does, the render target staying as it is (its 2D and its output unchanged); the sky's radiance and its half- and quarter-resolution textures are half floats too, at their own scale. Stock draws the scene into a 10-bit unorm buffer holding the light times 0.5: everything brighter than 2.0 before tone mapping clips (emissive surfaces, the sun's reflections, the glow's sources), and the darks are quantized in linear steps of about 0.002, which band in a night scene. Twice the colour buffer's memory and bandwidth, which tile-based phone GPUs feel most. Changes the image of scenes with bright or dark light. Read at start-up. Milestone 436, decision 0594.
+		</member>
 		<member name="rendering/fellow/post/motion_blur/amount" type="float" setter="" getter="" default="0.5">
 			The share of the frame the shutter is open (0.5: half a frame's motion).
 		</member>

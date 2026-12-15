@@ -158,6 +158,12 @@ void RenderSceneBuffersRD::configure(const RenderSceneBuffersConfiguration *p_co
 
 	render_target = p_config->get_render_target();
 	force_hdr = texture_storage->render_target_is_using_hdr(render_target);
+	// FellowEngine (milestone 436, decision 0594): the Mobile renderer's 3D buffers in half floats (post/mobile_float_buffers),
+	// as Forward+'s are and as Mobile's are with an HDR render target, without the render target becoming one: its 10-bit
+	// buffers hold the light up to 2.0 only, in steps that band in the dark.
+	if (!force_hdr && preferred_data_format != RD::DATA_FORMAT_R16G16B16A16_SFLOAT && Fellow::mobile_float_buffers()) {
+		force_hdr = true;
+	}
 
 	target_size = p_config->get_target_size();
 	internal_size = p_config->get_internal_size();

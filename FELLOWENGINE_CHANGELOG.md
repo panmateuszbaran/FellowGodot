@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 436 — Mobile's light in half floats (2026-12-15)
+
+- Decision 0594: `rendering/fellow/post/mobile_float_buffers` (off, start-up). Mobile drew its 3D scene into a 10-bit
+  buffer holding the light times 0.5: light above 2.0 clipped (no glow from an emissive sun) and the darks banded. With
+  the option its 3D buffers are half floats, as Forward+'s, while its render target and 2D stay as they are. The sky's
+  radiance and half- and quarter-resolution textures are half floats too, read at their own scale.
+- `glow_levels` 3.12 → 0.61 levels from Forward+, `shadowed_street` 2.35 → 0.05, `light_function` 2.16 → 0.03,
+  `pos_cache` 2.18 → 0.02; 59 of the 61 base scenes closer; Mobile's mean without the GI scenes 1.16 → 0.58, as
+  Compatibility's.
+- New suite group `mobile_float_buffers`.
+
 ## Milestone 435 — every light in view on Mobile (2026-12-15)
 
 - Decision 0593: `rendering/fellow/lights/mobile_clusters` (off, start-up). Mobile lit an object with at most 8 omni and

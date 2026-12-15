@@ -263,6 +263,14 @@ layout(constant_id = 3) const bool sc_emulate_point_size = false;
 // since they are always LDR.
 #define REFLECTION_MULTIPLIER half(2.0)
 
+// FellowEngine (rendering/fellow/post/mobile_float_buffers, decision 0594): the sky's radiance in half floats at its own
+// scale.
+#ifdef FELLOW_MOBILE_FLOAT_SKY
+#define FELLOW_SKY_REFLECTION_MULTIPLIER half(1.0)
+#else
+#define FELLOW_SKY_REFLECTION_MULTIPLIER REFLECTION_MULTIPLIER
+#endif
+
 /* Set 0: Base Pass (never changes) */
 
 #include "../light_data_inc.glsl"
