@@ -31,7 +31,10 @@ Mobile with its five options on, levels from Forward+:
 **Cost:** not measured, no GPU. The cluster builder draws the decals' and probes' boxes too. A pixel under a decal or
 probe walks its cluster's words.
 
-**The suite:** SUITE_LINE
+**The suite:** 315 of 316 scenes (3 new in the `mobile_clusters` group: `decals`, `probe_room`, `interiors`) identical
+to their goldens and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every other picture
+unchanged, the Mobile groups included; the release template's pictures identical to the editor build's; no errors; 100
+minutes.
 
 ## Next
 

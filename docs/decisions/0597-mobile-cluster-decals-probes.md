@@ -56,7 +56,10 @@ No GPU here, so the cost is counted, not measured:
 * the cluster builder draws the decals' and probes' boxes as well as the lights' shapes each frame;
 * each pixel of an object under a decal or probe walks its cluster's words instead of a list of up to 8.
 
-SUITE_LINE
+The suite: 315 of 316 scenes (3 new in the `mobile_clusters` group: `decals`, `probe_room`, `interiors`) identical to
+their goldens and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every other picture
+unchanged, the Mobile groups included; the release template's pictures identical to the editor build's; no errors; 100
+minutes.
 
 ## Decision
 
