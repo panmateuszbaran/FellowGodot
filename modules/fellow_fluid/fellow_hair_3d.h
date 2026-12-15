@@ -225,6 +225,7 @@ private:
 	int strands_cast = -1; // the shadow casting setting the ribbons were given (-1: none yet)
 	int strands_cast_setting = -1; // the node's own setting then
 	bool _strands_active() const;
+	bool _blended_ribbons() const; // milestone 431: Render Mode Strands on Compatibility
 	void _apply_render_mode();
 	void _apply_visible_count();
 	void _send_strands();
@@ -251,7 +252,8 @@ protected:
 	static void _bind_methods();
 
 public:
-	static String shader_code(bool p_self_shadow = false);
+	// p_blended (milestone 431): Render Mode Strands on Compatibility, the ribbons with the strands' coverage, blended.
+	static String shader_code(bool p_self_shadow = false, bool p_blended = false);
 	virtual AABB get_aabb() const override;
 	PackedStringArray get_configuration_warnings() const override;
 
