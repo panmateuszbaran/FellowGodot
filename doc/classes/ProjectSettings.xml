@@ -4177,6 +4177,9 @@
 		<member name="rendering/fellow/shading/micro_shadows" type="bool" setter="" getter="" default="false">
 			Micro-shadows (milestone 272, decision 0414): a material's ambient occlusion (its AO output or texture: the cavities of its relief) shadows the directional lights' light it takes at grazing angles, as the relief would — that light times saturate(|N.L| + 2 AO^2 - 1), N the shading normal (the micro-shadowing of The Technical Art of Uncharted 4, SIGGRAPH 2016): where AO is 1 nothing changes, a cavity facing the light keeps it, a cavity the light grazes goes dark. Materials without AO look the same. Forward+ only. Changes the image. Read every frame. Decision 0414.
 		</member>
+		<member name="rendering/fellow/shading/mobile_dfg" type="bool" setter="" getter="" default="false">
+			The Mobile renderer scales the reflections of the sky and of reflection probes with Forward+'s environment BRDF, read from Forward+'s DFG table (128 by 128, integrated once at start-up by the same compute shader), instead of Lazarov's analytic fit, and applies Forward+'s multiscatter energy compensation to them and to the lights' specular. The fit is brighter at grazing angles (a glossy floor's reflection of the horizon) and has no compensation, so rough metals were darker than on Forward+. One texture read a pixel. Changes the image of every specular surface. Read at start-up. Milestone 438, decision 0596.
+		</member>
 		<member name="rendering/fellow/shadows/atlas_simulated_time" type="bool" setter="" getter="" default="true">
 			At a fixed frame rate ([code]--fixed-fps[/code], Movie Maker) the positional shadow atlas waits 500 ms of the scene's time, not the wall clock, before resizing a light's shadow: the same frames every run. Decision 0071.
 		</member>
