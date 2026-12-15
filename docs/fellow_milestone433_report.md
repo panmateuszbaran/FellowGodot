@@ -32,7 +32,10 @@ None further; 55 of 60 identical. The mean without the GI scenes went from 0.575
 **Cost:** not measured, no GPU. In a snow-only scene the ripple texture (0.7 MB) is drawn once. Each noise lookup is
 one texture read instead of four hashes.
 
-**The suite:** SUITE_LINE
+**The suite:** 290 of 291 scenes (5 new: the `compatibility_weather_noise` group) identical to their goldens and
+`gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every other picture unchanged, the weather's
+scenes in the other Compatibility groups included; the release template's pictures identical to the editor build's; no
+errors; 92 minutes.
 
 ## Where Compatibility stands
 
