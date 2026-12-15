@@ -1238,7 +1238,7 @@
    ]
   },
   "mobile_clusters": {
-   "comment": "Milestone 435 (decision 0593): rendering/fellow/lights/mobile_clusters — the Mobile renderer lights each pixel with every omni and spot light in view from Forward+'s clusters (ClusterBuilderRD, built each frame), in place of the 8 of each kind its cull pairs with each object; with its volumetric fog (post/volumetric_fog/mobile). `many_lights` (128 omni and 32 spot lights over a road and two façades of one mesh each), `many_lights_fog`, `lights`, `shadowed_street`.",
+   "comment": "Milestone 435 (decision 0593): rendering/fellow/lights/mobile_clusters — the Mobile renderer lights each pixel with every omni and spot light in view from Forward+'s clusters (ClusterBuilderRD, built each frame), in place of the 8 of each kind its cull pairs with each object; with its volumetric fog (post/volumetric_fog/mobile). `many_lights` (128 omni and 32 spot lights over a road and two façades of one mesh each), `many_lights_fog`, `lights`, `shadowed_street`. Milestone 439 (decision 0597): decals and reflection probes from the clusters too, in Forward+'s order: `decals` (two overlapping decals, the one on top Forward+'s), `probe_room`, `interiors`.",
    "settings": {
     "rendering/renderer/rendering_method": "mobile",
     "rendering/fellow/debug/mobile_full_precision": true,
@@ -1249,7 +1249,10 @@
     "many_lights",
     "many_lights_fog",
     "lights",
-    "shadowed_street"
+    "shadowed_street",
+    "decals",
+    "probe_room",
+    "interiors"
    ]
   },
   "mobile_float_buffers": {
