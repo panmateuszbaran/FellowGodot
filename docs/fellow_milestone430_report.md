@@ -40,7 +40,10 @@ Every base scene, every other Compatibility option, levels from Forward+:
 **Cost:** not measured, no GPU. In a frame with transparent draws it adds two half-float targets (16 bytes a pixel) and
 two full-screen passes.
 
-**The suite:** SUITE_LINE
+**The suite:** 278 of 279 scenes (5 new: the `compatibility_linear_blending` group) identical to their goldens and
+`gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every other picture unchanged, the HDR screen
+texture's groups too (its inverse tone mappers moved into the shared include); the release template's pictures identical
+to the editor build's (`gi_cover` the same 1 level); no errors; 89 minutes.
 
 ## Next
 
