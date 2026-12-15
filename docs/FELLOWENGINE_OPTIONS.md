@@ -1848,6 +1848,14 @@ about 2.2 times as much as in light and a light one brightens it less. With ever
 float colour targets; not with MSAA, multiview, a transparent background or a reflection probe's faces. Cost, in a frame
 with transparent draws: two half-float targets (16 bytes a pixel) and two full-screen passes.
 
+`rendering/fellow/shadows/compatibility_pixel_normal_bias` (milestone 432, decision 0590, off, start-up) applies omni
+and spot lights' `shadow_normal_bias` per pixel where their shadow is read, as Forward+ and Mobile do: the receiver
+moved along its shading normal by the bias times its distance to the light, less where it faces the light. Stock does it
+per vertex and interpolates the shadow coordinate; the offset grows with the distance to the light, so across a large
+triangle (a floor of two) the shadows shift by several texels. `spot_shadows` goes from 3.12 to 0.08 levels from
+Forward+; 7 base scenes move closer and none further. Directional lights are unchanged (their offset interpolates
+exactly on a flat triangle).
+
 `rendering/fellow/shading/compatibility_linear_probes` (milestone 406, decision 0563, off, start-up) does the same for
 the reflection probes: their cubemaps half float, a probe's faces (the scene with its lights added in linear light, and
 its sky) neither tone mapped nor encoded, filtered and read as they are. Stock renders them as the screen and tone maps
