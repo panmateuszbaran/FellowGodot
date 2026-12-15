@@ -692,8 +692,9 @@ inline bool mobile_dfg() {
 // lights/mobile_clusters (milestone 435, decision 0593): the Mobile renderer lights each pixel with every omni and spot
 // light in view, read from Forward+'s clusters (ClusterBuilderRD, built each frame), in place of the 8 of each kind its
 // cull pairs with each object (by distance to the object's centre: a long road or façade gets the lights halfway down
-// it); its volumetric fog takes them too. Not in a reflection probe's faces, multiview or vertex lighting. Read at
-// start-up; changes the image of scenes with more lights on an object than the limit.
+// it); its volumetric fog takes them too. Decals and reflection probes too (milestone 439, decision 0597), in Forward+'s
+// order. Not in a reflection probe's faces, multiview or vertex lighting. Read at start-up; changes the image of scenes
+// with more lights, decals or probes on an object than the limit, or with overlapping decals.
 inline bool mobile_light_clusters() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/mobile_clusters");
 }

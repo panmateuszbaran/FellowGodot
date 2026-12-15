@@ -125,6 +125,8 @@ private:
 	void _fellow_clusters_begin(const RenderDataRD *p_render_data, const Ref<RenderSceneBuffersRD> &p_render_buffers);
 	void _fellow_clusters_end(const Ref<RenderSceneBuffersRD> &p_render_buffers);
 	virtual void setup_added_light(const RSE::LightType p_type, const Transform3D &p_transform, float p_radius, float p_spot_aperture, const Vector2 &p_area_size) override;
+	virtual void setup_added_reflection_probe(const Transform3D &p_transform, const Vector3 &p_half_size) override; // (milestone 439)
+	virtual void setup_added_decal(const Transform3D &p_transform, const Vector3 &p_half_size) override; // (milestone 439)
 
 	struct LTC {
 		RID lut1_texture;

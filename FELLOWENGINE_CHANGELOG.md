@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 439 — Mobile's decals and reflection probes from the clusters (2026-12-15)
+
+- Decision 0597: `rendering/fellow/lights/mobile_clusters` also gives Mobile its decals and reflection probes from
+  Forward+'s clusters, in Forward+'s order, in place of the 8 of each the cull pairs with an object. Where two decals
+  overlap, Mobile drew a different one on top.
+- `decals` 0.37 → 0.00 levels from Forward+; the other 60 base scenes unchanged; Mobile's mean without the GI scenes
+  0.041 → 0.035.
+- `decals`, `probe_room` and `interiors` added to the suite's `mobile_clusters` group.
+
 ## Milestone 438 — Forward+'s environment BRDF on Mobile (2026-12-15)
 
 - Decision 0596: `rendering/fellow/shading/mobile_dfg` (off, start-up). Mobile scaled its reflections with Lazarov's

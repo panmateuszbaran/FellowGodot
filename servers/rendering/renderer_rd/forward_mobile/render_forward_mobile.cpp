@@ -1050,6 +1050,7 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 
 	bool using_shadows = true;
 
+	_fellow_clusters_begin(p_render_data, rb); // FellowEngine (milestones 435, 439): the probes, lights and decals added to the clusters too
 	if (p_render_data->reflection_probe.is_valid()) {
 		if (!RSG::light_storage->reflection_probe_renders_shadows(light_storage->reflection_probe_instance_get_probe(p_render_data->reflection_probe))) {
 			using_shadows = false;
@@ -1062,10 +1063,9 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	// Update light and decal buffer first so we know what lights and decals are safe to pair with.
 	uint32_t directional_light_count = 0;
 	uint32_t positional_light_count = 0;
-	_fellow_clusters_begin(p_render_data, rb); // FellowEngine (milestone 435): the lights added to the clusters too
 	light_storage->update_light_buffers(p_render_data, *p_render_data->lights, p_render_data->scene_data->cam_transform, p_render_data->shadow_atlas, using_shadows, directional_light_count, positional_light_count, p_render_data->directional_light_soft_shadows);
-	_fellow_clusters_end(rb);
 	texture_storage->update_decal_buffer(*p_render_data->decals, p_render_data->scene_data->cam_transform);
+	_fellow_clusters_end(rb);
 
 	p_render_data->directional_light_count = directional_light_count;
 
@@ -2462,6 +2462,18 @@ void RenderForwardMobile::setup_added_light(const RSE::LightType p_type, const T
 		type = ClusterBuilderRD::LIGHT_TYPE_OMNI;
 	}
 	fellow_current_cluster->add_light(type, p_transform, p_radius, p_spot_aperture, p_area_size);
+}
+
+void RenderForwardMobile::setup_added_reflection_probe(const Transform3D &p_transform, const Vector3 &p_half_size) {
+	if (fellow_current_cluster != nullptr) {
+		fellow_current_cluster->add_box(ClusterBuilderRD::BOX_TYPE_REFLECTION_PROBE, p_transform, p_half_size); // FellowEngine (milestone 439)
+	}
+}
+
+void RenderForwardMobile::setup_added_decal(const Transform3D &p_transform, const Vector3 &p_half_size) {
+	if (fellow_current_cluster != nullptr) {
+		fellow_current_cluster->add_box(ClusterBuilderRD::BOX_TYPE_DECAL, p_transform, p_half_size); // FellowEngine (milestone 439)
+	}
 }
 
 void RenderForwardMobile::_fill_instance_data(RenderListType p_render_list, uint32_t p_offset, int32_t p_max_elements, bool p_update_buffer) {
