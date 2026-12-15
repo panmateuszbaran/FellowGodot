@@ -674,6 +674,14 @@ inline bool compatibility_sky_debanding() {
 inline bool mobile_float_buffers() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/mobile_float_buffers");
 }
+// post/mobile_gaussian_mips (milestone 437, decision 0595): where the Mobile renderer blurs a mip chain in raster passes
+// (AreaLight3D's texture atlas, a baked area light atlas, the screen texture's mip levels), the kernel of the compute
+// blur that Forward+ uses (7 x 7 taps, sigma about 1.6 pixels of the smaller level) instead of stock's 13-tap downsample
+// (about 0.6). Read at start-up; changes the image of area lights with a texture and of shaders reading the screen's
+// mip levels.
+inline bool mobile_gaussian_mips() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/mobile_gaussian_mips");
+}
 // lights/mobile_clusters (milestone 435, decision 0593): the Mobile renderer lights each pixel with every omni and spot
 // light in view, read from Forward+'s clusters (ClusterBuilderRD, built each frame), in place of the 8 of each kind its
 // cull pairs with each object (by distance to the object's centre: a long road or façade gets the lights halfway down

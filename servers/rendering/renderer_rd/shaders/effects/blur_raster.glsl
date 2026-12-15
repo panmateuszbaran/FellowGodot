@@ -231,4 +231,31 @@ void main() {
 	vec4 color = textureLod(source_color, uv_interp, 0.0);
 	frag_color = color;
 #endif
+
+#ifdef MODE_FELLOW_GAUSSIAN_COPY
+	// FellowEngine (rendering/fellow/post/mobile_gaussian_mips, decision 0595): copy.glsl's compute gaussian copy
+	// (MODE_GAUSSIAN_BLUR without MODE_GLOW), which Forward+ makes its mip chains with, as one raster pass: 7 x 7 taps at
+	// the destination's pixel centres, separable weights summed in its order, and its clamp to the destination's edges,
+	// which keeps a tap's parity. `source_pixel_size` is the destination's size in pixels, `pad` the region's origin.
+	const float kernel[4] = float[](0.214607, 0.189879, 0.131514, 0.071303);
+	const int order[7] = int[](0, 1, 2, 3, -1, -2, -3);
+	ivec2 origin = ivec2(blur.pad);
+	ivec2 rel = ivec2(floor(gl_FragCoord.xy)) - origin;
+	vec2 size = blur.source_pixel_size;
+	vec4 color = vec4(0.0);
+	for (int j = 0; j < 7; j++) {
+		int y = rel.y + order[j];
+		int odd_y = y & 1;
+		float cy = clamp(float(origin.y + y - odd_y) + 0.5, 0.5, size.y - 1.5) + float(odd_y);
+		vec4 row = vec4(0.0);
+		for (int i = 0; i < 7; i++) {
+			int x = rel.x + order[i];
+			int odd_x = x & 1;
+			float cx = clamp(float(origin.x + x - odd_x) + 0.5, 0.5, size.x - 1.5) + float(odd_x);
+			row += textureLod(source_color, vec2(cx, cy) / size, 0.0) * kernel[abs(order[i])];
+		}
+		color += row * kernel[abs(order[j])];
+	}
+	frag_color = color;
+#endif
 }

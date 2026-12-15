@@ -70,6 +70,7 @@ private:
 		BLUR_MODE_COPY,
 
 		BLUR_MODE_SET_COLOR,
+		BLUR_MODE_FELLOW_GAUSSIAN_COPY, // FellowEngine (decision 0595): the compute gaussian copy's kernel.
 
 		BLUR_MODE_MAX
 	};
