@@ -54,7 +54,10 @@ Forward+'s by 0.79. Part of that gap is each Forward+ blade swaying on its own, 
 `blades` (no wind) is unchanged on every renderer. No GPU here, so the cost is counted, not measured: in a wind, a
 blade's vertex takes `fellow_wind_offset()` and a 4 × 4 matrix inverse.
 
-SUITE_LINE
+The suite: 293 of 294 scenes (3 new: `blades_wind` in the `base`, `compatibility` and `compatibility_blades` groups)
+identical to their goldens and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every other
+picture unchanged, `blades` on every renderer included; the release template's pictures identical to the editor build's;
+no errors; 111 minutes (two measurement runs beside it).
 
 ## Decision
 

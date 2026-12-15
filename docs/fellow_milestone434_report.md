@@ -32,7 +32,10 @@ here each tuft moves as one. `blades` without wind is unchanged on every rendere
 
 **Cost:** not measured, no GPU. In a wind, each blade vertex adds the wind function and a matrix inverse.
 
-**The suite:** SUITE_LINE
+**The suite:** 293 of 294 scenes (3 new: `blades_wind` in the `base`, `compatibility` and `compatibility_blades` groups)
+identical to their goldens and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every other
+picture unchanged, `blades` on every renderer included; the release template's pictures identical to the editor build's;
+no errors; 111 minutes (two measurement runs beside it).
 
 ## Next
 
