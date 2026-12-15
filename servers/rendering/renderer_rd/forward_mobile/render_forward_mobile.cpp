@@ -4155,6 +4155,9 @@ RenderForwardMobile::~RenderForwardMobile() {
 	if (fellow_dfg.texture.is_valid()) {
 		RD::get_singleton()->free_rid(fellow_dfg.texture);
 	}
+	if (fellow_dfg.shader_version.is_valid()) {
+		fellow_dfg.shader.version_free(fellow_dfg.shader_version);
+	}
 	// FellowEngine (milestone 435)
 	if (fellow_cluster_ubo.is_valid()) {
 		RD::get_singleton()->free_rid(fellow_cluster_ubo);
