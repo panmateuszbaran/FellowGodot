@@ -61,11 +61,29 @@ constexpr int STRIP_SEGMENTS = 24; // a drawn strand's segments (Catmull-Rom bet
 
 } // namespace
 
+// Milestone 431 (decision 0589): Render Mode Strands on the Compatibility renderer, which has no strand rasterizer: the
+// ribbons with the rasterizer's coverage, blended (decision 0587's blades' coverage), not dithered for TAA, which that
+// renderer does not have. Each ribbon is drawn a few pixels wide about its strand's line, and each pixel gets the
+// strand's true width box-filtered over at least 1.2 pixels along the screen's minor axis, its area kept.
+static String _blended_code(const String &p_code) {
+	String code = p_code;
+	code = code.replace("render_mode skip_vertex_transform, cull_disabled;", "render_mode skip_vertex_transform, cull_disabled, blend_mix, depth_draw_never;");
+	// (a pixel's size: the projection's y scale is negative where the picture is drawn flipped, Compatibility's always; the
+	// ribbons' material takes it as it is and draws them at their true width there)
+	code = code.replace("(PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y)", "(abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)");
+	code = code.replace("varying float hair_coverage;\n", "varying float hair_across; // the pixels across the strand from its line\nvarying float hair_width_px; // its width, pixels\n");
+	code = code.replace("\tfloat drawn = max(width, pixel);\n\thair_coverage = width / drawn;\n\tVERTEX = pv + side * (UV.x * 0.5 * drawn);\n",
+			"\tfloat width_px = width / pixel;\n\tfloat half_px = 0.75 * width_px + 1.25;\n\thair_across = UV.x * half_px;\n\thair_width_px = width_px;\n\tVERTEX = pv + side * (UV.x * half_px * pixel);\n");
+	code = code.replace("\tALPHA = hair_coverage * (1.0 - 0.7 * smoothstep(0.8, 1.0, hair_t));\n\tALPHA_HASH_SCALE = 1.0;\n",
+			"\tvec2 cg = vec2(dFdx(hair_across), dFdy(hair_across));\n\tfloat gm = max(max(abs(cg.x), abs(cg.y)), 1e-4);\n\tfloat m = hair_across / gm;\n\tfloat h = 0.5 * hair_width_px / gm;\n\tfloat hh = max(h, 0.6);\n\tfloat cov = max(min(0.5, m + hh) - max(-0.5, m - hh), 0.0) * (h / hh);\n\tALPHA = min(cov * (1.0 - 0.7 * smoothstep(0.8, 1.0, hair_t)), 0.999);\n");
+	return code;
+}
+
 // The strands' material (decision 0248). Each strand is an instance of a strip of STRIP_SEGMENTS quads (UV.y along it,
 // UV.x -1 / +1 across); its instance colour holds two of its three guides and their weights (r, g: indices; b, a:
 // weights), its custom data the first guide (x), a random number (y), its length's share of the guides' (z) and which
 // half of the guides' texture is this frame's (w). The guides' points: the texture's rows [half × guides + guide].
-String FellowHair3D::shader_code(bool p_self_shadow) {
+String FellowHair3D::shader_code(bool p_self_shadow, bool p_blended) {
 	String code = R"(// FellowEngine FellowHair3D (decision 0248)
 shader_type spatial;
 render_mode skip_vertex_transform, cull_disabled;
@@ -212,6 +230,9 @@ void light() {
 	SPECULAR_LIGHT += ALBEDO * LIGHT_COLOR * ATTENUATION * back;
 }
 )";
+	if (p_blended) {
+		code = _blended_code(code);
+	}
 	if (!p_self_shadow) {
 		return code; // the material as before decision 0268, bit for bit
 	}
@@ -596,7 +617,7 @@ void FellowHair3D::_build() {
 	strip->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays);
 	if (material.is_null()) {
 		material.instantiate();
-		material->set_shader(FellowSharedShaders::shader(shader_code(self_shadow > 0.0f)));
+		material->set_shader(FellowSharedShaders::shader(shader_code(self_shadow > 0.0f, _blended_ribbons())));
 	}
 	strip->surface_set_material(0, material);
 	multimesh->set_mesh(strip);
@@ -678,7 +699,7 @@ void FellowHair3D::_update_shader() {
 	if (material.is_null()) {
 		return;
 	}
-	material->set_shader(FellowSharedShaders::shader(shader_code(self_shadow > 0.0f)));
+	material->set_shader(FellowSharedShaders::shader(shader_code(self_shadow > 0.0f, _blended_ribbons())));
 	_update_material();
 }
 
@@ -1231,10 +1252,9 @@ PackedStringArray FellowHair3D::get_configuration_warnings() const {
 	}
 	// Decision 0418.
 	if (render_mode == RENDER_MODE_STRANDS) {
-		if (FellowWarnings::compatibility()) {
-			// (the Mobile renderer draws them too from milestone 382)
-			warnings.push_back(RTR("Render Mode Strands needs the Forward+ or Mobile renderer: the hair is drawn as ribbons."));
-		} else if (is_inside_tree() && get_viewport() && (get_viewport()->get_msaa_3d() != Viewport::MSAA_DISABLED || get_viewport()->is_using_xr())) {
+		// (the Mobile renderer draws them too from milestone 382; Compatibility, milestone 431, draws ribbons with the
+		// strands' coverage, blended)
+		if (!FellowWarnings::compatibility() && is_inside_tree() && get_viewport() && (get_viewport()->get_msaa_3d() != Viewport::MSAA_DISABLED || get_viewport()->is_using_xr())) {
 			warnings.push_back(RTR("Render Mode Strands is not drawn with the viewport's 3D MSAA or in XR: the hair is drawn as ribbons."));
 		}
 	}
@@ -1391,6 +1411,12 @@ void FellowHair3D::_update_lod() {
 
 // ------------------------------------------------------------------ decision 0418: the strand rasterizer
 
+// Milestone 431 (decision 0589): Render Mode Strands where there is no strand rasterizer (the Compatibility renderer,
+// no compute shaders): the ribbons drawn with the strands' coverage and blended, not dithered.
+bool FellowHair3D::_blended_ribbons() const {
+	return render_mode == RENDER_MODE_STRANDS && FellowWarnings::compatibility();
+}
+
 bool FellowHair3D::_strands_active() const {
 	// (Forward+, and from milestone 382 the Mobile renderer: decision 0539)
 	const String method = OS::get_singleton()->get_current_rendering_method();
@@ -1534,6 +1560,7 @@ void FellowHair3D::set_render_mode(RenderMode p_mode) {
 		return;
 	}
 	render_mode = p_mode;
+	_update_shader(); // (milestone 431: Compatibility's strands are blended ribbons)
 	if (built) {
 		_upload();
 	}
