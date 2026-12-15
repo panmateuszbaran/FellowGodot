@@ -90,7 +90,10 @@ No GPU here, so the cost is counted, not measured. The colour buffer doubles in 
 does its bandwidth, which a tile-based phone GPU feels most when it resolves or stores the tile. The sky's radiance
 doubles in size as well.
 
-SUITE_LINE
+The suite: 303 of 305 scenes (7 new: the `mobile_float_buffers` group) identical to their goldens; `gi_cover` 1 level
+off in 0.08 % of its pixels in `base` and 0.10 % in `sdfgi_gather` (SDFGI's known variation); every other picture
+unchanged, the Mobile groups included; the release template's pictures identical to the editor build's; no errors; 97
+minutes.
 
 ## Decision
 

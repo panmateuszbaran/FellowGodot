@@ -40,7 +40,10 @@ Mobile with its volumetric fog and light clusters on, levels from Forward+:
 **Cost:** not measured, no GPU. The colour buffer and its bandwidth double, from 4 to 8 bytes a pixel, and so does the
 sky's radiance. A tile-based phone GPU pays for this on every resolve and store.
 
-**The suite:** SUITE_LINE
+**The suite:** 303 of 305 scenes (7 new: the `mobile_float_buffers` group) identical to their goldens; `gi_cover` 1
+level off in 0.08 % of its pixels in `base` and 0.10 % in `sdfgi_gather` (SDFGI's known variation); every other picture
+unchanged, the Mobile groups included; the release template's pictures identical to the editor build's; no errors; 97
+minutes.
 
 ## Next
 
