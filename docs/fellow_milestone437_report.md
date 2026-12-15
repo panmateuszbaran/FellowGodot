@@ -27,7 +27,8 @@ Mobile with its fog, clusters and float buffers on, levels from Forward+:
 
 `screen_light` on Mobile is now pixel for pixel Forward+'s picture.
 
-GAP_LINE
+The other 60 base scenes are identical with and without the option. Mobile's mean without the GI scenes went from
+0.58 to **0.48**, below Compatibility's 0.56. 51 of 61 scenes are within 1 level, 55 within 2.
 
 **Cost:** not measured, no GPU. Each pixel of each smaller level reads 49 taps instead of 13, whenever the chain is
 made: once for a still texture, every frame for a ViewportTexture.

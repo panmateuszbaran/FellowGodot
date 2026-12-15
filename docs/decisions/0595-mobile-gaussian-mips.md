@@ -51,7 +51,9 @@ Forward+'s goldens, levels mean (pixels more than 16 levels off):
 |---|---:|---:|
 | `screen_light` | 5.281 (34 688) | **0.000** (0) |
 
-GAP_LINE
+* **The other 60 base scenes are identical** with and without the option: none has an area light with a texture.
+* **Mobile's mean without the GI scenes** goes from 0.575 to **0.482**, below Compatibility's (0.56). 51 of the 61
+  scenes are within 1 level and 55 within 2.
 
 `screen_light` on Mobile is now Forward+'s picture pixel for pixel. The area light's shading is the same code in both
 renderers, so its atlas was the only difference.
