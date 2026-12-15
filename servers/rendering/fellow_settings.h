@@ -665,6 +665,15 @@ inline bool compatibility_exact_srgb() {
 inline bool compatibility_sky_debanding() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_sky_debanding");
 }
+// shading/compatibility_weather_noise (milestone 433, decision 0591): the Compatibility renderer's weather on surfaces
+// reads its noise (the puddles', drying patches', snow patches' and frost's) from the ripple texture's alpha, with its
+// mip levels, as the other renderers read it: the ripple pass is drawn once for a scene with weather on its surfaces and
+// no rain too. Stock (decision 0548) computes the noise and lowers its contrast for the mip level, so far away its
+// pattern stays sharp where the others' is blurred. Read at start-up; changes the image of scenes with wet, snowy or
+// frosty surfaces.
+inline bool compatibility_weather_noise() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/compatibility_weather_noise");
+}
 // shading/compatibility_linear_blending (milestone 430, decision 0588): the Compatibility renderer's transparent pass
 // blended in linear light, as the other renderers blend it: the picture before it decoded (its tone mapping undone) into
 // a half-float target, the pass drawn there in linear light, and tone mapped and encoded back where it drew. Stock blends

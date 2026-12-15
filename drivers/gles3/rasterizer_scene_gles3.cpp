@@ -1364,6 +1364,7 @@ void RasterizerSceneGLES3::_fellow_wind_bind() {
 	if (scene_state.fellow_wind_buffer == 0 || version != scene_state.fellow_wind_version || trampled || trampled != scene_state.fellow_wind_trampled) {
 		FellowCompatibilityWind::Block block;
 		FellowCompatibilityWind::fill(block, gusts != nullptr, occlusion != 0, ripples != 0, snow_tracks != 0, scene_state.fellow_weathering ? scene_state.fellow_weathering_layers : 0, scene_state.fellow_weathering_size); // (milestone 428: the weathering's layers)
+		block.ripples[3] = (fellow_weather_noise_option && ripples != 0) ? 1.0f : 0.0f; // (milestone 433: the noise read from the ripples' alpha)
 		memcpy(block.light_function, scene_state.fellow_lf_written, sizeof(block.light_function)); // (milestone 401)
 		memcpy(block.volumetric_fog, scene_state.fellow_vfog_written, sizeof(block.volumetric_fog)); // (milestone 411)
 		memcpy(block.light_grid, scene_state.fellow_grid_written, sizeof(block.light_grid)); // (milestone 414)
@@ -1508,7 +1509,10 @@ void RasterizerSceneGLES3::_fellow_weathering_update() {
 void RasterizerSceneGLES3::_fellow_ripples_update() {
 	const FellowCompatibilityWind::Surfaces &surfaces = FellowCompatibilityWind::get_surfaces();
 	const float rain = surfaces.enabled && Fellow::fluid_enabled() ? surfaces.rain : 0.0f;
-	if (rain <= 0.0f && fellow_ripples_rain <= 0.0f) {
+	// Milestone 433 (decision 0591): with shading/compatibility_weather_noise the pass is drawn once for weather on
+	// surfaces without rain too: the texture's alpha is the weather's noise, read there.
+	const bool noise_wanted = fellow_weather_noise_option && surfaces.enabled && Fellow::fluid_enabled() && fellow_ripples_time < 0.0f;
+	if (rain <= 0.0f && fellow_ripples_rain <= 0.0f && !noise_wanted) {
 		return;
 	}
 	if (rain == fellow_ripples_rain && surfaces.time == fellow_ripples_time) {
@@ -6352,6 +6356,11 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		// light) summed in linear light, then tone mapped once.
 		if (Fellow::compatibility_linear_light_sum()) {
 			global_defines += "\n#define FELLOW_LINEAR_LIGHT_SUM\n";
+		}
+		// FellowEngine (milestone 433, decision 0591): the weather's noise read from the ripple texture where it is drawn.
+		fellow_weather_noise_option = Fellow::compatibility_weather_noise() && config->float_texture_supported;
+		if (fellow_weather_noise_option) {
+			global_defines += "\n#define FELLOW_WX_NOISE_TEXTURE\n";
 		}
 		// FellowEngine (milestone 415, decision 0572): spot lights' shadow depth bias added where the map is read.
 		if (Fellow::compatibility_spot_shadow_bias()) {

@@ -1599,7 +1599,13 @@ float fellow_wx_value_noise(highp vec2 p_uv, float p_lod) {
 	return MEAN + (n - MEAN) * mix(CONTRAST[k], CONTRAST[k + 1], l - float(k));
 }
 
+#ifdef FELLOW_WX_NOISE_TEXTURE
+// Milestone 433 (decision 0591): read from the ripple texture's alpha with its mip levels where its pass has been drawn
+// (the block's ripples.w), as the other renderers read it.
+#define FELLOW_WX_NOISE(m_uv, m_lod) (fellow_weather.data.ripples.w > 0.5 ? textureLod(fellow_rain_ripples, m_uv, m_lod).a : fellow_wx_value_noise(m_uv, m_lod))
+#else
 #define FELLOW_WX_NOISE(m_uv, m_lod) fellow_wx_value_noise(m_uv, m_lod)
+#endif
 #define FELLOW_WX_RIPPLES(m_uv, m_lod) textureLod(fellow_rain_ripples, m_uv, m_lod).rg
 #define FELLOW_WX_OCCLUSION(m_uv) fellow_wx_occlusion(m_uv)
 #define FELLOW_WX_TRACKS(m_uv) textureLod(fellow_snow_tracks, m_uv, 0.0).r
