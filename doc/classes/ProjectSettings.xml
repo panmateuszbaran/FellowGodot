@@ -3805,6 +3805,9 @@
 		<member name="rendering/fellow/post/mobile_float_buffers" type="bool" setter="" getter="" default="false">
 			The Mobile renderer draws its 3D scene into half-float buffers (R16G16B16A16_SFLOAT), as Forward+ does, the render target staying as it is (its 2D and its output unchanged); the sky's radiance and its half- and quarter-resolution textures are half floats too, at their own scale. Stock draws the scene into a 10-bit unorm buffer holding the light times 0.5: everything brighter than 2.0 before tone mapping clips (emissive surfaces, the sun's reflections, the glow's sources), and the darks are quantized in linear steps of about 0.002, which band in a night scene. Twice the colour buffer's memory and bandwidth, which tile-based phone GPUs feel most. Changes the image of scenes with bright or dark light. Read at start-up. Milestone 436, decision 0594.
 		</member>
+		<member name="rendering/fellow/post/mobile_gaussian_mips" type="bool" setter="" getter="" default="false">
+			Where the Mobile renderer blurs a mip chain in raster passes (an [AreaLight3D]'s texture atlas, its baked atlas, and the screen texture's mip levels read with [code]textureLod()[/code]), it uses the kernel of the compute blur that Forward+ uses: 7 by 7 taps at the smaller level's pixel centres, about 1.6 of its pixels wide. Stock uses a 13-tap downsample about a third as wide there, so an area light's texture stays sharp and saturated on the surfaces it lights. 49 taps a pixel of each smaller level instead of 13, paid when the chain is made (each frame for an area light showing a [ViewportTexture]). Changes the image of area lights with a texture and of shaders reading the screen's mip levels. Read at start-up. Milestone 437, decision 0595.
+		</member>
 		<member name="rendering/fellow/post/motion_blur/amount" type="float" setter="" getter="" default="0.5">
 			The share of the frame the shutter is open (0.5: half a frame's motion).
 		</member>

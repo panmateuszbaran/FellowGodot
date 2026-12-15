@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 437 — area light textures on Mobile as on Forward+ (2026-12-15)
+
+- Decision 0595: `rendering/fellow/post/mobile_gaussian_mips` (off, start-up). Mobile made the blurred mip levels of
+  AreaLight3D's texture atlas (and of the screen texture) with a 13-tap raster downsample about a third as wide as
+  Forward+'s compute blur, so an area light's picture lit a room too sharply and too saturated. With the option the
+  raster pass uses the compute blur's kernel: 7 × 7 taps, its weights, its order and its edge clamp.
+- `screen_light` 5.28 → 0.00 levels from Forward+: pixel for pixel Forward+'s picture.
+- New suite group `mobile_gaussian_mips`.
+
 ## Milestone 436 — Mobile's light in half floats (2026-12-15)
 
 - Decision 0594: `rendering/fellow/post/mobile_float_buffers` (off, start-up). Mobile drew its 3D scene into a 10-bit
