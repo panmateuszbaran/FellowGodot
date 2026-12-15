@@ -72,7 +72,9 @@ No GPU here, so the cost is counted, not measured. Each frame the cluster builde
 lights' shapes over the cluster grid and a store pass. On a phone this is the main cost to measure. Each lit pixel walks
 its cluster's masks; an object no longer has to fit 8 lights.
 
-SUITE_LINE
+The suite: 297 of 298 scenes (4 new: the `mobile_clusters` group) identical to their goldens and `gi_cover` 1 level off
+in 0.08 % of its pixels (SDFGI's known variation); every other picture unchanged, the Mobile groups included; the
+release template's pictures identical to the editor build's; no errors; 106 minutes.
 
 ## Decision
 

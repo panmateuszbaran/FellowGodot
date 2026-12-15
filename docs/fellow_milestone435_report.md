@@ -36,7 +36,9 @@ to 1.16; 48 of 61 scenes are within 2 levels (46 before).
 **Cost:** not measured, no GPU. The cluster builder's passes run every frame. This is the number to measure on a phone
 before turning the option on there.
 
-**The suite:** SUITE_LINE
+**The suite:** 297 of 298 scenes (4 new: the `mobile_clusters` group) identical to their goldens and `gi_cover` 1 level
+off in 0.08 % of its pixels (SDFGI's known variation); every other picture unchanged, the Mobile groups included; the
+release template's pictures identical to the editor build's; no errors; 106 minutes.
 
 ## Next
 
