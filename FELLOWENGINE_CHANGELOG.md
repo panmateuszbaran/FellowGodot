@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 431 — FellowHair3D's strands on Compatibility (2026-12-15)
+
+- Decision 0589: with Render Mode Strands, the Compatibility renderer, which has no strand rasterizer, draws the hair's
+  ribbons with the strands' coverage instead of dithering them for TAA it does not have. Each ribbon is a few pixels
+  wide; each pixel gets the strand's true width box-filtered as the rasterizer does, blended over the scene. The pixel
+  size now uses the projection's y scale's absolute value, which is negative there. No option: the node's mode asks for
+  it; its Compatibility warning is gone. The ribbons mode is unchanged.
+- `hair_strands` 1.26 → 0.60 levels from Forward+ with every Compatibility option, 0.42 with linear blending (decision
+  0588).
+- `hair_strands` in the `compatibility` and `compatibility_linear_blending` groups.
+
 ## Milestone 430 — Compatibility's transparent pass blended in linear light (2026-12-15)
 
 - Decision 0588: `rendering/fellow/shading/compatibility_linear_blending` (off, every frame). Compatibility blended each

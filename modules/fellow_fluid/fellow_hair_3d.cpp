@@ -68,6 +68,9 @@ constexpr int STRIP_SEGMENTS = 24; // a drawn strand's segments (Catmull-Rom bet
 static String _blended_code(const String &p_code) {
 	String code = p_code;
 	code = code.replace("render_mode skip_vertex_transform, cull_disabled;", "render_mode skip_vertex_transform, cull_disabled, blend_mix, depth_draw_never;");
+	// (a pixel's size: the projection's y scale is negative where the picture is drawn flipped, Compatibility's always; the
+	// ribbons' material takes it as it is and draws them at their true width there)
+	code = code.replace("(PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y)", "(abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)");
 	code = code.replace("varying float hair_coverage;\n", "varying float hair_across; // the pixels across the strand from its line\nvarying float hair_width_px; // its width, pixels\n");
 	code = code.replace("\tfloat drawn = max(width, pixel);\n\thair_coverage = width / drawn;\n\tVERTEX = pv + side * (UV.x * 0.5 * drawn);\n",
 			"\tfloat width_px = width / pixel;\n\tfloat half_px = 0.75 * width_px + 1.25;\n\thair_across = UV.x * half_px;\n\thair_width_px = width_px;\n\tVERTEX = pv + side * (UV.x * half_px * pixel);\n");
@@ -174,8 +177,7 @@ void vertex() {
 	side = sl > 1e-5 ? side / sl : vec3(1.0, 0.0, 0.0);
 	// At least a pixel wide: a thinner strand's coverage goes to its alpha, dithered (TAA resolves it).
 	float width = mix(root_width, tip_width, t) * width_scale;
-	// (milestone 431: the projection's y scale's size; Compatibility's is negative, and drew every ribbon at its true width)
-	float pixel = (ortho ? 2.0 : 2.0 * max(-pv.z, 1e-4)) / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
+	float pixel = (ortho ? 2.0 : 2.0 * max(-pv.z, 1e-4)) / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y);
 	float drawn = max(width, pixel);
 	hair_coverage = width / drawn;
 	VERTEX = pv + side * (UV.x * 0.5 * drawn);

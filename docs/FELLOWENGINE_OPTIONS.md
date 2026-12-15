@@ -1215,7 +1215,10 @@ about the strands, and their depth where they cover half a pixel or more (milest
 volumes, the transparent pass, TAA and the depth of field see the hair); the ribbons then only cast the shadows. Forward+ and,
 from milestone 382 (decision 0539), Mobile — there the composite is drawn into the colour attachment, without SDFGI's
 probes, the volumetric fog, motion vectors or the virtual shadow map, which that renderer does not have — without the
-viewport's 3D MSAA or XR (otherwise the ribbons, with a configuration warning). `get_stats()` adds
+viewport's 3D MSAA or XR (otherwise the ribbons, with a configuration warning). On Compatibility, which has no compute
+shaders (milestone 431, decision 0589), the ribbons are drawn with the strands' coverage: a few pixels wide about each
+strand, each pixel given its true width box-filtered over at least 1.2 pixels, blended in the transparent pass (in
+linear light with `shading/compatibility_linear_blending`), not dithered. `get_stats()` adds
 `strands_drawn`. `hair_check.gd --render_mode=strands`, the regression scene `hair_strands`. Milestone 286 (decision
 0426): `hold_distance` (m, 0: off) — each guide's points from the root on, while their styled shape lies within it of
 the scalp's sphere, move with the head (hair tied, pinned or lying on it); the next three blend into the simulation.
