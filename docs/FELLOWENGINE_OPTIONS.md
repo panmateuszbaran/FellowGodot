@@ -1856,6 +1856,12 @@ triangle (a floor of two) the shadows shift by several texels. `spot_shadows` go
 Forward+; 7 base scenes move closer and none further. Directional lights are unchanged (their offset interpolates
 exactly on a flat triangle).
 
+`rendering/fellow/shading/compatibility_weather_noise` (milestone 433, decision 0591, off, start-up) reads the weather
+on surfaces' noise (the puddles', drying patches', snow patches' and frost's) from the ripple texture's alpha with its
+mip levels, as Forward+ and Mobile do; the ripple pass is drawn once for weather without rain too. Stock computes the
+same noise and lowers its contrast for the mip level, so far away its pattern stays sharp. `snow_patches` goes from 1.36
+to 0.57 levels from Forward+; none further. It needs float colour targets.
+
 `rendering/fellow/shading/compatibility_linear_probes` (milestone 406, decision 0563, off, start-up) does the same for
 the reflection probes: their cubemaps half float, a probe's faces (the scene with its lights added in linear light, and
 its sky) neither tone mapped nor encoded, filtered and read as they are. Stock renders them as the screen and tone maps
