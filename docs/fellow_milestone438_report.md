@@ -46,7 +46,9 @@ The milestones since 435 add up. With all five Mobile options, Mobile went from 
 **Cost:** not measured, no GPU. The table is made once at start-up. Each pixel reads it once instead of evaluating the
 fit.
 
-**The suite:** SUITE_LINE
+**The suite:** 312 of 313 scenes (7 new: the `mobile_dfg` group) identical to their goldens and `gi_cover` 1 level off
+in 0.08 % of its pixels (SDFGI's known variation); every other picture unchanged, the Mobile groups included; the
+release template's pictures identical to the editor build's; no errors; 101 minutes.
 
 ## Next
 

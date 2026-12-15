@@ -71,7 +71,9 @@ mips on) against Forward+'s goldens, levels mean (pixels more than 16 levels off
 No GPU here, so the cost is counted, not measured. The table is made once, from a 128 × 128 dispatch. Each pixel reads
 the table once (one bilinear tap of a 128 KiB texture) instead of evaluating the fit.
 
-SUITE_LINE
+The suite: 312 of 313 scenes (7 new: the `mobile_dfg` group) identical to their goldens and `gi_cover` 1 level off in
+0.08 % of its pixels (SDFGI's known variation); every other picture unchanged, the Mobile groups included; the release
+template's pictures identical to the editor build's; no errors; 101 minutes.
 
 ## Decision
 
