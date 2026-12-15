@@ -6357,6 +6357,10 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		if (Fellow::compatibility_spot_shadow_bias()) {
 			global_defines += "\n#define FELLOW_SPOT_SHADOW_BIAS\n";
 		}
+		// FellowEngine (milestone 432, decision 0590): omni and spot lights' normal bias applied per pixel.
+		if (Fellow::compatibility_pixel_normal_bias()) {
+			global_defines += "\n#define FELLOW_PIXEL_NORMAL_BIAS\n";
+		}
 		// FellowEngine (milestone 422, decision 0580): omni and spot lights with a size cast soft shadows (PCSS) with the
 		// positional soft shadow quality's sample count, as the other renderers (none at Hard).
 		fellow_soft_shadows_option = false;

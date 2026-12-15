@@ -584,6 +584,14 @@ inline bool compatibility_linear_sum_all() {
 inline bool compatibility_light_grid() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/lights/compatibility_light_grid");
 }
+// shadows/compatibility_pixel_normal_bias (milestone 432, decision 0590): the Compatibility renderer's omni and spot
+// lights' normal bias applied per pixel where their shadow is read, as the other renderers apply it. Stock offsets the
+// shadow coordinate per vertex and interpolates it; the offset grows with the distance to the light and the angle of the
+// surface, so across a large triangle (a floor of two) the shadows shift. Read at start-up; changes the image of scenes
+// with omni or spot lights' shadows.
+inline bool compatibility_pixel_normal_bias() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shadows/compatibility_pixel_normal_bias");
+}
 // shadows/compatibility_spot_bias (milestone 415, decision 0572): the Compatibility renderer's spot lights' shadow depth
 // bias as the other renderers apply it: shadow_bias / 100 added to the receiver's depth in the shadow map's space when
 // it is read, the map drawn without a bias. Stock pushes the casters away from the light in the shadow pass by
