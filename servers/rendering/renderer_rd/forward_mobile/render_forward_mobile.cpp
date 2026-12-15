@@ -1218,7 +1218,7 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	bool draw_sky_fog_only = false;
 	// We invert luminance_multiplier for sky so that we can combine it with exposure value.
 	float inverse_luminance_multiplier = 1.0 / rb->get_luminance_multiplier();
-	float sky_luminance_multiplier = 1.0 / 2.0; // Hardcoded since sky always uses LDR in the mobile renderer
+	float sky_luminance_multiplier = Fellow::mobile_float_buffers() ? 1.0 : 1.0 / 2.0; // Hardcoded since sky always uses LDR in the mobile renderer (FellowEngine: unless its textures are half floats, decision 0594)
 	float sky_brightness_multiplier = 1.0;
 
 	Color clear_color = p_default_bg_color;
@@ -4034,7 +4034,7 @@ RenderForwardMobile::RenderForwardMobile() {
 		print_verbose("Ubershaders: Enabled");
 	}
 
-	sky.set_texture_format(_render_buffers_get_preferred_color_format());
+	sky.set_texture_format(Fellow::mobile_float_buffers() ? RD::DATA_FORMAT_R16G16B16A16_SFLOAT : _render_buffers_get_preferred_color_format()); // FellowEngine: decision 0594.
 
 	String defines;
 
@@ -4077,6 +4077,12 @@ RenderForwardMobile::RenderForwardMobile() {
 		defines += "\n#define USE_DOUBLE_PRECISION \n";
 	}
 #endif
+
+	// FellowEngine (milestone 436, decision 0594): the sky's textures in half floats at their own scale, read without
+	// REFLECTION_MULTIPLIER (which reflection probes keep).
+	if (Fellow::mobile_float_buffers()) {
+		defines += "\n#define FELLOW_MOBILE_FLOAT_SKY\n";
+	}
 
 	// FellowEngine (milestone 435, decision 0593): every omni and spot light in view from Forward+'s clusters.
 	fellow_clusters_option = Fellow::mobile_light_clusters();
