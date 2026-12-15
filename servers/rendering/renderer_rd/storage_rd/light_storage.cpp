@@ -1952,7 +1952,7 @@ bool LightStorage::reflection_probe_instance_begin_render(RID p_instance, RID p_
 		}
 		atlas->reflections.resize(atlas->count);
 		for (int i = 0; i < atlas->count; i++) {
-			atlas->reflections.write[i].data.update_reflection_data(atlas->reflection_texture_size, mipmaps, false, atlas->reflection, i, update_always, RendererSceneRenderRD::get_singleton()->get_sky()->roughness_layers, RendererSceneRenderRD::get_singleton()->_render_buffers_get_preferred_color_format(), atlas->uv_border_size);
+			atlas->reflections.write[i].data.update_reflection_data(atlas->reflection_texture_size, mipmaps, false, atlas->reflection, i, update_always, RendererSceneRenderRD::get_singleton()->get_sky()->roughness_layers, get_reflection_probe_color_format(), atlas->uv_border_size); // FellowEngine: the atlas's format (decision 0598)
 		}
 
 		for (int i = 0; i < 6; i++) {
@@ -2224,6 +2224,11 @@ void LightStorage::update_reflection_probe_buffer(RenderDataRD *p_render_data, c
 }
 
 RD::DataFormat LightStorage::get_reflection_probe_color_format() {
+	// FellowEngine (rendering/fellow/post/mobile_float_buffers, decision 0598): the Mobile renderer's reflection probes in
+	// half floats too, as Forward+'s are.
+	if (Fellow::mobile_float_buffers()) {
+		return RD::DATA_FORMAT_R16G16B16A16_SFLOAT;
+	}
 	return RendererSceneRenderRD::get_singleton()->_render_buffers_get_preferred_color_format();
 }
 
