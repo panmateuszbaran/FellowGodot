@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 430 — Compatibility's transparent pass blended in linear light (2026-12-15)
+
+- Decision 0588: `rendering/fellow/shading/compatibility_linear_blending` (off, every frame). Compatibility blended each
+  transparent draw's tone-mapped, sRGB-encoded colour into the encoded picture: a dark, thin draw darkened the
+  background about 2.2 times as much as in light. With the option the picture before the pass is decoded and its tone
+  mapping undone into a half-float target, the pass draws there in linear light, and the result is tone mapped and
+  encoded back where the pass changed it. The inverse tone mappers are now shared with the HDR screen texture.
+- `rain` 1.14 → 0.28 levels from Forward+ (its streaks), `blades` 1.37 → 1.02, `destruction` 0.40 → 0.34, `materials`
+  1.23 → 1.18; 54 of 60 base scenes unchanged, none further.
+- New suite group `compatibility_linear_blending`.
+
 ## Milestone 429 — the terrain's grass blades on Compatibility (2026-12-15)
 
 - Decision 0587: a foliage kind's grass blades (`strand_range`) are drawn by the Compatibility renderer, which has no
