@@ -834,6 +834,7 @@ private:
 	GLES3::FellowRipples *fellow_ripples = nullptr;
 	float fellow_ripples_time = -1.0f;
 	float fellow_ripples_rain = 0.0f;
+	bool fellow_weather_noise_option = false; // milestone 433: shading/compatibility_weather_noise (start-up)
 	void _fellow_ripples_update();
 	// Milestone 394 (decision 0551): the snow's tracks, pressed by the frame's stamps.
 	GLES3::FellowSnowTracks *fellow_snow_tracks = nullptr;

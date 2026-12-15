@@ -1194,6 +1194,45 @@
     "ies_lights",
     "light_function"
    ]
+  },
+  "compatibility_weather_noise": {
+   "comment": "Milestone 433 (decision 0591): rendering/fellow/shading/compatibility_weather_noise — the Compatibility renderer's weather on surfaces reads its noise (puddles, drying patches, snow patches, frost) from the ripple texture's alpha with its mip levels, as the other renderers read it, the ripple pass drawn once for weather without rain too; stock (decision 0548) computes the noise and lowers its contrast for the mip level, sharp far away. With every other Compatibility option. `snow_patches` (thin snow's patches far away), `snow`, `snow_tracks`, `rain`, `ripples`.",
+   "settings": {
+    "rendering/renderer/rendering_method": "gl_compatibility",
+    "rendering/fellow/lights/compatibility_linear_sum": true,
+    "rendering/fellow/shading/compatibility_default_material": true,
+    "rendering/fellow/lights/compatibility_projectors": true,
+    "rendering/fellow/lights/compatibility_area_textures": true,
+    "rendering/fellow/lights/compatibility_light_function": true,
+    "rendering/fellow/lights/compatibility_linear_sum_all": true,
+    "rendering/fellow/shading/compatibility_decals": true,
+    "rendering/fellow/shading/compatibility_sky_radiance": true,
+    "rendering/fellow/shading/compatibility_linear_probes": true,
+    "rendering/fellow/shading/compatibility_multiscatter": true,
+    "rendering/fellow/shading/compatibility_probe_ambient": true,
+    "rendering/fellow/post/volumetric_fog/compatibility": true,
+    "rendering/fellow/shading/compatibility_linear_sky": true,
+    "rendering/fellow/shading/compatibility_hdr_screen": true,
+    "rendering/fellow/shading/compatibility_linear_materials": true,
+    "rendering/fellow/lights/compatibility_light_grid": true,
+    "rendering/fellow/shadows/compatibility_spot_bias": true,
+    "rendering/fellow/shadows/compatibility_soft_shadows": true,
+    "rendering/fellow/shadows/compatibility_shadow_filter": true,
+    "rendering/fellow/shading/compatibility_background_color": true,
+    "rendering/fellow/shading/compatibility_exact_srgb": true,
+    "rendering/fellow/post/compatibility_glow": true,
+    "rendering/fellow/shading/compatibility_sky_debanding": true,
+    "rendering/fellow/shading/compatibility_linear_blending": true,
+    "rendering/fellow/shadows/compatibility_pixel_normal_bias": true,
+    "rendering/fellow/shading/compatibility_weather_noise": true
+   },
+   "scenes": [
+    "snow_patches",
+    "snow",
+    "snow_tracks",
+    "rain",
+    "ripples"
+   ]
   }
  },
  "renderer_known_errors_comment": "regression.py renderers (milestone 369): a renderer's own limits a scene meets — errors containing the text, reported and not failed.",

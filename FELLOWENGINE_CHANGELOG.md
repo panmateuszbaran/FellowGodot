@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 433 — the weather's noise from the ripple texture on Compatibility (2026-12-15)
+
+- Decision 0591: `rendering/fellow/shading/compatibility_weather_noise` (off, start-up). Compatibility computed the
+  weather's value noise and only lowered its contrast for the mip level, so far away the puddles' and snow patches'
+  pattern stayed sharp where Forward+'s is blurred. With the option the noise is read from the ripple texture's alpha
+  with its mip levels, as on Forward+, and the ripple pass is drawn once for weather without rain too.
+- `snow_patches` 1.36 → 0.57 levels from Forward+; `snow`, `snow_tracks`, `ripples` slightly closer; none further; the
+  mean without the GI scenes 0.575 → 0.560.
+- New suite group `compatibility_weather_noise`.
+
 ## Milestone 432 — omni and spot normal bias per pixel on Compatibility (2026-12-15)
 
 - Decision 0590: `rendering/fellow/shadows/compatibility_pixel_normal_bias` (off, start-up). Compatibility applied an
