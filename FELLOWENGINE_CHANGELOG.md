@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 440 — Mobile's reflection probes as Forward+'s (2026-12-15)
+
+- Decision 0598: `rendering/fellow/post/mobile_float_buffers` also puts Mobile's reflection probes in half floats and
+  reads them at the scale they are drawn at. Mobile draws a probe's faces at the light's own scale but read the atlas
+  times 2, as if it held half the light like its sky, so probes reflected twice as bright (clipped at 1.0 by the 10-bit
+  atlas).
+- `probe_room` 0.31 → 0.00 levels from Forward+, `lights` 0.08 → 0.00; Mobile's mean without the GI scenes 0.035 →
+  0.028.
+- `mobile_dfg/probe_room` and `mobile_dfg/lights` re-blessed.
+
 ## Milestone 439 — Mobile's decals and reflection probes from the clusters (2026-12-15)
 
 - Decision 0597: `rendering/fellow/lights/mobile_clusters` also gives Mobile its decals and reflection probes from

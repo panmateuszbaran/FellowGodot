@@ -39,7 +39,9 @@ to 49 levels off on every scene.
   The tone mapper sees the buffers' format, so AgX's white is no longer limited to 2.0, as on Forward+.
 * **The sky.** The sky's radiance and its half- and quarter-resolution textures are half floats too, written at scale 1.
   Its baked exposure follows, and the scene shader reads its radiance without `REFLECTION_MULTIPLIER`
-  (`FELLOW_MOBILE_FLOAT_SKY`). Reflection probes keep their 10-bit atlas and the multiplier.
+  (`FELLOW_MOBILE_FLOAT_SKY`). Reflection probes keep their 10-bit atlas and the multiplier. (Decision 0598, milestone
+  440, put the probes in half floats too and read them without the 2: the define is now
+  `FELLOW_MOBILE_FLOAT_REFLECTIONS`, and `REFLECTION_MULTIPLIER` is 1 with it.)
 
   Without this the sky's half-resolution textures, written at half scale, would be read back at scale 1. The aerial
   perspective and the volumetric fog read the radiance directly, and now get it at the scale Forward+ gives them.
