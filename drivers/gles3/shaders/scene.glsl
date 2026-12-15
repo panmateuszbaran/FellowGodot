@@ -800,15 +800,19 @@ void vertex_shader(vec4 vertex_angle_attrib_input,
 
 	gl_PointSize = point_size;
 
-#if defined(FELLOW_WIND_USED) && !defined(SKIP_TRANSFORM_USED)
+#if defined(FELLOW_WIND_USED)
 	// FellowEngine wind (milestone 365): the displacement and the stem's tilt in world space, added after the transform
 	// below (as the other renderers add them); not computed at all while no wind blows and no pusher pushes (weak GPUs).
+	// Milestone 434 (decision 0592): with skip_vertex_transform too (the material placed the vertex in view space), the
+	// plant's local point taken back through the model view matrix and the displacement added in view space below.
 	vec3 wind_d = vec3(0.0);
 	vec3 wind_tilt = vec3(0.0);
 	float wind_bend_amount = 0.0;
 	if (fellow_weather.data.wind2.w > 0.0 || fellow_weather.data.wind2_prev.w > 0.0 || fellow_weather.pushers_info.x > 0.0 || fellow_weather.pushers_info.y > 0.0 || fellow_weather.trample.x > 0.0) {
 #ifdef NORMAL_USED
-#ifdef VERTEX_WORLD_COORDS_USED
+#if defined(SKIP_TRANSFORM_USED)
+		vec3 wind_normal = normalize(mat3(scene_data_input.inv_view_matrix) * normal);
+#elif defined(VERTEX_WORLD_COORDS_USED)
 		vec3 wind_normal = normalize(normal);
 #else
 		vec3 wind_normal = normalize(model_normal_matrix * normal);
@@ -816,7 +820,9 @@ void vertex_shader(vec4 vertex_angle_attrib_input,
 #else
 		vec3 wind_normal = vec3(0.0, 1.0, 0.0);
 #endif
-#ifdef VERTEX_WORLD_COORDS_USED
+#if defined(SKIP_TRANSFORM_USED)
+		vec3 wind_local = (inverse(modelview) * vec4(vertex, 1.0)).xyz;
+#elif defined(VERTEX_WORLD_COORDS_USED)
 		vec3 wind_local = (inverse(model_matrix) * vec4(vertex, 1.0)).xyz;
 #else
 		vec3 wind_local = vertex;
@@ -824,8 +830,6 @@ void vertex_shader(vec4 vertex_angle_attrib_input,
 		wind_d = fellow_wind_offset(wind_local, wind_normal, model_matrix, fellow_wind_prev, fellow_wind_height, fellow_wind_bend, fellow_wind_flutter, wind_tilt, wind_bend_amount);
 	}
 	fellow_wind_sheen_interp = fellow_wind_sheen * wind_bend_amount; // (milestone 366)
-#elif defined(FELLOW_WIND_USED)
-	fellow_wind_sheen_interp = 0.0;
 #endif
 
 	// Using local coordinates (default)
@@ -856,6 +860,20 @@ void vertex_shader(vec4 vertex_angle_attrib_input,
 	}
 #endif
 #endif // !defined(SKIP_TRANSFORM_USED) && !defined(VERTEX_WORLD_COORDS_USED)
+
+#if defined(FELLOW_WIND_USED) && defined(SKIP_TRANSFORM_USED)
+	// FellowEngine (milestone 434, decision 0592): the material's view-space vertex displaced as above.
+	if (wind_d != vec3(0.0) || wind_tilt != vec3(0.0)) {
+		mat3 wind_view = mat3(scene_data_input.view_matrix);
+		vertex += wind_view * wind_d;
+#ifdef NORMAL_USED
+		vec3 wind_t = wind_view * wind_tilt;
+		vec3 wind_up = wind_view[1];
+		vec3 wind_n = normalize(normal);
+		normal = wind_n + wind_t * dot(wind_n, wind_up) - wind_up * dot(wind_t, wind_n);
+#endif
+	}
+#endif
 
 	// Using world coordinates
 #if !defined(SKIP_TRANSFORM_USED) && defined(VERTEX_WORLD_COORDS_USED)
