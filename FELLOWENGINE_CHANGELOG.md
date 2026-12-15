@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 438 — Forward+'s environment BRDF on Mobile (2026-12-15)
+
+- Decision 0596: `rendering/fellow/shading/mobile_dfg` (off, start-up). Mobile scaled its reflections with Lazarov's
+  analytic fit of the environment BRDF, too bright at grazing angles, and had no multiscatter compensation. With the
+  option it integrates Forward+'s DFG table at start-up, reads it as Forward+ does, and applies Forward+'s energy
+  compensation to the reflections and the lights' specular.
+- `glossy_horizon` 2.97 → 0.00 levels from Forward+, `ripples` 2.00 → 0.00, `background_color` 1.09 → 0.06; 57 of the
+  61 base scenes closer, 35 within 0.0005 levels; Mobile's mean without the GI scenes 0.48 → 0.04.
+- New suite group `mobile_dfg`.
+
 ## Milestone 437 — area light textures on Mobile as on Forward+ (2026-12-15)
 
 - Decision 0595: `rendering/fellow/post/mobile_gaussian_mips` (off, start-up). Mobile made the blurred mip levels of
