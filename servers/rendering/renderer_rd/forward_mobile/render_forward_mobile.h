@@ -35,6 +35,7 @@
 #include "servers/rendering/renderer_rd/cluster_builder_rd.h"
 #include "servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
+#include "servers/rendering/renderer_rd/shaders/forward_clustered/integrate_dfg.glsl.gen.h" // FellowEngine (decision 0596)
 
 #define RB_SCOPE_MOBILE SNAME("mobile")
 
@@ -104,6 +105,16 @@ private:
 	};
 
 	virtual void setup_render_buffer_data(Ref<RenderSceneBuffersRD> p_render_buffers) override;
+
+	// FellowEngine (milestone 438, decision 0596): Forward+'s DFG table for the environment BRDF (shading/mobile_dfg),
+	// integrated once at start-up; the shader's set 0, binding 18.
+	struct FellowDFG {
+		IntegrateDfgShaderRD shader;
+		RID shader_version;
+		RID pipeline;
+		RID texture;
+	} fellow_dfg;
+	void _fellow_make_dfg();
 
 	// FellowEngine (milestone 435, decision 0593): every omni and spot light in view from Forward+'s clusters.
 	bool fellow_clusters_option = false;

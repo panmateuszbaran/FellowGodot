@@ -2310,6 +2310,10 @@ void RenderForwardMobile::_update_render_base_uniform_set() {
 			uniforms.push_back(u);
 		}
 
+		if (fellow_dfg.texture.is_valid()) {
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 18, fellow_dfg.texture)); // FellowEngine (decision 0596)
+		}
+
 		render_base_uniform_set = UniformSetCacheRD::get_singleton()->get_cache_vec(scene_shader.default_shader_rd, SCENE_UNIFORM_SET, uniforms);
 	}
 }
@@ -4084,6 +4088,12 @@ RenderForwardMobile::RenderForwardMobile() {
 		defines += "\n#define FELLOW_MOBILE_FLOAT_SKY\n";
 	}
 
+	// FellowEngine (milestone 438, decision 0596): Forward+'s environment BRDF and multiscatter compensation.
+	if (Fellow::mobile_dfg()) {
+		defines += "\n#define FELLOW_MOBILE_DFG\n";
+		_fellow_make_dfg();
+	}
+
 	// FellowEngine (milestone 435, decision 0593): every omni and spot light in view from Forward+'s clusters.
 	fellow_clusters_option = Fellow::mobile_light_clusters();
 	if (fellow_clusters_option) {
@@ -4107,8 +4117,44 @@ RenderForwardMobile::RenderForwardMobile() {
 	global_pipeline_data_required.use_ldr_render_target = !root_hdr_render_target;
 }
 
+void RenderForwardMobile::_fellow_make_dfg() {
+	// FellowEngine (milestone 438, decision 0596): Forward+'s DFG table, made as Forward+ makes it.
+	Vector<String> modes;
+	modes.push_back("\n");
+	fellow_dfg.shader.initialize(modes);
+	fellow_dfg.shader_version = fellow_dfg.shader.version_create();
+	RID shader = fellow_dfg.shader.version_get_shader(fellow_dfg.shader_version, 0);
+	ERR_FAIL_COND(shader.is_null());
+	fellow_dfg.pipeline = RD::get_singleton()->compute_pipeline_create(shader);
+
+	RD::TextureFormat tformat;
+	tformat.format = RD::DATA_FORMAT_R16G16B16A16_SFLOAT;
+	tformat.width = 128;
+	tformat.height = 128;
+	tformat.usage_bits = RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT;
+	tformat.texture_type = RD::TEXTURE_TYPE_2D;
+	fellow_dfg.texture = RD::get_singleton()->texture_create(tformat, RD::TextureView());
+
+	Vector<RD::Uniform> uniforms;
+	uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 0, fellow_dfg.texture));
+	RID uniform_set = RD::get_singleton()->uniform_set_create(uniforms, shader, 0);
+
+	RD::ComputeListID compute_list = RD::get_singleton()->compute_list_begin();
+	RD::get_singleton()->compute_list_bind_compute_pipeline(compute_list, fellow_dfg.pipeline);
+	RD::get_singleton()->compute_list_bind_uniform_set(compute_list, uniform_set, 0);
+	RD::get_singleton()->compute_list_dispatch_threads(compute_list, tformat.width, tformat.height, 1);
+	RD::get_singleton()->compute_list_end();
+}
+
 RenderForwardMobile::~RenderForwardMobile() {
 	RSG::light_storage->directional_shadow_atlas_set_size(0);
+	// FellowEngine (milestone 438)
+	if (fellow_dfg.pipeline.is_valid()) {
+		RD::get_singleton()->free_rid(fellow_dfg.pipeline);
+	}
+	if (fellow_dfg.texture.is_valid()) {
+		RD::get_singleton()->free_rid(fellow_dfg.texture);
+	}
 	// FellowEngine (milestone 435)
 	if (fellow_cluster_ubo.is_valid()) {
 		RD::get_singleton()->free_rid(fellow_cluster_ubo);

@@ -500,6 +500,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF_RST("rendering/fellow/lights/mobile_clusters", false); // milestone 435, decision 0593 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/post/mobile_float_buffers", false); // milestone 436, decision 0594 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/post/mobile_gaussian_mips", false); // milestone 437, decision 0595 (changes the image)
+	GLOBAL_DEF_RST("rendering/fellow/shading/mobile_dfg", false); // milestone 438, decision 0596 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_linear_probes", false); // milestone 406, decision 0563 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_multiscatter", false); // milestone 407, decision 0564 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_probe_ambient", false); // milestone 408, decision 0565 (changes the image)

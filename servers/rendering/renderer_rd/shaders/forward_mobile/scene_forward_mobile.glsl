@@ -1735,6 +1735,12 @@ void main() {
 	//apply energy conservation
 
 	hvec3 indirect_specular_light = hvec3(0.0);
+#ifdef FELLOW_MOBILE_DFG
+	hvec3 energy_compensation = hvec3(1.0); // FellowEngine (decision 0596): Forward+'s multiscatter compensation.
+#define FELLOW_ENERGY_COMPENSATION energy_compensation
+#else
+#define FELLOW_ENERGY_COMPENSATION hvec3(1.0)
+#endif
 	hvec3 direct_specular_light = hvec3(0.0);
 	hvec3 diffuse_light = hvec3(0.0);
 	hvec3 ambient_light = hvec3(0.0);
@@ -2072,6 +2078,15 @@ void main() {
 		indirect_specular_light *= specular * metallic * albedo * half(2.0);
 #else
 
+#ifdef FELLOW_MOBILE_DFG
+		// FellowEngine (rendering/fellow/shading/mobile_dfg, decision 0596): Forward+'s environment BRDF, its DFG table
+		// (integrate_dfg.glsl), and its multiscatter energy compensation, which the lights' specular also gets.
+		float fellow_ndotv = clamp(dot(vec3(normal), vec3(view)), 0.0001, 1.0);
+		vec2 fellow_env = textureLod(sampler2D(fellow_dfg, SAMPLER_LINEAR_CLAMP), vec2(fellow_ndotv, 1.0 - float(roughness)), 0.0).xy;
+		energy_compensation = hvec3(1.0 + vec3(f0) * (1.0 / fellow_env.y - 1.0));
+		half fellow_f90 = clamp(half(50.0) * f0.g, metallic, half(1.0));
+		indirect_specular_light *= energy_compensation * ((fellow_f90 - f0) * half(fellow_env.x) + f0 * half(fellow_env.y));
+#else
 		// scales the specular reflections, needs to be computed before lighting happens,
 		// but after environment, GI, and reflection probes are added
 		// Environment brdf approximation (Lazarov 2013)
@@ -2084,6 +2099,7 @@ void main() {
 		hvec2 env = hvec2(-1.04, 1.04) * a004 + r.zw;
 
 		indirect_specular_light *= env.x * f0 + env.y * clamp(half(50.0) * f0.g, metallic, half(1.0));
+#endif
 
 #ifdef LIGHT_CLEARCOAT_USED
 		half geo_NdotV = max(dot(geo_normal, view), half(0.0001)); // We want to use geometric normal, not normal_map
@@ -2358,7 +2374,7 @@ void main() {
 			light_compute(normal, hvec3(directional_lights.data[i].direction), view, saturateHalf(size_A),
 					hvec3(directional_lights.data[i].color * directional_lights.data[i].energy * tint),
 					true, shadow, f0, roughness, metallic, half(directional_lights.data[i].specular), albedo, alpha,
-					screen_uv, hvec3(1.0),
+					screen_uv, FELLOW_ENERGY_COMPENSATION,
 #ifdef LIGHT_BACKLIGHT_USED
 					backlight,
 #endif
@@ -2413,7 +2429,7 @@ void main() {
 					if (omni_lights.data[light_index].bake_mode == LIGHT_BAKE_STATIC && bool(instances.data[draw_call.instance_index].flags & INSTANCE_FLAGS_USE_LIGHTMAP)) {
 						continue;
 					}
-					light_process_omni(light_index, vertex, view, normal, vertex_ddx, vertex_ddy, f0, roughness, metallic, scene_data.taa_frame_count, albedo, alpha, screen_uv, hvec3(1.0),
+					light_process_omni(light_index, vertex, view, normal, vertex_ddx, vertex_ddy, f0, roughness, metallic, scene_data.taa_frame_count, albedo, alpha, screen_uv, FELLOW_ENERGY_COMPENSATION,
 #ifdef LIGHT_BACKLIGHT_USED
 					backlight,
 #endif
@@ -2457,7 +2473,7 @@ void main() {
 					if (spot_lights.data[light_index].bake_mode == LIGHT_BAKE_STATIC && bool(instances.data[draw_call.instance_index].flags & INSTANCE_FLAGS_USE_LIGHTMAP)) {
 						continue;
 					}
-					light_process_spot(light_index, vertex, view, normal, vertex_ddx, vertex_ddy, f0, roughness, metallic, scene_data.taa_frame_count, albedo, alpha, screen_uv, hvec3(1.0),
+					light_process_spot(light_index, vertex, view, normal, vertex_ddx, vertex_ddy, f0, roughness, metallic, scene_data.taa_frame_count, albedo, alpha, screen_uv, FELLOW_ENERGY_COMPENSATION,
 #ifdef LIGHT_BACKLIGHT_USED
 					backlight,
 #endif
@@ -2493,7 +2509,7 @@ void main() {
 				break;
 			}
 
-			light_process_omni(light_index, vertex, view, normal, vertex_ddx, vertex_ddy, f0, roughness, metallic, scene_data.taa_frame_count, albedo, alpha, screen_uv, hvec3(1.0),
+			light_process_omni(light_index, vertex, view, normal, vertex_ddx, vertex_ddy, f0, roughness, metallic, scene_data.taa_frame_count, albedo, alpha, screen_uv, FELLOW_ENERGY_COMPENSATION,
 #ifdef LIGHT_BACKLIGHT_USED
 					backlight,
 #endif
@@ -2525,7 +2541,7 @@ void main() {
 				break;
 			}
 
-			light_process_spot(light_index, vertex, view, normal, vertex_ddx, vertex_ddy, f0, roughness, metallic, scene_data.taa_frame_count, albedo, alpha, screen_uv, hvec3(1.0),
+			light_process_spot(light_index, vertex, view, normal, vertex_ddx, vertex_ddy, f0, roughness, metallic, scene_data.taa_frame_count, albedo, alpha, screen_uv, FELLOW_ENERGY_COMPENSATION,
 #ifdef LIGHT_BACKLIGHT_USED
 					backlight,
 #endif
@@ -2558,7 +2574,7 @@ void main() {
 			break;
 		}
 
-		light_process_area(light_index, vertex, view, normal, vertex_ddx, vertex_ddy, f0, roughness, metallic, scene_data.taa_frame_count, albedo, alpha, screen_uv, hvec3(1.0),
+		light_process_area(light_index, vertex, view, normal, vertex_ddx, vertex_ddy, f0, roughness, metallic, scene_data.taa_frame_count, albedo, alpha, screen_uv, FELLOW_ENERGY_COMPENSATION,
 #ifdef LIGHT_BACKLIGHT_USED
 				backlight,
 #endif

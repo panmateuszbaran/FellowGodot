@@ -365,6 +365,10 @@ layout(set = 0, binding = 16) uniform sampler2D ltc_lut2;
 
 layout(set = 0, binding = 17) uniform texture2D area_light_atlas;
 
+#ifdef FELLOW_MOBILE_DFG
+layout(set = 0, binding = 18) uniform texture2D fellow_dfg; // FellowEngine (decision 0596): Forward+'s DFG table.
+#endif
+
 /* Set 1: Render Pass (changes per render pass) */
 
 layout(set = 1, binding = 0, std140) uniform SceneDataBlock {

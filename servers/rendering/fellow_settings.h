@@ -682,6 +682,13 @@ inline bool mobile_float_buffers() {
 inline bool mobile_gaussian_mips() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/mobile_gaussian_mips");
 }
+// shading/mobile_dfg (milestone 438, decision 0596): the Mobile renderer's environment BRDF from Forward+'s DFG table
+// (integrated once at start-up) instead of Lazarov's analytic fit, and Forward+'s multiscatter energy compensation on
+// the reflections and the lights' specular. Read at start-up; changes the image of every specular surface, most at
+// grazing angles and on rough metals.
+inline bool mobile_dfg() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/mobile_dfg");
+}
 // lights/mobile_clusters (milestone 435, decision 0593): the Mobile renderer lights each pixel with every omni and spot
 // light in view, read from Forward+'s clusters (ClusterBuilderRD, built each frame), in place of the 8 of each kind its
 // cull pairs with each object (by distance to the object's centre: a long road or façade gets the lights halfway down
