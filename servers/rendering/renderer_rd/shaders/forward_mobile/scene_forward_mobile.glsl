@@ -1235,9 +1235,9 @@ uint fellow_cluster_get_range_clip_mask(uint i, uint z_min, uint z_max) {
 
 #if defined(FELLOW_MOBILE_CLUSTERS) && !defined(MODE_RENDER_DEPTH)
 // Milestone 439 (decision 0597): a walk over one kind of the pixel's cluster's items (3: decals, 4: reflection probes)
-// in Forward+'s order, the highest index first; inactive where the pass has no clusters.
+// in Forward+'s order, the highest index first; not walking where the pass has no clusters.
 struct FellowClusterWalk {
-	bool active;
+	bool walking;
 	uint offset;
 	uint i;
 	uint to;
@@ -1248,14 +1248,14 @@ struct FellowClusterWalk {
 
 FellowClusterWalk fellow_cluster_walk_begin(uint p_type, bool p_wanted, vec3 p_vertex) {
 	FellowClusterWalk w;
-	w.active = p_wanted && fellow_clusters.params.y != 0u;
+	w.walking = p_wanted && fellow_clusters.params.y != 0u;
 	w.offset = 0u;
 	w.i = 0u;
 	w.to = 0u;
 	w.mask = 0u;
 	w.item_min = 0u;
 	w.item_max = 0u;
-	if (w.active) {
+	if (w.walking) {
 		uvec2 pos = uvec2(gl_FragCoord.xy) >> fellow_clusters.params.x;
 		w.offset = (fellow_clusters.params.y * pos.y + pos.x) * (fellow_clusters.params.w + 32u) + fellow_clusters.params.z * p_type;
 		uint z = uint(clamp((-p_vertex.z / scene_data.z_far) * 32.0, 0.0, 31.0));
@@ -1683,9 +1683,9 @@ void main() {
 	// FellowEngine (milestone 439, decision 0597): the decals from the frame's clusters, in Forward+'s order (the highest
 	// index first), where the pass has them; the object's own eight otherwise.
 	FellowClusterWalk fellow_decals = fellow_cluster_walk_begin(3u, decal_count > 0u, vertex);
-	for (uint i = 0; i < decal_count || fellow_decals.active; i++) {
+	for (uint i = 0; i < decal_count || fellow_decals.walking; i++) {
 		uint decal_index;
-		if (fellow_decals.active) {
+		if (fellow_decals.walking) {
 			if (!fellow_cluster_walk_next(fellow_decals, decal_index)) {
 				break;
 			}
@@ -2062,9 +2062,9 @@ void main() {
 		// FellowEngine (milestone 439, decision 0597): the reflection probes from the frame's clusters, in Forward+'s
 		// order, where the pass has them; the object's own eight otherwise.
 		FellowClusterWalk fellow_probes = fellow_cluster_walk_begin(4u, true, vertex);
-		for (uint i = 0; i < reflection_probe_count || fellow_probes.active; i++) {
+		for (uint i = 0; i < reflection_probe_count || fellow_probes.walking; i++) {
 			uint reflection_index;
-			if (fellow_probes.active) {
+			if (fellow_probes.walking) {
 				if (!fellow_cluster_walk_next(fellow_probes, reflection_index)) {
 					break;
 				}
