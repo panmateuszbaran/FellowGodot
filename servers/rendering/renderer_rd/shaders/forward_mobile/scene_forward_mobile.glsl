@@ -1233,6 +1233,64 @@ uint fellow_cluster_get_range_clip_mask(uint i, uint z_min, uint z_max) {
 }
 #endif
 
+#if defined(FELLOW_MOBILE_CLUSTERS) && !defined(MODE_RENDER_DEPTH)
+// Milestone 439 (decision 0597): a walk over one kind of the pixel's cluster's items (3: decals, 4: reflection probes)
+// in Forward+'s order, the highest index first; inactive where the pass has no clusters.
+struct FellowClusterWalk {
+	bool active;
+	uint offset;
+	uint i;
+	uint to;
+	uint mask;
+	uint item_min;
+	uint item_max;
+};
+
+FellowClusterWalk fellow_cluster_walk_begin(uint p_type, bool p_wanted, vec3 p_vertex) {
+	FellowClusterWalk w;
+	w.active = p_wanted && fellow_clusters.params.y != 0u;
+	w.offset = 0u;
+	w.i = 0u;
+	w.to = 0u;
+	w.mask = 0u;
+	w.item_min = 0u;
+	w.item_max = 0u;
+	if (w.active) {
+		uvec2 pos = uvec2(gl_FragCoord.xy) >> fellow_clusters.params.x;
+		w.offset = (fellow_clusters.params.y * pos.y + pos.x) * (fellow_clusters.params.w + 32u) + fellow_clusters.params.z * p_type;
+		uint z = uint(clamp((-p_vertex.z / scene_data.z_far) * 32.0, 0.0, 31.0));
+		uint item_min_max = fellow_cluster_buffer.data[w.offset + fellow_clusters.params.w + z];
+		w.item_min = item_min_max & 0xFFFFu;
+		w.item_max = item_min_max >> 16;
+		w.i = w.item_min >> 5;
+		w.to = (w.item_max == 0u) ? 0u : ((w.item_max - 1u) >> 5) + 1u;
+		if (w.i < w.to) {
+			int local_min = clamp(int(w.item_min) - int(w.i) * 32, 0, 31);
+			int mask_width = min(int(w.item_max) - int(w.item_min), 32 - local_min);
+			w.mask = fellow_cluster_buffer.data[w.offset + w.i] & bitfieldInsert(uint(0), uint(0xFFFFFFFF), local_min, mask_width);
+		}
+	}
+	return w;
+}
+
+bool fellow_cluster_walk_next(inout FellowClusterWalk w, out uint r_index) {
+	r_index = 0u;
+	while (w.mask == 0u) {
+		w.i++;
+		if (w.i >= w.to) {
+			return false;
+		}
+		int local_min = clamp(int(w.item_min) - int(w.i) * 32, 0, 31);
+		int mask_width = min(int(w.item_max) - int(w.item_min), 32 - local_min);
+		w.mask = fellow_cluster_buffer.data[w.offset + w.i] & bitfieldInsert(uint(0), uint(0xFFFFFFFF), local_min, mask_width);
+	}
+	uint bit = findMSB(w.mask);
+	w.mask &= ~(1u << bit);
+	r_index = 32u * w.i + bit;
+	return true;
+}
+#endif
+
 void main() {
 #ifdef UBERSHADER
 	bool front_facing = gl_FrontFacing;
@@ -1621,11 +1679,32 @@ void main() {
 
 	uint decal_count = sc_decals(8);
 	uvec2 decal_indices = instances.data[draw_call.instance_index].decals;
+#ifdef FELLOW_MOBILE_CLUSTERS
+	// FellowEngine (milestone 439, decision 0597): the decals from the frame's clusters, in Forward+'s order (the highest
+	// index first), where the pass has them; the object's own eight otherwise.
+	FellowClusterWalk fellow_decals = fellow_cluster_walk_begin(3u, decal_count > 0u, vertex);
+	for (uint i = 0; i < decal_count || fellow_decals.active; i++) {
+		uint decal_index;
+		if (fellow_decals.active) {
+			if (!fellow_cluster_walk_next(fellow_decals, decal_index)) {
+				break;
+			}
+			if (!bool(decals.data[decal_index].mask & instances.data[draw_call.instance_index].layer_mask)) {
+				continue;
+			}
+		} else {
+			decal_index = (i > 3) ? ((decal_indices.y >> ((i - 4) * 8)) & 0xFF) : ((decal_indices.x >> (i * 8)) & 0xFF);
+			if (decal_index == 0xFF) {
+				break;
+			}
+		}
+#else
 	for (uint i = 0; i < decal_count; i++) {
 		uint decal_index = (i > 3) ? ((decal_indices.y >> ((i - 4) * 8)) & 0xFF) : ((decal_indices.x >> (i * 8)) & 0xFF);
 		if (decal_index == 0xFF) {
 			break;
 		}
+#endif
 
 		vec3 uv_local = (decals.data[decal_index].xform * vec4(vertex, 1.0)).xyz;
 		if (any(lessThan(uv_local, vec3(0.0, -1.0, 0.0))) || any(greaterThan(uv_local, vec3(1.0)))) {
@@ -1979,11 +2058,32 @@ void main() {
 		ref_vec = mix(ref_vec, bent_normal, roughness * roughness * roughness * roughness);
 
 		uvec2 reflection_indices = instances.data[draw_call.instance_index].reflection_probes;
+#ifdef FELLOW_MOBILE_CLUSTERS
+		// FellowEngine (milestone 439, decision 0597): the reflection probes from the frame's clusters, in Forward+'s
+		// order, where the pass has them; the object's own eight otherwise.
+		FellowClusterWalk fellow_probes = fellow_cluster_walk_begin(4u, true, vertex);
+		for (uint i = 0; i < reflection_probe_count || fellow_probes.active; i++) {
+			uint reflection_index;
+			if (fellow_probes.active) {
+				if (!fellow_cluster_walk_next(fellow_probes, reflection_index)) {
+					break;
+				}
+				if (!bool(reflections.data[reflection_index].mask & instances.data[draw_call.instance_index].layer_mask)) {
+					continue;
+				}
+			} else {
+				reflection_index = (i > 3) ? ((reflection_indices.y >> ((i - 4) * 8)) & 0xFF) : ((reflection_indices.x >> (i * 8)) & 0xFF);
+				if (reflection_index == 0xFF) {
+					break;
+				}
+			}
+#else
 		for (uint i = 0; i < reflection_probe_count; i++) {
 			uint reflection_index = (i > 3) ? ((reflection_indices.y >> ((i - 4) * 8)) & 0xFF) : ((reflection_indices.x >> (i * 8)) & 0xFF);
 			if (reflection_index == 0xFF) {
 				break;
 			}
+#endif
 
 #ifndef LIGHT_CLEARCOAT_USED
 			if (reflection_accum.a >= half(1.0) && ambient_accum.a >= half(1.0)) {
