@@ -61,12 +61,17 @@ CopyEffects::CopyEffects(BitField<RasterEffects> p_raster_effects) {
 		blur_modes.push_back("\n#define MODE_GLOW_UPSAMPLE\n"); // BLUR_MODE_GAUSSIAN_GLOW_UPSAMPLE
 		blur_modes.push_back("\n#define MODE_COPY\n"); // BLUR_MODE_COPY
 		blur_modes.push_back("\n#define MODE_SET_COLOR\n"); // BLUR_MODE_SET_COLOR
+		blur_modes.push_back("\n#define MODE_FELLOW_GAUSSIAN_COPY\n"); // BLUR_MODE_FELLOW_GAUSSIAN_COPY
 
 		blur_raster.shader.initialize(blur_modes);
+		blur_raster.shader.set_variant_enabled(BLUR_MODE_FELLOW_GAUSSIAN_COPY, Fellow::mobile_gaussian_mips()); // FellowEngine (decision 0595)
 		memset(&blur_raster.push_constant, 0, sizeof(BlurRasterPushConstant));
 		blur_raster.shader_version = blur_raster.shader.version_create();
 
 		for (int i = 0; i < BLUR_MODE_MAX; i++) {
+			if (!blur_raster.shader.is_variant_enabled(i)) {
+				continue; // (FellowEngine)
+			}
 			blur_raster.pipelines[i].setup(blur_raster.shader.version_get_shader(blur_raster.shader_version, i), RD::RENDER_PRIMITIVE_TRIANGLES, RD::PipelineRasterizationState(), RD::PipelineMultisampleState(), RD::PipelineDepthStencilState(), RD::PipelineColorBlendState::create_disabled(), 0);
 		}
 
@@ -828,10 +833,19 @@ void CopyEffects::gaussian_blur_raster(RID p_source_rd_texture, RID p_dest_textu
 
 	memset(&blur_raster.push_constant, 0, sizeof(BlurRasterPushConstant));
 
-	BlurRasterMode blur_mode = BLUR_MODE_GAUSSIAN_BLUR;
+	// FellowEngine (rendering/fellow/post/mobile_gaussian_mips, decision 0595): the kernel of the compute version, which
+	// Forward+ uses, instead of the 13-tap downsample whose blur is about a third as wide.
+	BlurRasterMode blur_mode = blur_raster.shader.is_variant_enabled(BLUR_MODE_FELLOW_GAUSSIAN_COPY) ? BLUR_MODE_FELLOW_GAUSSIAN_COPY : BLUR_MODE_GAUSSIAN_BLUR;
 
 	blur_raster.push_constant.dest_pixel_size[0] = 1.0 / float(p_size.x);
 	blur_raster.push_constant.dest_pixel_size[1] = 1.0 / float(p_size.y);
+	if (blur_mode == BLUR_MODE_FELLOW_GAUSSIAN_COPY) {
+		// The destination's size in pixels and the region's origin, which the compute version clamps its taps to.
+		blur_raster.push_constant.source_pixel_size[0] = float(p_size.x);
+		blur_raster.push_constant.source_pixel_size[1] = float(p_size.y);
+		blur_raster.push_constant.pad[0] = float(p_region.position.x);
+		blur_raster.push_constant.pad[1] = float(p_region.position.y);
+	}
 
 	// setup our uniforms
 	RID default_sampler = material_storage->sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_LINEAR, RSE::CANVAS_ITEM_TEXTURE_REPEAT_DISABLED);
