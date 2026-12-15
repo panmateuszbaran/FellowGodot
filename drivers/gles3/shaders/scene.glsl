@@ -4074,10 +4074,33 @@ void main() {
 #endif // !USE_VERTEX_LIGHTING
 #endif // !defined(ADDITIVE_OMNI) && !defined(ADDITIVE_SPOT)
 
+#if defined(FELLOW_PIXEL_NORMAL_BIAS) && (defined(ADDITIVE_OMNI) || defined(ADDITIVE_SPOT)) && !defined(SHADOWS_DISABLED)
+	// FellowEngine (milestone 432, decision 0590): the light's normal bias applied here, per pixel, as the other renderers
+	// apply it (the shading normal, the distance to the light and its angle at this pixel); stock applies it per vertex
+	// and interpolates the shadow coordinate, which shifts shadows across a large triangle.
+	highp vec4 fellow_shadow_coord;
+	{
+		highp vec3 fellow_light_rel = positional_shadows[positional_shadow_index].light_position - vertex;
+		highp float fellow_light_length = length(fellow_light_rel);
+		vec3 fellow_n = normalize(normal);
+		highp vec3 fellow_offset = (1.0 - abs(dot(fellow_n, fellow_light_rel / max(fellow_light_length, 1e-6)))) * positional_shadows[positional_shadow_index].shadow_normal_bias * fellow_light_length * fellow_n;
+#ifdef ADDITIVE_SPOT
+		fellow_shadow_coord = positional_shadows[positional_shadow_index].shadow_matrix * vec4(vertex + fellow_offset, 1.0);
+#ifdef FELLOW_SPOT_SHADOW_BIAS
+		fellow_shadow_coord.z += positional_shadows[positional_shadow_index].pad.x;
+#endif
+#else
+		fellow_shadow_coord = vec4(vertex + fellow_offset, 1.0);
+#endif
+	}
+#else
+#define fellow_shadow_coord shadow_coord
+#endif
+
 #ifdef ADDITIVE_OMNI
 	float omni_shadow = 1.0f;
 #ifndef SHADOWS_DISABLED
-	vec3 light_ray = ((positional_shadows[positional_shadow_index].shadow_matrix * vec4(shadow_coord.xyz, 1.0))).xyz;
+	vec3 light_ray = ((positional_shadows[positional_shadow_index].shadow_matrix * vec4(fellow_shadow_coord.xyz, 1.0))).xyz;
 #ifdef FELLOW_SOFT_SHADOWS
 	if (positional_shadows[positional_shadow_index].pad.y > 0.0) {
 		omni_shadow = fellow_omni_soft_shadow(light_ray, vertex, omni_light_index, positional_shadow_index); // (milestone 422)
@@ -4121,15 +4144,15 @@ void main() {
 #ifndef SHADOWS_DISABLED
 #ifdef FELLOW_SOFT_SHADOWS
 	if (positional_shadows[positional_shadow_index].pad.y > 0.0) {
-		spot_shadow = fellow_spot_soft_shadow(shadow_coord, vertex, spot_light_index, positional_shadow_index); // (milestone 422)
+		spot_shadow = fellow_spot_soft_shadow(fellow_shadow_coord, vertex, spot_light_index, positional_shadow_index); // (milestone 422)
 	} else
 #endif
 	{
 #ifdef FELLOW_SHADOW_FILTER
 		// (Milestone 423: the other renderers' filter, as wide as the quality's radius times the blur in the map's texels.)
-		spot_shadow = fellow_pcf_shadow(spot_shadow_texture, vec2(positional_shadows[positional_shadow_index].shadow_atlas_pixel_size * positional_shadows[positional_shadow_index].pad.z), shadow_coord, FELLOW_SOFT_SAMPLES);
+		spot_shadow = fellow_pcf_shadow(spot_shadow_texture, vec2(positional_shadows[positional_shadow_index].shadow_atlas_pixel_size * positional_shadows[positional_shadow_index].pad.z), fellow_shadow_coord, FELLOW_SOFT_SAMPLES);
 #else
-		spot_shadow = sample_shadow(spot_shadow_texture, positional_shadows[positional_shadow_index].shadow_atlas_pixel_size, shadow_coord);
+		spot_shadow = sample_shadow(spot_shadow_texture, positional_shadows[positional_shadow_index].shadow_atlas_pixel_size, fellow_shadow_coord);
 #endif
 	}
 	spot_shadow = mix(1.0, spot_shadow, spot_lights[spot_light_index].shadow_opacity);
@@ -4159,6 +4182,9 @@ void main() {
 #endif // !USE_VERTEX_LIGHTING
 
 #endif // ADDITIVE_SPOT
+#if !defined(FELLOW_PIXEL_NORMAL_BIAS) || !(defined(ADDITIVE_OMNI) || defined(ADDITIVE_SPOT)) || defined(SHADOWS_DISABLED)
+#undef fellow_shadow_coord
+#endif
 
 	diffuse_light *= albedo;
 	diffuse_light *= 1.0 - metallic;

@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 432 — omni and spot normal bias per pixel on Compatibility (2026-12-15)
+
+- Decision 0590: `rendering/fellow/shadows/compatibility_pixel_normal_bias` (off, start-up). Compatibility applied an
+  omni or spot light's normal bias per vertex and interpolated the shadow coordinate. The offset grows with the distance
+  to the light, so across a large triangle the shadows shifted. With the option the fragment stage computes the
+  coordinate per pixel, as Forward+ does.
+- `spot_shadows` 3.12 → 0.08 levels from Forward+ (with the normal bias at 0 the two renderers were already 0.08 apart),
+  `soft_lights` 1.41 → 1.25; 7 base scenes closer, none further; the mean without the GI scenes 0.634 → 0.575.
+- New suite group `compatibility_pixel_normal_bias`.
+
 ## Milestone 431 — FellowHair3D's strands on Compatibility (2026-12-15)
 
 - Decision 0589: with Render Mode Strands, the Compatibility renderer, which has no strand rasterizer, draws the hair's

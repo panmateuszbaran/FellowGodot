@@ -357,6 +357,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/lights/compatibility_linear_sum_all", false); // milestone 402, decision 0559 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/lights/compatibility_light_grid", false); // milestone 414, decision 0571 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shadows/compatibility_spot_bias", false); // milestone 415, decision 0572 (changes the image)
+	GLOBAL_DEF_RST("rendering/fellow/shadows/compatibility_pixel_normal_bias", false); // milestone 432, decision 0590 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shadows/compatibility_soft_shadows", false); // milestone 422, decision 0580 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shadows/compatibility_shadow_filter", false); // milestone 423, decision 0581 (changes the image)
 	GLOBAL_DEF("rendering/fellow/lights/projectors_in_fog", true); // decision 0468 (changes the image)
