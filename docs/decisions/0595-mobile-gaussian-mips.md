@@ -62,7 +62,11 @@ No GPU here, so the cost is counted, not measured. Each pixel of each smaller le
 the chain is made. An AreaLight3D showing a ViewportTexture makes its chain every frame. For a 512 × 256 picture that is
 about 2.1 million taps a frame over all its levels, against 0.6 million.
 
-SUITE_LINE
+The suite: 305 of 306 scenes (1 new: the `mobile_gaussian_mips` group) identical to their goldens and `gi_cover` 1 level
+off in 0.08 % of its pixels (SDFGI's known variation); every other picture unchanged, the Mobile groups included; the
+release template's pictures identical to the editor build's; no errors. In two runs: the first reached its time limit
+after 284 scenes, slowed by the next milestone's build beside it; the other 22 ran alone (5 minutes); the captures of
+both compared as the suite compares them.
 
 ## Decision
 

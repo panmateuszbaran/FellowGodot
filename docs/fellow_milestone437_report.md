@@ -33,7 +33,11 @@ The other 60 base scenes are identical with and without the option. Mobile's mea
 **Cost:** not measured, no GPU. Each pixel of each smaller level reads 49 taps instead of 13, whenever the chain is
 made: once for a still texture, every frame for a ViewportTexture.
 
-**The suite:** SUITE_LINE
+**The suite:** 305 of 306 scenes (1 new: the `mobile_gaussian_mips` group) identical to their goldens and `gi_cover` 1
+level off in 0.08 % of its pixels (SDFGI's known variation); every other picture unchanged, the Mobile groups included;
+the release template's pictures identical to the editor build's; no errors. In two runs: the first reached its time
+limit after 284 scenes, slowed by the next milestone's build beside it; the other 22 ran alone (5 minutes); the captures
+of both compared as the suite compares them.
 
 ## Next
 
