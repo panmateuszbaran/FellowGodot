@@ -1835,6 +1835,16 @@ the same pixels, and it reaches the radiance too. Stock adds it after the encodi
 every other option, 36 of the 59 base scenes move closer to Forward+ and none further: `sky_gradient` from 1.10 to 0.21
 levels, `face` from 1.28 to 0.45, `hair` from 1.18 to 0.66, `interiors` from 0.91 to 0.43.
 
+`rendering/fellow/shading/compatibility_linear_blending` (milestone 430, decision 0588, off, every frame) blends the
+transparent pass in linear light, as Forward+ and Mobile blend it. The picture before the pass is decoded and its tone
+mapping undone into a half-float target (and a copy of it); the pass's draws write their exposed light there, neither
+tone mapped nor encoded; a full-screen pass tone maps and encodes the result back where the pass changed it. Stock
+blends each draw's encoded colour into the encoded picture, so a dark, thin draw over a light background darkens it
+about 2.2 times as much as in light and a light one brightens it less. With every other option `rain` goes from 1.14 to
+0.28 levels from Forward+ (its streaks), `blades` from 1.37 to 1.02; 54 of the 60 base scenes are unchanged. It needs
+float colour targets; not with MSAA, multiview, a transparent background or a reflection probe's faces. Cost, in a frame
+with transparent draws: two half-float targets (16 bytes a pixel) and two full-screen passes.
+
 `rendering/fellow/shading/compatibility_linear_probes` (milestone 406, decision 0563, off, start-up) does the same for
 the reflection probes: their cubemaps half float, a probe's faces (the scene with its lights added in linear light, and
 its sky) neither tone mapped nor encoded, filtered and read as they are. Stock renders them as the screen and tone maps

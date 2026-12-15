@@ -40,6 +40,7 @@
 #include "drivers/gles3/effects/fellow_glow.h"
 #include "drivers/gles3/effects/fellow_hdr_screen.h"
 #include "drivers/gles3/effects/fellow_light_accum.h"
+#include "drivers/gles3/effects/fellow_linear_blend.h"
 #include "drivers/gles3/effects/fellow_projectors.h"
 #include "drivers/gles3/effects/fellow_ripples.h"
 #include "drivers/gles3/effects/fellow_snow_tracks.h"
@@ -1690,6 +1691,64 @@ void RasterizerSceneGLES3::_fellow_light_accum_end(const RenderDataGLES3 *p_rend
 	scene_state.fellow_light_accum = false;
 	scene_state.reset_gl_state();
 	fellow_light_accum->resolve(!p_apply_environment_effects_in_post, p_render_data->luminance_multiplier);
+	scene_state.reset_gl_state();
+}
+
+// FellowEngine (milestone 430, decision 0588): the transparent pass blended in linear light. The picture as shown is
+// converted into FellowLinearBlend's half-float target (decoded, the scene shader's tone mapping undone: exposed light)
+// and the target put in the picture's place in the pass's framebuffer (its depth and stencil kept), where the pass's
+// draws write their light before tone mapping (FELLOW_LINEAR_OUTPUT). Not for a reflection probe's faces, a transparent
+// background, the window's own framebuffer, multiview or MSAA, as decision 0559's accumulation.
+bool RasterizerSceneGLES3::_fellow_linear_blend_begin(const RenderDataGLES3 *p_render_data, Ref<RenderSceneBuffersGLES3> p_render_buffers, GLuint p_fbo, bool p_reflection_probe, bool p_apply_environment_effects_in_post) {
+	fellow_linear_blend_color = 0;
+	if (!Fellow::compatibility_linear_blending() || render_list[RENDER_LIST_ALPHA].elements.is_empty() || p_reflection_probe || p_render_data->transparent_bg || p_fbo == 0 || p_fbo == GLES3::TextureStorage::system_fbo || p_render_buffers.is_null() || p_render_buffers->get_view_count() > 1 || p_render_buffers->get_msaa_3d() != RSE::VIEWPORT_MSAA_DISABLED) {
+		return false;
+	}
+	glBindFramebuffer(GL_FRAMEBUFFER, p_fbo);
+	GLint type = GL_NONE;
+	glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &type);
+	if (type != GL_TEXTURE) {
+		return false;
+	}
+	GLint color = 0;
+	glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &color);
+	if (!fellow_linear_blend) {
+		fellow_linear_blend = memnew(GLES3::FellowLinearBlend);
+	}
+	const Size2i size = p_render_buffers->get_internal_size();
+	scene_state.enable_gl_blend(false);
+	scene_state.enable_gl_depth_test(false);
+	scene_state.enable_gl_depth_draw(false);
+	scene_state.enable_gl_stencil_test(false);
+	scene_state.enable_gl_scissor_test(false);
+	scene_state.set_gl_cull_mode(RSE::CULL_MODE_DISABLED);
+	const bool converted = fellow_linear_blend->begin(GLuint(color), size, !p_apply_environment_effects_in_post, p_render_data->luminance_multiplier);
+	scene_state.reset_gl_state();
+	glBindFramebuffer(GL_FRAMEBUFFER, p_fbo);
+	if (p_render_data->render_region != Rect2i()) {
+		glViewport(p_render_data->render_region.position.x, p_render_data->render_region.position.y, p_render_data->render_region.size.width, p_render_data->render_region.size.height);
+	} else {
+		glViewport(0, 0, size.x, size.y);
+	}
+	if (!converted) {
+		return false;
+	}
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, fellow_linear_blend->get_target(), 0);
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, GLuint(color), 0);
+		return false;
+	}
+	fellow_linear_blend_color = GLuint(color);
+	return true;
+}
+
+// The picture put back in the pass's framebuffer, and the target resolved into it where the pass drew.
+void RasterizerSceneGLES3::_fellow_linear_blend_end(const RenderDataGLES3 *p_render_data, GLuint p_fbo, bool p_apply_environment_effects_in_post) {
+	glBindFramebuffer(GL_FRAMEBUFFER, p_fbo);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, fellow_linear_blend_color, 0);
+	fellow_linear_blend_color = 0;
+	scene_state.reset_gl_state();
+	fellow_linear_blend->resolve(!p_apply_environment_effects_in_post, p_render_data->luminance_multiplier);
 	scene_state.reset_gl_state();
 }
 
@@ -4331,12 +4390,19 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 	}
 
 	RENDER_TIMESTAMP("Render 3D Transparent Pass");
+	// FellowEngine (milestone 430, decision 0588): blended in linear light, the draws' light neither tone mapped nor
+	// encoded.
+	const bool fellow_blend = _fellow_linear_blend_begin(&render_data, rb, fbo, is_reflection_probe, apply_environment_effects_in_post);
+	const uint64_t alpha_spec_flags = fellow_blend ? ((spec_constant_base_flags & ~uint64_t(SceneShaderGLES3::APPLY_TONEMAPPING)) | SceneShaderGLES3::FELLOW_LINEAR_OUTPUT) : spec_constant_base_flags;
 	scene_state.enable_gl_blend(true);
 
 	//Render transparent pass
-	RenderListParameters render_list_params_alpha(render_list[RENDER_LIST_ALPHA].elements.ptr(), render_list[RENDER_LIST_ALPHA].elements.size(), reverse_cull, spec_constant_base_flags, use_wireframe);
+	RenderListParameters render_list_params_alpha(render_list[RENDER_LIST_ALPHA].elements.ptr(), render_list[RENDER_LIST_ALPHA].elements.size(), reverse_cull, alpha_spec_flags, use_wireframe);
 
 	_render_list_template<PASS_MODE_COLOR_TRANSPARENT>(&render_list_params_alpha, &render_data, 0, render_list[RENDER_LIST_ALPHA].elements.size(), true);
+	if (fellow_blend) {
+		_fellow_linear_blend_end(&render_data, fbo, apply_environment_effects_in_post);
+	}
 
 	scene_state.enable_gl_stencil_test(false);
 
@@ -6634,6 +6700,10 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 	if (fellow_glow) { // FellowEngine (milestone 426)
 		memdelete(fellow_glow);
 		fellow_glow = nullptr;
+	}
+	if (fellow_linear_blend) { // FellowEngine (milestone 430)
+		memdelete(fellow_linear_blend);
+		fellow_linear_blend = nullptr;
 	}
 	if (fellow_decal_srgb) { // FellowEngine (milestone 403)
 		memdelete(fellow_decal_srgb);
