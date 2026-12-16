@@ -439,6 +439,13 @@
 				Multiplies color values with alpha values. Resulting color values for a pixel are [code](color * alpha)/256[/code]. See also [member CanvasItemMaterial.blend_mode].
 			</description>
 		</method>
+		<method name="preserve_alpha_coverage">
+			<return type="int" enum="Error" />
+			<param index="0" name="alpha_cutoff" type="float" />
+			<description>
+			Scales the alpha of each mipmap level so that the share of the level drawn by an alpha cut at [param alpha_cutoff] (a material's [member BaseMaterial3D.alpha_scissor_threshold]) is the full-size image's (FellowEngine). Averaged mipmaps lower the alpha of thin, partly transparent detail (hair, eyebrows, grass, leaves, a fence's wire), so an alpha-tested texture thins out at a distance and vanishes at its smallest levels; with this it keeps its density. Each level's coverage is measured with 4 × 4 bilinear samples a texel and its scale found by bisection between 0 and 4 (Castaño's method, as Unity's "Mip Maps Preserve Coverage"); the two smallest levels of a sparse texture may stay empty. Call it after [method generate_mipmaps]. Needs an uncompressed [constant FORMAT_RGBA8] or [constant FORMAT_LA8] image; an image without mipmaps is left as it is. The texture importer does it with [member ResourceImporterTexture.mipmaps/preserve_alpha_coverage].
+			</description>
+		</method>
 		<method name="resize">
 			<return type="void" />
 			<param index="0" name="width" type="int" />

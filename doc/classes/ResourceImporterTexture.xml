@@ -63,6 +63,9 @@
 			If [code]true[/code], scales the imported image to match [member EditorSettings.interface/editor/appearance/custom_display_scale]. This should be enabled for editor plugin icons and custom class icons, but should be left disabled otherwise.
 			[b]Note:[/b] Only available for SVG images.
 		</member>
+		<member name="mipmaps/alpha_coverage_cutoff" type="float" setter="" getter="" default="0.5">
+			The alpha cut whose coverage [member mipmaps/preserve_alpha_coverage] keeps: the alpha scissor threshold of the materials that use the texture (FellowEngine).
+		</member>
 		<member name="mipmaps/generate" type="bool" setter="" getter="" default="false">
 			If [code]true[/code], smaller versions of the texture are generated on import. For example, a 64×64 texture will generate 6 mipmaps (32×32, 16×16, 8×8, 4×4, 2×2, 1×1). This has several benefits:
 			- Textures will not become grainy in the distance (in 3D), or if scaled down due to [Camera2D] zoom or [CanvasItem] scale (in 2D).
@@ -72,6 +75,9 @@
 		</member>
 		<member name="mipmaps/limit" type="int" setter="" getter="" default="-1">
 			Unimplemented. This currently has no effect when changed.
+		</member>
+		<member name="mipmaps/preserve_alpha_coverage" type="bool" setter="" getter="" default="false">
+			If [code]true[/code], each mipmap level's alpha is scaled so that an alpha cut at [member mipmaps/alpha_coverage_cutoff] draws as much of it as of the full-size texture (FellowEngine, [method Image.preserve_alpha_coverage]): an alpha-tested texture (foliage, hair cards, fences) keeps its density at a distance instead of thinning out. Applies to RGBA8 and LA8 images, before VRAM compression. Requires [member mipmaps/generate].
 		</member>
 		<member name="process/channel_remap/alpha" type="int" setter="" getter="" default="3">
 			Specifies the data source of the output image's alpha channel.
