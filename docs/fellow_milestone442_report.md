@@ -26,7 +26,9 @@ Compatibility with every option, levels from Forward+:
 * Compatibility's mean without the GI scenes went from 0.575 to 0.569.
 * What is left in `decals` is a thin line along each decal's edges, from how its textures are sampled there.
 
-**The suite:** SUITE_LINE
+**The suite:** 318 of 319 scenes identical to their goldens (the three `decals` pictures of the Compatibility groups
+re-blessed) and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every other picture unchanged;
+the release template's pictures identical to the editor build's; no errors; 108 minutes.
 
 ## Next
 
