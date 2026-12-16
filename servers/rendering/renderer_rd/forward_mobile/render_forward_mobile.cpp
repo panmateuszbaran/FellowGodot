@@ -4094,10 +4094,10 @@ RenderForwardMobile::RenderForwardMobile() {
 	}
 #endif
 
-	// FellowEngine (milestone 436, decision 0594): the sky's textures in half floats at their own scale, read without
-	// REFLECTION_MULTIPLIER (which reflection probes keep).
+	// FellowEngine (milestones 436 and 440, decisions 0594 and 0598): the sky's textures and the reflection probes in half
+	// floats at the scale they are drawn at, read without REFLECTION_MULTIPLIER's 2.
 	if (Fellow::mobile_float_buffers()) {
-		defines += "\n#define FELLOW_MOBILE_FLOAT_SKY\n";
+		defines += "\n#define FELLOW_MOBILE_FLOAT_REFLECTIONS\n";
 	}
 
 	// FellowEngine (milestone 438, decision 0596): Forward+'s environment BRDF and multiscatter compensation.

@@ -261,14 +261,12 @@ layout(constant_id = 3) const bool sc_emulate_point_size = false;
 
 // Like the luminance multiplier, but it is only for sky and reflection probes
 // since they are always LDR.
-#define REFLECTION_MULTIPLIER half(2.0)
-
-// FellowEngine (rendering/fellow/post/mobile_float_buffers, decision 0594): the sky's radiance in half floats at its own
-// scale.
-#ifdef FELLOW_MOBILE_FLOAT_SKY
-#define FELLOW_SKY_REFLECTION_MULTIPLIER half(1.0)
+#ifdef FELLOW_MOBILE_FLOAT_REFLECTIONS
+// FellowEngine (rendering/fellow/post/mobile_float_buffers, decisions 0594 and 0598): the sky's radiance and the
+// reflection probes in half floats, read at the scale they are drawn at.
+#define REFLECTION_MULTIPLIER half(1.0)
 #else
-#define FELLOW_SKY_REFLECTION_MULTIPLIER REFLECTION_MULTIPLIER
+#define REFLECTION_MULTIPLIER half(2.0)
 #endif
 
 /* Set 0: Base Pass (never changes) */
