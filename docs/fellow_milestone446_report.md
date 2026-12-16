@@ -48,7 +48,9 @@ A clipped spot with a step at its edge becomes a broad sheen, and the nose no lo
 **Cost** (not measured, no GPU here): one more GGX distribution per light for materials with it on; nothing more for the
 environment.
 
-SUITE_LINE
+**The suite**, in two parts of 94 and 35 minutes (one run of all of it had come within minutes of its two hours): 321 of
+322 scenes identical to their goldens and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation);
+every release picture identical to the editor build's; no errors.
 
 ## Next
 

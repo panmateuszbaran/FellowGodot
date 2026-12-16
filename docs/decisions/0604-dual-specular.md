@@ -71,7 +71,10 @@ a sheen on the forehead, the nose no longer plastic.
 **Cost.** Not measured: there is no GPU here. With it on, each light evaluates one more GGX distribution (two more for
 a sized light); the environment costs nothing more. Off, the shaders are as before.
 
-SUITE_LINE
+The suite, in two parts of 94 and 35 minutes: 321 of 322 scenes identical to their goldens (the new `dual_specular` in
+three groups among them) and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every release
+picture identical to the editor build's; no errors. Every other picture is unchanged: a material without dual specular
+compiles as before.
 
 ## Decision
 
