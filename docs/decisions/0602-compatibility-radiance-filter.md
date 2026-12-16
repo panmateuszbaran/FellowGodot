@@ -92,7 +92,9 @@ Forward+'s golden of the same scene, 56 came closer and 14 went further, these i
 frames for one that moves). For a 256 sky it reads its source about 8.4 million times, five times stock's 1.6 million:
 64 samples a texel on the large levels, where stock took 8 to 32. Forward+ reads about 33.5 million for the same sky.
 
-SUITE_LINE
+The suite: all 319 scenes identical to their goldens (70 pictures of the Compatibility groups re-blessed); the release
+template's pictures identical to the editor build's but `gi_cover`'s, 1 level off in 2.1 % of its pixels (SDFGI's known
+variation); no errors; 111 minutes.
 
 ## Decision
 

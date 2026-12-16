@@ -60,7 +60,9 @@ Compatibility with every option, levels from Forward+:
   closer to Forward+'s golden of the same scene, 14 went further (in groups with only some of the options). They were
   re-blessed.
 
-SUITE_LINE
+**The suite:** all 319 scenes identical to their goldens (70 pictures of the Compatibility groups re-blessed); the
+release template's pictures identical to the editor build's but `gi_cover`'s, 1 level off in 2.1 % of its pixels
+(SDFGI's known variation); no errors; 111 minutes.
 
 ## Next
 
