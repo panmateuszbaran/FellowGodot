@@ -33,7 +33,9 @@ Mobile with its five options on, levels from Forward+:
 **Cost:** not measured, no GPU. The reflection atlas takes twice the memory: about 22 MiB more at the default size,
 about 6 MiB at the mobile platforms' default.
 
-**The suite:** SUITE_LINE
+**The suite:** 315 of 316 scenes identical to their goldens (`mobile_dfg`'s `probe_room` and `lights` re-blessed) and
+`gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every other picture unchanged, the other
+Mobile groups included; the release template's pictures identical to the editor build's; no errors; 102 minutes.
 
 ## Next
 
