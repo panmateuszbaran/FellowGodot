@@ -74,7 +74,10 @@ contrast at real size (a high-pass standard deviation of 10.9 levels against 7.9
 **Cost.** None: the same samples, at other offsets. The mask's texture is made once at load: 1024 × 1024 LA8 with its
 levels, 2.8 MB.
 
-SUITE_LINE
+The suite, in two parts of 85 and 48 minutes: 324 of 325 scenes identical to their goldens (the new `sss_skin`, in
+`base` and in `sss_real_size`, among them) and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation);
+every release picture identical to the editor build's; no errors. No other picture changed: the setting is off by
+default, and the push constant's new field changes the step only when it is on.
 
 ## Decision
 

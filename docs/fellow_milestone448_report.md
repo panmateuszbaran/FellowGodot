@@ -39,7 +39,8 @@ nose and the cheek it shadows counted as skin, and every shadow glowed orange.
 
 **Cost:** none when drawing; the ear mask's texture, 2.8 MB once.
 
-SUITE_LINE
+**The suite**, in two parts of 85 and 48 minutes: 324 of 325 scenes identical to their goldens and `gi_cover` 1 level
+off in 0.08 % of its pixels (SDFGI's known variation); every release picture identical to the editor build's; no errors.
 
 ## Next
 
