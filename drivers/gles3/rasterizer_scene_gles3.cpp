@@ -1083,10 +1083,10 @@ void RasterizerSceneGLES3::_update_sky_radiance(RID p_env, const Projection &p_p
 
 		if (update_single_frame) {
 			for (int i = 0; i < max_processing_layer; i++) {
-				cubemap_filter->filter_radiance(sky->raw_radiance, sky->radiance, sky->radiance_framebuffer, sky->radiance_size, sky->mipmap_count, i, fellow_linear_radiance, fellow_linear_radiance);
+				cubemap_filter->filter_radiance(sky->raw_radiance, sky->radiance, sky->radiance_framebuffer, sky->radiance_size, sky->mipmap_count, i, fellow_linear_radiance, fellow_linear_radiance ? GLES3::CubemapFilter::FELLOW_FILTER_SKY : GLES3::CubemapFilter::FELLOW_FILTER_STOCK);
 			}
 		} else {
-			cubemap_filter->filter_radiance(sky->raw_radiance, sky->radiance, sky->radiance_framebuffer, sky->radiance_size, sky->mipmap_count, 0, fellow_linear_radiance, fellow_linear_radiance); // Just copy over the first mipmap.
+			cubemap_filter->filter_radiance(sky->raw_radiance, sky->radiance, sky->radiance_framebuffer, sky->radiance_size, sky->mipmap_count, 0, fellow_linear_radiance, fellow_linear_radiance ? GLES3::CubemapFilter::FELLOW_FILTER_SKY : GLES3::CubemapFilter::FELLOW_FILTER_STOCK); // Just copy over the first mipmap.
 		}
 		sky->processing_layer = 1;
 		sky->baked_exposure = p_sky_energy_multiplier;
@@ -1097,7 +1097,7 @@ void RasterizerSceneGLES3::_update_sky_radiance(RID p_env, const Projection &p_p
 			scene_state.set_gl_cull_mode(RSE::CULL_MODE_DISABLED);
 			scene_state.enable_gl_blend(false);
 
-			cubemap_filter->filter_radiance(sky->raw_radiance, sky->radiance, sky->radiance_framebuffer, sky->radiance_size, sky->mipmap_count, sky->processing_layer, fellow_linear_radiance, fellow_linear_radiance);
+			cubemap_filter->filter_radiance(sky->raw_radiance, sky->radiance, sky->radiance_framebuffer, sky->radiance_size, sky->mipmap_count, sky->processing_layer, fellow_linear_radiance, fellow_linear_radiance ? GLES3::CubemapFilter::FELLOW_FILTER_SKY : GLES3::CubemapFilter::FELLOW_FILTER_STOCK);
 			sky->processing_layer++;
 		}
 	}

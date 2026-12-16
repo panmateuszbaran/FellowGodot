@@ -60,9 +60,15 @@ public:
 	~CubemapFilter();
 
 	// (p_linear: FellowEngine, milestone 405: the cubemaps in linear light, filtered as they are)
-	// FellowEngine (milestone 444, decision 0602): p_forward_plus filters the levels as Forward+ filters its sky's
-	// radiance (each for the roughness the scene reads it at, with Forward+'s samples).
-	void filter_radiance(GLuint p_source_cubemap, GLuint p_dest_cubemap, GLuint p_dest_framebuffer, int p_source_size, int p_mipmap_count, int p_layer, bool p_linear = false, bool p_forward_plus = false);
+	// FellowEngine: p_fellow filters the levels as Forward+ filters its sky's radiance (milestone 444, decision 0602) or
+	// its reflection probes' (milestone 445, decision 0603): each for the roughness the scene reads it at, with
+	// Forward+'s samples.
+	enum FellowFilter {
+		FELLOW_FILTER_STOCK,
+		FELLOW_FILTER_SKY,
+		FELLOW_FILTER_PROBE,
+	};
+	void filter_radiance(GLuint p_source_cubemap, GLuint p_dest_cubemap, GLuint p_dest_framebuffer, int p_source_size, int p_mipmap_count, int p_layer, bool p_linear = false, FellowFilter p_fellow = FELLOW_FILTER_STOCK);
 };
 
 } //namespace GLES3
