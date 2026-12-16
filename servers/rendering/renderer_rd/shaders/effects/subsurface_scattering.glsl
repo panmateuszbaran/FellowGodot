@@ -98,7 +98,8 @@ layout(push_constant, std430) uniform Params {
 	float scale;
 
 	float depth_scale;
-	uint pad[3];
+	bool fellow_real_size; // FellowEngine (milestone 448, decision 0606)
+	uint pad[2];
 }
 params;
 
@@ -165,6 +166,14 @@ void main() {
 		vec2 step = scale * dir;
 		step *= strength;
 		step /= 3.0;
+		if (params.fellow_real_size) {
+			// FellowEngine (rendering/fellow/shading/sss_real_size, decision 0606): the kernel at its real size. Its
+			// offsets are millimetres (Jimenez's profile, computed in mm), here millimetres on the surface at this
+			// pixel's depth (depth_scale: NDC per metre across, half that in UV; down, times the screen's aspect),
+			// times the material's strength: 1 is skin.
+			vec2 uv_per_metre = 0.5 * depth_scale * vec2(1.0, float(params.screen_size.x) / float(params.screen_size.y));
+			step = 0.001 * strength * uv_per_metre * dir;
+		}
 		// Accumulate the center sample:
 
 		vec3 divisor;

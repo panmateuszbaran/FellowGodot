@@ -80,7 +80,8 @@
     "background_color",
     "glow_levels",
     "dual_specular",
-    "alpha_coverage"
+    "alpha_coverage",
+    "sss_skin"
    ]
   },
   "stock": {
@@ -1329,6 +1330,15 @@
     "glow_levels",
     "background_color",
     "materials"
+   ]
+  },
+  "sss_real_size": {
+   "comment": "Milestone 448 (decision 0606): rendering/fellow/shading/sss_real_size — the subsurface scattering's kernel at its real size, its offsets millimetres on the surface times the material's strength (1 is skin). `sss_skin`: head-sized spheres at 0.6 and 2.5 m keep their 4 mm stripes and a terminator only millimetres red, where stock blurs both across centimetres.",
+   "settings": {
+    "rendering/fellow/shading/sss_real_size": true
+   },
+   "scenes": [
+    "sss_skin"
    ]
   }
  },

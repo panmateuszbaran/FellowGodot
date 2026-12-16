@@ -578,7 +578,8 @@ private:
 		float scale;
 
 		float depth_scale;
-		uint32_t pad[3];
+		uint32_t fellow_real_size; // FellowEngine (milestone 448, decision 0606): shading/sss_real_size
+		uint32_t pad[2];
 	};
 
 	struct SubSurfaceScattering {

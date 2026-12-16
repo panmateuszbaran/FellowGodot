@@ -1140,6 +1140,15 @@ inline bool shadow_pcss_blend_band() {
 // Milestone 272 (decision 0414): the material's AO (the cavities of its relief) shadows the direct light it takes at
 // grazing angles (micro-shadows): the directional lights' light times saturate(|N.L| + 2 AO^2 - 1). Changes the look
 // of materials with an AO texture; off by default.
+// shading/sss_real_size (milestone 448, decision 0606): the subsurface scattering's kernel at its real size — its
+// offsets (Jimenez's skin profile, in millimetres) as millimetres on the surface at the pixel's depth, times the
+// material's strength (1 is skin). Stock scales the kernel mostly by a share of the screen
+// (environment/subsurface_scattering/subsurface_scattering_scale and _depth_scale), so skin is blurred several times
+// wider than skin scatters, the more the farther away. Read every frame; Forward+ (the only renderer that scatters).
+inline bool sss_real_size() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/sss_real_size");
+}
+
 inline bool micro_shadows() {
 	return GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/micro_shadows");
 }

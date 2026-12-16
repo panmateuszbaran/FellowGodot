@@ -486,6 +486,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/shading/blended_alpha_zero_skip", true);
 	GLOBAL_DEF("rendering/fellow/shading/gltf_material_extensions", false); // decision 0390
 	GLOBAL_DEF("rendering/fellow/shading/micro_shadows", false); // decision 0414
+	GLOBAL_DEF("rendering/fellow/shading/sss_real_size", false); // milestone 448, decision 0606 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_default_material", false); // milestone 398, decision 0555 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_decals", false); // milestone 403, decision 0560 (changes the image)
 	GLOBAL_DEF_RST("rendering/fellow/shading/compatibility_sky_radiance", false); // milestone 405, decision 0562 (changes the image)
