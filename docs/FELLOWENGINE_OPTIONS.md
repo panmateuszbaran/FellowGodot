@@ -2170,6 +2170,20 @@ as before.
 `sheen_texture` (milestone 248, decision 0390) varies it over the surface: RGB multiply `sheen_color` (sRGB), A
 multiplies `sheen_roughness` — glTF's `sheenColorTexture` and `sheenRoughnessTexture` packed into one.
 
+## Skin's dual specular (milestone 446)
+
+A `BaseMaterial3D`'s **Dual Specular** group (decision 0604; all three renderers): `dual_specular` on draws the surface's
+specular reflection as two lobes, as Unreal Engine draws skin. A sharper lobe at `dual_specular_roughness_0` (0.75) times
+the material's roughness takes `dual_specular_mix` (0.85) of the reflection; a broader one at `dual_specular_roughness_1`
+(1.3) times it takes the rest. Skin's oil gives a defined highlight with a soft tail, which one lobe draws either too dull
+or too sharp. Every light draws both lobes (a sized light each as a sphere light). The environment's reflections and
+their BRDF are read once, at the lobes' mean roughness (0.83 times the material's with the defaults). Anisotropic
+materials and area lights keep one lobe. A `ShaderMaterial` writes `DUAL_SPECULAR` (vec3: the two multiples and the
+first lobe's share) in its `fragment()`.
+
+Use it for skin in place of a clearcoat: Godot's clearcoat takes `mix(0.001, 0.1, clearcoat_roughness)` as its GGX alpha,
+a lacquer's near mirror whatever its roughness. The showcase's people use it (`FellowPerson.skin_dual_specular`).
+
 ## Iridescence (milestone 250)
 
 A `BaseMaterial3D`'s **Iridescence** group (decision 0392; Forward+): `iridescence` on lays a thin film over the surface
