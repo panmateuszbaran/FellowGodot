@@ -48,7 +48,10 @@ Compatibility with every option, levels from Forward+:
 * Of the 183 pictures in the suite's Compatibility groups, only the three of `screen_light` changed. They were
   re-blessed.
 
-SUITE_LINE
+**The suite:** 318 of 319 scenes identical to their goldens (the three `screen_light` pictures of the Compatibility
+groups re-blessed) and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation, in its release picture
+of `sdfgi_gather` too); every other picture unchanged; the release template's other pictures identical to the editor
+build's; no errors; 113 minutes.
 
 ## Next
 
