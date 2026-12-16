@@ -1776,7 +1776,8 @@ further (`materials` by 0.10). Lights with a size keep `compatibility_soft_shado
 `rendering/fellow/shading/compatibility_decals` (milestone 403, decision 0560, off, start-up) gives the Compatibility
 renderer decals, which stock does not draw there. They are drawn as the Mobile renderer draws them: at most 8 on a mesh
 and 32 in a view, their textures in two texture arrays, on lit materials. The suite's `decals` scene goes from 3.7 to
-0.7 levels from Forward+.
+0.7 levels from Forward+. Milestone 442 (decision 0600): a draw's decals are applied farthest first, so the nearest is
+drawn on top, as on the other renderers.
 
 `rendering/fellow/shading/compatibility_sky_radiance` (milestone 405, decision 0562, off, start-up) keeps the
 Compatibility renderer's sky radiance cubemap in linear light (half float), as the other renderers keep it. Stock
