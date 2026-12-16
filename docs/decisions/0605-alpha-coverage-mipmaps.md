@@ -77,7 +77,10 @@ The averaged brows break into dashes; the kept ones stay whole.
 **Cost.** None when drawing; the levels are the same size. The call costs 19 ms for a 512 × 512 texture, at import or
 once at load.
 
-SUITE_LINE
+The suite, in two parts of 72 and 36 minutes: 322 of 323 scenes identical to their goldens (the new `alpha_coverage`
+among them) and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation); every release picture
+identical to the editor build's; no errors. No other picture changed: the importer's option is off and the call is made
+only where it is asked for.
 
 ## Decision
 

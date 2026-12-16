@@ -40,7 +40,8 @@ on it keeps nothing. Hair cards, eyelashes, grass and leaves thin out the same w
 
 **Cost:** nothing when drawing; 19 ms per 512 × 512 texture at import or load.
 
-SUITE_LINE
+**The suite**, in two parts of 72 and 36 minutes: 322 of 323 scenes identical to their goldens and `gi_cover` 1 level
+off in 0.08 % of its pixels (SDFGI's known variation); every release picture identical to the editor build's; no errors.
 
 ## Next
 
