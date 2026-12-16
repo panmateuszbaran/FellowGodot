@@ -1889,10 +1889,13 @@ void RasterizerSceneGLES3::_fellow_decals_instance(GeometryInstanceGLES3 *p_inst
 			indices.push_back(uint32_t(di->fellow_index));
 		}
 	}
-	indices.sort(); // (the view's order, nearest first, as the other renderers' cluster loop)
+	// The 8 nearest (the view's order, nearest first), applied farthest first so that the nearest is drawn on top: the
+	// other renderers' decal buffer is sorted nearest first and their cluster loop walks it from the highest index down
+	// (milestone 442, decision 0600; before, the nearest was applied first and the farthest drawn on top).
+	indices.sort();
 	p_instance->fellow_decal_count = MIN(indices.size(), 8u);
 	for (uint32_t i = 0; i < p_instance->fellow_decal_count; i++) {
-		p_instance->fellow_decal_indices[i] = indices[i];
+		p_instance->fellow_decal_indices[i] = indices[p_instance->fellow_decal_count - 1 - i];
 	}
 }
 

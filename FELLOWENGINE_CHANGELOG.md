@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 442 — Compatibility's decals in Forward+'s order (2026-12-16)
+
+- Decision 0600: Compatibility's decals (`rendering/fellow/shading/compatibility_decals`) are applied farthest first,
+  so the nearest is drawn on top, as on Forward+ and Mobile. Before, where two decals overlapped, the farther one was
+  drawn on top.
+- `decals` 0.73 → 0.36 levels from Forward+; Compatibility's mean without the GI scenes 0.575 → 0.569.
+- The three `decals` goldens of the Compatibility groups re-blessed.
+
 ## Milestone 441 — Forward+'s glow on Mobile (2026-12-16)
 
 - Decision 0599: `rendering/fellow/post/mobile_glow` (off, start-up). Mobile made its glow with a 4-tap chain blurred
