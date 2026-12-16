@@ -932,6 +932,12 @@ bool LightStorage::reflection_probe_instance_begin_render(RID p_instance, RID p_
 	if (atlas->depth == 0) {
 		// We need to create our textures
 		atlas->mipmap_count = Image::get_image_required_mipmaps(atlas->size, atlas->size, Image::FORMAT_RGBAH) - 1;
+		if (fellow_linear_probes()) {
+			// FellowEngine (milestone 445, decision 0603): Forward+'s number of levels (light_storage.cpp in
+			// renderer_rd): the roughness layers, at most the size's levels, one more than stock's, so the scene's
+			// MAX_ROUGHNESS_LOD (the roughness layers less one) is the last level.
+			atlas->mipmap_count = MIN(int(GLOBAL_GET("rendering/reflections/sky_reflections/roughness_layers")), atlas->mipmap_count + 2);
+		}
 		atlas->mipmap_count = MIN(atlas->mipmap_count, 8); // No more than 8 please..
 
 		glActiveTexture(GL_TEXTURE0);
@@ -1120,7 +1126,7 @@ bool LightStorage::reflection_probe_instance_postprocess_step(RID p_instance) {
 		// Using real time reflections, all roughness is done in one step
 		for (int m = 0; m < atlas->mipmap_count; m++) {
 			const GLES3::ReflectionAtlas::Reflection &reflection = atlas->reflections[rpi->atlas_index];
-			cubemap_filter->filter_radiance(reflection.color, reflection.radiance, reflection.fbos[6], atlas->size, atlas->mipmap_count, m, fellow_linear_probes());
+			cubemap_filter->filter_radiance(reflection.color, reflection.radiance, reflection.fbos[6], atlas->size, atlas->mipmap_count, m, fellow_linear_probes(), fellow_linear_probes() ? CubemapFilter::FELLOW_FILTER_PROBE : CubemapFilter::FELLOW_FILTER_STOCK); // (milestone 445, decision 0603)
 		}
 
 		rpi->rendering = false;
@@ -1128,7 +1134,7 @@ bool LightStorage::reflection_probe_instance_postprocess_step(RID p_instance) {
 		return true;
 	} else {
 		const GLES3::ReflectionAtlas::Reflection &reflection = atlas->reflections[rpi->atlas_index];
-		cubemap_filter->filter_radiance(reflection.color, reflection.radiance, reflection.fbos[6], atlas->size, atlas->mipmap_count, rpi->processing_layer, fellow_linear_probes());
+		cubemap_filter->filter_radiance(reflection.color, reflection.radiance, reflection.fbos[6], atlas->size, atlas->mipmap_count, rpi->processing_layer, fellow_linear_probes(), fellow_linear_probes() ? CubemapFilter::FELLOW_FILTER_PROBE : CubemapFilter::FELLOW_FILTER_STOCK);
 
 		rpi->processing_layer++;
 		if (rpi->processing_layer == atlas->mipmap_count) {

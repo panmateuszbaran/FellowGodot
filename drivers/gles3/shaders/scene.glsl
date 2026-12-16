@@ -2968,7 +2968,9 @@ void reflection_process(samplerCube reflection_map,
 	}
 
 #ifdef FELLOW_LINEAR_PROBES // (FellowEngine, milestone 406: in linear light already)
-	reflection.rgb = textureLod(reflection_map, ref_normal, roughness * MAX_ROUGHNESS_LOD).rgb;
+	// (Milestone 445, decision 0603: at the square root of the roughness, as Forward+ reads its probes and its levels are
+	// filtered; stock reads at the roughness, a level filtered for a far smoother surface.)
+	reflection.rgb = textureLod(reflection_map, ref_normal, sqrt(roughness) * MAX_ROUGHNESS_LOD).rgb;
 #else
 	reflection.rgb = srgb_to_linear(textureLod(reflection_map, ref_normal, roughness * MAX_ROUGHNESS_LOD).rgb);
 #endif
