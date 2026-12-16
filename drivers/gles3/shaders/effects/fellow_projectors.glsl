@@ -62,13 +62,27 @@ void main() {
 		frag_color = c;
 		return;
 	}
+	// (Milestone 443, decision 0601) The compute version's arithmetic exactly, as the Mobile renderer's raster pass
+	// (decision 0595): its separable weights summed in its order (each row first, then the rows) and its clamp to the
+	// level's edges, which keeps a tap's parity (it loads pairs of texels): at the small levels that clamp decides the
+	// colour.
 	const float k[4] = float[4](0.214607, 0.189879, 0.131514, 0.071303);
+	const int order[7] = int[7](0, 1, 2, 3, -1, -2, -3);
+	ivec2 rel = ivec2(gl_FragCoord.xy);
+	highp vec2 size = floor(1.0 / params.xy + 0.5);
 	vec4 sum = vec4(0.0);
-	for (int j = -3; j <= 3; j++) {
-		for (int i = -3; i <= 3; i++) {
-			highp vec2 p = clamp(uv + vec2(float(i), float(j)) * params.xy, 0.5 * params.xy, 1.0 - 0.5 * params.xy);
-			sum += (k[abs(i)] * k[abs(j)]) * textureLod(source_array, vec3(p, params.z), 0.0);
+	for (int j = 0; j < 7; j++) {
+		int y = rel.y + order[j];
+		int odd_y = y & 1;
+		highp float cy = clamp(float(y - odd_y) + 0.5, 0.5, size.y - 1.5) + float(odd_y);
+		vec4 row = vec4(0.0);
+		for (int i = 0; i < 7; i++) {
+			int x = rel.x + order[i];
+			int odd_x = x & 1;
+			highp float cx = clamp(float(x - odd_x) + 0.5, 0.5, size.x - 1.5) + float(odd_x);
+			row += textureLod(source_array, vec3(vec2(cx, cy) / size, params.z), 0.0) * k[abs(order[i])];
 		}
+		sum += row * k[abs(order[j])];
 	}
 	frag_color = sum;
 #else

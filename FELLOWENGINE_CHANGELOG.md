@@ -9,6 +9,15 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 443 — Compatibility's area light textures as Forward+'s (2026-12-16)
+
+- Decision 0601: Compatibility's area light textures (`rendering/fellow/lights/compatibility_area_textures`) are blurred
+  with the compute version's exact arithmetic: its edge clamp, which keeps a tap's parity, and its summing order. The
+  smallest levels, which light a room from afar, came out a different colour: a room lit by a SubViewport's picture was
+  greener than on Forward+.
+- `screen_light` 2.02 → 0.04 levels from Forward+; Compatibility's mean without the GI scenes 0.569 → 0.534.
+- The three `screen_light` goldens of the Compatibility groups re-blessed.
+
 ## Milestone 442 — Compatibility's decals in Forward+'s order (2026-12-16)
 
 - Decision 0600: Compatibility's decals (`rendering/fellow/shading/compatibility_decals`) are applied farthest first,
