@@ -1,0 +1,56 @@
+[gd_scene format=3]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
+
+[sub_resource type="Sky" id="Sky"]
+sky_material = SubResource("SkyMat")
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 2
+sky = SubResource("Sky")
+tonemap_mode = 2
+
+[sub_resource type="SphereMesh" id="Sphere"]
+radial_segments = 128
+rings = 64
+
+[sub_resource type="StandardMaterial3D" id="Single"]
+albedo_color = Color(0.8, 0.55, 0.45, 1)
+roughness = 0.5
+metallic_specular = 0.4
+
+[sub_resource type="StandardMaterial3D" id="Dual"]
+albedo_color = Color(0.8, 0.55, 0.45, 1)
+roughness = 0.5
+metallic_specular = 0.4
+dual_specular = true
+
+[sub_resource type="PlaneMesh" id="Floor"]
+size = Vector2(20, 20)
+
+[node name="DualSpecular" type="Node3D"]
+
+[node name="Env" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.25, 0.433, 0, 0.866, 0.5, -0.5, -0.433, 0.75, 0, 4, 0)
+light_angular_distance = 1.0
+shadow_enabled = true
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.985, 0.174, 0, -0.174, 0.985, 0, 1.2, 3.2)
+fov = 40.0
+
+[node name="Single" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 0.5, 0)
+mesh = SubResource("Sphere")
+surface_material_override/0 = SubResource("Single")
+
+[node name="Dual" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 0.5, 0)
+mesh = SubResource("Sphere")
+surface_material_override/0 = SubResource("Dual")
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+mesh = SubResource("Floor")

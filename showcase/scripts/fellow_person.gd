@@ -26,6 +26,11 @@ static var skin_maps := true
 const SKIN_OIL := 0.2 # the clearcoat's strength at the map's full value
 const SKIN_OIL_ROUGHNESS := 0.5
 const SKIN_TRANSMITTANCE := Color(0.95, 0.32, 0.22)
+## Milestone 446 (decision 0604): the skin's specular as two lobes (BaseMaterial3D.dual_specular, Unreal's 0.75 and 1.3
+## times the roughness, 85 % and 15 %) in place of the clearcoat for its oil: Godot's clearcoat squeezes its roughness
+## into 0.001-0.1 (a car's lacquer), so SKIN_OIL_ROUGHNESS's 0.5 drew a near mirror, a plastic hotspot on the forehead.
+## Off: the oil as a clearcoat (243-445).
+static var skin_dual_specular := true
 static var _skin_textures: Array[Texture2D] = []
 
 
@@ -625,7 +630,9 @@ static func _skin_regions(p_mat: StandardMaterial3D) -> void:
 	p_mat.roughness = 1.0 # (the map's values are the roughness)
 	p_mat.roughness_texture = _skin_textures[0]
 	p_mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	if _skin_textures[1] != null:
+	if skin_dual_specular:
+		p_mat.dual_specular = true
+	elif _skin_textures[1] != null:
 		p_mat.clearcoat_enabled = true
 		p_mat.clearcoat = SKIN_OIL
 		p_mat.clearcoat_roughness = SKIN_OIL_ROUGHNESS

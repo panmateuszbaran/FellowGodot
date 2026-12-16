@@ -905,6 +905,8 @@ void SceneShaderForwardClustered::init(const String p_defines) {
 		actions.renames["CLEARCOAT"] = "clearcoat";
 		actions.renames["CLEARCOAT_ROUGHNESS"] = "clearcoat_roughness";
 		actions.renames["SHEEN"] = "fellow_sheen"; // decision 0383
+		actions.renames["DUAL_SPECULAR"] = "fellow_dual_specular"; // FellowEngine decision 0604
+		actions.usage_defines["DUAL_SPECULAR"] = "#define LIGHT_DUAL_SPECULAR_USED\n";
 		actions.renames["SHEEN_ROUGHNESS"] = "fellow_sheen_roughness";
 		actions.renames["IRIDESCENCE"] = "fellow_iridescence"; // decision 0392
 		actions.renames["IRIDESCENCE_IOR"] = "fellow_iridescence_ior";

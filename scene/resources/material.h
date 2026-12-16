@@ -387,6 +387,7 @@ private:
 		uint64_t fellow_wind : 1;
 		uint64_t fellow_sheen : 1;
 		uint64_t fellow_sheen_texture : 1;
+		uint64_t fellow_dual_specular : 1;
 		uint64_t fellow_iridescence : 1;
 		uint64_t fellow_iridescence_texture : 1;
 		uint64_t fellow_refraction_tint : 1;
@@ -444,6 +445,7 @@ private:
 		mk.fellow_wind = wind_enabled;
 		mk.fellow_sheen = sheen_enabled;
 		mk.fellow_sheen_texture = sheen_enabled && sheen_texture.is_valid();
+		mk.fellow_dual_specular = dual_specular_enabled;
 		mk.fellow_iridescence = iridescence_enabled;
 		mk.fellow_iridescence_texture = iridescence_enabled && iridescence_texture.is_valid();
 		mk.fellow_refraction_tint = refraction_tint;
@@ -514,6 +516,9 @@ private:
 		StringName sheen_color;
 		StringName sheen_roughness;
 		StringName texture_sheen;
+		StringName dual_specular_roughness_0;
+		StringName dual_specular_roughness_1;
+		StringName dual_specular_mix;
 		StringName iridescence_strength;
 		StringName iridescence_ior;
 		StringName iridescence_thickness_min;
@@ -598,6 +603,11 @@ private:
 	Color sheen_color = Color(0.5, 0.5, 0.5);
 	float sheen_roughness = 0.5f;
 	Ref<Texture2D> sheen_texture; // RGB: the sheen's colour (sRGB), A: its roughness (decision 0390)
+	// FellowEngine dual specular (decision 0604): skin's two lobes, Unreal's defaults.
+	bool dual_specular_enabled = false;
+	float dual_specular_roughness_0 = 0.75f;
+	float dual_specular_roughness_1 = 1.3f;
+	float dual_specular_mix = 0.85f;
 	// FellowEngine iridescence (decision 0392).
 	bool iridescence_enabled = false;
 	float iridescence_strength = 1.0f;
@@ -872,6 +882,15 @@ public:
 	float get_sheen_roughness() const;
 	void set_sheen_texture(const Ref<Texture2D> &p_texture);
 	Ref<Texture2D> get_sheen_texture() const;
+
+	void set_dual_specular_enabled(bool p_enable);
+	bool is_dual_specular_enabled() const;
+	void set_dual_specular_roughness_0(float p_scale);
+	float get_dual_specular_roughness_0() const;
+	void set_dual_specular_roughness_1(float p_scale);
+	float get_dual_specular_roughness_1() const;
+	void set_dual_specular_mix(float p_mix);
+	float get_dual_specular_mix() const;
 
 	void set_iridescence_enabled(bool p_enable);
 	bool is_iridescence_enabled() const;

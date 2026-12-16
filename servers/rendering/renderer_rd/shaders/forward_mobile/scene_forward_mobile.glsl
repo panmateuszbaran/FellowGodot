@@ -1126,6 +1126,12 @@ layout(location = 0) out vec4 frag_color;
 
 #include "../scene_forward_aa_inc.glsl"
 
+#ifdef LIGHT_DUAL_SPECULAR_USED
+// FellowEngine (decision 0604): skin's two specular lobes, written by the material in every pass (DUAL_SPECULAR), read by
+// light_compute(). Unreal's defaults.
+vec3 fellow_dual_specular = vec3(0.75, 1.3, 0.85);
+#endif
+
 #if !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED) // && !defined(USE_VERTEX_LIGHTING)
 
 // Default to SPECULAR_SCHLICK_GGX.
@@ -1831,6 +1837,13 @@ void main() {
 
 #if !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
 
+#ifdef LIGHT_DUAL_SPECULAR_USED
+	// FellowEngine (decision 0604): the environment's reflections and its BRDF at the two lobes' mean roughness, as on
+	// Forward+; the lights below take the material's and draw both lobes.
+	half fellow_roughness_lights = roughness;
+	roughness = half(clamp(float(roughness) * mix(fellow_dual_specular.y, fellow_dual_specular.x, clamp(fellow_dual_specular.z, 0.0, 1.0)), 0.0, 1.0));
+#endif
+
 #ifndef AMBIENT_LIGHT_DISABLED
 #ifdef BENT_NORMAL_MAP_USED
 	hvec3 indirect_normal = bent_normal_vector;
@@ -2220,6 +2233,9 @@ void main() {
 	}
 
 #endif // !AMBIENT_LIGHT_DISABLED
+#ifdef LIGHT_DUAL_SPECULAR_USED
+	roughness = fellow_roughness_lights; // (decision 0604)
+#endif
 #endif // !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
 
 // LIGHTING

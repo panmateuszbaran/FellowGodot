@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 446 — skin's dual specular (2026-12-16)
+
+- Decision 0604: `BaseMaterial3D.dual_specular` (off) and the spatial shader built-in `DUAL_SPECULAR` draw the specular
+  reflection as two lobes, as Unreal Engine draws skin: 0.75 and 1.3 times the roughness, 85 % and 15 % by default.
+  All three renderers.
+- Checked against a CPU prediction on a lit sphere: the dual picture over the single one is right to a median 0.8 %
+  (Forward+, Compatibility) and 1.3 % (Mobile).
+- The showcase's skin uses it in place of the clearcoat oil of milestone 243, which Godot drew as a near mirror: the
+  forehead's clipped hotspot becomes a broad sheen.
+- New suite scene `dual_specular` (base, `mobile`, `compatibility`).
+
 ## Milestone 445 — Compatibility's reflection probes as Forward+'s (2026-12-16)
 
 - Decision 0603: with `rendering/fellow/shading/compatibility_linear_probes`, Compatibility's reflection probes' levels

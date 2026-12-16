@@ -1164,6 +1164,12 @@ float fellow_sheen_scaling = 1.0; // what the base layer keeps: 1 - max(sheen) *
 vec3 fellow_sheen_irradiance = vec3(0.0); // the ambient light reaching the sheen (occluded, not yet tinted by the albedo)
 #endif
 
+#ifdef LIGHT_DUAL_SPECULAR_USED
+// FellowEngine (decision 0604): skin's two specular lobes, written by the material (DUAL_SPECULAR: the lobes' roughness as
+// multiples of the material's, the first lobe's share), read by light_compute(). Unreal's defaults.
+vec3 fellow_dual_specular = vec3(0.75, 1.3, 0.85);
+#endif
+
 #ifdef LIGHT_IRIDESCENCE_USED
 // FellowEngine iridescence (decision 0392): a thin film over the surface, written by the material (IRIDESCENCE, its
 // strength; IRIDESCENCE_IOR; IRIDESCENCE_THICKNESS in nanometres), its Fresnel read by light_compute().
@@ -2691,6 +2697,13 @@ void fragment_shader(in SceneData scene_data) {
 
 #if !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
 
+#ifdef LIGHT_DUAL_SPECULAR_USED
+	// FellowEngine (decision 0604): the environment's reflections (sky, probes, GI, screen) and the environment BRDF read
+	// once, at the two lobes' mean roughness; the lights below take the material's and draw both lobes.
+	float fellow_roughness_lights = roughness;
+	roughness = clamp(roughness * mix(fellow_dual_specular.y, fellow_dual_specular.x, clamp(fellow_dual_specular.z, 0.0, 1.0)), 0.0, 1.0);
+#endif
+
 #ifndef AMBIENT_LIGHT_DISABLED
 // Use bent normal for indirect lighting where possible
 #ifdef BENT_NORMAL_MAP_USED
@@ -3386,6 +3399,9 @@ void fragment_shader(in SceneData scene_data) {
 	}
 
 #endif // !AMBIENT_LIGHT_DISABLED
+#ifdef LIGHT_DUAL_SPECULAR_USED
+	roughness = fellow_roughness_lights; // (decision 0604)
+#endif
 #endif //GI !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
 
 // LIGHTING
