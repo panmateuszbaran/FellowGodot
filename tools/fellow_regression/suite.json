@@ -78,7 +78,8 @@
     "glossy_horizon",
     "refraction",
     "background_color",
-    "glow_levels"
+    "glow_levels",
+    "dual_specular"
    ]
   },
   "stock": {
@@ -257,7 +258,7 @@
    ]
   },
   "mobile": {
-   "comment": "Decision 0521: the Mobile renderer — the wind's plants bending, swaying, pushed aside and trampled as on Forward+. Milestone 371 (decision 0528): the shared scene code's other features too (lights, materials, the water, a sun's light function), in full precision (lavapipe's half precision loses the sun in some materials: decision 0524). Milestone 373 (decision 0530): the weather on surfaces — the rain's wet street and its shelter, the snow's cover, the weathering's streaks and damp. Milestone 375 (decision 0532): the gas volumes — the fire's plume drawn (milestone 381, decision 0538: its shadow too). Milestone 382 (decision 0539): FellowHair3D's strands drawn by the strand rasterizer, composited into the colour attachment. Milestone 384 (decision 0541): MultiMesh instance ranges applied by the vertex shader — the terrain's foliage handing over to its impostors (each instance at the distance, without Forward+'s dithered band), the geometry scene's FellowHLOD3D with instanced proxies. Milestone 385 (decision 0542): the terrain's grass blades, the meshes hidden within their range.",
+   "comment": "Decision 0521: the Mobile renderer — the wind's plants bending, swaying, pushed aside and trampled as on Forward+. Milestone 371 (decision 0528): the shared scene code's other features too (lights, materials, the water, a sun's light function), in full precision (lavapipe's half precision loses the sun in some materials: decision 0524). Milestone 373 (decision 0530): the weather on surfaces — the rain's wet street and its shelter, the snow's cover, the weathering's streaks and damp. Milestone 375 (decision 0532): the gas volumes — the fire's plume drawn (milestone 381, decision 0538: its shadow too). Milestone 382 (decision 0539): FellowHair3D's strands drawn by the strand rasterizer, composited into the colour attachment. Milestone 384 (decision 0541): MultiMesh instance ranges applied by the vertex shader — the terrain's foliage handing over to its impostors (each instance at the distance, without Forward+'s dithered band), the geometry scene's FellowHLOD3D with instanced proxies. Milestone 385 (decision 0542): the terrain's grass blades, the meshes hidden within their range. Milestone 446 (decision 0604): skin's dual specular — `dual_specular` (two skin-coloured spheres, one lobe and two, under a sun with a size and the sky).",
    "settings": {
     "rendering/renderer/rendering_method": "mobile",
     "rendering/fellow/debug/mobile_full_precision": true
@@ -275,7 +276,8 @@
     "hair_strands",
     "geometry",
     "impostors",
-    "blades"
+    "blades",
+    "dual_specular"
    ]
   },
   "mobile_post": {
@@ -350,7 +352,7 @@
    ]
   },
   "compatibility": {
-   "comment": "Decision 0522: the Compatibility renderer (OpenGL, llvmpipe under xvfb) — the wind's plants bending, swaying, pushed aside and (decision 0525) trampled by the same code; milestone 371 (decision 0528): lights and materials too. Milestone 386 (decision 0543): MultiMesh instance ranges applied by the vertex shader — the terrain's foliage handing over to its impostors, the geometry scene's FellowHLOD3D with instanced proxies. Milestone 390 (decision 0547): FellowEngine's samplers at the top of the units both stages share — `wind_textured`, plants in the wind with five textures. Milestone 391 (decision 0548): the weather on surfaces — `rain` (wet ground, puddles, dry under the roof) and `snow_patches` (thin snow in patches and hoarfrost on dark stone). Milestone 392 (decision 0549): FellowTerrain3D's material reading only the layer textures it has — `terrain`, `terrain_holes`. Milestone 393 (decision 0550): the rain's ripples, the kernel as a pass — `ripples` (a puddle close up). Milestone 394 (decision 0551): the snow's tracks, the kernel as a pass — `snow_tracks`. Milestone 396 (decision 0553): the terrain's albedo in sRGB where this renderer takes it so — `terrain_albedo` (a terrain beside a plane of the same colour). Milestone 397 (decision 0554): FellowInteriorMaterial3D's rooms in the colour space this renderer takes — `interiors`. Milestone 404 (decision 0561): FellowWater3D's FFT waves, the compute kernels as fragment passes, and its shading in linear light — `water` (the open sea in a 9 m/s wind). Milestone 418 (decision 0575): FellowRain3D's rainbow — `rain`. Milestone 428 (decision 0586): FellowWeathering3D's patina, streaks and damp — `weathering`. Milestone 429 (decision 0587): the terrain's grass blades as ribbons with the strand rasterizer's coverage, blended — `blades`. Milestone 431 (decision 0589): FellowHair3D's Render Mode Strands as ribbons with the strands' coverage, blended — `hair_strands`. Milestone 434 (decision 0592): the blades swaying in FellowWind3D's wind — `blades_wind`.",
+   "comment": "Decision 0522: the Compatibility renderer (OpenGL, llvmpipe under xvfb) — the wind's plants bending, swaying, pushed aside and (decision 0525) trampled by the same code; milestone 371 (decision 0528): lights and materials too. Milestone 386 (decision 0543): MultiMesh instance ranges applied by the vertex shader — the terrain's foliage handing over to its impostors, the geometry scene's FellowHLOD3D with instanced proxies. Milestone 390 (decision 0547): FellowEngine's samplers at the top of the units both stages share — `wind_textured`, plants in the wind with five textures. Milestone 391 (decision 0548): the weather on surfaces — `rain` (wet ground, puddles, dry under the roof) and `snow_patches` (thin snow in patches and hoarfrost on dark stone). Milestone 392 (decision 0549): FellowTerrain3D's material reading only the layer textures it has — `terrain`, `terrain_holes`. Milestone 393 (decision 0550): the rain's ripples, the kernel as a pass — `ripples` (a puddle close up). Milestone 394 (decision 0551): the snow's tracks, the kernel as a pass — `snow_tracks`. Milestone 396 (decision 0553): the terrain's albedo in sRGB where this renderer takes it so — `terrain_albedo` (a terrain beside a plane of the same colour). Milestone 397 (decision 0554): FellowInteriorMaterial3D's rooms in the colour space this renderer takes — `interiors`. Milestone 404 (decision 0561): FellowWater3D's FFT waves, the compute kernels as fragment passes, and its shading in linear light — `water` (the open sea in a 9 m/s wind). Milestone 418 (decision 0575): FellowRain3D's rainbow — `rain`. Milestone 428 (decision 0586): FellowWeathering3D's patina, streaks and damp — `weathering`. Milestone 429 (decision 0587): the terrain's grass blades as ribbons with the strand rasterizer's coverage, blended — `blades`. Milestone 431 (decision 0589): FellowHair3D's Render Mode Strands as ribbons with the strands' coverage, blended — `hair_strands`. Milestone 434 (decision 0592): the blades swaying in FellowWind3D's wind — `blades_wind`. Milestone 446 (decision 0604): skin's dual specular — `dual_specular`.",
    "settings": {
     "rendering/renderer/rendering_method": "gl_compatibility"
    },
@@ -373,7 +375,8 @@
     "weathering",
     "blades",
     "hair_strands",
-    "blades_wind"
+    "blades_wind",
+    "dual_specular"
    ]
   },
   "compatibility_units": {

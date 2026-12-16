@@ -1261,6 +1261,12 @@ vec2 fellow_dfg(float p_roughness, float p_ndotv) {
 vec2 fellow_dfg_env = vec2(0.0, 1.0);
 vec3 fellow_energy_compensation = vec3(1.0);
 #endif
+
+#ifdef LIGHT_DUAL_SPECULAR_USED
+// FellowEngine (decision 0604): skin's two specular lobes, written by the material in every pass (DUAL_SPECULAR), read by
+// light_compute(). Unreal's defaults.
+vec3 fellow_dual_specular = vec3(0.75, 1.3, 0.85);
+#endif
 #include "stdlib_inc.glsl"
 
 /* texture unit usage, N is max_texture_unit-N
@@ -2398,6 +2404,12 @@ void light_compute(vec3 N, vec3 L, vec3 V, float A, vec3 light_color, bool is_di
 #else
 		float D = D_GGX(cNdotH, alpha_ggx);
 		float G = V_GGX(cNdotL, cNdotV, alpha_ggx);
+#ifdef LIGHT_DUAL_SPECULAR_USED
+		// FellowEngine (decision 0604): skin's two specular lobes, as on the other renderers.
+		float fellow_r0 = min(roughness * fellow_dual_specular.x, 1.0);
+		float fellow_r1 = min(roughness * fellow_dual_specular.y, 1.0);
+		D = mix(D_GGX(cNdotH, fellow_r1 * fellow_r1), D_GGX(cNdotH, fellow_r0 * fellow_r0), clamp(fellow_dual_specular.z, 0.0, 1.0));
+#endif
 #endif // LIGHT_ANISOTROPY_USED
 	   // F
 #if !defined(LIGHT_CLEARCOAT_USED)
@@ -3411,6 +3423,17 @@ void main() {
 #ifdef BASE_PASS
 	/////////////////////// LIGHTING //////////////////////////////
 
+#ifdef LIGHT_DUAL_SPECULAR_USED
+	// FellowEngine (decision 0604): the environment's reflections and its BRDF at the two lobes' mean roughness, as on
+	// the other renderers; the lights below take the material's and draw both lobes.
+	float fellow_roughness_lights = roughness;
+	roughness = clamp(roughness * mix(fellow_dual_specular.y, fellow_dual_specular.x, clamp(fellow_dual_specular.z, 0.0, 1.0)), 0.0, 1.0);
+#ifdef FELLOW_MULTISCATTER
+	vec2 fellow_dfg_env_lights = fellow_dfg_env;
+	fellow_dfg_env = fellow_dfg(roughness, clamp(dot(normal, view), 0.0001, 1.0));
+#endif
+#endif
+
 #ifndef AMBIENT_LIGHT_DISABLED
 #ifdef BENT_NORMAL_MAP_USED
 	vec3 indirect_normal = bent_normal_vector;
@@ -3627,6 +3650,12 @@ void main() {
 #endif
 	}
 #endif // !AMBIENT_LIGHT_DISABLED
+#ifdef LIGHT_DUAL_SPECULAR_USED
+	roughness = fellow_roughness_lights; // (decision 0604)
+#ifdef FELLOW_MULTISCATTER
+	fellow_dfg_env = fellow_dfg_env_lights;
+#endif
+#endif
 
 #ifdef USE_VERTEX_LIGHTING
 	specular_light += specular_light_interp * f0;

@@ -600,6 +600,9 @@ void BaseMaterial3D::init_shaders() {
 	shader_names->sheen_color = "sheen_color";
 	shader_names->sheen_roughness = "sheen_roughness";
 	shader_names->texture_sheen = "texture_sheen";
+	shader_names->dual_specular_roughness_0 = "dual_specular_roughness_0";
+	shader_names->dual_specular_roughness_1 = "dual_specular_roughness_1";
+	shader_names->dual_specular_mix = "dual_specular_mix";
 	shader_names->iridescence_strength = "iridescence_strength";
 	shader_names->iridescence_ior = "iridescence_ior";
 	shader_names->iridescence_thickness_min = "iridescence_thickness_min";
@@ -974,6 +977,12 @@ uniform sampler2D texture_albedo : source_color, %s;
 		if (sheen_texture.is_valid()) {
 			code += vformat("uniform sampler2D texture_sheen : source_color, hint_default_white, %s;\n", texfilter_str);
 		}
+	}
+
+	if (dual_specular_enabled) {
+		code += "uniform float dual_specular_roughness_0 : hint_range(0.0, 2.0, 0.01);\n";
+		code += "uniform float dual_specular_roughness_1 : hint_range(0.0, 3.0, 0.01);\n";
+		code += "uniform float dual_specular_mix : hint_range(0.0, 1.0, 0.01);\n";
 	}
 
 	if (iridescence_enabled) {
@@ -2022,6 +2031,13 @@ void fragment() {)";
 		}
 	}
 
+	if (dual_specular_enabled) {
+		code += R"(
+	// Dual Specular: Enabled (FellowEngine: skin's two specular lobes)
+	DUAL_SPECULAR = vec3(dual_specular_roughness_0, dual_specular_roughness_1, dual_specular_mix);
+)";
+	}
+
 	if (iridescence_enabled) {
 		code += R"(
 	// Iridescence: Enabled (FellowEngine: a thin film; Forward+ only)
@@ -2720,6 +2736,10 @@ void BaseMaterial3D::_validate_property(PropertyInfo &p_property) const {
 			p_property.usage = PROPERTY_USAGE_NO_EDITOR;
 		}
 
+		if (p_property.name.begins_with("dual_specular_") && !dual_specular_enabled) {
+			p_property.usage = PROPERTY_USAGE_NO_EDITOR;
+		}
+
 		if (p_property.name.begins_with("iridescence_") && !iridescence_enabled) {
 			p_property.usage = PROPERTY_USAGE_NO_EDITOR;
 		}
@@ -3164,6 +3184,43 @@ void BaseMaterial3D::set_sheen_texture(const Ref<Texture2D> &p_texture) {
 
 Ref<Texture2D> BaseMaterial3D::get_sheen_texture() const {
 	return sheen_texture;
+}
+
+void BaseMaterial3D::set_dual_specular_enabled(bool p_enable) {
+	dual_specular_enabled = p_enable;
+	_queue_shader_change();
+	notify_property_list_changed();
+}
+
+bool BaseMaterial3D::is_dual_specular_enabled() const {
+	return dual_specular_enabled;
+}
+
+void BaseMaterial3D::set_dual_specular_roughness_0(float p_scale) {
+	dual_specular_roughness_0 = MAX(p_scale, 0.0f);
+	_material_set_param(shader_names->dual_specular_roughness_0, dual_specular_roughness_0);
+}
+
+float BaseMaterial3D::get_dual_specular_roughness_0() const {
+	return dual_specular_roughness_0;
+}
+
+void BaseMaterial3D::set_dual_specular_roughness_1(float p_scale) {
+	dual_specular_roughness_1 = MAX(p_scale, 0.0f);
+	_material_set_param(shader_names->dual_specular_roughness_1, dual_specular_roughness_1);
+}
+
+float BaseMaterial3D::get_dual_specular_roughness_1() const {
+	return dual_specular_roughness_1;
+}
+
+void BaseMaterial3D::set_dual_specular_mix(float p_mix) {
+	dual_specular_mix = CLAMP(p_mix, 0.0f, 1.0f);
+	_material_set_param(shader_names->dual_specular_mix, dual_specular_mix);
+}
+
+float BaseMaterial3D::get_dual_specular_mix() const {
+	return dual_specular_mix;
 }
 
 void BaseMaterial3D::set_refraction_tint(bool p_enable) {
@@ -3831,6 +3888,15 @@ void BaseMaterial3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_sheen_texture", "texture"), &BaseMaterial3D::set_sheen_texture);
 	ClassDB::bind_method(D_METHOD("get_sheen_texture"), &BaseMaterial3D::get_sheen_texture);
 
+	ClassDB::bind_method(D_METHOD("set_dual_specular_enabled", "enable"), &BaseMaterial3D::set_dual_specular_enabled);
+	ClassDB::bind_method(D_METHOD("is_dual_specular_enabled"), &BaseMaterial3D::is_dual_specular_enabled);
+	ClassDB::bind_method(D_METHOD("set_dual_specular_roughness_0", "scale"), &BaseMaterial3D::set_dual_specular_roughness_0);
+	ClassDB::bind_method(D_METHOD("get_dual_specular_roughness_0"), &BaseMaterial3D::get_dual_specular_roughness_0);
+	ClassDB::bind_method(D_METHOD("set_dual_specular_roughness_1", "scale"), &BaseMaterial3D::set_dual_specular_roughness_1);
+	ClassDB::bind_method(D_METHOD("get_dual_specular_roughness_1"), &BaseMaterial3D::get_dual_specular_roughness_1);
+	ClassDB::bind_method(D_METHOD("set_dual_specular_mix", "mix"), &BaseMaterial3D::set_dual_specular_mix);
+	ClassDB::bind_method(D_METHOD("get_dual_specular_mix"), &BaseMaterial3D::get_dual_specular_mix);
+
 	ClassDB::bind_method(D_METHOD("set_iridescence_enabled", "enable"), &BaseMaterial3D::set_iridescence_enabled);
 	ClassDB::bind_method(D_METHOD("is_iridescence_enabled"), &BaseMaterial3D::is_iridescence_enabled);
 	ClassDB::bind_method(D_METHOD("set_iridescence_strength", "strength"), &BaseMaterial3D::set_iridescence_strength);
@@ -4081,6 +4147,12 @@ void BaseMaterial3D::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::COLOR, "sheen_color", PROPERTY_HINT_COLOR_NO_ALPHA), "set_sheen_color", "get_sheen_color");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sheen_roughness", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_sheen_roughness", "get_sheen_roughness");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "sheen_texture", PROPERTY_HINT_RESOURCE_TYPE, Texture2D::get_class_static()), "set_sheen_texture", "get_sheen_texture");
+
+	ADD_GROUP("Dual Specular", "dual_specular_");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "dual_specular", PROPERTY_HINT_GROUP_ENABLE), "set_dual_specular_enabled", "is_dual_specular_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "dual_specular_roughness_0", PROPERTY_HINT_RANGE, "0,2,0.01"), "set_dual_specular_roughness_0", "get_dual_specular_roughness_0");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "dual_specular_roughness_1", PROPERTY_HINT_RANGE, "0,3,0.01"), "set_dual_specular_roughness_1", "get_dual_specular_roughness_1");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "dual_specular_mix", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_dual_specular_mix", "get_dual_specular_mix");
 
 	ADD_GROUP("Iridescence", "iridescence_");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "iridescence", PROPERTY_HINT_GROUP_ENABLE), "set_iridescence_enabled", "is_iridescence_enabled");
@@ -4336,6 +4408,9 @@ BaseMaterial3D::BaseMaterial3D(bool p_orm) :
 	set_wind_sheen(0.0);
 	set_sheen_color(Color(0.5, 0.5, 0.5));
 	set_sheen_roughness(0.5);
+	set_dual_specular_roughness_0(0.75);
+	set_dual_specular_roughness_1(1.3);
+	set_dual_specular_mix(0.85);
 	set_iridescence_strength(1.0);
 	set_iridescence_ior(1.3);
 	set_iridescence_thickness_min(100.0);

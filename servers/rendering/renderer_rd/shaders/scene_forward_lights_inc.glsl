@@ -506,6 +506,15 @@ void light_compute(hvec3 N, hvec3 L, hvec3 V, half A, hvec3 light_color, bool is
 #else // LIGHT_ANISOTROPY_USED
 			half D = D_GGX(cNdotH, alpha_ggx, N, H);
 			half G = V_GGX(cNdotL, cNdotV, alpha_ggx);
+#ifdef LIGHT_DUAL_SPECULAR_USED
+			// FellowEngine (decision 0604): skin's two specular lobes, Unreal's dual specular — the distributions at
+			// the two lobes' roughness (DUAL_SPECULAR.xy times the material's) mixed by DUAL_SPECULAR.z, the visibility
+			// the material's roughness's.
+			half fellow_r0 = min(roughness * half(fellow_dual_specular.x), half(1.0));
+			half fellow_r1 = min(roughness * half(fellow_dual_specular.y), half(1.0));
+			half fellow_dual_mix = half(clamp(fellow_dual_specular.z, 0.0, 1.0));
+			D = mix(D_GGX(cNdotH, fellow_r1 * fellow_r1, N, H), D_GGX(cNdotH, fellow_r0 * fellow_r0, N, H), fellow_dual_mix);
+#endif
 #endif // LIGHT_ANISOTROPY_USED
 	   // F
 #if !defined(LIGHT_CLEARCOAT_USED)
@@ -517,7 +526,13 @@ void light_compute(hvec3 N, hvec3 L, hvec3 V, half A, hvec3 light_color, bool is
 				// sphere light's.
 				float fellow_cos_t = fellow_light_disk_cos(is_directional, A);
 				if (fellow_cos_t > 0.0) {
+#ifdef LIGHT_DUAL_SPECULAR_USED
+					// (decision 0604: each lobe as a sphere light's; the Fresnel term's angle from the first)
+					half fellow_LdotH5_1;
+					D = mix(fellow_sphere_light_D(N, V, L, fellow_cos_t, fellow_r1 * fellow_r1, fellow_LdotH5_1), fellow_sphere_light_D(N, V, L, fellow_cos_t, fellow_r0 * fellow_r0, cLdotH5), fellow_dual_mix);
+#else
 					D = fellow_sphere_light_D(N, V, L, fellow_cos_t, alpha_ggx, cLdotH5);
+#endif
 				}
 			}
 #endif

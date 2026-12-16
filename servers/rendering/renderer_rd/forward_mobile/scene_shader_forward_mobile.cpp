@@ -707,6 +707,8 @@ void SceneShaderForwardMobile::init(const String p_defines) {
 		actions.renames["CLEARCOAT"] = "clearcoat_highp";
 		actions.renames["CLEARCOAT_ROUGHNESS"] = "clearcoat_roughness_highp";
 		actions.renames["SHEEN"] = "fellow_sheen"; // (FellowEngine decision 0383: Forward+ only, ignored here)
+		actions.renames["DUAL_SPECULAR"] = "fellow_dual_specular"; // FellowEngine decision 0604
+		actions.usage_defines["DUAL_SPECULAR"] = "#define LIGHT_DUAL_SPECULAR_USED\n";
 		actions.renames["SHEEN_ROUGHNESS"] = "fellow_sheen_roughness";
 		actions.renames["IRIDESCENCE"] = "fellow_iridescence"; // (FellowEngine decision 0392: Forward+ only, ignored here)
 		actions.renames["IRIDESCENCE_IOR"] = "fellow_iridescence_ior";

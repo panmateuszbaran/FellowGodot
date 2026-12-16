@@ -167,6 +167,9 @@ ShaderTypes::ShaderTypes() {
 	// FellowEngine (decision 0383): a cloth's sheen (Forward+; Mobile and Compatibility ignore it).
 	shader_modes[RSE::SHADER_SPATIAL].functions["fragment"].built_ins["SHEEN"] = ShaderLanguage::TYPE_VEC3;
 	shader_modes[RSE::SHADER_SPATIAL].functions["fragment"].built_ins["SHEEN_ROUGHNESS"] = ShaderLanguage::TYPE_FLOAT;
+	// FellowEngine (decision 0604): skin's two specular lobes, Unreal's dual specular: x and y the lobes' roughness as
+	// multiples of ROUGHNESS, z the first lobe's share (all three renderers).
+	shader_modes[RSE::SHADER_SPATIAL].functions["fragment"].built_ins["DUAL_SPECULAR"] = ShaderLanguage::TYPE_VEC3;
 	// FellowEngine (decision 0392): a thin film's iridescence (Forward+; Mobile and Compatibility ignore it).
 	shader_modes[RSE::SHADER_SPATIAL].functions["fragment"].built_ins["IRIDESCENCE"] = ShaderLanguage::TYPE_FLOAT;
 	shader_modes[RSE::SHADER_SPATIAL].functions["fragment"].built_ins["IRIDESCENCE_IOR"] = ShaderLanguage::TYPE_FLOAT;
