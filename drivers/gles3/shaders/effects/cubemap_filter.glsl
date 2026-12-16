@@ -7,6 +7,7 @@ mode_copy = #define MODE_DIRECT_WRITE
 #[specializations]
 
 FELLOW_LINEAR = false
+FELLOW_FORWARD_PLUS = false
 
 #[vertex]
 
@@ -115,7 +116,12 @@ void main() {
 #else
 
 	vec4 sum = vec4(0.0);
+#ifdef FELLOW_FORWARD_PLUS
+	// FellowEngine (milestone 444, decision 0602): Forward+'s frame for the samples (octmap_roughness.glsl).
+	vec3 UpVector = abs(N.y) < 0.99999 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
+#else
 	vec3 UpVector = abs(N.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+#endif
 	mat3 T;
 	T[0] = normalize(cross(UpVector, N));
 	T[1] = cross(N, T[0]);
