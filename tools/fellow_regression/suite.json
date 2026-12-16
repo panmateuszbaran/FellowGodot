@@ -79,7 +79,8 @@
     "refraction",
     "background_color",
     "glow_levels",
-    "dual_specular"
+    "dual_specular",
+    "alpha_coverage"
    ]
   },
   "stock": {

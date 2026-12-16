@@ -2188,6 +2188,82 @@ Error Image::generate_mipmaps(bool p_renormalize) {
 	return OK;
 }
 
+// FellowEngine (milestone 447, decision 0605): mipmaps that keep an alpha-tested texture's coverage (Castaño, "Computing
+// alpha mipmaps", 2010; Unity's "Mip Maps Preserve Coverage", Unreal's alpha coverage). Averaging alpha thins what an
+// alpha cut keeps at each smaller level: hair, foliage and fences fade into the background at a distance. Each level's
+// alpha is scaled so that the share of it above the cutoff, sampled 4 x 4 times a texel between the texel centres as a
+// GPU filters it, is level 0's; the scale found by bisection in [0, 4] (ten steps, the closest kept).
+static double _fellow_alpha_coverage(const uint8_t *p_data, int p_w, int p_h, int p_stride, int p_alpha, float p_scale, float p_cutoff) {
+	const int n = 4;
+	int64_t count = 0;
+	for (int y = 0; y < p_h; y++) {
+		const int y1 = MIN(y + 1, p_h - 1);
+		for (int x = 0; x < p_w; x++) {
+			const int x1 = MIN(x + 1, p_w - 1);
+			const float a00 = p_data[(y * p_w + x) * p_stride + p_alpha] / 255.0f * p_scale;
+			const float a10 = p_data[(y * p_w + x1) * p_stride + p_alpha] / 255.0f * p_scale;
+			const float a01 = p_data[(y1 * p_w + x) * p_stride + p_alpha] / 255.0f * p_scale;
+			const float a11 = p_data[(y1 * p_w + x1) * p_stride + p_alpha] / 255.0f * p_scale;
+			for (int sy = 0; sy < n; sy++) {
+				const float fy = (sy + 0.5f) / n;
+				for (int sx = 0; sx < n; sx++) {
+					const float fx = (sx + 0.5f) / n;
+					const float a = Math::lerp(Math::lerp(a00, a10, fx), Math::lerp(a01, a11, fx), fy);
+					count += a > p_cutoff ? 1 : 0;
+				}
+			}
+		}
+	}
+	return double(count) / (double(p_w) * p_h * n * n);
+}
+
+Error Image::preserve_alpha_coverage(float p_alpha_cutoff) {
+	ERR_FAIL_COND_V_MSG(is_compressed(), ERR_UNAVAILABLE, "Cannot keep the alpha coverage of a compressed image.");
+	ERR_FAIL_COND_V_MSG(format != FORMAT_RGBA8 && format != FORMAT_LA8, ERR_UNAVAILABLE, "Keeping the alpha coverage needs an RGBA8 or LA8 image.");
+	ERR_FAIL_COND_V_MSG(p_alpha_cutoff <= 0.0f || p_alpha_cutoff >= 1.0f, ERR_INVALID_PARAMETER, "The alpha cutoff must be between 0 and 1.");
+	if (!mipmaps) {
+		return OK;
+	}
+	const int stride = format == FORMAT_RGBA8 ? 4 : 2;
+	const int alpha = stride - 1;
+	uint8_t *wp = data.ptrw();
+	const double wanted = _fellow_alpha_coverage(wp, width, height, stride, alpha, 1.0f, p_alpha_cutoff);
+	const int count = get_mipmap_count();
+	for (int i = 1; i <= count; i++) {
+		int64_t ofs;
+		int w, h;
+		_get_mipmap_offset_and_size(i, ofs, w, h);
+		uint8_t *level = wp + ofs;
+		float lo = 0.0f, hi = 4.0f, scale = 1.0f, best_scale = 1.0f;
+		double best_error = 1e30;
+		for (int step = 0; step < 10; step++) {
+			const double coverage = _fellow_alpha_coverage(level, w, h, stride, alpha, scale, p_alpha_cutoff);
+			const double error = Math::abs(coverage - wanted);
+			if (error < best_error) {
+				best_error = error;
+				best_scale = scale;
+			}
+			if (coverage < wanted) {
+				lo = scale;
+			} else if (coverage > wanted) {
+				hi = scale;
+			} else {
+				break;
+			}
+			scale = (lo + hi) * 0.5f;
+		}
+		if (best_scale == 1.0f) {
+			continue;
+		}
+		const int64_t texels = int64_t(w) * h;
+		for (int64_t t = 0; t < texels; t++) {
+			uint8_t &a = level[t * stride + alpha];
+			a = uint8_t(CLAMP(Math::round(a * best_scale), 0.0f, 255.0f));
+		}
+	}
+	return OK;
+}
+
 Error Image::generate_mipmap_roughness(RoughnessChannel p_roughness_channel, const Ref<Image> &p_normal_map) {
 	LocalVector<double> normal_sat_vec; //summed area table
 	int normal_w = 0, normal_h = 0;
@@ -3866,6 +3942,7 @@ void Image::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("flip_x"), &Image::flip_x);
 	ClassDB::bind_method(D_METHOD("flip_y"), &Image::flip_y);
 	ClassDB::bind_method(D_METHOD("generate_mipmaps", "renormalize"), &Image::generate_mipmaps, DEFVAL(false));
+	ClassDB::bind_method(D_METHOD("preserve_alpha_coverage", "alpha_cutoff"), &Image::preserve_alpha_coverage); // FellowEngine (decision 0605)
 	ClassDB::bind_method(D_METHOD("clear_mipmaps"), &Image::clear_mipmaps);
 
 #ifndef DISABLE_DEPRECATED

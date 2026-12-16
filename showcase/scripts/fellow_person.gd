@@ -532,6 +532,8 @@ static func _materials(p_mesh: MeshInstance3D, p_dye_seed: int, p_hair_tint: Col
 				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 				m.alpha_scissor_threshold = ALPHA_CUT
 				m.roughness = 0.6
+				if alpha_coverage:
+					m.albedo_texture = _keep_coverage(m.albedo_texture, ALPHA_CUT)
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			m.albedo_color *= p_hair_tint
 		elif n.contains("eye") or n.contains("low-poly") or n.contains("high-poly"):
@@ -548,6 +550,35 @@ static func _materials(p_mesh: MeshInstance3D, p_dye_seed: int, p_hair_tint: Col
 				m.sheen_color = Color(CLOTH_SHEEN, CLOTH_SHEEN, CLOTH_SHEEN) * dye
 				m.sheen_roughness = CLOTH_SHEEN_ROUGHNESS
 		p_mesh.set_surface_override_material(i, m)
+
+
+## Milestone 447 (decision 0605): the eyebrows' and eyelashes' mipmaps keep the share of them above ALPHA_CUT
+## (Image.preserve_alpha_coverage): averaged, the hairs' alpha fell under the cut at each smaller level, and the brows
+## thinned to black strokes a few metres away. Made once per texture, uncompressed (512 x 512 with its levels: 1.4 MB).
+static var alpha_coverage := true
+static var _coverage_textures := {}
+
+
+static func _keep_coverage(p_texture: Texture2D, p_cut: float) -> Texture2D:
+	if p_texture == null:
+		return p_texture
+	var key := p_texture.get_rid()
+	if _coverage_textures.has(key):
+		return _coverage_textures[key]
+	var img := p_texture.get_image()
+	if img == null:
+		return p_texture
+	if img.is_compressed():
+		img.decompress()
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	img.clear_mipmaps()
+	img.generate_mipmaps()
+	if img.preserve_alpha_coverage(p_cut) != OK:
+		return p_texture
+	var t := ImageTexture.create_from_image(img)
+	_coverage_textures[key] = t
+	return t
 
 
 ## Milestone 244: the hair's highlights stretched along its painted strands — BaseMaterial3D's anisotropy with the
