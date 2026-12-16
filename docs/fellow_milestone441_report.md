@@ -34,7 +34,10 @@ Mobile with its options on, levels from Forward+:
 **Cost:** not measured, no GPU. Each pixel of each glow level reads 81 taps, against 4 down and 4 up in stock's chain.
 The tonemapper reads each weighted level.
 
-**The suite:** SUITE_LINE
+**The suite:** 318 of 319 scenes (3 new: the `mobile_glow` group) identical to their goldens and `gi_cover` 1 level off
+in 0.08 % of its pixels (SDFGI's known variation); every other picture unchanged, the Mobile groups included (their
+tonemapper's larger push constants change no pixel); the release template's pictures identical to the editor build's; no
+errors; 102 minutes.
 
 ## Mobile after milestones 435-441
 
