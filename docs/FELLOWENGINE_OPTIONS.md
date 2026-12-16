@@ -2184,6 +2184,19 @@ first lobe's share) in its `fragment()`.
 Use it for skin in place of a clearcoat: Godot's clearcoat takes `mix(0.001, 0.1, clearcoat_roughness)` as its GGX alpha,
 a lacquer's near mirror whatever its roughness. The showcase's people use it (`FellowPerson.skin_dual_specular`).
 
+## Alpha coverage in mipmaps (milestone 447)
+
+`Image.preserve_alpha_coverage(alpha_cutoff)` (decision 0605) scales each mip level's alpha so that an alpha cut at
+`alpha_cutoff` draws as much of it as of the full-size image. Averaged mipmaps lower the alpha of thin detail, so an
+alpha-tested texture (hair cards, eyebrows, grass, leaves, a fence) thins out at a distance and vanishes at its smaller
+levels; a brow texture keeps 30 % of its coverage at 16 × 16 averaged, 99 % kept. Call it after `generate_mipmaps()` on
+an RGBA8 or LA8 image.
+
+The texture importer does it with **`mipmaps/preserve_alpha_coverage`** (off) at **`mipmaps/alpha_coverage_cutoff`**
+(0.5): set the cutoff to the alpha scissor threshold of the materials that use the texture. Textures inside glTF files
+are imported by the scene importer; give them new mipmaps at load as the showcase's people do
+(`FellowPerson._keep_coverage`).
+
 ## Iridescence (milestone 250)
 
 A `BaseMaterial3D`'s **Iridescence** group (decision 0392; Forward+): `iridescence` on lays a thin film over the surface

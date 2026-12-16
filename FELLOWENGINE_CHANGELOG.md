@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 447 — mipmaps that keep alpha-tested coverage (2026-12-16)
+
+- Decision 0605: `Image.preserve_alpha_coverage(alpha_cutoff)` and the texture importer's
+  `mipmaps/preserve_alpha_coverage` (off): each mip level's alpha scaled so that an alpha cut draws as much of it as of
+  the full-size texture. Averaged mipmaps thin out hair cards, eyebrows, grass and leaves at a distance.
+- The showcase's eyebrow texture at its cut: 30 % of its coverage at 16 × 16 averaged, 99 % kept; strands on cards at
+  12 m: 60 % averaged, 90 % kept.
+- The showcase's eyebrows and eyelashes use it: at 3 m they no longer break into dashes.
+- New suite scene `alpha_coverage`.
+
 ## Milestone 446 — skin's dual specular (2026-12-16)
 
 - Decision 0604: `BaseMaterial3D.dual_specular` (off) and the spatial shader built-in `DUAL_SPECULAR` draw the specular
