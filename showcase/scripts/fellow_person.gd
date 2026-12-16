@@ -9,6 +9,10 @@ extends RefCounted
 ## eyebrows and eyelashes cut by their alpha, the eyes wet.
 
 const SKIN_SSS := 0.35
+## Milestone 448 (decision 0606): with rendering/fellow/shading/sss_real_size (on in the showcase) the scattering's
+## strength is the size of its kernel (Jimenez's skin profile) in the skin's own millimetres: 1 is skin. SKIN_SSS was a
+## share of the screen, several times wider than skin scatters.
+const SKIN_SSS_REAL_SIZE := 1.0
 const ALPHA_CUT := 0.45
 const HAIR_ROUGHNESS := 0.8
 const HAIR_SPECULAR := 0.25
@@ -510,7 +514,7 @@ static func _materials(p_mesh: MeshInstance3D, p_dye_seed: int, p_hair_tint: Col
 		if n.ends_with(".body"):
 			m.subsurf_scatter_enabled = true
 			m.subsurf_scatter_skin_mode = true
-			m.subsurf_scatter_strength = SKIN_SSS
+			m.subsurf_scatter_strength = SKIN_SSS_REAL_SIZE if ProjectSettings.get_setting("rendering/fellow/shading/sss_real_size", false) else SKIN_SSS
 			m.roughness = 0.55
 			m.metallic_specular = 0.4
 			if skin_maps:
@@ -652,6 +656,35 @@ static func _skin_relief(p_mat: StandardMaterial3D, p_base: String, p_has_uv2: b
 	p_mat.detail_mask = _relief_textures[1]
 
 
+## Milestone 448 (decision 0606): the ears' transmittance mask in the texture's alpha. In skin mode Godot's transmittance
+## takes only the alpha of SSS_TRANSMITTANCE_COLOR (its colour is the skin profile's); skin_transmittance.png is grey, so
+## its alpha was 1 everywhere and the whole face transmitted: with a depth of 0.25 m, every shadow on the face glowed
+## orange (light "through" the air between the nose and the cheek it shadows, measured by the shadow map). Off: as
+## 243-447.
+static var transmittance_in_alpha := true
+static var _transmittance_alpha: Texture2D
+
+
+static func _transmittance_mask() -> Texture2D:
+	if _transmittance_alpha == null:
+		var img := _skin_textures[2].get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.clear_mipmaps()
+		img.convert(Image.FORMAT_L8)
+		var la := Image.create_empty(img.get_width(), img.get_height(), false, Image.FORMAT_LA8)
+		var src := img.get_data()
+		var dst := PackedByteArray()
+		dst.resize(src.size() * 2)
+		for i in src.size():
+			dst[i * 2] = 255
+			dst[i * 2 + 1] = src[i]
+		la.set_data(img.get_width(), img.get_height(), false, Image.FORMAT_LA8, dst)
+		la.generate_mipmaps()
+		_transmittance_alpha = ImageTexture.create_from_image(la)
+	return _transmittance_alpha
+
+
 static func _skin_regions(p_mat: StandardMaterial3D) -> void:
 	if _skin_textures.is_empty():
 		for f in ["skin_roughness", "skin_oil", "skin_transmittance"]:
@@ -671,6 +704,6 @@ static func _skin_regions(p_mat: StandardMaterial3D) -> void:
 	if _skin_textures[2] != null:
 		p_mat.subsurf_scatter_transmittance_enabled = true
 		p_mat.subsurf_scatter_transmittance_color = SKIN_TRANSMITTANCE
-		p_mat.subsurf_scatter_transmittance_texture = _skin_textures[2]
+		p_mat.subsurf_scatter_transmittance_texture = _transmittance_mask() if transmittance_in_alpha else _skin_textures[2]
 		p_mat.subsurf_scatter_transmittance_depth = 0.25
 		p_mat.subsurf_scatter_transmittance_boost = 0.2

@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 448 — skin's scattering at its real size (2026-12-16)
+
+- Decision 0606: `rendering/fellow/shading/sss_real_size` (off): Forward+'s subsurface scattering at its real size, its
+  skin kernel in millimetres on the surface at each pixel's depth, times the material's strength (1 is skin). Stock
+  blurred skin 3 to 5 times wider at the showcase's strength, and wider the farther away: a waxy look.
+- On an albedo edge: red's spread 1.16 mm at 0.25 m and 1.80 mm at 0.8 m in stock; at real size 0.38 and 0.41 mm, the
+  kernel's own.
+- The showcase turns it on (skin at strength 1), and its ears' transmittance mask goes in the texture's alpha: Godot's
+  skin transmittance reads only the alpha, so the whole face transmitted and its shadows glowed orange.
+- New suite scene `sss_skin` (base) and group `sss_real_size`.
+
 ## Milestone 447 — mipmaps that keep alpha-tested coverage (2026-12-16)
 
 - Decision 0605: `Image.preserve_alpha_coverage(alpha_cutoff)` and the texture importer's
