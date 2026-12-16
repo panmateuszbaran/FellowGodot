@@ -108,6 +108,10 @@ layout(constant_id = 21) const bool sc_local_exposure = false;
 layout(constant_id = 22) const bool sc_lens_dirt_additive = false;
 layout(constant_id = 23) const bool sc_fellow_grade = false;
 layout(constant_id = 24) const bool sc_auto_exposure = false; // milestone 380: post/exposure/mobile
+// FellowEngine (milestone 441, decision 0599: post/mobile_glow): the glow's levels gathered as tonemap.glsl gathers
+// them, with their weights; bicubic upscaling (rendering/environment/glow/upscale_mode) as its USE_GLOW_FILTER_BICUBIC.
+layout(constant_id = 25) const bool sc_fellow_glow_levels = false;
+layout(constant_id = 26) const bool sc_fellow_glow_bicubic = false;
 
 layout(push_constant, std430) uniform Params {
 	vec3 bcs;
@@ -127,6 +131,11 @@ layout(push_constant, std430) uniform Params {
 	uint fellow_lens_a; // FellowEngine: half2 chromatic aberration, vignette intensity (decision 0079)
 	uint fellow_lens_b; // half2 vignette smoothness, film grain
 	float fellow_grain_seed;
+
+	float fellow_glow_levels[7]; // milestone 441 (decision 0599)
+	float fellow_pad0;
+	uvec2 fellow_glow_texture_size;
+	uvec2 fellow_pad1;
 }
 params;
 
@@ -300,14 +309,98 @@ vec3 apply_tonemapping(vec3 color) { // inputs are LINEAR
 	}
 }
 
+// FellowEngine (milestone 441, decision 0599): tonemap.glsl's bicubic glow upscaling and level gathering.
+float fellow_w0(float a) {
+	return (1.0f / 6.0f) * (a * (a * (-a + 3.0f) - 3.0f) + 1.0f);
+}
+
+float fellow_w1(float a) {
+	return (1.0f / 6.0f) * (a * a * (3.0f * a - 6.0f) + 4.0f);
+}
+
+float fellow_w2(float a) {
+	return (1.0f / 6.0f) * (a * (a * (-3.0f * a + 3.0f) + 3.0f) + 1.0f);
+}
+
+float fellow_w3(float a) {
+	return (1.0f / 6.0f) * (a * a * a);
+}
+
+float fellow_g0(float a) {
+	return fellow_w0(a) + fellow_w1(a);
+}
+
+float fellow_g1(float a) {
+	return fellow_w2(a) + fellow_w3(a);
+}
+
+float fellow_h0(float a) {
+	return -1.0f + fellow_w1(a) / (fellow_w0(a) + fellow_w1(a));
+}
+
+float fellow_h1(float a) {
+	return 1.0f + fellow_w3(a) / (fellow_w2(a) + fellow_w3(a));
+}
+
+#ifdef USE_MULTIVIEW
+#define FELLOW_GLOW_LOD(m_uv, m_lod) textureLod(source_glow, vec3(m_uv, ViewIndex), m_lod)
+#else
+#define FELLOW_GLOW_LOD(m_uv, m_lod) textureLod(source_glow, m_uv, m_lod)
+#endif
+
+vec4 fellow_glow_sample(vec2 uv, int p_lod) {
+	float lod = float(p_lod);
+	if (!sc_fellow_glow_bicubic) {
+		return FELLOW_GLOW_LOD(uv, lod);
+	}
+	vec2 tex_size = vec2(params.fellow_glow_texture_size >> p_lod);
+	vec2 pixel_size = vec2(1.0f) / tex_size;
+
+	uv = uv * tex_size + vec2(0.5f);
+
+	vec2 iuv = floor(uv);
+	vec2 fuv = fract(uv);
+
+	float g0x = fellow_g0(fuv.x);
+	float g1x = fellow_g1(fuv.x);
+	float h0x = fellow_h0(fuv.x);
+	float h1x = fellow_h1(fuv.x);
+	float h0y = fellow_h0(fuv.y);
+	float h1y = fellow_h1(fuv.y);
+
+	vec2 p0 = (vec2(iuv.x + h0x, iuv.y + h0y) - vec2(0.5f)) * pixel_size;
+	vec2 p1 = (vec2(iuv.x + h1x, iuv.y + h0y) - vec2(0.5f)) * pixel_size;
+	vec2 p2 = (vec2(iuv.x + h0x, iuv.y + h1y) - vec2(0.5f)) * pixel_size;
+	vec2 p3 = (vec2(iuv.x + h1x, iuv.y + h1y) - vec2(0.5f)) * pixel_size;
+
+	return (fellow_g0(fuv.y) * (g0x * FELLOW_GLOW_LOD(p0, lod) + g1x * FELLOW_GLOW_LOD(p1, lod))) +
+			(fellow_g1(fuv.y) * (g0x * FELLOW_GLOW_LOD(p2, lod) + g1x * FELLOW_GLOW_LOD(p3, lod)));
+}
+
+vec3 fellow_gather_glow_levels(vec2 uv) {
+	vec3 glow = vec3(0.0f);
+	for (int i = 0; i < 7; i++) {
+		if (params.fellow_glow_levels[i] > 0.0001) {
+			glow += fellow_glow_sample(uv, i).rgb * params.fellow_glow_levels[i];
+		}
+	}
+	return glow * params.luminance_multiplier;
+}
+
 #ifdef USE_MULTIVIEW
 vec3 gather_glow() {
 	vec2 uv = gl_FragCoord.xy * params.dest_pixel_size;
+	if (sc_fellow_glow_levels) {
+		return fellow_gather_glow_levels(uv);
+	}
 	return textureLod(source_glow, vec3(uv, ViewIndex), 0.0).rgb * params.luminance_multiplier;
 }
 #else
 vec3 gather_glow() {
 	vec2 uv = gl_FragCoord.xy * params.dest_pixel_size;
+	if (sc_fellow_glow_levels) {
+		return fellow_gather_glow_levels(uv);
+	}
 	return textureLod(source_glow, uv, 0.0).rgb * params.luminance_multiplier;
 }
 #endif // !USE_MULTIVIEW

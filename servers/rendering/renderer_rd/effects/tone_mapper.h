@@ -108,6 +108,8 @@ private:
 		TONEMAP_MOBILE_FLAG_FELLOW_LENS_DIRT = (1 << 22),
 		TONEMAP_MOBILE_FLAG_FELLOW_GRADE = (1 << 23),
 		TONEMAP_MOBILE_FLAG_FELLOW_AUTO_EXPOSURE = (1 << 24), // milestone 380, decision 0537
+		TONEMAP_MOBILE_FLAG_FELLOW_GLOW_LEVELS = (1 << 25), // milestone 441, decision 0599: Forward+'s glow levels
+		TONEMAP_MOBILE_FLAG_FELLOW_GLOW_BICUBIC = (1 << 26), // and their bicubic upscaling
 		TONEMAP_MOBILE_ADRENO_BUG = (1 << 25), // Needs to be last so we force the pipeline cache to specify specializations for all variants.
 	};
 
@@ -156,6 +158,11 @@ private:
 		uint32_t fellow_lens_a; //  4 - 72: FellowEngine, half2 chromatic aberration, vignette intensity (decision 0079)
 		uint32_t fellow_lens_b; //  4 - 76: half2 vignette smoothness, film grain
 		float fellow_grain_seed; //  4 - 80
+
+		float fellow_glow_levels[7]; // 28 - 108: FellowEngine (milestone 441, decision 0599), Forward+'s glow levels
+		float fellow_pad0; //  4 - 112
+		uint32_t fellow_glow_texture_size[2]; //  8 - 120
+		uint32_t fellow_pad1[2]; //  8 - 128
 	};
 
 	/* tonemap actually writes to a framebuffer, which is
@@ -193,6 +200,7 @@ public:
 		float glow_levels[7] = { 1.0, 0.8, 0.4, 0.1, 0.0, 0.0, 0.0 };
 		Vector2i glow_texture_size;
 		bool glow_use_bicubic_upscale = false;
+		bool fellow_glow_levels = false; // FellowEngine (decision 0599): the Mobile tonemapper gathers Forward+'s glow levels
 		RID glow_texture;
 		RID glow_map;
 

@@ -404,6 +404,16 @@ void ToneMapper::tonemapper_mobile(RID p_source_color, RID p_dst_framebuffer, co
 	if (p_settings.use_auto_exposure && p_settings.exposure_texture.is_valid() && Fellow::exposure_mobile()) {
 		spec_constant |= TONEMAP_MOBILE_FLAG_FELLOW_AUTO_EXPOSURE; // auto exposure (post/exposure/mobile, milestone 380)
 	}
+	if (p_settings.use_glow && p_settings.fellow_glow_levels) {
+		// Forward+'s glow levels (post/mobile_glow, milestone 441, decision 0599).
+		spec_constant |= TONEMAP_MOBILE_FLAG_FELLOW_GLOW_LEVELS;
+		spec_constant |= p_settings.glow_use_bicubic_upscale ? TONEMAP_MOBILE_FLAG_FELLOW_GLOW_BICUBIC : 0;
+		for (int i = 0; i < 7; i++) {
+			tonemap_mobile.push_constant.fellow_glow_levels[i] = p_settings.glow_levels[i];
+		}
+		tonemap_mobile.push_constant.fellow_glow_texture_size[0] = p_settings.glow_texture_size.x;
+		tonemap_mobile.push_constant.fellow_glow_texture_size[1] = p_settings.glow_texture_size.y;
+	}
 
 	int mode = p_settings.use_1d_color_correction ? TONEMAP_MOBILE_MODE_1D_LUT : TONEMAP_MOBILE_MODE_NORMAL;
 

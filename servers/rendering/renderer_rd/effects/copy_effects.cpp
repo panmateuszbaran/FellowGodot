@@ -62,9 +62,13 @@ CopyEffects::CopyEffects(BitField<RasterEffects> p_raster_effects) {
 		blur_modes.push_back("\n#define MODE_COPY\n"); // BLUR_MODE_COPY
 		blur_modes.push_back("\n#define MODE_SET_COLOR\n"); // BLUR_MODE_SET_COLOR
 		blur_modes.push_back("\n#define MODE_FELLOW_GAUSSIAN_COPY\n"); // BLUR_MODE_FELLOW_GAUSSIAN_COPY
+		blur_modes.push_back("\n#define MODE_FELLOW_GAUSSIAN_GLOW\n"); // BLUR_MODE_FELLOW_GAUSSIAN_GLOW
+		blur_modes.push_back("\n#define MODE_FELLOW_GAUSSIAN_GLOW\n#define FELLOW_GLOW_AUTO_EXPOSURE\n"); // BLUR_MODE_FELLOW_GAUSSIAN_GLOW_AUTO_EXPOSURE
 
 		blur_raster.shader.initialize(blur_modes);
 		blur_raster.shader.set_variant_enabled(BLUR_MODE_FELLOW_GAUSSIAN_COPY, Fellow::mobile_gaussian_mips()); // FellowEngine (decision 0595)
+		blur_raster.shader.set_variant_enabled(BLUR_MODE_FELLOW_GAUSSIAN_GLOW, Fellow::mobile_glow()); // FellowEngine (decision 0599)
+		blur_raster.shader.set_variant_enabled(BLUR_MODE_FELLOW_GAUSSIAN_GLOW_AUTO_EXPOSURE, Fellow::mobile_glow());
 		memset(&blur_raster.push_constant, 0, sizeof(BlurRasterPushConstant));
 		blur_raster.shader_version = blur_raster.shader.version_create();
 
@@ -861,6 +865,55 @@ void CopyEffects::gaussian_blur_raster(RID p_source_rd_texture, RID p_dest_textu
 
 	RD::get_singleton()->draw_list_set_push_constant(draw_list, &blur_raster.push_constant, sizeof(BlurRasterPushConstant));
 
+	RD::get_singleton()->draw_list_draw(draw_list, false, 1u, 3u);
+	RD::get_singleton()->draw_list_end();
+}
+
+void CopyEffects::fellow_gaussian_glow_raster(RID p_source_rd_texture, RID p_dest_texture, const Size2i &p_size, float p_strength, bool p_first_pass, float p_luminance_cap, float p_exposure, float p_bloom, float p_hdr_bleed_threshold, float p_hdr_bleed_scale, RID p_auto_exposure, float p_auto_exposure_scale, float p_luminance_multiplier) {
+	// FellowEngine (rendering/fellow/post/mobile_glow, decision 0599): gaussian_glow()'s pass, the compute glow's 9 x 9
+	// gaussian at the destination's pixel centres, in a raster pass (blur_raster.glsl, MODE_FELLOW_GAUSSIAN_GLOW).
+	ERR_FAIL_COND_MSG(!blur_raster.shader.is_variant_enabled(BLUR_MODE_FELLOW_GAUSSIAN_GLOW), "The raster gaussian glow needs rendering/fellow/post/mobile_glow.");
+
+	UniformSetCacheRD *uniform_set_cache = UniformSetCacheRD::get_singleton();
+	ERR_FAIL_NULL(uniform_set_cache);
+	MaterialStorage *material_storage = MaterialStorage::get_singleton();
+	ERR_FAIL_NULL(material_storage);
+
+	RID dest_framebuffer = FramebufferCacheRD::get_singleton()->get_cache(p_dest_texture);
+
+	memset(&blur_raster.push_constant, 0, sizeof(BlurRasterPushConstant));
+
+	const bool auto_exposure = p_first_pass && p_auto_exposure.is_valid();
+	BlurRasterMode blur_mode = auto_exposure ? BLUR_MODE_FELLOW_GAUSSIAN_GLOW_AUTO_EXPOSURE : BLUR_MODE_FELLOW_GAUSSIAN_GLOW;
+
+	blur_raster.push_constant.dest_pixel_size[0] = 1.0 / float(p_size.x);
+	blur_raster.push_constant.dest_pixel_size[1] = 1.0 / float(p_size.y);
+	blur_raster.push_constant.source_pixel_size[0] = float(p_size.x); // the destination's size in pixels
+	blur_raster.push_constant.source_pixel_size[1] = float(p_size.y);
+	blur_raster.push_constant.flags = p_first_pass ? (1 << 2) : 0; // FLAG_GLOW_FIRST_PASS
+	blur_raster.push_constant.level = p_auto_exposure_scale;
+	blur_raster.push_constant.glow_strength = p_strength;
+	blur_raster.push_constant.glow_bloom = p_bloom;
+	blur_raster.push_constant.glow_hdr_threshold = p_hdr_bleed_threshold;
+	blur_raster.push_constant.glow_hdr_scale = p_hdr_bleed_scale;
+	blur_raster.push_constant.glow_exposure = p_exposure;
+	blur_raster.push_constant.glow_luminance_cap = p_luminance_cap;
+	blur_raster.push_constant.luminance_multiplier = p_luminance_multiplier;
+
+	RID default_sampler = material_storage->sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_LINEAR, RSE::CANVAS_ITEM_TEXTURE_REPEAT_DISABLED);
+	RD::Uniform u_source_rd_texture(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 0, Vector<RID>({ default_sampler, p_source_rd_texture }));
+
+	RID shader = blur_raster.shader.version_get_shader(blur_raster.shader_version, blur_mode);
+	ERR_FAIL_COND(shader.is_null());
+
+	RD::DrawListID draw_list = RD::get_singleton()->draw_list_begin(dest_framebuffer);
+	RD::get_singleton()->draw_list_bind_render_pipeline(draw_list, blur_raster.pipelines[blur_mode].get_render_pipeline(RD::INVALID_ID, RD::get_singleton()->framebuffer_get_format(dest_framebuffer)));
+	RD::get_singleton()->draw_list_bind_uniform_set(draw_list, uniform_set_cache->get_cache(shader, 0, u_source_rd_texture), 0);
+	if (auto_exposure) {
+		RD::Uniform u_auto_exposure(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 0, Vector<RID>({ default_sampler, p_auto_exposure }));
+		RD::get_singleton()->draw_list_bind_uniform_set(draw_list, uniform_set_cache->get_cache(shader, 1, u_auto_exposure), 1);
+	}
+	RD::get_singleton()->draw_list_set_push_constant(draw_list, &blur_raster.push_constant, sizeof(BlurRasterPushConstant));
 	RD::get_singleton()->draw_list_draw(draw_list, false, 1u, 3u);
 	RD::get_singleton()->draw_list_end();
 }

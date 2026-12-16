@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 441 — Forward+'s glow on Mobile (2026-12-16)
+
+- Decision 0599: `rendering/fellow/post/mobile_glow` (off, start-up). Mobile made its glow with a 4-tap chain blurred
+  down and back up and a narrower halo. With the option it makes Forward+'s glow levels: each blurred from the one
+  above by the compute glow's 9 × 9 gaussian, in one raster pass a level. Its tonemapper gathers them as Forward+'s
+  does.
+- `glow_levels` 0.61 → 0.00 levels from Forward+ and `background_color` 0.06 → 0.00, both pixel for pixel; `materials`
+  0.33 → 0.25; Mobile's mean without the GI scenes 0.028 → 0.015.
+- New suite group `mobile_glow`.
+
 ## Milestone 440 — Mobile's reflection probes as Forward+'s (2026-12-15)
 
 - Decision 0598: `rendering/fellow/post/mobile_float_buffers` also puts Mobile's reflection probes in half floats and
