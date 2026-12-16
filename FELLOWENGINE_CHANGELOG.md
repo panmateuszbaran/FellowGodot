@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 444 — Compatibility's sky radiance filtered as Forward+'s (2026-12-16)
+
+- Decision 0602: with `rendering/fellow/shading/compatibility_sky_radiance`, Compatibility's sky radiance levels are
+  filtered as Forward+ filters its layers: each for the roughness the scene reads it at, with Forward+'s samples.
+  Stock filtered a 256 sky's levels for 0.69 times the roughness read there: glossy reflections of the sky were
+  sharper, and brighter near the horizon.
+- `glossy_horizon` 1.20 → 0.18 levels from Forward+; Compatibility's mean without the GI scenes 0.534 → 0.409, 36 of
+  the 57 closer, `ripples` and `snow` up to 0.07 further.
+- 70 goldens of the 24 Compatibility groups with the option re-blessed, 56 of them closer to Forward+.
+
 ## Milestone 443 — Compatibility's area light textures as Forward+'s (2026-12-16)
 
 - Decision 0601: Compatibility's area light textures (`rendering/fellow/lights/compatibility_area_textures`) are blurred
