@@ -352,6 +352,9 @@ public:
 	Error generate_mipmaps(bool p_renormalize = false);
 
 	Error generate_mipmap_roughness(RoughnessChannel p_roughness_channel, const Ref<Image> &p_normal_map);
+	// FellowEngine (milestone 447, decision 0605): each mip level's alpha scaled so that the share of it above
+	// p_alpha_cutoff is level 0's (an alpha-tested texture keeps its coverage at a distance).
+	Error preserve_alpha_coverage(float p_alpha_cutoff);
 
 	void clear_mipmaps();
 	void normalize();
