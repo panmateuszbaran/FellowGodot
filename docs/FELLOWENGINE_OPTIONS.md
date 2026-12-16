@@ -2184,6 +2184,20 @@ first lobe's share) in its `fragment()`.
 Use it for skin in place of a clearcoat: Godot's clearcoat takes `mix(0.001, 0.1, clearcoat_roughness)` as its GGX alpha,
 a lacquer's near mirror whatever its roughness. The showcase's people use it (`FellowPerson.skin_dual_specular`).
 
+## Skin's scattering at its real size (milestone 448)
+
+`rendering/fellow/shading/sss_real_size` (decision 0606, off, every frame; Forward+) draws the subsurface scattering's
+blur at its real size. The kernel's offsets (Jimenez's skin profile, in millimetres) become millimetres on the surface at
+each pixel's depth, times the material's `subsurf_scatter_strength`: 1 is skin. Stock scales the kernel by a share of the
+screen (`environment/subsurface_scattering/subsurface_scattering_scale`, depth with a weight of 0.01). At strength 0.35
+it blurred skin 3 to 5 times wider than it scatters, more the farther away, and the skin's texture with it: a waxy look.
+With the option those two settings are not used; raise a material's strength tuned for stock (0.3-0.5) to 1 for skin.
+
+A transmittance mask for skin goes in the texture's **alpha**: in skin mode Godot takes only the alpha of
+`SSS_TRANSMITTANCE_COLOR`. A grey mask has alpha 1 everywhere, so the whole surface transmits. Because the thickness comes
+from the shadow map, air between a caster and the skin it shadows then counts as skin, and the shadows glow (the
+showcase's faces did until milestone 448).
+
 ## Alpha coverage in mipmaps (milestone 447)
 
 `Image.preserve_alpha_coverage(alpha_cutoff)` (decision 0605) scales each mip level's alpha so that an alpha cut at
