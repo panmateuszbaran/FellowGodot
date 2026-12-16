@@ -49,7 +49,8 @@ CubemapFilter::CubemapFilter() {
 
 	{
 		String defines;
-		defines += "\n#define MAX_SAMPLE_COUNT " + itos(ggx_samples) + "\n";
+		// FellowEngine (milestone 444, decision 0602): Forward+'s filter takes at least 64 samples a texel.
+		defines += "\n#define MAX_SAMPLE_COUNT " + itos(Fellow::compatibility_sky_radiance() ? MAX(ggx_samples, 64u) : ggx_samples) + "\n";
 		defines += Fellow::compatibility_exact_srgb_define(); // FellowEngine (milestone 425, decision 0583)
 		cubemap_filter.shader.initialize(defines);
 		cubemap_filter.shader_version = cubemap_filter.shader.version_create();
@@ -128,7 +129,7 @@ Vector2 hammersley(uint32_t i, uint32_t N) {
 	return Vector2(float(i) / float(N), radical_inverse_vdC(i));
 }
 
-void CubemapFilter::filter_radiance(GLuint p_source_cubemap, GLuint p_dest_cubemap, GLuint p_dest_framebuffer, int p_source_size, int p_mipmap_count, int p_layer, bool p_linear) {
+void CubemapFilter::filter_radiance(GLuint p_source_cubemap, GLuint p_dest_cubemap, GLuint p_dest_framebuffer, int p_source_size, int p_mipmap_count, int p_layer, bool p_linear, bool p_forward_plus) {
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_CUBE_MAP, p_source_cubemap);
 	glBindFramebuffer(GL_FRAMEBUFFER, p_dest_framebuffer);
@@ -147,7 +148,10 @@ void CubemapFilter::filter_radiance(GLuint p_source_cubemap, GLuint p_dest_cubem
 
 	// FellowEngine (milestone 405, decision 0562): linear cubemaps (the sky's with shading/compatibility_sky_radiance)
 	// summed as they are, without the sRGB decoding and encoding.
-	const uint64_t spec = p_linear ? uint64_t(CubemapFilterShaderGLES3::FELLOW_LINEAR) : 0;
+	uint64_t spec = p_linear ? uint64_t(CubemapFilterShaderGLES3::FELLOW_LINEAR) : 0;
+	if (p_forward_plus) {
+		spec |= CubemapFilterShaderGLES3::FELLOW_FORWARD_PLUS; // (milestone 444, decision 0602: its samples' frame)
+	}
 	bool success = cubemap_filter.shader.version_bind_shader(cubemap_filter.shader_version, mode, spec);
 	if (!success) {
 		return;
@@ -158,11 +162,30 @@ void CubemapFilter::filter_radiance(GLuint p_source_cubemap, GLuint p_dest_cubem
 		uint32_t sample_count = sample_counts[MIN(4, p_layer)];
 
 		float roughness = float(p_layer) / (p_mipmap_count - 1);
+		// FellowEngine (milestone 444, decision 0602): the scene reads the sky's radiance at sqrt(roughness) *
+		// RADIANCE_MAX_LOD (5), so level i holds roughness (i / 5)², as Forward+'s layers hold the roughness it reads
+		// them at. Stock filtered it for (i / (levels - 1))², (i / 6)² at the default size of 256: each surface's
+		// reflection was read from a level filtered for 0.69 times its roughness.
+		if (p_forward_plus) {
+			roughness = MIN(float(p_layer) / 5.0f, 1.0f);
+		}
 		roughness *= roughness; // Convert to non-perceptual roughness.
 		float roughness4 = roughness * roughness;
 		roughness4 *= roughness4;
 
 		float solid_angle_texel = 4.0 * Math::PI / float(6 * size * size);
+		float fellow_mip_offset = 0.0f;
+		if (p_forward_plus) {
+			// Forward+'s samples (octmap_roughness.glsl): the ggx_samples setting (at most 64) times 4 times the
+			// roughness, in whole 64s and at least 64 (its 8 x 8 threads take as many each). Each is read from the level
+			// Forward+ reads: its mip is measured in texels of a layer (an octmap of the radiance's size) and read from
+			// a source of half that size; on these 6 faces of the radiance's size that is half of log2(24) levels
+			// higher. Stock measures in texels of the level drawn, adds 1 to 4 levels and takes 8 to 128 samples.
+			const uint32_t forward_plus_samples = MAX(uint32_t(float(MIN(ggx_samples / 4, 64u) * 4) * roughness), 4u);
+			sample_count = MIN(MAX(1u, forward_plus_samples / 64u) * 64u, MAX(ggx_samples, 64u));
+			solid_angle_texel = 4.0 * Math::PI / float(p_source_size * p_source_size);
+			fellow_mip_offset = 0.5f * std::log2(24.0f);
+		}
 
 		LocalVector<float> sample_directions;
 		sample_directions.resize(4 * sample_count);
@@ -188,6 +211,9 @@ void CubemapFilter::filter_radiance(GLuint p_source_cubemap, GLuint p_dest_cubem
 			float solid_angle_sample = 1.0 / (float(sample_count) * pdf + 0.0001);
 
 			float mip_level = MAX(0.5 * std::log2(solid_angle_sample / solid_angle_texel) + float(MAX(1, p_layer - 3)), 1.0);
+			if (p_forward_plus) {
+				mip_level = MAX(0.5f * std::log2(solid_angle_sample / solid_angle_texel) + fellow_mip_offset, 0.0f);
+			}
 
 			sample_directions[index * 4 + 3] = mip_level;
 			weight += light_vec.z;

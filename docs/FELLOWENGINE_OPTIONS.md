@@ -1786,7 +1786,9 @@ Compatibility renderer's sky radiance cubemap in linear light (half float), as t
 renders it tone mapped and encoded (RGB10_A2), and the scene tone maps the reflections and the sky's ambient light a
 second time: with filmic, ACES or AgX, glossy and sky-lit surfaces outdoors come out too bright. A glossy plane under
 the sky goes from 14.4 to 4.3 levels from Forward+ with filmic, `ripples` from 13.4 to 3.4, `water` from 11.8 to 6.9. It
-needs float colour targets; reflection probes keep stock's path.
+needs float colour targets; reflection probes keep stock's path. Milestone 444 (decision 0602): the levels are
+filtered as Forward+ filters its sky's, each for the roughness the scene reads it at (stock filtered a 256 sky's for
+0.69 times it) with Forward+'s samples: `glossy_horizon` 1.20 → 0.18.
 
 `rendering/fellow/shading/compatibility_linear_sky` (milestone 417, decision 0574, off, start-up) runs the
 Compatibility renderer's sky shaders in linear light, as the other renderers do: their colour uniforms linearized when
