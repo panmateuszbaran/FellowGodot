@@ -1876,7 +1876,9 @@ to 0.57 levels from Forward+; none further. It needs float colour targets.
 the reflection probes: their cubemaps half float, a probe's faces (the scene with its lights added in linear light, and
 its sky) neither tone mapped nor encoded, filtered and read as they are. Stock renders them as the screen and tone maps
 them again where they are read. `lights` goes from 4.6 to 2.1 levels from Forward+. A probe's ambient light is still
-darker on Compatibility (`probe_room`, decision 0563). It needs float colour targets.
+darker on Compatibility (`probe_room`, decision 0563). It needs float colour targets. Milestone 445 (decision 0603): a
+probe's levels are made and read as Forward+'s (one more level, each filtered for the roughness the scene reads it at,
+read at the square root of the roughness where stock reads at the roughness): `probe_room` 0.41 → 0.34.
 
 `rendering/fellow/shading/compatibility_multiscatter` (milestone 407, decision 0564, off, start-up) gives the
 Compatibility renderer's specular light the other renderers' environment BRDF (a 16 × 16 table of their DFG integral in

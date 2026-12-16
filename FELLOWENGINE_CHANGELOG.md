@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 445 — Compatibility's reflection probes as Forward+'s (2026-12-16)
+
+- Decision 0603: with `rendering/fellow/shading/compatibility_linear_probes`, Compatibility's reflection probes' levels
+  are made and read as Forward+'s: one more level, each filtered for the roughness the scene reads it at with Forward+'s
+  samples, and read at the square root of the roughness. Stock read a probe at the roughness itself: its reflections
+  were far sharper than Forward+'s.
+- `probe_room` 0.41 → 0.34 levels from Forward+ (pixels over 16 levels off 490 → 58); in `lights` the chrome sphere's
+  worst pixel 241 → 104 levels off, the rough floor 0.3 levels too bright (the scene 0.10 → 0.15).
+- 13 goldens of the Compatibility groups with the option re-blessed (`probe_room` and `lights`).
+
 ## Milestone 444 — Compatibility's sky radiance filtered as Forward+'s (2026-12-16)
 
 - Decision 0602: with `rendering/fellow/shading/compatibility_sky_radiance`, Compatibility's sky radiance levels are

@@ -1,8 +1,9 @@
 # 0603 — Compatibility's reflection probes filtered and read as Forward+'s
 
-Status: **KEEP** (`shading/compatibility_linear_probes`, off, start-up: its probes' levels now made and read as Forward+'s)
-· Branch `fellow/geometry` · Code: `drivers/gles3/storage/light_storage.cpp`, `drivers/gles3/effects/cubemap_filter.{h,cpp}`,
-`drivers/gles3/shaders/scene.glsl` · Check: the regression suite's groups with the option.
+Status: **KEEP** (`shading/compatibility_linear_probes`, off, start-up: its probes' levels now made and read as
+Forward+'s) · Branch `fellow/geometry` · Code: `drivers/gles3/storage/light_storage.cpp`,
+`drivers/gles3/effects/cubemap_filter.{h,cpp}`, `drivers/gles3/shaders/scene.glsl` · Check: the regression suite's
+groups with the option.
 
 ## Problem
 
@@ -30,9 +31,25 @@ With `shading/compatibility_linear_probes`, a probe's levels are made and read a
 
 ## Measurements
 
-GAP_LINE
+Every base scene on Compatibility (llvmpipe, every Compatibility option) against Forward+'s goldens, levels mean
+(pixels more than 16 levels off; the largest difference):
 
-GROUPS_LINE
+| scene | before | with this change |
+|---|---:|---:|
+| `probe_room` | 0.407 (490; 112) | **0.339** (58; 85) |
+| `lights` | 0.101 (195; 241) | 0.145 (166; **104**) |
+
+* Only these two of the 61 base scenes have a reflection probe; the other 59 are unchanged. Compatibility's mean outside
+  GI stays at 0.409 levels.
+* `probe_room`'s glossy floor reflects the room as on Forward+: its pixels more than 16 levels off fall from 490 to 58.
+* In `lights` the chrome sphere (roughness 0.1) comes closer: its worst pixel goes from 241 levels off to 104. Its floor
+  (roughness 1) goes from 0.2 levels too dark to 0.3 too bright on average. It reads the probe's last level, 2 × 2
+  texels on both renderers, where the octahedral map and the cube's faces differ, so the mean rises from 0.10 to 0.15.
+
+The suite's groups with the option: 13 of their 119 pictures changed, all `probe_room` and `lights`. `probe_room` came
+closer to Forward+'s golden in each of its three groups. `lights` changed by at most a level in the four groups without
+the light grid; in the six with it, its worst pixel went from 241 levels off to 100-104 and its mean rose by 0.04-0.06.
+The 13 are the new goldens.
 
 **Cost.** Not measured: there is no GPU here. One more level of 2 × 2 texels a probe. The filter reads about as
 decision 0602's does for a 256 sky, when a probe is drawn.
