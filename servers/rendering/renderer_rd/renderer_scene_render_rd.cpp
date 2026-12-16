@@ -859,6 +859,28 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
 				}
 			}
 			RD::get_singleton()->draw_command_end_label();
+		} else if (Fellow::mobile_glow()) {
+			// FellowEngine (rendering/fellow/post/mobile_glow, decision 0599): Forward+'s glow levels, each blurred from the
+			// one above by the compute glow's pass in a raster pass; the tonemapper gathers them as Forward+'s does.
+			RD::get_singleton()->draw_command_begin_label("Gaussian Glow (FellowEngine)");
+			RID luminance_texture;
+			if (RSG::camera_attributes->camera_attributes_uses_auto_exposure(p_render_data->camera_attributes)) {
+				luminance_texture = fellow_mobile_exposure.is_valid() ? fellow_mobile_exposure : luminance->get_current_luminance_buffer(rb);
+			}
+			for (uint32_t l = 0; l < rb->get_view_count(); l++) {
+				Size2i vp_size = rb->get_texture_slice_size(RB_SCOPE_BUFFERS, RB_TEX_BLUR_1, 0);
+				RID source = fellow_post_source.is_valid() ? fellow_post_source : rb->get_internal_texture(l);
+				RID dest = rb->get_texture_slice(RB_SCOPE_BUFFERS, RB_TEX_BLUR_1, l, 0);
+				copy_effects->fellow_gaussian_glow_raster(source, dest, vp_size, environment_get_glow_strength(p_render_data->environment), true, environment_get_glow_hdr_luminance_cap(p_render_data->environment), environment_get_exposure(p_render_data->environment), environment_get_glow_bloom(p_render_data->environment), environment_get_glow_hdr_bleed_threshold(p_render_data->environment), environment_get_glow_hdr_bleed_scale(p_render_data->environment), luminance_texture, auto_exposure_scale, luminance_multiplier);
+
+				for (int i = 1; i < (max_glow_index + 1); i++) {
+					source = dest;
+					vp_size = rb->get_texture_slice_size(RB_SCOPE_BUFFERS, RB_TEX_BLUR_1, i);
+					dest = rb->get_texture_slice(RB_SCOPE_BUFFERS, RB_TEX_BLUR_1, l, i);
+					copy_effects->fellow_gaussian_glow_raster(source, dest, vp_size, environment_get_glow_strength(p_render_data->environment), false, 16.0, 1.0, 0.0, 1.0, 1.0, RID(), 1.0, luminance_multiplier);
+				}
+			}
+			RD::get_singleton()->draw_command_end_label();
 		} else {
 			// For the mobile renderer we blur down and up the mip chain. Which works out to (2*level-1) passes. This
 			// allows us to gather our levels at low resolutions and ultimately save a lot of texture read bandwidth.
@@ -942,8 +964,9 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
 			tonemap.glow_texture_size.y = msize.height;
 			tonemap.glow_use_bicubic_upscale = glow_bicubic_upscale;
 
-			if (can_use_storage) {
+			if (can_use_storage || Fellow::mobile_glow()) { // FellowEngine: Forward+'s levels on Mobile too (decision 0599)
 				tonemap.glow_texture = rb->get_texture(RB_SCOPE_BUFFERS, RB_TEX_BLUR_1);
+				tonemap.fellow_glow_levels = !can_use_storage;
 			} else {
 				tonemap.glow_texture = rb->get_texture_slice(RB_SCOPE_BUFFERS, RB_TEX_BLUR_0, 0, 2, rb->get_view_count());
 			}

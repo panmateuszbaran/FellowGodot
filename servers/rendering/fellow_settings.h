@@ -689,6 +689,13 @@ inline bool mobile_gaussian_mips() {
 inline bool mobile_dfg() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/shading/mobile_dfg");
 }
+// post/mobile_glow (milestone 441, decision 0599): the Mobile renderer's glow as Forward+'s: each level blurred from the
+// one above by the compute glow's 9 x 9 gaussian (its first pass's luminance tonemapping, threshold, bloom and cap) in
+// one raster pass, and the levels gathered by the tonemapper with their weights (and bicubic upscaling), in place of
+// stock's chain blurred down and up. Read at start-up; changes the image of scenes with glow.
+inline bool mobile_glow() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/post/mobile_glow");
+}
 // lights/mobile_clusters (milestone 435, decision 0593): the Mobile renderer lights each pixel with every omni and spot
 // light in view, read from Forward+'s clusters (ClusterBuilderRD, built each frame), in place of the 8 of each kind its
 // cull pairs with each object (by distance to the object's centre: a long road or façade gets the lights halfway down

@@ -43,6 +43,10 @@ layout(location = 0) in vec2 uv_interp;
 
 layout(set = 0, binding = 0) uniform sampler2D source_color;
 
+#ifdef FELLOW_GLOW_AUTO_EXPOSURE
+layout(set = 1, binding = 0) uniform sampler2D source_auto_exposure; // FellowEngine (decision 0599)
+#endif
+
 #ifdef MODE_GLOW_UPSAMPLE
 // When upsampling this is original downsampled texture, not the blended upsampled texture.
 layout(set = 1, binding = 0) uniform sampler2D blend_color;
@@ -230,6 +234,53 @@ void main() {
 #ifdef MODE_COPY
 	vec4 color = textureLod(source_color, uv_interp, 0.0);
 	frag_color = color;
+#endif
+
+#ifdef MODE_FELLOW_GAUSSIAN_GLOW
+	// FellowEngine (rendering/fellow/post/mobile_glow, decision 0599): copy.glsl's compute gaussian glow (MODE_GAUSSIAN_BLUR
+	// with MODE_GLOW), which Forward+ makes its glow levels with, as one raster pass: 9 x 9 taps at the destination's pixel
+	// centres, separable weights summed in its order, its clamp to the destination's edges; in the first pass each tap
+	// tonemapped by its luminance before the blur and the sum untonemapped after, then the exposure, the HDR threshold, the
+	// bloom and the luminance cap. `source_pixel_size` is the destination's size in pixels, `glow_level` the auto exposure's
+	// scale. The light is read and written at the buffers' scale (luminance_multiplier).
+	const float kernel[5] = float[](0.2024, 0.1790, 0.1240, 0.0672, 0.0285);
+	const int order[9] = int[](0, 1, 2, 3, -1, -2, -3, 4, -4);
+	bool first_pass = bool(blur.flags & FLAG_GLOW_FIRST_PASS);
+	vec3 tonemap_col = vec3(0.299, 0.587, 0.114) / max(blur.glow_luminance_cap, 6.0);
+	ivec2 rel = ivec2(floor(gl_FragCoord.xy));
+	vec2 size = blur.source_pixel_size;
+	vec4 color = vec4(0.0);
+	for (int j = 0; j < 9; j++) {
+		int y = rel.y + order[j];
+		int odd_y = y & 1;
+		float cy = clamp(float(y - odd_y) + 0.5, 0.5, size.y - 1.5) + float(odd_y);
+		vec4 row = vec4(0.0);
+		for (int i = 0; i < 9; i++) {
+			int x = rel.x + order[i];
+			int odd_x = x & 1;
+			float cx = clamp(float(x - odd_x) + 0.5, 0.5, size.x - 1.5) + float(odd_x);
+			vec4 c = textureLod(source_color, vec2(cx, cy) / size, 0.0) * blur.luminance_multiplier;
+			if (first_pass) {
+				c /= 1.0 + dot(c.rgb, tonemap_col);
+			}
+			row += c * kernel[abs(order[i])];
+		}
+		color += row * kernel[abs(order[j])];
+	}
+	if (first_pass) {
+		color /= 1.0 - dot(color.rgb, tonemap_col);
+	}
+	color *= blur.glow_strength;
+	if (first_pass) {
+#ifdef FELLOW_GLOW_AUTO_EXPOSURE
+		color /= texelFetch(source_auto_exposure, ivec2(0, 0), 0).r / blur.glow_level;
+#endif
+		color *= blur.glow_exposure;
+		float luminance = max(color.r, max(color.g, color.b));
+		float feedback = max(smoothstep(blur.glow_hdr_threshold, blur.glow_hdr_threshold + blur.glow_hdr_scale, luminance), blur.glow_bloom);
+		color = min(color * feedback, vec4(blur.glow_luminance_cap));
+	}
+	frag_color = color / blur.luminance_multiplier;
 #endif
 
 #ifdef MODE_FELLOW_GAUSSIAN_COPY
