@@ -36,7 +36,10 @@ Compatibility with every option, levels from Forward+ (pixels more than 16 level
 * **The suite's groups with the option:** 13 of their 119 pictures changed, all `probe_room` (closer to Forward+ in each
   group) and `lights` (its worst pixel 241 → 100-104 levels off where the light grid is on). They were re-blessed.
 
-SUITE_LINE
+**The suite:** 318 of 319 scenes identical to their goldens (13 pictures of the Compatibility groups re-blessed) and
+`gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation, in its release picture of `sdfgi_gather` too);
+the release template's other pictures identical to the editor build's; no errors; 115 minutes, near the two hours one
+run is allowed: the next suites run in two parts.
 
 ## Next
 

@@ -54,7 +54,9 @@ The 13 are the new goldens.
 **Cost.** Not measured: there is no GPU here. One more level of 2 × 2 texels a probe. The filter reads about as
 decision 0602's does for a 256 sky, when a probe is drawn.
 
-SUITE_LINE
+The suite: 318 of 319 scenes identical to their goldens (13 pictures of the Compatibility groups re-blessed) and
+`gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known variation, in its release picture of `sdfgi_gather` too);
+every other release picture identical to the editor build's; no errors; 115 minutes.
 
 ## Decision
 
