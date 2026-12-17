@@ -9,6 +9,17 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 454 — the people's eyes: wet at last, and a cornea that reflects (2026-12-17)
+
+- Decision 0612, found: decision 0385's wet eyes never applied. The eyes' glTF material blends by alpha, as the hair's
+  does, so from milestone 243 on they took the hair cards' branch of `FellowPerson._materials`: dull (roughness 0.8),
+  no clear coat, no lids' occlusion, tinted with the hair's colour. The eyes are now matched first.
+- The cornea, which the eyes' material cuts away, is drawn as its next pass and only reflects
+  (`fellow_cornea.gdshader`: premultiplied alpha, alpha 0, roughness 0.03, reflectance 0.025): the catchlight of the
+  sun on the iris, and the sky's sheen. The eyeball's clear coat is kept off the irises (a 128 × 128 mask), which it had
+  given a second reflection under the cornea. `FellowPerson.eye_cornea` (on).
+- Close up, a fifth to a third of each eye's pixels change; three of four people take a catchlight (+177 to +237).
+
 ## Milestone 453 — hair's back faces keep their front's normal (2026-12-17)
 
 - Decision 0611: a material that writes `HAIR` keeps its normal on its back faces, where Godot turns a back face's

@@ -557,6 +557,13 @@ static func _materials(p_mesh: MeshInstance3D, p_dye_seed: int, p_hair_tint: Col
 				_skin_regions(m)
 			if skin_relief:
 				_skin_relief(m, p_base, (p_mesh.mesh.surface_get_format(i) & Mesh.ARRAY_FORMAT_TEX_UV2) != 0)
+		elif n.contains("high-poly") or n.contains("low-poly"):
+			# The eyes. Milestone 454 (decision 0612): before the cards' branch, as their glTF material blends by its alpha
+			# as the hair's does (the cornea's island is transparent): from milestone 243 to 453 they took the hair's
+			# branch, drawn as hair (dull, no clear coat, no lid occlusion, no cornea, tinted with the hair).
+			m.roughness = 0.12
+			if n.contains("high-poly"):
+				_wet_eyes(m)
 		elif m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 			# Hair cards, eyebrows, eyelashes: both sides drawn. The eyebrows and eyelashes cut by their alpha; the hair
 			# (milestone 236) drawn where it is opaque before the other passes and blended at its edges after them
@@ -578,10 +585,8 @@ static func _materials(p_mesh: MeshInstance3D, p_dye_seed: int, p_hair_tint: Col
 					m.albedo_texture = _keep_coverage(m.albedo_texture, ALPHA_CUT)
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			m.albedo_color *= p_hair_tint
-		elif n.contains("eye") or n.contains("low-poly") or n.contains("high-poly"):
+		elif n.contains("eye"):
 			m.roughness = 0.12
-			if n.contains("high-poly"):
-				_wet_eyes(m)
 		else:
 			m.roughness = maxf(m.roughness, 0.75) # cloth
 			m.metallic = 0.0
@@ -803,6 +808,47 @@ static func _wet_eyes(p_mat: StandardMaterial3D) -> void:
 		p_mat.ao_texture = occ
 		p_mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 		p_mat.ao_light_affect = 0.85
+	if eye_cornea:
+		p_mat.next_pass = _cornea_material()
+		p_mat.clearcoat_texture = _sclera_coat() # (the irises reflect through the cornea only)
+
+
+## Milestone 454 (decision 0612): the eyes' corneas, which _wet_eyes cuts away, drawn over the eyes as a second pass
+## that only reflects (fellow_cornea.gdshader): the sun's and the lamps' reflection a sharp point on the bulge over the
+## iris, the catchlight, and the sky's a sheen across it, brightest towards its rim. The eyeball's clear coat lies
+## under the cornea, the iris recessed in it, and gives no catchlight where a cornea would.
+static var eye_cornea := true
+static var _cornea: ShaderMaterial
+
+
+static func _cornea_material() -> ShaderMaterial:
+	if _cornea == null:
+		_cornea = ShaderMaterial.new()
+		_cornea.shader = load("res://shaders/fellow_cornea.gdshader") as Shader
+	return _cornea
+
+
+## The eyeball's clear coat (its tear film) on the whites only: the irises lie under the cornea, which reflects for
+## them, and with the coat over them too each iris took a second, misplaced reflection. MakeHuman's eye textures put
+## the irises at these UVs (measured on the showcase's four eye colours: within 0.002 of each other).
+const IRIS_UV := [Vector2(0.293, 0.702), Vector2(0.707, 0.296)]
+const IRIS_RADIUS := 0.115
+static var _sclera_coat_texture: ImageTexture
+
+
+static func _sclera_coat() -> ImageTexture:
+	if _sclera_coat_texture == null:
+		var size := 128
+		var img := Image.create_empty(size, size, false, Image.FORMAT_RGB8)
+		for y in size:
+			for x in size:
+				var uv := Vector2((x + 0.5) / size, (y + 0.5) / size)
+				var d := minf(uv.distance_to(IRIS_UV[0]), uv.distance_to(IRIS_UV[1]))
+				# R the coat's strength, 0 over the iris and 1 beyond its rim; G its roughness's scale, kept.
+				img.set_pixel(x, y, Color(smoothstep(IRIS_RADIUS, IRIS_RADIUS + 0.015, d), 1.0, 0.0))
+		img.generate_mipmaps()
+		_sclera_coat_texture = ImageTexture.create_from_image(img)
+	return _sclera_coat_texture
 
 
 ## Milestone 249: the skin's crevices and micro-relief (decision 0391). Each person's ambient occlusion baked in its
