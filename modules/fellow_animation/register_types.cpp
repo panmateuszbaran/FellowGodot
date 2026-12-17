@@ -39,6 +39,7 @@
 #include "fellow_ladder_3d.h"
 #include "fellow_motion_database.h"
 #include "fellow_motion_matcher_3d.h"
+#include "fellow_motion_warp_3d.h"
 #include "fellow_physical_animation_3d.h"
 #include "fellow_traversal_3d.h"
 #include "fellow_traversal_pose_3d.h"
@@ -99,6 +100,7 @@ void initialize_fellow_animation_module(ModuleInitializationLevel p_level) {
 		GDREGISTER_CLASS(FellowInertializer3D); // milestone 171
 		GDREGISTER_CLASS(FellowFootPlacement3D); // milestone 174
 		GDREGISTER_CLASS(FellowJointLimits3D); // milestone 202
+		GDREGISTER_CLASS(FellowMotionWarp3D); // milestone 457
 
 		Performance *performance = Performance::get_singleton();
 		if (performance) {

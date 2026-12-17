@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 457 — motion warping: one clip, any ledge (2026-12-17)
+
+- Decision 0615: `FellowMotionWarp3D` (module `fellow_animation`), a node beside the character: it moves the body by
+  the root motion of the clip an `AnimationPlayer` plays, and within windows marked on the clip (markers
+  `<name>_start`, `<name>_end`) bends it so that the body reaches the target the game gives each window: a climb made
+  for a 1.9 m ledge reaching ledges of 0.75, 1.5 and 2.5 m, the hands on the edge. The rise is scaled, the way across
+  turned and scaled; a target that moves is followed.
+- New check `benchmarks/project/bench/motion_warp_check.gd`: eight lanes, at 24 to 144 steps a second, every window's
+  end on its target to the millimetre.
+
 ## Milestone 456 — FellowHair3D's rasterized strands lit as fibres (2026-12-17)
 
 - Decision 0614: `FellowHair3D.shading` — `SHADING_KAJIYA_KAY` (the default, as before) or `SHADING_FIBRES`: the strand
