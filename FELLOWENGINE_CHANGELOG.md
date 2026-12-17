@@ -16,7 +16,7 @@ Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.m
   strand rasterizer alike.
 - The showcase's strands (still off) take them from the hair cards' texture near each guide
   (`FellowPerson.strand_card_colors`). One colour for the head had drawn Rosa's white crown mid-grey: her rasterized
-  strands over it 47 % of the cards' light, 78 % with the cards' colours. What is left is the strands' light.
+  strands over it 47 % of the cards' light, 76 % with the cards' colours. What is left is the strands' light.
 - New suite scenes `hair_guide_colors`, `hair_strands_guide_colors` (Forward+, Mobile, Compatibility).
 
 ## Milestone 454 — the people's eyes: wet at last, and a cornea that reflects (2026-12-17)

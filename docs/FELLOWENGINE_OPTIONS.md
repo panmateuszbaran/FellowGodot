@@ -1248,7 +1248,7 @@ sRGB, in the order of `guide_shapes` or of the guides combed); with two for each
 `tip_color`, and each strand mixes its guides' as its position between them is, from root to tip. They ride in the
 guides' texture after its two halves, for the ribbons and the strand rasterizer alike. The showcase takes them from
 the hair cards' texture near each guide's first and last thirds (`FellowPerson.strand_card_colors`): Rosa's
-rasterized strands over her crown 47 % of the cards' light with one colour, 78 % with the cards'. Regression
+rasterized strands over her crown 47 % of the cards' light with one colour, 76 % with the cards'. Regression
 scenes `hair_guide_colors`, `hair_strands_guide_colors`.
 
 ## Characters up and down steps (milestone 169)

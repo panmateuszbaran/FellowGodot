@@ -28,9 +28,13 @@ both colours set to her crown's, (0.9, 0.88, 0.84), the rasterized strands over 
   `root_color` and `tip_color`, in the order of `guide_shapes` or of the guides combed. With two for each guide they
   replace the node's two colours. Each strand mixes its three guides' colours by the weights that place it between them,
   from root to tip as before (`smoothstep(0, 0.85, t)`).
-* **Where they ride.** In the guides' texture, rows after its two halves (column 0 the root's, 1 the tip's, linear),
-  written when the node builds. The ribbons' material reads them in its vertex shader (`guide_colored`). The strand
-  rasterizer reads them where it lights a point, with a flag in its parameters (`info2.y & 2`). No new binding.
+* **Where they ride.** In the guides' texture, rows after its two halves (column 0 the root's, 1 the tip's), written
+  when the node builds, in sRGB as given. The ribbons' material reads them in its vertex shader (`guide_colored`); the
+  strand rasterizer where it lights a point, with a flag in its parameters (`info2.y & 2`). No new binding. Each
+  converts them as it does `root_color`: the RenderingDevice renderers take `source_color` uniforms to linear light,
+  Compatibility keeps them in sRGB unless its linear colours are on (decision 0574). A first version stored them linear,
+  and Compatibility drew the guides' colours darker and redder than the node's own. The ribbons' shader tells which with
+  a `source_color` probe (0.5, arriving as 0.21 where converted).
 * **The showcase.** `FellowPerson._guide_colors` takes each guide's colours from the hair cards it was traced from: the
   cards' texture at their vertices within 3 cm of the guide's first and last thirds, weighted by the inverse square of
   the distance. The texture's colour under its transparent texels is filled at import (decision 0610), so a vertex on a
@@ -42,11 +46,11 @@ The rasterized strands (`strand_rasterized`) over the people's hair close up, ag
 
 | | the cards | one colour | the cards' colours |
 |---|---:|---:|---:|
-| Rosa (white bob, grey ends) | 0.655 | 0.307 | **0.512** |
+| Rosa (white bob, grey ends) | 0.655 | 0.307 | **0.500** |
 | Giulia (brown) | 0.435 | 0.422 | 0.414 |
 | Marco (brown) | 0.227 | 0.161 | 0.169 |
 
-Rosa's strands go from 47 % to 78 % of her cards' light, and her crown is white. Giulia's and Marco's hair is one colour
+Rosa's strands go from 47 % to 76 % of her cards' light, and her crown is white. Giulia's and Marco's hair is one colour
 to begin with, so the cards' colours change little. The ribbons over Rosa's crown: 0.159 → 0.228. Their black patches
 are not their colour.
 
@@ -59,7 +63,8 @@ scenes in the groups `base`, `mobile` and `compatibility`: `hair_guide_colors` (
 `hair_strands_guide_colors` (the strand rasterizer; Compatibility draws its ribbons with the strands' coverage). The
 existing `hair` scene is identical without the property. SUITE_RESULT
 
-The colours cost six texture reads a vertex (the ribbons) or a lit point (the rasterizer), and only when set.
+The colours cost six texture reads and three conversions from sRGB a vertex (the ribbons) or a lit point (the
+rasterizer), and only when set.
 
 ## Decision
 

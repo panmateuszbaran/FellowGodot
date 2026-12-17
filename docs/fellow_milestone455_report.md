@@ -24,11 +24,11 @@ The rasterized strands over the people's hair close up, against the cards:
 
 | | the cards | one colour | the cards' colours |
 |---|---:|---:|---:|
-| Rosa (white bob, grey ends) | 0.655 | 0.307 | **0.512** |
+| Rosa (white bob, grey ends) | 0.655 | 0.307 | **0.500** |
 | Giulia (brown) | 0.435 | 0.422 | 0.414 |
 | Marco (brown) | 0.227 | 0.161 | 0.169 |
 
-Rosa's strands go from 47 % to 78 % of the cards' light, her crown white. Hair of one colour changes little.
+Rosa's strands go from 47 % to 76 % of the cards' light, her crown white. Hair of one colour changes little.
 
 SUITE_RESULT
 
