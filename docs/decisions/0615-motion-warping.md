@@ -68,7 +68,8 @@ onto the top (to 1.5 s) and a step on (to 2 s). At 60 steps a second:
 The same at 24, 30, 50 and 144 steps a second (at 24 and 50 no step falls on 0.9 s: the place at 0.9 s, from the step
 past it less the clip's way after the window, is on the target). Each lane reaches its ledge's top exactly, the pull-up
 and the step on as the clip has them. The rising ledge's lane goes up 2.96 m/s at most, against 2.57 m/s for the
-ledge that stays: no jump where the target moves. The work is a few samples of one track a step.
+ledge that stays: no jump where the target moves. The work is a few samples of one track a step. The regression suite
+with the release template: 338 of 340 scenes identical (`gi_cover`: SDFGI's known variation).
 
 ## Decision
 

@@ -39,7 +39,9 @@ ledges (`benchmarks/project/bench/motion_warp_check.gd`, 60 steps a second):
 
 Before the window every lane moves as the clip (within 0.004 mm). The same at 24, 30, 50 and 144 steps a second.
 
-SUITE_RESULT
+The regression suite with the release template (the node in no scene): 338 of 340 scenes identical to their goldens;
+`gi_cover` 1 level off in 0.08 % of its pixels, and under `sdfgi_gather` in 0.09 % (its release picture in
+0.64 %): SDFGI's known variation.
 
 ## Next
 
