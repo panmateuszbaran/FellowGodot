@@ -98,7 +98,10 @@ exponential and a logarithm each), three Fresnel terms, two cube roots, an arcsi
 exponentials: about 30 transcendental operations, where GGX takes about 5. Only hair materials pay it; other materials
 compile as before.
 
-SUITE_LINE
+The suite, in two parts of 80 and 39 minutes: 327 of 328 scenes identical to their goldens (the new `hair_fibres` in
+`base`, `mobile` and `compatibility` among them) and `gi_cover` 1 level off in 0.08 % of its pixels (SDFGI's known
+variation); every release picture identical to the editor build's; no errors. No other picture changed: a material that
+writes neither built-in compiles as before.
 
 ## Decision
 

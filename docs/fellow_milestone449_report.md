@@ -54,7 +54,8 @@ worst error over cards above 0.01):
 **Cost:** not measured (no GPU). About 30 transcendental operations per light and hair pixel, against GGX's 5; only
 hair materials pay it.
 
-SUITE_LINE
+**The suite**, in two parts of 80 and 39 minutes: 327 of 328 scenes identical to their goldens and `gi_cover` 1 level
+off in 0.08 % of its pixels (SDFGI's known variation); every release picture identical to the editor build's; no errors.
 
 ## Next
 
