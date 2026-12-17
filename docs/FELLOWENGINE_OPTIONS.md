@@ -2217,6 +2217,11 @@ with the cards' edges for borders. Where the strands are known in 3D, give the m
 tangent is the binormal): the showcase turns its cards' tangents along the strands traced over them
 (`FellowPerson.hair_traced_fibres`, milestone 450).
 
+A material that writes `HAIR` keeps its normal on its back faces (milestone 453, decision 0611): drawn from both sides,
+a hair card stands for a layer of the hair, whose outside its normals give. Godot flips a back face's normal towards
+the eye, and at the hair's silhouette that pointed into the head, away from the light, and drew a dark line round it.
+Give the cards normals out of the hair (most exporters' smooth normals are).
+
 ## Skin's scattering at its real size (milestone 448)
 
 `rendering/fellow/shading/sss_real_size` (decision 0606, off, every frame; Forward+) draws the subsurface scattering's
