@@ -66,7 +66,9 @@ lines to dark grey, and Giulia's ponytail loses most of its black stripes.
 
 **The suite.** New scene `hair_back_faces` in the groups `base`, `mobile` and `compatibility`: two caps of white hair
 cards, open below and drawn from both sides, seen from a little below. Left without the fibres (the back faces' normals
-flipped), right with them (kept). SUITE_RESULT
+flipped), right with them (kept).
+The suite with the release template: 331 of 332 scenes identical to their goldens (`hair_fibres` among them),
+release and debug identical everywhere. `gi_cover` was 1 level off in 0.08 % of its pixels, SDFGI's known variation.
 
 The change is in the preprocessor: no cost.
 
