@@ -3309,7 +3309,10 @@ void main() {
 
 #ifdef NORMAL_USED
 	vec3 normal = normal_interp;
-#if defined(DO_SIDE_CHECK)
+// FellowEngine (decision 0611): hair's back faces keep their front's normal. A hair card stands for a layer of the
+// hair's volume, whose outside its normals give; flipped, the back faces at the silhouette faced into the head,
+// away from the light, and drew a dark line round the hair.
+#if defined(DO_SIDE_CHECK) && !defined(LIGHT_HAIR_USED)
 	if (!gl_FrontFacing) {
 		normal = -normal;
 	}
