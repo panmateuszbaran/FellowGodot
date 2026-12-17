@@ -286,6 +286,12 @@ func _face(p_node: Node3D, p_dir: Vector3) -> void:
 		p_node.rotation.y = atan2(d.x, d.z)
 
 
+## Milestone 451 (decision 0609): Godot's shader baker asks an exported scene's nodes' scripts for the materials they make
+## at run time: the people's (FellowPerson.bake_materials()).
+static func _fellow_bake_materials() -> Array:
+	return FellowPerson.bake_materials()
+
+
 static func _length(p_pts: PackedVector3Array, p_loop: bool) -> float:
 	var l := 0.0
 	for i in p_pts.size() - 1:

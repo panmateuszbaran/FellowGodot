@@ -1,3 +1,4 @@
+@tool
 class_name FellowPerson
 extends RefCounted
 ## Milestone 232: a MakeHuman person (tools/fellow_characters/make_characters.py: CC0 bodies, skins, hair and clothes,
@@ -94,6 +95,41 @@ static func dress(p_npc: Node3D, p_person: PackedScene, p_rng: RandomNumberGener
 	if strand_hair:
 		_strands(pskel, p_person.resource_path.get_basename() + "_hair.json", hair_tint, p_match_height)
 	return pskel
+
+
+## Milestone 451 (decision 0609): the materials the people are dressed in, for Godot's shader baker. They are made at
+## run time from the imported meshes' (above), so no resource of an export holds them and their shaders compiled at a
+## player's first start (240 shader variants, 27 s of the cloud's two CPUs). Every person under res://people/ dressed
+## once as dress() dresses them: materials that differ only in their parameters (dyes, tints) share a shader, so one
+## dress each covers the crowd. rooftops_crowd.gd's _fellow_bake_materials() returns them to the baker. (This script is a
+## tool for it: in the editor a script that is not one keeps its static variables uninitialised, and the materials made
+## there lacked the skin's, hair's and cloth's features.)
+static var _baking := false # (bake_materials(): what changes a material's textures or a mesh but not its shader, skipped)
+
+
+static func bake_materials() -> Array:
+	var out := []
+	var dir := DirAccess.open("res://people")
+	if dir == null:
+		return out
+	_baking = true
+	for f in dir.get_files():
+		if f.get_extension() != "glb":
+			continue
+		var scene := load("res://people/" + f) as PackedScene
+		if scene == null:
+			continue
+		var person := scene.instantiate() as Node3D
+		for mi in person.find_children("*", "MeshInstance3D", true, false):
+			var m3 := mi as MeshInstance3D
+			_materials(m3, 0, Color.WHITE, "res://people/" + f.get_basename())
+			for i in m3.get_surface_override_material_count():
+				var m := m3.get_surface_override_material(i)
+				if m:
+					out.append(m)
+		person.free()
+	_baking = false
+	return out
 
 
 ## Milestone 290: a long gown skinned as a skirt (decision 0430). MakeHuman's clothes take their weights from the body
@@ -532,13 +568,13 @@ static func _materials(p_mesh: MeshInstance3D, p_dye_seed: int, p_hair_tint: Col
 				m.metallic_specular = HAIR_SPECULAR
 				if hair_flow:
 					_hair_highlights(m, n.get_extension() if n.contains(".") else n)
-				if m.hair and hair_traced_fibres and _traced_fibres(p_mesh, i, p_base + "_hair.json"):
+				if m.hair and hair_traced_fibres and not _baking and _traced_fibres(p_mesh, i, p_base + "_hair.json"):
 					m.anisotropy_flowmap = null # (the fibres along the mesh's binormal, now the traced strands')
 			else:
 				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 				m.alpha_scissor_threshold = ALPHA_CUT
 				m.roughness = 0.6
-				if alpha_coverage:
+				if alpha_coverage and not _baking:
 					m.albedo_texture = _keep_coverage(m.albedo_texture, ALPHA_CUT)
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			m.albedo_color *= p_hair_tint

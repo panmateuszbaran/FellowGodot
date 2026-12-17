@@ -55,7 +55,7 @@ protected:
 	struct WorkItem {
 		String cache_path;
 		String shader_name;
-		Vector<String> stage_sources;
+		Vector<CharString> stage_sources; // FellowEngine (milestone 451): UTF-8, a quarter of a String's memory
 		Vector<uint64_t> dynamic_buffers;
 		int64_t variant = 0;
 	};

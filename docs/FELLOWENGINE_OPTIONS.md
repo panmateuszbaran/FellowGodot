@@ -2096,6 +2096,13 @@ Play the game through its weathers, lights and places once with `record` on, kee
 each node of an exported scene for the shaders it makes from its setup (`FellowBakeShaders::register_object_provider()`:
 a burnable's burning materials).
 
+Milestone 451 (decision 0609): a script makes materials at run time that no resource of the export holds, as the
+showcase dresses its people in materials made from their imported meshes'. If a node of an exported scene has a script
+with a static `_fellow_bake_materials()` returning an array of materials, the baker bakes their shaders (each one's
+`next_pass` too). The function runs in the editor, so the code it calls must be a `@tool` script: a script that is not
+one keeps its static variables uninitialised there. Export with a template built from the same commit as the editor: the
+baked shaders are found by keys that include the engine's commit, and a template from another commit finds none.
+
 ## Rooms behind windows (milestone 188)
 
 `FellowInteriorMaterial3D` (module `fellow_world`; decision 0330) is a material for windows' glass that shows a room
