@@ -1368,6 +1368,34 @@ fingers' first bones. Measured with `showcase/tools/anim_quality.py` (its anatom
 `showcase/tools/anatomy.gd`); the showcase's player: `--joint_limits=0`, `--hinge_alignment=0`, `--limit_ankles=0`,
 `--limit_wrists=0`, `--limit_neck=0`, `--max_correction_speed=<°/s>`.
 
+## Motion warping (milestone 457)
+
+`FellowMotionWarp3D` (module `fellow_animation`; decision 0615), a `Node` beside the character: one clip reaching places
+of other heights and distances than it was made for — a climb a lower or higher ledge, a jump its landing, a strike its
+foe. It moves the body (`body_path`, its parent by default) by the root motion of the clip the `AnimationPlayer` at
+`animation_player_path` plays (its `root_motion_track`), and within a window it bends that motion so that the body's
+origin is on the window's target at the window's end, exactly.
+
+A window is two markers on the clip, `<name>_start` and `<name>_end` (`<name>_end` alone: from the clip's start); its
+target a world position, `set_target(name, position)` (`get_target`, `has_target`, `remove_target`, `clear_targets`,
+`get_target_names`). A window without a target plays as authored. Within a window, each step, the rest of the clip's
+way to the window's end goes onto the rest of the way to the target: its rise scaled, its way across turned and
+scaled; where the clip barely moves (under 5 cm) or would be scaled past `max_scale` (4), the difference is spread over
+the time. A target moved during the window is followed.
+
+| property | default | meaning |
+|---|---|---|
+| `animation_player_path` | empty | the `AnimationPlayer` with a `root_motion_track` |
+| `body_path` | `..` | the `Node3D` moved: its origin reaches the targets |
+| `apply_motion` | on | moves and turns the body; off: the game moves it by `get_last_motion()` (world space) |
+| `enabled` | on | off: nothing moves |
+| `max_scale` | 4 | the most the clip's rise or way across is scaled by in a window |
+
+Signals `window_started(name)`, `window_finished(name)`; `get_active_window()`, `get_last_window_offset()` (how far the
+clip as authored would have missed), `get_windows(animation)`. It runs on the player's `mixer_applied`, whatever its
+process mode. A bone's root motion is scaled by its skeleton's `motion_scale` and the skeleton's scale. Checked by
+`benchmarks/project/bench/motion_warp_check.gd` (`--ticks=` to run at another rate).
+
 ## Traversal: mantling and vaulting (milestone 72)
 
 Module `fellow_animation`; nothing changes without the nodes (decision 0180). `FellowTraversal3D`, a child of the

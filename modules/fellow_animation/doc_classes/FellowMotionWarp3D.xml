@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="FellowMotionWarp3D" inherits="Node" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		FellowEngine: motion warping — an animation's root motion bent, within windows marked on the clip, so that the character reaches a target the game gives.
+	</brief_description>
+	<description>
+		A climb authored for one ledge reaching a ledge of another height, a jump its landing, a strike its foe, a sit its chair: the node follows the clip an [AnimationPlayer] plays and moves the body ([member body_path]) by its root motion ([member AnimationMixer.root_motion_track]), and within a window it bends that motion so that the body's origin is on the window's target at the window's end, exactly.
+		A window is two markers on the clip ([method Animation.add_marker]): [code]&lt;name&gt;_start[/code] and [code]&lt;name&gt;_end[/code] ([code]&lt;name&gt;_end[/code] alone: from the clip's start). Its target, a world position, is given by name with [method set_target]: for a climb, where the clip has the body's origin at the hands' contact with the ledge, placed on the ledge the game found. A window without a target is played as authored.
+		Each step within a window, the rest of the clip's way to the window's end is mapped onto the rest of the way to the target: the clip's rise scaled to the rest of the way up, its way across turned towards the target and scaled to the rest of its distance. Where the clip barely moves along one of them (under 5 cm), or would be scaled past [member max_scale], or the target is the other way up, the difference is spread over the window's time instead. The step that reaches the window's end puts the body on the target; a target that moves during the window (a ledge on a lift) is followed. Before and after the windows the motion is the clip's.
+		The node runs on the player's [signal AnimationMixer.mixer_applied], each step the player plays, whatever its [member AnimationMixer.callback_mode_process]; the clip's last step, whose root motion the player clears as it stops, it takes from the clip. Root motion of a bone is scaled by its [member Skeleton3D.motion_scale] and by the skeleton's own scale, as the motion of a node by its parent's. The clip's root rotation is applied as it is. Windows are read from the clip the player has assigned, played forwards; a looping clip's windows within one loop. See [code]docs/decisions/0615-motion-warping.md[/code].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="clear_targets">
+			<return type="void" />
+			<description>
+				Removes every target: the windows are played as authored.
+			</description>
+		</method>
+		<method name="get_active_window" qualifiers="const">
+			<return type="StringName" />
+			<description>
+				The window the last step was in (the name before [code]_start[/code] and [code]_end[/code]), or an empty name outside the windows and on the step that ended one.
+			</description>
+		</method>
+		<method name="get_last_motion" qualifiers="const">
+			<return type="Vector3" />
+			<description>
+				The last step's motion, in world space: the clip's root motion, warped within a window. With [member apply_motion] off, the game moves the body by it (a [CharacterBody3D]'s velocity: it divided by the step's time).
+			</description>
+		</method>
+		<method name="get_last_window_offset" qualifiers="const">
+			<return type="Vector3" />
+			<description>
+				For the last window entered, on its first step: how far the clip as authored would have missed the target, in world space (the target less where the clip would have put the body at the window's end). Its length says how much the clip was bent.
+			</description>
+		</method>
+		<method name="get_target" qualifiers="const">
+			<return type="Vector3" />
+			<param index="0" name="name" type="StringName" />
+			<description>
+				The target of the window [param name], or [constant Vector3.ZERO] if it has none.
+			</description>
+		</method>
+		<method name="get_target_names" qualifiers="const">
+			<return type="PackedStringArray" />
+			<description>
+				The names of the windows that have targets.
+			</description>
+		</method>
+		<method name="get_windows" qualifiers="const">
+			<return type="Dictionary[]" />
+			<param index="0" name="animation" type="Animation" />
+			<description>
+				The windows [param animation]'s markers mark, each a [Dictionary] with [code]name[/code] (a [StringName]), [code]start[/code] and [code]end[/code] (seconds). A [code]&lt;name&gt;_end[/code] marker without its [code]_start[/code] starts at 0.
+			</description>
+		</method>
+		<method name="has_target" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="name" type="StringName" />
+			<description>
+				Whether the window [param name] has a target.
+			</description>
+		</method>
+		<method name="remove_target">
+			<return type="void" />
+			<param index="0" name="name" type="StringName" />
+			<description>
+				Removes the window [param name]'s target: it is played as authored (from its next step: a window under way goes on from where the body is).
+			</description>
+		</method>
+		<method name="set_target">
+			<return type="void" />
+			<param index="0" name="name" type="StringName" />
+			<param index="1" name="position" type="Vector3" />
+			<description>
+				Where the body's origin is to be, in world space, at the end of the window [param name]. Set it before the window starts; changed during it, the rest of the window goes to the new place.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="animation_player_path" type="NodePath" setter="set_animation_player_path" getter="get_animation_player_path" default="NodePath(&quot;&quot;)">
+			The [AnimationPlayer] that plays the clips, with a [member AnimationMixer.root_motion_track]. Its root motion track's values are not applied to the model; this node moves the body by them.
+		</member>
+		<member name="apply_motion" type="bool" setter="set_apply_motion" getter="is_applying_motion" default="true">
+			Moves (and turns) the body each step. Off, the node only works the motion out: [method get_last_motion].
+		</member>
+		<member name="body_path" type="NodePath" setter="set_body_path" getter="get_body_path" default="NodePath(&quot;..&quot;)">
+			The [Node3D] the motion moves: the character's root. Its origin is what reaches the targets.
+		</member>
+		<member name="enabled" type="bool" setter="set_enabled" getter="is_enabled" default="true">
+			Off, the node does nothing (and moves nothing).
+		</member>
+		<member name="max_scale" type="float" setter="set_max_scale" getter="get_max_scale" default="4.0">
+			The most the clip's rise, or its way across, is scaled by within a window; beyond, the difference is spread over the window's time (a clip that rises 5 cm sent up a metre would otherwise jump).
+		</member>
+	</members>
+	<signals>
+		<signal name="window_finished">
+			<param index="0" name="name" type="StringName" />
+			<description>
+				Emitted on the step that ends the window [param name] (the body on its target), or that leaves it otherwise (another clip, the clip played again).
+			</description>
+		</signal>
+		<signal name="window_started">
+			<param index="0" name="name" type="StringName" />
+			<description>
+				Emitted on the window [param name]'s first step, if it has a target.
+			</description>
+		</signal>
+	</signals>
+</class>
