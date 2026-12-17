@@ -99,6 +99,9 @@
 		<member name="gravity_scale" type="float" setter="set_gravity_scale" getter="get_gravity_scale" default="1.0">
 			Gravity on the strands, in multiples of the project's.
 		</member>
+		<member name="guide_colors" type="PackedColorArray" setter="set_guide_colors" getter="get_guide_colors" default="PackedColorArray()">
+			Milestone 455: each guide's own colours, two a guide: its root's and its tip's (sRGB, as [member root_color] and [member tip_color]), in the order of [member guide_shapes], or of the guides combed from the scalp. With two for each guide, they replace [member root_color] and [member tip_color], and each strand takes its guides' colours mixed as its position between them is, from root to tip. A hairstyle traced from a hair mesh can take them from the mesh's texture, so that its strands keep the painted hair's streaks and its lighter or darker ends. Otherwise (empty, or another count) the strands take [member root_color] and [member tip_color]. Both [member render_mode]s use them.
+		</member>
 		<member name="guide_count" type="int" setter="set_guide_count" getter="get_guide_count" default="160">
 			The guide strands simulated (more: the hair's motion in finer detail; each costs the CPU).
 		</member>
@@ -127,7 +130,7 @@
 			How the strands are drawn: as ribbons in the scene's passes (their coverage dithered), or by a compute rasterizer as lines of their true width whose coverage builds up in each pixel (see [constant RENDER_MODE_STRANDS]).
 		</member>
 		<member name="root_color" type="Color" setter="set_root_color" getter="get_root_color" default="Color(0.07, 0.045, 0.03, 1)">
-			The hair's colour at the roots.
+			The hair's colour at the roots (unless [member guide_colors] gives each guide its own).
 		</member>
 		<member name="root_occlusion" type="float" setter="set_root_occlusion" getter="get_root_occlusion" default="0.6">
 			How much darker the hair is at its roots (the light the hair above keeps from it).
@@ -187,7 +190,7 @@
 			The simulation's substeps a frame.
 		</member>
 		<member name="tip_color" type="Color" setter="set_tip_color" getter="get_tip_color" default="Color(0.22, 0.14, 0.08, 1)">
-			The hair's colour at the tips.
+			The hair's colour at the tips (unless [member guide_colors] gives each guide its own).
 		</member>
 		<member name="tip_width" type="float" setter="set_tip_width" getter="get_tip_width" default="0.12">
 			A drawn strand's width at its tip (millimetres).

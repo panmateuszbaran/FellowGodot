@@ -114,6 +114,11 @@ private:
 	// their length, anywhere in their triangle by spread. The scalp's sphere stays the collider.
 	PackedVector3Array guide_shapes;
 	int guide_shape_points = 0;
+	// Milestone 455 (decision 0613): each guide's colour at its root and at its tip (sRGB, two a guide, in the guides'
+	// order), in place of root_color and tip_color when there are two for each guide: a strand takes its guides' mix.
+	// They ride in the guides' texture, rows after its two halves (column 0 the root's, 1 the tip's; linear).
+	PackedColorArray guide_colors;
+	int guide_rows = 2; // the guides' texture's rows a guide: its two halves, and 3 with the colours'
 	AABB shaped_aabb; // the shapes' bounds (node space)
 	bool _shaped() const { return guide_shape_points >= 2 && guide_shapes.size() >= guide_shape_points * 3; }
 	// The strands.
@@ -314,6 +319,8 @@ public:
 	Ref<Mesh> get_scalp_mesh() const { return scalp_mesh; }
 	void set_guide_shapes(const PackedVector3Array &p_points);
 	PackedVector3Array get_guide_shapes() const { return guide_shapes; }
+	void set_guide_colors(const PackedColorArray &p_colors);
+	PackedColorArray get_guide_colors() const { return guide_colors; }
 	void set_guide_shape_points(int p_points);
 	int get_guide_shape_points() const { return guide_shape_points; }
 	void set_lod_distance(float p_distance) { lod_distance = MAX(0.0f, p_distance); }
