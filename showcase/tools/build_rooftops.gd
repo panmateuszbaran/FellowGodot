@@ -11,6 +11,8 @@ extends SceneTree
 ## them and adds the light, the sky, the cloth, the water and the player.
 
 const OUT := "res://rooftops"
+## Milestone 458 (decision 0616): the mantles' clips' hands' contact with the edge (s), their `hands_end` markers.
+const MANTLE_CONTACTS := {"mantle_low": 0.14, "mantle_high": 0.24}
 const WindowUV2 := preload("res://tools/window_uv2.gd")
 
 ## Where each model stands: its centre on the ground (x, z) and its heading (degrees; 0: its front towards +Z).
@@ -1767,6 +1769,11 @@ func _build_player() -> PackedScene:
 	for a in lib.get_animation_list():
 		var anim := lib.get_animation(a)
 		anim.loop_mode = Animation.LOOP_LINEAR if String(a) in LOOPS else Animation.LOOP_NONE
+	# Milestone 458 (decision 0616): the hands' contact with the edge marked on the mantles' clips (mannequin_anims.py keys
+	# the hands onto the edge at these times); FellowTraversal3D warps the body's way up to it onto the ledge it found.
+	for a in MANTLE_CONTACTS:
+		if not lib.get_animation(a).has_marker(&"hands_end"):
+			lib.get_animation(a).add_marker(&"hands_end", MANTLE_CONTACTS[a])
 	# The mantles' clips on their own (FellowTraversal3D plays them, the library refers to them).
 	for a in ["mantle_high", "mantle_low", "vault", "hang_climb"]:
 		_save(lib.get_animation(a), "%s/character/clip_%s.res" % [OUT, a])

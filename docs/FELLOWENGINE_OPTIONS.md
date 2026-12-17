@@ -1412,7 +1412,11 @@ physics frame, staggered), `enabled`, `debug_draw`. `find_ledge()`, `try_mantle(
 `is_active()`, `get_action()`, `get_progress()`, `get_last_check()`, `get_pose_targets()`; signals `mantle_started`,
 `mantle_finished`, `mantle_cancelled`; `get_global_stats()` / `reset_global_stats()` (checks, mantles, poses, their
 time) and the monitor "FellowEngine/Traversal time". Clips: `low_clip`, `high_clip`, `vault_clip` (the mantle in the
-clip's time), `clip_root_bone` (the clip's root motion warped onto the ledge as the body's path).
+clip's time), `clip_root_bone` (the clip's root motion warped onto the ledge as the body's path). A low or high clip
+with a marker `hands_end` (milestone 458, decision 0616; and `hands_start`, else from its start) is warped by that
+window: by the hands' contact the body is where the clip has it, measured back from the top, the hands on the edge at
+every height; after it the clip's pull-up as it is (scaled down only on a ledge lower than it). The rooftops' mantle
+clips are marked (`build_rooftops.gd`'s `MANTLE_CONTACTS`); `showcase/tools/mantle_contact_check.gd` measures it.
 
 `FellowTraversalPose3D`, a modifier of the character's `Skeleton3D`: while a mantle runs, the torso leaned towards the
 wall (`lean`), the hips lowered for the hands to reach the edge, the hands on it (`hand_ik`) and the feet on the wall's

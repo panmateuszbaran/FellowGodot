@@ -279,6 +279,11 @@ private:
 	// A clip's root motion (sampled), for the body's path warped onto the ledge.
 	LocalVector<Vector3> clip_root;
 	double clip_root_step = 1.0 / 60.0;
+	// Milestone 458 (decision 0616): the clip's window up to its hands' contact with the edge (markers `hands_start`,
+	// optional, and `hands_end`), as shares of the clip; -1: none (the rise scaled over the whole clip).
+	float clip_contact = -1.0f;
+	float clip_contact_from = 0.0f;
+	Vector3 _clip_root_at(float p_share) const;
 	PoseHints hints;
 	// Milestone 204 (decision 0346): a foot's way in and out from the wall, eased (FOOT_DEPTH_SPEED).
 	float foot_depth[2] = { 0.0f, 0.0f };
