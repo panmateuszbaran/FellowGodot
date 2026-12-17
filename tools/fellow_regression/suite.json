@@ -82,7 +82,8 @@
     "dual_specular",
     "alpha_coverage",
     "sss_skin",
-    "hair_fibres"
+    "hair_fibres",
+    "alpha_fill"
    ]
   },
   "stock": {

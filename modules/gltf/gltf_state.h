@@ -80,6 +80,7 @@ protected:
 	bool import_as_skeleton_bones = false;
 
 	HandleBinaryImageMode handle_binary_image_mode = HANDLE_BINARY_IMAGE_MODE_EXTRACT_TEXTURES;
+	bool fellow_fix_alpha_border = false; // FellowEngine (milestone 452): fix_alpha_border, the import option gltf/fix_alpha_border
 
 	Vector<Ref<GLTFNode>> nodes;
 	Vector<Vector<uint8_t>> buffers;
@@ -189,6 +190,8 @@ public:
 	}
 	HandleBinaryImageMode get_handle_binary_image_mode() const { return handle_binary_image_mode; }
 	void set_handle_binary_image_mode(HandleBinaryImageMode p_handle_binary_image) { handle_binary_image_mode = p_handle_binary_image; }
+	bool get_fix_alpha_border() const { return fellow_fix_alpha_border; } // FellowEngine (milestone 452)
+	void set_fix_alpha_border(bool p_fix) { fellow_fix_alpha_border = p_fix; }
 
 	Dictionary get_json() const;
 	void set_json(const Dictionary &p_json);

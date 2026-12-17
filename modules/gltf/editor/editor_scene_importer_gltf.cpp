@@ -55,6 +55,9 @@ Node *EditorSceneFormatImporterGLTF::import_scene(const String &p_path, uint32_t
 		int32_t enum_option = p_options["gltf/embedded_image_handling"];
 		gltf_state->set_handle_binary_image_mode((GLTFState::HandleBinaryImageMode)enum_option);
 	}
+	if (p_options.has("gltf/fix_alpha_border")) {
+		gltf_state->set_fix_alpha_border(p_options["gltf/fix_alpha_border"]); // FellowEngine (milestone 452)
+	}
 	if (p_options.has("gltf/texture_map_mode")) {
 		int32_t enum_option = p_options["gltf/texture_map_mode"];
 		gltf_doc->set_texture_map_mode((GLTFDocument::TextureMapMode)enum_option);
@@ -92,6 +95,8 @@ void EditorSceneFormatImporterGLTF::get_import_options(const String &p_path,
 	if (p_path.is_empty() || file_extension == "gltf" || file_extension == "glb") {
 		r_options->push_back(ResourceImporterScene::ImportOption(PropertyInfo(Variant::INT, "gltf/naming_version", PROPERTY_HINT_ENUM, "Godot 4.0 or 4.1,Godot 4.2 to 4.4,Godot 4.5 or later"), 2));
 		r_options->push_back(ResourceImporterScene::ImportOption(PropertyInfo(Variant::INT, "gltf/embedded_image_handling", PROPERTY_HINT_ENUM, "Discard All Textures,Extract Textures,Embed as Basis Universal,Embed as Uncompressed", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_UPDATE_ALL_IF_MODIFIED), GLTFState::HANDLE_BINARY_IMAGE_MODE_EXTRACT_TEXTURES));
+		// FellowEngine (milestone 452): the colour under an image's transparent texels filled from its opaque ones.
+		r_options->push_back(ResourceImporterScene::ImportOption(PropertyInfo(Variant::BOOL, "gltf/fix_alpha_border"), false));
 		r_options->push_back(ResourceImporterScene::ImportOption(PropertyInfo(Variant::INT, "gltf/texture_map_mode", PROPERTY_HINT_ENUM, "Do Not Remap,Remap to StandardMaterial3D", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_UPDATE_ALL_IF_MODIFIED), GLTFDocument::TEXTURE_MAP_MODE_REMAP_TO_STANDARD_MATERIAL));
 	}
 }
