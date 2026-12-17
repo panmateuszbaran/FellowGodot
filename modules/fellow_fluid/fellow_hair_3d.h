@@ -116,7 +116,8 @@ private:
 	int guide_shape_points = 0;
 	// Milestone 455 (decision 0613): each guide's colour at its root and at its tip (sRGB, two a guide, in the guides'
 	// order), in place of root_color and tip_color when there are two for each guide: a strand takes its guides' mix.
-	// They ride in the guides' texture, rows after its two halves (column 0 the root's, 1 the tip's; linear).
+	// They ride in the guides' texture, rows after its two halves (column 0 the root's, 1 the tip's; sRGB, converted
+	// in the shaders as root_color is).
 	PackedColorArray guide_colors;
 	int guide_rows = 2; // the guides' texture's rows a guide: its two halves, and 3 with the colours'
 	AABB shaped_aabb; // the shapes' bounds (node space)

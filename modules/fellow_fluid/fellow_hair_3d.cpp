@@ -107,6 +107,9 @@ uniform float clump = 0.0;
 uniform float frizz = 0.0;
 uniform float frizz_frequency = 3.0;
 uniform bool guide_colored = false;
+// (decision 0613: 0.5 where a source_color uniform stays sRGB, as in Compatibility without linear colours; about 0.21
+// where it arrives linear: the guides' colours, sRGB in their texture, are converted to match)
+uniform vec4 color_space_probe : source_color = vec4(0.5, 0.5, 0.5, 1.0);
 
 varying vec3 hair_tangent;
 varying float hair_t;
@@ -137,7 +140,8 @@ vec3 guide_at(int g, int row_base, float u, out vec3 d) {
 // Decision 0613: a guide's colour at t along it (the guides' texture's rows after its two halves: the root's, the tip's).
 vec3 guide_color(int g, float t) {
 	int row = 2 * guide_count + g;
-	return mix(texelFetch(guides, ivec2(0, row), 0).rgb, texelFetch(guides, ivec2(1, row), 0).rgb, smoothstep(0.0, 0.85, t));
+	vec3 c = mix(texelFetch(guides, ivec2(0, row), 0).rgb, texelFetch(guides, ivec2(1, row), 0).rgb, smoothstep(0.0, 0.85, t));
+	return color_space_probe.r < 0.35 ? mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045))) : c;
 }
 
 void vertex() {
@@ -662,7 +666,7 @@ void FellowHair3D::_build() {
 		float *px = reinterpret_cast<float *>(bytes.ptrw());
 		for (int i = 0; i < g; i++) {
 			for (int k = 0; k < 2; k++) {
-				const Color col = guide_colors[i * 2 + k].srgb_to_linear(); // (sRGB, as root_color and tip_color)
+				const Color col = guide_colors[i * 2 + k]; // (sRGB as given: the shaders convert it as root_color's is)
 				float *o = px + ((2 * g + i) * points + k) * 4;
 				o[0] = col.r;
 				o[1] = col.g;
