@@ -283,7 +283,10 @@ private:
 	// optional, and `hands_end`), as shares of the clip; -1: none (the rise scaled over the whole clip).
 	float clip_contact = -1.0f;
 	float clip_contact_from = 0.0f;
+	// Milestone 459 (decision 0617): the window's time stretched as its rise is scaled up (a higher jump takes longer).
+	float clip_stretch = 1.0f;
 	Vector3 _clip_root_at(float p_share) const;
+	float _clip_share(float p_progress) const;
 	PoseHints hints;
 	// Milestone 204 (decision 0346): a foot's way in and out from the wall, eased (FOOT_DEPTH_SPEED).
 	float foot_depth[2] = { 0.0f, 0.0f };

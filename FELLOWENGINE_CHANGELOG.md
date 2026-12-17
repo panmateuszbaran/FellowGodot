@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 459 — the jump onto a high ledge slowed (2026-12-17)
+
+- Decision 0617: a mantle clip warped to its hands' contact (decision 0616) plays its jump to the contact √k times as
+  long where its rise is scaled up by k (at most twice): a higher jump takes longer, as a real one does. Onto 2.3 m the
+  rooftops' jump rose at up to 4.2 m/s, from 6.9; the mantle 1.27 s, from 1.12. The hands still on the edge at the
+  clip's contact.
+- `mantle_contact_check.gd` reports the jump's own fastest rise and the mantle's time.
+
 ## Milestone 458 — the rooftops' mantles grip the edge at every height (2026-12-17)
 
 - Decision 0616: `FellowTraversal3D` warps a mantle clip marked with its hands' contact (`hands_end`) by that window,
