@@ -2205,6 +2205,11 @@ A `ShaderMaterial` writes `HAIR` (1: the fibres in place of the specular lobe; a
 (radians) in its `fragment()`, and the fibres' direction in `BINORMAL` or `ANISOTROPY_FLOW`. The showcase's hair cards
 use it (`FellowPerson.hair_fibres`). Each light costs a hair pixel about 30 transcendental operations, against GGX's 5.
 
+The fibres follow the binormal exactly, so a direction that flips or mirrors between a mesh's UV islands draws patches
+with the cards' edges for borders. Where the strands are known in 3D, give the mesh tangents along them (normal ×
+tangent is the binormal): the showcase turns its cards' tangents along the strands traced over them
+(`FellowPerson.hair_traced_fibres`, milestone 450).
+
 ## Skin's scattering at its real size (milestone 448)
 
 `rendering/fellow/shading/sss_real_size` (decision 0606, off, every frame; Forward+) draws the subsurface scattering's

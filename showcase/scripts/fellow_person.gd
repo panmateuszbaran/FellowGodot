@@ -532,6 +532,8 @@ static func _materials(p_mesh: MeshInstance3D, p_dye_seed: int, p_hair_tint: Col
 				m.metallic_specular = HAIR_SPECULAR
 				if hair_flow:
 					_hair_highlights(m, n.get_extension() if n.contains(".") else n)
+				if m.hair and hair_traced_fibres and _traced_fibres(p_mesh, i, p_base + "_hair.json"):
+					m.anisotropy_flowmap = null # (the fibres along the mesh's binormal, now the traced strands')
 			else:
 				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 				m.alpha_scissor_threshold = ALPHA_CUT
@@ -601,6 +603,140 @@ static var hair_fibres := true
 const HAIR_FIBRE_ROUGHNESS := 0.2
 ## Curly hair has no band of light (its strands point every way): kept as 236 made it (an afro's top went grey).
 const HAIR_CURLY := ["afro"]
+
+## Milestone 450 (decision 0608): the hair cards' fibres along the strands traced over them (<name>_hair.json:
+## tools/fellow_characters/hair_guides.py, the guides FellowHair3D's strands grow from) in place of the flow map's
+## direction, which flipped and mirrored between the cards' UV islands: patches of the fibres' highlight with the cards'
+## edges for borders. Each vertex's tangent turned so its binormal runs along its nearest guides (root to tip, the
+## TRACE_NEAREST nearest segments within TRACE_REACH; a vertex beyond keeps the importer's frame), on a copy of the mesh
+## made once per hairstyle (without the imported mesh's LODs). Not done where fewer than half its vertices are near a
+## guide, nor without the guides' file (it is generated: the flow map's direction then).
+static var hair_traced_fibres := true
+const TRACE_REACH := 0.03 # m: the guides' segments looked for within it (its cells: the 27 round a vertex)
+const TRACE_NEAREST := 4
+const TRACE_SMOOTH := 2 # passes of each vertex's direction averaged with its neighbours' (a few traced across a layer)
+static var _traced_meshes := {}
+
+
+static func _traced_fibres(p_mi: MeshInstance3D, p_surface: int, p_json: String) -> bool:
+	var mesh := p_mi.mesh as ArrayMesh
+	if mesh == null or not FileAccess.file_exists(p_json):
+		return false
+	var key := "%d/%d" % [mesh.get_instance_id(), p_surface]
+	if _traced_meshes.has(key):
+		var done: ArrayMesh = _traced_meshes[key]
+		if done != null:
+			p_mi.mesh = done
+		return done != null
+	_traced_meshes[key] = null
+	var data: Dictionary = _hair_cache.get(p_json, {})
+	if data.is_empty():
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(p_json))
+		if not parsed is Dictionary or int(parsed.get("points", 0)) < 2:
+			return false
+		data = parsed
+		_hair_cache[p_json] = data
+	# The guides' segments (model space, as the mesh's vertices; root to tip), hashed by their midpoints.
+	var mids := PackedVector3Array()
+	var dirs := PackedVector3Array()
+	var grid := {}
+	for g in data["guides"]:
+		for k in range(g.size() - 1):
+			var a := Vector3(g[k][0], g[k][1], g[k][2])
+			var b := Vector3(g[k + 1][0], g[k + 1][1], g[k + 1][2])
+			if a.distance_squared_to(b) < 1e-12:
+				continue
+			var c := (a + b) * 0.5
+			var cell := Vector3i((c / TRACE_REACH).floor())
+			if not grid.has(cell):
+				grid[cell] = PackedInt32Array()
+			grid[cell].append(mids.size())
+			mids.append(c)
+			dirs.append((b - a).normalized())
+	var arrays := mesh.surface_get_arrays(p_surface)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT] if arrays[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
+	if normals.size() != verts.size():
+		return false
+	if tangents.size() != verts.size() * 4:
+		tangents.resize(verts.size() * 4)
+		tangents.fill(0.0)
+	# Each vertex: its nearest segments' directions, weighted by the inverse square of their distance.
+	var fibre := PackedVector3Array()
+	fibre.resize(verts.size())
+	var traced := 0
+	var reach2 := TRACE_REACH * TRACE_REACH
+	for v in verts.size():
+		var p := verts[v]
+		var home := Vector3i((p / TRACE_REACH).floor())
+		var bd := PackedFloat32Array([reach2, reach2, reach2, reach2])
+		var bi := PackedInt32Array([-1, -1, -1, -1])
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				for dz in range(-1, 2):
+					var list: Variant = grid.get(home + Vector3i(dx, dy, dz))
+					if list == null:
+						continue
+					for idx: int in list:
+						var d2 := p.distance_squared_to(mids[idx])
+						if d2 >= bd[TRACE_NEAREST - 1]:
+							continue
+						var j := TRACE_NEAREST - 1
+						while j > 0 and d2 < bd[j - 1]:
+							bd[j] = bd[j - 1]
+							bi[j] = bi[j - 1]
+							j -= 1
+						bd[j] = d2
+						bi[j] = idx
+		var dir := Vector3()
+		for j in TRACE_NEAREST:
+			if bi[j] >= 0:
+				dir += dirs[bi[j]] / pow(sqrt(bd[j]) + 0.002, 2.0)
+		if dir.length_squared() > 0.0:
+			fibre[v] = dir.normalized()
+			traced += 1
+	if traced < verts.size() / 2:
+		return false # (too few vertices near a guide: the flow map's direction is better)
+	# Smoothed over the mesh: each vertex's plus its neighbours' (by its triangles' edges).
+	for pass_i in TRACE_SMOOTH:
+		var acc := fibre.duplicate()
+		for t in range(0, indices.size() - 2, 3):
+			var a := indices[t]
+			var b := indices[t + 1]
+			var c := indices[t + 2]
+			acc[a] += fibre[b] + fibre[c]
+			acc[b] += fibre[c] + fibre[a]
+			acc[c] += fibre[a] + fibre[b]
+		for v in verts.size():
+			if fibre[v] != Vector3():
+				fibre[v] = acc[v].normalized()
+	# The tangent whose binormal (Godot's: normal x tangent, times its w) is the fibre's direction in the surface.
+	for v in verts.size():
+		var n := normals[v]
+		var dir := fibre[v] - n * n.dot(fibre[v])
+		if dir.length_squared() < 1e-12:
+			continue
+		var t := dir.normalized().cross(n).normalized()
+		tangents[v * 4] = t.x
+		tangents[v * 4 + 1] = t.y
+		tangents[v * 4 + 2] = t.z
+		tangents[v * 4 + 3] = 1.0
+	arrays[Mesh.ARRAY_TANGENT] = tangents
+	var out := ArrayMesh.new()
+	out.blend_shape_mode = mesh.blend_shape_mode
+	for b in mesh.get_blend_shape_count():
+		out.add_blend_shape(mesh.get_blend_shape_name(b))
+	for i in mesh.get_surface_count():
+		var a: Array = arrays if i == p_surface else mesh.surface_get_arrays(i)
+		out.add_surface_from_arrays(mesh.surface_get_primitive_type(i), a, mesh.surface_get_blend_shape_arrays(i))
+		out.surface_set_material(i, mesh.surface_get_material(i))
+		out.surface_set_name(i, mesh.surface_get_name(i))
+	_traced_meshes[key] = out
+	p_mi.mesh = out
+	return true
+
 
 static func _hair_highlights(p_mat: StandardMaterial3D, p_style: String) -> void:
 	var path := "res://people/hair_%s_flow.png" % p_style
