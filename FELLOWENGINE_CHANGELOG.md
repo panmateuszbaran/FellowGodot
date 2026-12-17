@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 456 — FellowHair3D's rasterized strands lit as fibres (2026-12-17)
+
+- Decision 0614: `FellowHair3D.shading` — `SHADING_KAJIYA_KAY` (the default, as before) or `SHADING_FIBRES`: the strand
+  rasterizer lights strands as `BaseMaterial3D.hair` lights hair cards (decision 0607's lobes at `fibre_roughness`,
+  Lambert's diffuse about the hair's shell normal out of the scalp). The fibres' functions moved into their own include
+  (`fellow_hair_fibre_inc.glsl`), shared by the scene shaders and the rasterizer.
+- The showcase's strands (still off) use it. Backlit, Giulia's strands 52 % → 90 % of her cards' light, with
+  their sheen over the top; Marco's nearer; Rosa's white bob darker (its side away from the sun, as on the cards).
+- New suite scene `hair_strands_fibres` (Forward+, Mobile).
+
 ## Milestone 455 — FellowHair3D's guides each their own colours (2026-12-17)
 
 - Decision 0613: `FellowHair3D.guide_colors` (empty): each guide's root and tip colours, two a guide; each strand mixes

@@ -1250,6 +1250,11 @@ guides' texture after its two halves, for the ribbons and the strand rasterizer 
 the hair cards' texture near each guide's first and last thirds (`FellowPerson.strand_card_colors`): Rosa's
 rasterized strands over her crown 47 % of the cards' light with one colour, 76 % with the cards'. Regression
 scenes `hair_guide_colors`, `hair_strands_guide_colors`.
+Milestone 456 (decision 0614): `shading` — `SHADING_KAJIYA_KAY` (the default: as above) or `SHADING_FIBRES`: the
+strand rasterizer lights the strands as `BaseMaterial3D.hair` lights hair cards (decision 0607's lobes for a fibre
+along the strand, `fibre_roughness` 0.2; Lambert's diffuse and the ambient light about the hair's shell normal, out of
+`scalp_center`), so that strands and cards under the same lights look alike: backlit, Giulia's strands take her cards'
+sheen. The ribbons stay Kajiya-Kay. Regression scene `hair_strands_fibres`.
 
 ## Characters up and down steps (milestone 169)
 
