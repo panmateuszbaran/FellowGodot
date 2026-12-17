@@ -33,6 +33,7 @@
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
+#include "core/object/script_language.h"
 #include "core/string/string_builder.h"
 #include "core/version.h"
 #include "editor/editor_node.h"
@@ -373,6 +374,24 @@ Node *ShaderBakerExportPlugin::_customize_scene(Node *p_root, const String &p_pa
 			}
 		}
 
+		// FellowEngine (milestone 451): the materials a node's script makes at run time, which no resource of the export
+		// holds (the showcase's people's, made from their imported meshes when they are dressed). A script with a static
+		// _fellow_bake_materials() returns them; their shaders are baked as a material resource's are.
+		Ref<Script> fellow_script = node->get_script();
+		if (fellow_script.is_valid() && fellow_script->has_method(SNAME("_fellow_bake_materials"))) {
+			Callable::CallError fellow_error;
+			const Variant fellow_result = fellow_script->callp(SNAME("_fellow_bake_materials"), nullptr, 0, fellow_error);
+			if (fellow_error.error == Callable::CallError::CALL_OK && fellow_result.get_type() == Variant::ARRAY) {
+				const Array fellow_materials = fellow_result;
+				for (const Variant &fellow_material : fellow_materials) {
+					const Ref<Material> material = fellow_material;
+					for (Ref<Material> pass = material; pass.is_valid(); pass = pass->get_next_pass()) {
+						_customize_resource(pass, String());
+					}
+				}
+			}
+		}
+
 		// Visit children.
 		int child_count = node->get_child_count();
 		for (int i = 0; i < child_count; i++) {
@@ -425,7 +444,14 @@ void ShaderBakerExportPlugin::_customize_shader_version(ShaderRD *p_shader, RID 
 		WorkItem work_item;
 		work_item.cache_path = group_items[group].cache_path;
 		work_item.shader_name = p_shader->get_name();
-		work_item.stage_sources = p_shader->version_build_variant_stage_sources(p_version, i);
+		// FellowEngine (milestone 451): every variant's sources are built here, before any is compiled, and held until its
+		// task runs: as Strings (four bytes a character) the Forward+ scene shader's took gigabytes for a few dozen
+		// materials. Held as UTF-8 and made Strings again in the task.
+		const Vector<String> stage_sources = p_shader->version_build_variant_stage_sources(p_version, i);
+		work_item.stage_sources.resize(stage_sources.size());
+		for (int64_t s = 0; s < stage_sources.size(); s++) {
+			work_item.stage_sources.write[s] = stage_sources[s].utf8();
+		}
 		work_item.dynamic_buffers = p_shader->get_dynamic_buffers();
 		work_item.variant = i;
 
@@ -442,7 +468,12 @@ void ShaderBakerExportPlugin::_customize_shader_version(ShaderRD *p_shader, RID 
 void ShaderBakerExportPlugin::_process_work_item(WorkItem p_work_item) {
 	if (!tasks_cancelled) {
 		// Only process the item if the tasks haven't been cancelled by the user yet.
-		Vector<RD::ShaderStageSPIRVData> spirv_data = ShaderRD::compile_stages(p_work_item.stage_sources, p_work_item.dynamic_buffers);
+		Vector<String> stage_sources;
+		stage_sources.resize(p_work_item.stage_sources.size());
+		for (int64_t s = 0; s < stage_sources.size(); s++) {
+			stage_sources.write[s] = String::utf8(p_work_item.stage_sources[s].get_data(), p_work_item.stage_sources[s].length());
+		}
+		Vector<RD::ShaderStageSPIRVData> spirv_data = ShaderRD::compile_stages(stage_sources, p_work_item.dynamic_buffers);
 		if (unlikely(spirv_data.is_empty())) {
 			ERR_PRINT("Unable to retrieve SPIR-V data for shader.");
 		} else {

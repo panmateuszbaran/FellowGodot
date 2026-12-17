@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 451 — the people's materials baked into an export (2026-12-17)
+
+- Decision 0609: Godot's shader baker asks each exported node's script for a static `_fellow_bake_materials()` and bakes
+  the materials it returns. The showcase's crowd returns the people's materials, which are made at run time from their
+  imported meshes' (`FellowPerson.bake_materials()`; `FellowPerson` is now a `@tool` script).
+- An export of the people run from an empty shader cache on lavapipe: 150 variants (37.3 s) compiled in the first 30
+  frames → 0.
+- The baker's queued variant sources are held as UTF-8: the export with the hook had been killed at 6.2 GB.
+- Found: baked shaders are keyed by the engine's commit, so the export template must be built from the editor's.
+
 ## Milestone 450 — the hair cards' fibres along their traced strands (2026-12-17)
 
 - Decision 0608: the showcase's hair cards take their fibres' direction from the strands traced over them (the guides
