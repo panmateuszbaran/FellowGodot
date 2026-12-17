@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 458 — the rooftops' mantles grip the edge at every height (2026-12-17)
+
+- Decision 0616: `FellowTraversal3D` warps a mantle clip marked with its hands' contact (`hands_end`) by that window,
+  as `FellowMotionWarp3D` does: by the contact the body is where the clip has it, measured back from the top; after it
+  the clip's pull-up as it is. One scale over the whole clip had left the hands 0.4 to 0.6 m from the edge.
+- The rooftops' low and high mantle clips are marked (0.14 s, 0.24 s). At the contact their hands are within 30 mm of
+  the edge's height and 0.1 m of its holds, from 0.4 to 0.65 m; onto a 2.3 m ledge the jump to it is quicker (the
+  body's fastest rise 5.2 → 6.9 m/s).
+- New check `showcase/tools/mantle_contact_check.gd` (`--pictures=` films each lane at its contact).
+
 ## Milestone 457 — motion warping: one clip, any ledge (2026-12-17)
 
 - Decision 0615: `FellowMotionWarp3D` (module `fellow_animation`), a node beside the character: it moves the body by

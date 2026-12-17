@@ -80,6 +80,9 @@ const float MANTLE_CROSS = 0.2f;
 const float MANTLE_CROSS_MAX = 0.3f; // m
 const float MANTLE_EASE = 0.08f; // m: the hold eased in over about this much of the way
 const float MANTLE_CATCH_UP = 2.0f; // m/s over the clip's own speed, letting go
+// Milestone 458 (decision 0616): the most a clip's rise up to its hands' contact is scaled by (beyond, or where it
+// barely rises, the difference is spread over the time), as FellowMotionWarp3D's max_scale.
+const float CONTACT_MAX_SCALE = 4.0f;
 // Milestone 195 (decision 0337): a braced foot's ankle out from the stone (0.12 m had put the mannequin's ball of the
 // foot, 15 cm from its ankle, 3 cm into the wall with the foot flat).
 const float HANG_FOOT_OUT = 0.15f;
@@ -605,9 +608,22 @@ bool FellowTraversal3D::_start(const Ledge &p_ledge, float p_speed, bool p_from_
 
 void FellowTraversal3D::_prepare_clip() {
 	clip_root.clear();
+	clip_contact = -1.0f;
+	clip_contact_from = 0.0f;
 	const Ref<Animation> &clip = _mantle_clip();
 	if (clip.is_null() || clip_root_bone == StringName()) {
 		return;
+	}
+	// Milestone 458 (decision 0616): the hands' contact with the edge, marked on the clip (FellowMotionWarp3D's windows).
+	if (clip->has_marker(SNAME("hands_end")) && clip->get_length() > 0.05) {
+		const float len = float(clip->get_length());
+		clip_contact = CLAMP(float(clip->get_marker_time(SNAME("hands_end"))) / len, 0.0f, 1.0f);
+		if (clip->has_marker(SNAME("hands_start"))) {
+			clip_contact_from = CLAMP(float(clip->get_marker_time(SNAME("hands_start"))) / len, 0.0f, clip_contact);
+		}
+		if (clip_contact <= clip_contact_from + 1e-3f) {
+			clip_contact = -1.0f; // (no window before the contact)
+		}
 	}
 	for (int i = 0; i < clip->get_track_count(); i++) {
 		if (clip->track_get_type(i) != Animation::TYPE_POSITION_3D || StringName(clip->track_get_path(i).get_concatenated_subnames()) != clip_root_bone) {
@@ -625,6 +641,15 @@ void FellowTraversal3D::_prepare_clip() {
 		}
 		return;
 	}
+}
+
+Vector3 FellowTraversal3D::_clip_root_at(float p_share) const {
+	if (clip_root.size() < 2) {
+		return Vector3();
+	}
+	const float f = CLAMP(p_share, 0.0f, 1.0f) * float(clip_root.size() - 1);
+	const int i = MIN(int(f), int(clip_root.size()) - 2);
+	return clip_root[i].lerp(clip_root[i + 1], f - float(i));
 }
 
 // The feet along the mantle (procedural): to the wall's face, up to the top's height (no farther than the face until
@@ -679,7 +704,82 @@ Vector3 FellowTraversal3D::_path_mantle(double p_t, const Vector3 &p_edge, const
 			} else {
 				sv = (p_target.y - p0.y) / d.y;
 			}
-			const float y = p0.y + r.y * sv;
+			// Milestone 458 (decision 0616): a clip with its hands' contact marked (hands_end) warped by that window, as
+			// FellowMotionWarp3D does — up to the contact its rise goes onto the way to where the clip has the feet when
+			// its hands take the edge (that far under the top); after it the pull-up as the clip has it (scaled only
+			// where that would have put the feet under where they started). With one scale over the whole clip, the
+			// hands met the edge at the clip's moment only at the clip's own height.
+			const bool windowed = clip_contact > 0.0f && action != KIND_VAULT && d.y >= 0.1f;
+			float rc_y = 0.0f;
+			float rs_y = 0.0f;
+			float y_c = 0.0f;
+			float k_after = 1.0f;
+			float k_in = 1.0f;
+			bool spread = false;
+			if (windowed) {
+				rc_y = _clip_root_at(clip_contact).y;
+				rs_y = _clip_root_at(clip_contact_from).y;
+				y_c = MAX(p_target.y - (d.y - rc_y), p0.y);
+				k_after = (p_target.y - y_c) / MAX(d.y - rc_y, 1e-3f);
+				const float need = y_c - (p0.y + rs_y);
+				const float have = rc_y - rs_y;
+				spread = Math::abs(have) < 0.05f || need / have < 0.0f || need / have > CONTACT_MAX_SCALE;
+				k_in = spread ? 1.0f : need / have;
+			}
+			auto rise_at = [&](float p_ry, float p_share) -> float {
+				if (!windowed) {
+					return p0.y + p_ry * sv;
+				}
+				if (p_share >= clip_contact) {
+					return y_c + (p_ry - rc_y) * k_after;
+				}
+				if (p_share <= clip_contact_from) {
+					return p0.y + p_ry;
+				}
+				if (!spread) {
+					return p0.y + rs_y + (p_ry - rs_y) * k_in;
+				}
+				const float u = (p_share - clip_contact_from) / (clip_contact - clip_contact_from);
+				return p0.y + p_ry + (y_c - p0.y - rc_y) * u;
+			};
+			const float y = rise_at(r.y, t);
+			// The way along the ground likewise: by the contact where the clip's root then is short of its end (the body
+			// held off the wall's face, below), after it the clip's way on (scaled only where that would be behind where
+			// the body started). With one scale, the body was at the contact a tenth of the way to the wall.
+			float wc_clip = 0.0f;
+			float ws_clip = 0.0f;
+			float w_c = 0.0f;
+			float kw_after = 1.0f;
+			float kw_in = 1.0f;
+			bool w_spread = false;
+			const float d_way = dh.length();
+			if (windowed) {
+				wc_clip = flat(_clip_root_at(clip_contact)).dot(fwd);
+				ws_clip = flat(_clip_root_at(clip_contact_from)).dot(fwd);
+				w_c = CLAMP(end_s - (d_way - wc_clip), 0.0f, end_s);
+				kw_after = (end_s - w_c) / MAX(d_way - wc_clip, 1e-3f);
+				const float need = w_c - ws_clip;
+				const float have = wc_clip - ws_clip;
+				w_spread = Math::abs(have) < 0.05f || need / have < 0.0f || need / have > CONTACT_MAX_SCALE;
+				kw_in = w_spread ? 1.0f : need / have;
+			}
+			auto way_at = [&](const Vector3 &p_r, float p_share) -> float {
+				const float w = flat(p_r).dot(fwd);
+				if (!windowed) {
+					return w * sh;
+				}
+				if (p_share >= clip_contact) {
+					return w_c + (w - wc_clip) * kw_after;
+				}
+				if (p_share <= clip_contact_from) {
+					return w;
+				}
+				if (!w_spread) {
+					return ws_clip + (w - ws_clip) * kw_in;
+				}
+				const float u = (p_share - clip_contact_from) / (clip_contact - clip_contact_from);
+				return w + (w_c - wc_clip) * u;
+			};
 			// Not into the wall before the feet are nearly over the top (a clip that leans in early, scaled onto a higher
 			// ledge). Milestone 195 (decision 0337): the hold had lasted until the clip's root was over the top (its rise
 			// scaled onto the ledge reaches the top only at its end on a step up: the fountain's rim, 0.75 m) and was let
@@ -701,13 +801,13 @@ Vector3 FellowTraversal3D::_path_mantle(double p_t, const Vector3 &p_edge, const
 				}
 			}
 			for (int k = MIN(n - 2, top_k); k >= 0; k--) {
-				const float yk = p0.y + clip_root[k].y * sv;
+				const float yk = rise_at(clip_root[k].y, float(k) / float(n - 1));
 				if (yk < y_cross && clip_root[k].y < rise_max * 0.98f && clip_root[k + 1].y >= clip_root[k].y) {
 					last_held = k;
 					break;
 				}
 			}
-			const float way = flat(r).dot(fwd) * sh;
+			const float way = way_at(r, t);
 			// (held: the clip's way less a soft ramp of how far it is past the wall's — none far short of it, all of it far
 			// past — less the ramp's value at the start, so that it starts where the body is: past the wall's by that, a few
 			// millimetres at most)
@@ -725,7 +825,7 @@ Vector3 FellowTraversal3D::_path_mantle(double p_t, const Vector3 &p_edge, const
 				if (t < t_rel) {
 					s = held(way);
 				} else {
-					const float way_rel = flat(clip_root[last_held + 1]).dot(fwd) * sh;
+					const float way_rel = way_at(clip_root[last_held + 1], float(last_held + 1) / float(n - 1));
 					const float behind = way_rel - held(way_rel);
 					const double part = MAX(0.05, (ledge.drop > 0.0f && action != KIND_VAULT) ? duration * OVER_SPLIT : duration);
 					// (smoothstep's steepest is 1.5 times its mean)
