@@ -265,7 +265,8 @@ layout(set = 1, binding = 1, std430) restrict readonly buffer Strands {
 strands;
 layout(set = 1, binding = 2, std140) uniform Set {
 	ivec4 info; // guides, points a guide, this frame's first row, strands drawn
-	ivec4 info2; // segments a strand, flags (1 self-shadow from an omni or spot light), the last frame's first row, the
+	ivec4 info2; // segments a strand, flags (1 self-shadow from an omni or spot light, 2 the guides' colours: decision
+	// 0613), the last frame's first row, the
 	// positional lights near the hair (decision 0419)
 	vec4 widths; // root width (m), tip width (m), width scale (fewer strands drawn wider), frizz's waves a strand (decision 0482)
 	vec4 root_color; // linear; a: colour variation
@@ -781,6 +782,14 @@ float positional_shadow(LightData ld, bool p_spot, vec3 p_view) {
 	return mix(1.0, shadow, ld.shadow_opacity);
 }
 
+// Decision 0613: a guide's colour at s from its root's to its tip's (the guides' texture's rows after its two halves,
+// sRGB as FellowHair3D.guide_colors gives them), in linear light.
+vec3 guide_color(int g, float s) {
+	int row = 2 * set_params.info.x + g;
+	vec3 c = mix(texelFetch(guides, ivec2(0, row), 0).rgb, texelFetch(guides, ivec2(1, row), 0).rgb, s);
+	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
+}
+
 // A strand's light at a point (relative to the camera) with its tangent there: the directional lights, the omni and spot
 // lights near the hair (decision 0419) and the environment's.
 vec3 shade(StrandRef r, vec3 p_rel, vec3 p_tangent, float p_t) {
@@ -788,7 +797,14 @@ vec3 shade(StrandRef r, vec3 p_rel, vec3 p_tangent, float p_t) {
 	vec3 V = normalize(-p_rel);
 	vec3 N = normalize(V - T * dot(V, T) + vec3(1e-6));
 	float v = (fract(sin(r.seed * 91.3 + 7.1) * 43758.5453) - 0.5) * 2.0 * set_params.root_color.a;
-	vec3 albedo = clamp(mix(set_params.root_color.rgb, set_params.tip_color.rgb, smoothstep(0.0, 0.85, p_t)) * (1.0 + v), vec3(0.0), vec3(1.0));
+	vec3 base = mix(set_params.root_color.rgb, set_params.tip_color.rgb, smoothstep(0.0, 0.85, p_t));
+	if ((set_params.info2.y & 2) != 0) {
+		// Decision 0613: the guides' colours (rows after the guides' two halves: the root's, the tip's), mixed as the strand's
+		// guides are.
+		float s = smoothstep(0.0, 0.85, p_t);
+		base = r.w0 * guide_color(r.g0, s) + r.w1 * guide_color(r.g1, s) + r.w2 * guide_color(r.g2, s);
+	}
+	vec3 albedo = clamp(base * (1.0 + v), vec3(0.0), vec3(1.0));
 	float layer = fract(r.seed * 0.6180339 + 0.31);
 	float ao = mix(1.0 - set_params.tip_color.a, 1.0, smoothstep(0.0, 0.5, p_t)) * mix(1.0 - set_params.shade.x, 1.0, sqrt(layer));
 	vec3 light = ambient_light_at(p_rel, N) * albedo * ao;

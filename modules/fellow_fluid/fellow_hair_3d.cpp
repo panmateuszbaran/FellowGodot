@@ -106,9 +106,14 @@ uniform float width_scale = 1.0;
 uniform float clump = 0.0;
 uniform float frizz = 0.0;
 uniform float frizz_frequency = 3.0;
+uniform bool guide_colored = false;
+// (decision 0613: 0.5 where a source_color uniform stays sRGB, as in Compatibility without linear colours; about 0.21
+// where it arrives linear: the guides' colours, sRGB in their texture, are converted to match)
+uniform vec4 color_space_probe : source_color = vec4(0.5, 0.5, 0.5, 1.0);
 
 varying vec3 hair_tangent;
 varying float hair_t;
+varying vec3 hair_guide_color;
 varying float hair_coverage;
 varying float hair_seed;
 
@@ -132,6 +137,13 @@ vec3 guide_at(int g, int row_base, float u, out vec3 d) {
 	return p1 + 0.5 * (b * s + c * s * s + e * s * s * s);
 }
 
+// Decision 0613: a guide's colour at t along it (the guides' texture's rows after its two halves: the root's, the tip's).
+vec3 guide_color(int g, float t) {
+	int row = 2 * guide_count + g;
+	vec3 c = mix(texelFetch(guides, ivec2(0, row), 0).rgb, texelFetch(guides, ivec2(1, row), 0).rgb, smoothstep(0.0, 0.85, t));
+	return color_space_probe.r < 0.35 ? mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045))) : c;
+}
+
 void vertex() {
 	int row_base = int(INSTANCE_CUSTOM.w + 0.5) * guide_count;
 	int g0 = int(INSTANCE_CUSTOM.x + 0.5);
@@ -144,6 +156,7 @@ void vertex() {
 	float w1 = COLOR.b * (1.0 - clump * t);
 	float w2 = COLOR.a * (1.0 - clump * t);
 	float w0 = 1.0 - w1 - w2;
+	hair_guide_color = guide_colored ? w0 * guide_color(g0, t) + w1 * guide_color(g1, t) + w2 * guide_color(g2, t) : vec3(0.0);
 	float u = t * INSTANCE_CUSTOM.z;
 	vec3 d0;
 	vec3 d1;
@@ -189,7 +202,7 @@ void vertex() {
 
 void fragment() {
 	float v = (fract(sin(hair_seed * 91.3 + 7.1) * 43758.5453) - 0.5) * 2.0 * color_variation;
-	vec3 col = mix(root_color.rgb, tip_color.rgb, smoothstep(0.0, 0.85, hair_t)) * (1.0 + v);
+	vec3 col = (guide_colored ? hair_guide_color : mix(root_color.rgb, tip_color.rgb, smoothstep(0.0, 0.85, hair_t))) * (1.0 + v);
 	ALBEDO = clamp(col, vec3(0.0), vec3(1.0));
 	vec3 t = normalize(hair_tangent);
 	// Facing the eye across the strand, whichever side the ribbon shows.
@@ -645,8 +658,24 @@ void FellowHair3D::_build() {
 		}
 		self_shadow_cell = count > 0 ? MAX(2.0f * sum / float(count), 1e-4f) : MAX(scalp_radius * 0.2f, 1e-4f);
 	}
-	// The guides' texture: two halves of the guides' points.
-	guide_image = Image::create_empty(points, g * 2, false, Image::FORMAT_RGBAF);
+	// The guides' texture: two halves of the guides' points; and (decision 0613) the guides' colours after them.
+	guide_rows = guide_colors.size() == int64_t(g) * 2 && points >= 2 ? 3 : 2;
+	guide_image = Image::create_empty(points, g * guide_rows, false, Image::FORMAT_RGBAF);
+	if (guide_rows == 3) {
+		Vector<uint8_t> bytes = guide_image->get_data();
+		float *px = reinterpret_cast<float *>(bytes.ptrw());
+		for (int i = 0; i < g; i++) {
+			for (int k = 0; k < 2; k++) {
+				const Color col = guide_colors[i * 2 + k]; // (sRGB as given: the shaders convert it as root_color's is)
+				float *o = px + ((2 * g + i) * points + k) * 4;
+				o[0] = col.r;
+				o[1] = col.g;
+				o[2] = col.b;
+				o[3] = 1.0f;
+			}
+		}
+		guide_image->set_data(points, g * guide_rows, false, Image::FORMAT_RGBAF, bytes);
+	}
 	guide_texture = ImageTexture::create_from_image(guide_image);
 	_update_material();
 	// The multimesh's culling box: the scalp and the hair's length about it, in the node's space.
@@ -677,6 +706,7 @@ void FellowHair3D::_update_material() {
 	material->set_shader_parameter("tip_width", tip_width * 0.001f);
 	material->set_shader_parameter("root_color", root_color);
 	material->set_shader_parameter("tip_color", tip_color);
+	material->set_shader_parameter("guide_colored", guide_rows == 3); // (decision 0613)
 	material->set_shader_parameter("color_variation", color_variation);
 	material->set_shader_parameter("specular_shift", specular_shift);
 	material->set_shader_parameter("specular_strength", specular_strength);
@@ -1179,7 +1209,7 @@ void FellowHair3D::_upload() {
 		// Both halves the same: no motion.
 		memcpy(px + ((1 - parity) * g * points) * 4, px + (parity * g * points) * 4, sizeof(float) * 4 * g * points);
 	}
-	guide_image->set_data(points, g * 2, false, Image::FORMAT_RGBAF, bytes);
+	guide_image->set_data(points, g * guide_rows, false, Image::FORMAT_RGBAF, bytes);
 	guide_texture->update(guide_image);
 	float *w = instance_data.ptrw();
 	const int strands = instance_data.size() / FLOATS_PER_STRAND;
@@ -1500,7 +1530,7 @@ void FellowHair3D::_send_strand_frame() {
 	u.info[2] = parity * g;
 	u.info[3] = visible_strands < 0 ? total : MIN(visible_strands, total);
 	u.info2[0] = STRIP_SEGMENTS;
-	u.info2[1] = (self_shadow > 0.0f && self_shadow_point) ? 1 : 0;
+	u.info2[1] = ((self_shadow > 0.0f && self_shadow_point) ? 1 : 0) | (guide_rows == 3 ? 2 : 0); // (2: decision 0613's colours)
 	u.info2[2] = (1 - parity) * g; // the last frame's half (the same as this one's without motion)
 	u.widths[0] = root_width * 0.001f;
 	u.widths[1] = tip_width * 0.001f;
@@ -1654,6 +1684,11 @@ void FellowHair3D::set_guide_shapes(const PackedVector3Array &p_points) {
 	_rebuild();
 }
 
+void FellowHair3D::set_guide_colors(const PackedColorArray &p_colors) {
+	guide_colors = p_colors;
+	_rebuild();
+}
+
 void FellowHair3D::set_guide_shape_points(int p_points) {
 	guide_shape_points = MAX(0, p_points);
 	_rebuild();
@@ -1705,6 +1740,8 @@ void FellowHair3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_scalp_mesh"), &FellowHair3D::get_scalp_mesh);
 	ClassDB::bind_method(D_METHOD("set_guide_shapes", "points"), &FellowHair3D::set_guide_shapes);
 	ClassDB::bind_method(D_METHOD("get_guide_shapes"), &FellowHair3D::get_guide_shapes);
+	ClassDB::bind_method(D_METHOD("set_guide_colors", "colors"), &FellowHair3D::set_guide_colors);
+	ClassDB::bind_method(D_METHOD("get_guide_colors"), &FellowHair3D::get_guide_colors);
 	ClassDB::bind_method(D_METHOD("set_guide_shape_points", "points"), &FellowHair3D::set_guide_shape_points);
 	ClassDB::bind_method(D_METHOD("get_guide_shape_points"), &FellowHair3D::get_guide_shape_points);
 	ClassDB::bind_method(D_METHOD("set_lod_distance", "distance"), &FellowHair3D::set_lod_distance);
@@ -1769,6 +1806,7 @@ void FellowHair3D::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "guide_count", PROPERTY_HINT_RANGE, "3,1024,1,or_greater"), "set_guide_count", "get_guide_count");
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_VECTOR3_ARRAY, "guide_shapes"), "set_guide_shapes", "get_guide_shapes");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "guide_shape_points", PROPERTY_HINT_RANGE, "0,256,1,or_greater"), "set_guide_shape_points", "get_guide_shape_points");
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_COLOR_ARRAY, "guide_colors"), "set_guide_colors", "get_guide_colors");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "strand_count", PROPERTY_HINT_RANGE, "0,50000,1,or_greater"), "set_strand_count", "get_strand_count");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "segments", PROPERTY_HINT_RANGE, "2,64,1"), "set_segments", "get_segments");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "length", PROPERTY_HINT_RANGE, "0.01,2,0.001,or_greater,suffix:m"), "set_length", "get_length");

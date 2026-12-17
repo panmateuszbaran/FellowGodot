@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 455 — FellowHair3D's guides each their own colours (2026-12-17)
+
+- Decision 0613: `FellowHair3D.guide_colors` (empty): each guide's root and tip colours, two a guide; each strand mixes
+  its guides' as its position between them is. In the guides' texture after its two halves, for the ribbons and the
+  strand rasterizer alike.
+- The showcase's strands (still off) take them from the hair cards' texture near each guide
+  (`FellowPerson.strand_card_colors`). One colour for the head had drawn Rosa's white crown mid-grey: her rasterized
+  strands over it 47 % of the cards' light, 76 % with the cards' colours. What is left is the strands' light.
+- New suite scenes `hair_guide_colors`, `hair_strands_guide_colors` (Forward+, Mobile, Compatibility).
+
 ## Milestone 454 — the people's eyes: wet at last, and a cornea that reflects (2026-12-17)
 
 - Decision 0612, found: decision 0385's wet eyes never applied. The eyes' glTF material blends by alpha, as the hair's

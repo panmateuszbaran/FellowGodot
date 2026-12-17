@@ -294,6 +294,85 @@ const CARD_UNDER := 0.75 # the cards' albedo under the strands
 const STRAND_HOLD := 0.05 # m (milestone 286: the strands within it of the head move with it — FellowHair3D.hold_distance)
 static var _hair_cache := {}
 
+## Milestone 455 (decision 0613): each guide's colour from the hair cards it was traced from, at its root and at its tip
+## (FellowHair3D.guide_colors): the cards' texture at the nearest of their vertices to the guide's first and last thirds.
+## One colour for the whole hair (the json's root and tip colours, medians) drew Rosa's white crown mid-grey.
+static var strand_card_colors := true
+const GUIDE_COLOR_REACH := 0.03 # m
+
+
+static func _guide_colors(p_person: Skeleton3D, p_data: Dictionary, p_tint: Color) -> PackedColorArray:
+	# The hair cards: the surface whose material blends (not the brows, lashes or eyes), and its texture's colours at its
+	# vertices (the texture's colour under its transparent texels filled at import: decision 0610).
+	var verts := PackedVector3Array()
+	var cols := PackedColorArray()
+	for mi in p_person.find_children("*", "MeshInstance3D", true, false):
+		var mesh := (mi as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		for i in mesh.get_surface_count():
+			var m := mesh.surface_get_material(i) as BaseMaterial3D
+			if m == null or m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED or m.albedo_texture == null:
+				continue
+			var n := m.resource_name
+			if n.contains("eyebrow") or n.contains("eyelash") or n.contains("high-poly") or n.contains("low-poly"):
+				continue
+			var img := m.albedo_texture.get_image()
+			if img == null:
+				continue
+			if img.is_compressed():
+				img.decompress()
+			var arrays := mesh.surface_get_arrays(i)
+			var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			if uvs.size() != vs.size():
+				continue
+			var w := img.get_width()
+			var h := img.get_height()
+			for v in vs.size():
+				var uv := uvs[v]
+				var c := img.get_pixel(clampi(int(fposmod(uv.x, 1.0) * w), 0, w - 1), clampi(int(fposmod(uv.y, 1.0) * h), 0, h - 1))
+				verts.append(vs[v])
+				cols.append(Color(c.r, c.g, c.b) * m.albedo_color)
+	if verts.is_empty():
+		return PackedColorArray()
+	var grid := {}
+	for v in verts.size():
+		var k := Vector3i((verts[v] / GUIDE_COLOR_REACH).floor())
+		if not grid.has(k):
+			grid[k] = PackedInt32Array()
+		grid[k].append(v)
+	var out := PackedColorArray()
+	var r2 := GUIDE_COLOR_REACH * GUIDE_COLOR_REACH
+	for g in p_data["guides"]:
+		var n: int = g.size()
+		var ends := [Color(), Color()]
+		var weights := [0.0, 0.0]
+		for k in n:
+			var q := Vector3(g[k][0], g[k][1], g[k][2])
+			var end := 0 if k < n / 3 else (1 if k >= n - n / 3 else -1)
+			if end < 0:
+				continue
+			var home := Vector3i((q / GUIDE_COLOR_REACH).floor())
+			for dx in range(-1, 2):
+				for dy in range(-1, 2):
+					for dz in range(-1, 2):
+						var list: Variant = grid.get(home + Vector3i(dx, dy, dz))
+						if list == null:
+							continue
+						for j: int in list:
+							var d2 := q.distance_squared_to(verts[j])
+							if d2 < r2:
+								var wt := 1.0 / (d2 + 1e-6)
+								ends[end] += cols[j] * wt
+								weights[end] += wt
+		for e in 2:
+			var fallback: Array = p_data["root_color" if e == 0 else "tip_color"] # (no card within reach)
+			var c: Color = ends[e] / weights[e] if weights[e] > 0.0 else Color(fallback[0], fallback[1], fallback[2])
+			out.append(Color(c.r, c.g, c.b, 1.0) * p_tint)
+	return out
+
+
 static func _strands(p_person: Skeleton3D, p_json: String, p_tint: Color, p_player: bool) -> void:
 	if not ClassDB.class_exists(&"FellowHair3D") or not FileAccess.file_exists(p_json):
 		return
@@ -351,6 +430,10 @@ static func _strands(p_person: Skeleton3D, p_json: String, p_tint: Color, p_play
 	var tc: Array = data["tip_color"]
 	hair.set("root_color", Color(rc[0], rc[1], rc[2]) * p_tint * 0.8)
 	hair.set("tip_color", Color(tc[0], tc[1], tc[2]) * p_tint)
+	if strand_card_colors:
+		var colors := _guide_colors(p_person, data, p_tint)
+		if not colors.is_empty():
+			hair.set("guide_colors", colors)
 	hair.set("root_width", 0.2)
 	hair.set("tip_width", 0.08)
 	hair.set("self_shadow", 0.6 if p_player else 0.0)

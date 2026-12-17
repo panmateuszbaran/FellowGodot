@@ -1243,6 +1243,13 @@ tips; `frizz` (m, 0: as before) and `frizz_frequency` (3 waves a strand) — eac
 `frizz` at its tip (growing with the square of the distance along it, its phases from its seed, its direction the
 wave's too); both drawn by the ribbons and the strand rasterizer alike, the guides, their motion and the self-shadow
 unchanged; `hair_check.gd --clump= --frizz= --spread=`, `person_look.gd --clump= --frizz=`.
+Milestone 455 (decision 0613): `guide_colors` — each guide its own colours, two a guide (its root's and its tip's,
+sRGB, in the order of `guide_shapes` or of the guides combed); with two for each guide they replace `root_color` and
+`tip_color`, and each strand mixes its guides' as its position between them is, from root to tip. They ride in the
+guides' texture after its two halves, for the ribbons and the strand rasterizer alike. The showcase takes them from
+the hair cards' texture near each guide's first and last thirds (`FellowPerson.strand_card_colors`): Rosa's
+rasterized strands over her crown 47 % of the cards' light with one colour, 76 % with the cards'. Regression
+scenes `hair_guide_colors`, `hair_strands_guide_colors`.
 
 ## Characters up and down steps (milestone 169)
 
