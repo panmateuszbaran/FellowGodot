@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 453 — hair's back faces keep their front's normal (2026-12-17)
+
+- Decision 0611: a material that writes `HAIR` keeps its normal on its back faces, where Godot turns a back face's
+  normal towards the eye (all three renderers). The showcase's hair cards are drawn from both sides; at the hair's
+  silhouette their back faces' flipped normals pointed into the head, away from the light, and drew a dark line round
+  the hair close up. Rosa's outline at 0.83 m: pixels darker than 110 next to the sky 98 → 22, as with back faces
+  culled.
+- Rosa's bob loses its outline and a bright line by her cheek; Giulia's ponytail most of its black stripes. No cost.
+- New suite scene `hair_back_faces` (Forward+, Mobile, Compatibility): two caps of hair cards seen from below.
+
 ## Milestone 452 — the colour under transparent texels in glTF files (2026-12-17)
 
 - Decision 0610: the scene importer's `gltf/fix_alpha_border` (off), and `GLTFState.fix_alpha_border` at run time, fill
