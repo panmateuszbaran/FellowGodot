@@ -50,7 +50,9 @@ between them.
 
 **The suite.** `hair.gd`'s `fibres` and a new scene `hair_strands_fibres` (the strand scene, lit as fibres) in the
 groups `base` and `mobile`. The cards' scenes that use the fibres' functions (`hair_fibres`, `hair_back_faces`) are
-identical with the functions in their include. SUITE_RESULT
+identical with the functions in their include. The suite with the release template: 338 of 340 scenes identical to
+their goldens; `gi_cover` 1 level off in 0.08 % of its pixels, and under `sdfgi_gather` in 0.0007 % with its
+release picture too: SDFGI's known variation (milestone 445), in a scene without hair.
 
 ## Decision
 

@@ -30,7 +30,9 @@ The hair's mean linear luminance close up (lavapipe, TAA), strands with mileston
 Backlit, Giulia's strands reach 90 % of the cards' light instead of 52 %, with the same sheen. Rosa's white bob is
 darker: Kajiya-Kay's diffuse wrapped light round to her side away from the sun, which the cards do not have.
 
-SUITE_RESULT
+The suite with the release template: 338 of 340 scenes identical to their goldens (the new `hair_strands_fibres` and
+the cards' `hair_fibres` and `hair_back_faces` among them). `gi_cover` was 1 level off in 0.08 % of its pixels, and
+under `sdfgi_gather` in 0.0007 % with its release picture too: SDFGI's known variation (milestone 445's report).
 
 ## Next
 
