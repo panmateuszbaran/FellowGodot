@@ -256,6 +256,15 @@
 		<member name="grow_amount" type="float" setter="set_grow" getter="get_grow" default="0.0">
 			Grows object vertices in the direction of their normals. Only effective if [member grow] is [code]true[/code].
 		</member>
+		<member name="hair" type="bool" setter="set_hair_enabled" getter="is_hair_enabled" default="false">
+			If [code]true[/code], the lights are reflected as hair fibres reflect them (FellowEngine), in place of the specular lobe: Marschner's three lobes — a white band off the fibres' surface (R), the light through them, coloured by the hair (TT, the glow of backlit hair), and a second, coloured band off their far side (TRT) — as pbrt's hair model averaged over a fibre's width, within 4% of it. The fibres run along the binormal, turned by [member anisotropy_flowmap] (whose flow map gives the direction across the strands, as for the anisotropic highlight); [member roughness] is their longitudinal roughness (human hair 0.2 to 0.3), the albedo their colour. A fibre is lit from any side, so a card of hair lit from behind takes the light through it. The diffuse light and the environment's reflections ([member metallic_specular], [member roughness]) are the material's as before. For hair cards; the shader built-ins are [code]HAIR[/code] (the fibres' light: 1 in place of the specular lobe, more brightening them) and [code]HAIR_TILT[/code] (radians). On all three renderers.
+		</member>
+		<member name="hair_strand_contrast" type="float" setter="set_hair_strand_contrast" getter="get_hair_strand_contrast" default="1.0">
+			How much the strands painted in the albedo texture shape the fibres' highlights when [member hair] is on: the texture's brightness against its average around (four mipmap levels down), squared, scales the fibres' light, so the highlights fall on the strands and not on the gaps between them. 0 leaves the highlights as smooth as the surface. Not with triplanar mapping or point sprites.
+		</member>
+		<member name="hair_tilt" type="float" setter="set_hair_tilt" getter="get_hair_tilt" default="2.0">
+			The tilt of the hair fibres' cuticle scales, in degrees, when [member hair] is on: the white band (R) and the coloured one (TRT) move along the fibres in opposite directions, by twice and three times it, so the two bands part (pbrt's model). Human hair 2 to 4. Which way each moves follows the fibres' direction (the binormal's sign): a texture whose strands run the other way takes a negative tilt.
+		</member>
 		<member name="heightmap_deep_parallax" type="bool" setter="set_heightmap_deep_parallax" getter="is_heightmap_deep_parallax_enabled" default="false">
 			If [code]true[/code], uses parallax occlusion mapping to represent depth in the material instead of simple offset mapping (see [member heightmap_enabled]). This results in a more convincing depth effect, but is much more expensive on the GPU. Only enable this on materials where it makes a significant visual difference.
 		</member>

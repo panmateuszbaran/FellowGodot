@@ -1132,6 +1132,13 @@ layout(location = 0) out vec4 frag_color;
 vec3 fellow_dual_specular = vec3(0.75, 1.3, 0.85);
 #endif
 
+#ifdef LIGHT_HAIR_USED
+// FellowEngine (decision 0607): hair fibres' reflection, written by the material (HAIR: the fibres' light, 1 in place
+// of the specular lobe; HAIR_TILT: their cuticle's tilt, radians), read by light_compute().
+float fellow_hair = 1.0;
+float fellow_hair_tilt = 0.035;
+#endif
+
 #if !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED) // && !defined(USE_VERTEX_LIGHTING)
 
 // Default to SPECULAR_SCHLICK_GGX.

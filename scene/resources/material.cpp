@@ -603,6 +603,8 @@ void BaseMaterial3D::init_shaders() {
 	shader_names->dual_specular_roughness_0 = "dual_specular_roughness_0";
 	shader_names->dual_specular_roughness_1 = "dual_specular_roughness_1";
 	shader_names->dual_specular_mix = "dual_specular_mix";
+	shader_names->hair_tilt = "hair_tilt";
+	shader_names->hair_strand_contrast = "hair_strand_contrast";
 	shader_names->iridescence_strength = "iridescence_strength";
 	shader_names->iridescence_ior = "iridescence_ior";
 	shader_names->iridescence_thickness_min = "iridescence_thickness_min";
@@ -983,6 +985,13 @@ uniform sampler2D texture_albedo : source_color, %s;
 		code += "uniform float dual_specular_roughness_0 : hint_range(0.0, 2.0, 0.01);\n";
 		code += "uniform float dual_specular_roughness_1 : hint_range(0.0, 3.0, 0.01);\n";
 		code += "uniform float dual_specular_mix : hint_range(0.0, 1.0, 0.01);\n";
+	}
+
+	if (hair_enabled) {
+		code += "uniform float hair_tilt : hint_range(-10.0, 10.0, 0.1);\n";
+		if (hair_strand_contrast > 0.0f) {
+			code += "uniform float hair_strand_contrast : hint_range(0.0, 1.0, 0.01);\n";
+		}
 	}
 
 	if (iridescence_enabled) {
@@ -2038,6 +2047,25 @@ void fragment() {)";
 )";
 	}
 
+	if (hair_enabled) {
+		code += R"(
+	// Hair: Enabled (FellowEngine: the lights reflected as hair fibres reflect them)
+	HAIR = 1.0;
+	HAIR_TILT = radians(hair_tilt);
+)";
+		if (hair_strand_contrast > 0.0f && !flags[FLAG_USE_POINT_SIZE] && !flags[FLAG_UV1_USE_TRIPLANAR]) {
+			// The painted strands' brightness against their surroundings (the albedo texture four levels down), squared,
+			// scales the fibres' light: on the strands, not on the gaps between them.
+			code += R"(
+	{
+		vec3 hair_mean = texture(texture_albedo, base_uv, 4.0).rgb;
+		float hair_strand = clamp(dot(albedo_tex.rgb, vec3(0.3, 0.59, 0.11)) / max(dot(hair_mean, vec3(0.3, 0.59, 0.11)), 1e-3), 0.0, 2.0);
+		HAIR = mix(1.0, hair_strand * hair_strand, hair_strand_contrast);
+	}
+)";
+		}
+	}
+
 	if (iridescence_enabled) {
 		code += R"(
 	// Iridescence: Enabled (FellowEngine: a thin film; Forward+ only)
@@ -2740,6 +2768,10 @@ void BaseMaterial3D::_validate_property(PropertyInfo &p_property) const {
 			p_property.usage = PROPERTY_USAGE_NO_EDITOR;
 		}
 
+		if (p_property.name.begins_with("hair_") && !hair_enabled) {
+			p_property.usage = PROPERTY_USAGE_NO_EDITOR;
+		}
+
 		if (p_property.name.begins_with("iridescence_") && !iridescence_enabled) {
 			p_property.usage = PROPERTY_USAGE_NO_EDITOR;
 		}
@@ -3221,6 +3253,38 @@ void BaseMaterial3D::set_dual_specular_mix(float p_mix) {
 
 float BaseMaterial3D::get_dual_specular_mix() const {
 	return dual_specular_mix;
+}
+
+void BaseMaterial3D::set_hair_enabled(bool p_enable) {
+	hair_enabled = p_enable;
+	_queue_shader_change();
+	notify_property_list_changed();
+}
+
+bool BaseMaterial3D::is_hair_enabled() const {
+	return hair_enabled;
+}
+
+void BaseMaterial3D::set_hair_tilt(float p_degrees) {
+	hair_tilt = CLAMP(p_degrees, -10.0f, 10.0f);
+	_material_set_param(shader_names->hair_tilt, hair_tilt);
+}
+
+float BaseMaterial3D::get_hair_tilt() const {
+	return hair_tilt;
+}
+
+void BaseMaterial3D::set_hair_strand_contrast(float p_contrast) {
+	bool was_on = hair_strand_contrast > 0.0f;
+	hair_strand_contrast = CLAMP(p_contrast, 0.0f, 1.0f);
+	if ((hair_strand_contrast > 0.0f) != was_on) {
+		_queue_shader_change();
+	}
+	_material_set_param(shader_names->hair_strand_contrast, hair_strand_contrast);
+}
+
+float BaseMaterial3D::get_hair_strand_contrast() const {
+	return hair_strand_contrast;
 }
 
 void BaseMaterial3D::set_refraction_tint(bool p_enable) {
@@ -3897,6 +3961,13 @@ void BaseMaterial3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_dual_specular_mix", "mix"), &BaseMaterial3D::set_dual_specular_mix);
 	ClassDB::bind_method(D_METHOD("get_dual_specular_mix"), &BaseMaterial3D::get_dual_specular_mix);
 
+	ClassDB::bind_method(D_METHOD("set_hair_enabled", "enable"), &BaseMaterial3D::set_hair_enabled);
+	ClassDB::bind_method(D_METHOD("is_hair_enabled"), &BaseMaterial3D::is_hair_enabled);
+	ClassDB::bind_method(D_METHOD("set_hair_tilt", "degrees"), &BaseMaterial3D::set_hair_tilt);
+	ClassDB::bind_method(D_METHOD("get_hair_tilt"), &BaseMaterial3D::get_hair_tilt);
+	ClassDB::bind_method(D_METHOD("set_hair_strand_contrast", "contrast"), &BaseMaterial3D::set_hair_strand_contrast);
+	ClassDB::bind_method(D_METHOD("get_hair_strand_contrast"), &BaseMaterial3D::get_hair_strand_contrast);
+
 	ClassDB::bind_method(D_METHOD("set_iridescence_enabled", "enable"), &BaseMaterial3D::set_iridescence_enabled);
 	ClassDB::bind_method(D_METHOD("is_iridescence_enabled"), &BaseMaterial3D::is_iridescence_enabled);
 	ClassDB::bind_method(D_METHOD("set_iridescence_strength", "strength"), &BaseMaterial3D::set_iridescence_strength);
@@ -4153,6 +4224,11 @@ void BaseMaterial3D::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "dual_specular_roughness_0", PROPERTY_HINT_RANGE, "0,2,0.01"), "set_dual_specular_roughness_0", "get_dual_specular_roughness_0");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "dual_specular_roughness_1", PROPERTY_HINT_RANGE, "0,3,0.01"), "set_dual_specular_roughness_1", "get_dual_specular_roughness_1");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "dual_specular_mix", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_dual_specular_mix", "get_dual_specular_mix");
+
+	ADD_GROUP("Hair", "hair_");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "hair", PROPERTY_HINT_GROUP_ENABLE), "set_hair_enabled", "is_hair_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "hair_tilt", PROPERTY_HINT_RANGE, "-10,10,0.1,degrees"), "set_hair_tilt", "get_hair_tilt");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "hair_strand_contrast", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_hair_strand_contrast", "get_hair_strand_contrast");
 
 	ADD_GROUP("Iridescence", "iridescence_");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "iridescence", PROPERTY_HINT_GROUP_ENABLE), "set_iridescence_enabled", "is_iridescence_enabled");
@@ -4411,6 +4487,8 @@ BaseMaterial3D::BaseMaterial3D(bool p_orm) :
 	set_dual_specular_roughness_0(0.75);
 	set_dual_specular_roughness_1(1.3);
 	set_dual_specular_mix(0.85);
+	set_hair_tilt(2.0);
+	set_hair_strand_contrast(1.0);
 	set_iridescence_strength(1.0);
 	set_iridescence_ior(1.3);
 	set_iridescence_thickness_min(100.0);

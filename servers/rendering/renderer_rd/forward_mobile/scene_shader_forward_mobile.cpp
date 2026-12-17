@@ -144,6 +144,8 @@ void SceneShaderForwardMobile::ShaderData::set_code(const String &p_code) {
 	actions.usage_flag_pointers["BINORMAL"] = &uses_tangent;
 	actions.usage_flag_pointers["ANISOTROPY"] = &uses_tangent;
 	actions.usage_flag_pointers["ANISOTROPY_FLOW"] = &uses_tangent;
+	actions.usage_flag_pointers["HAIR"] = &uses_tangent; // FellowEngine decision 0607
+	actions.usage_flag_pointers["HAIR_TILT"] = &uses_tangent;
 
 	actions.usage_flag_pointers["POINT_SIZE"] = &uses_point_size;
 	actions.usage_flag_pointers["POINT_COORD"] = &uses_point_size;
@@ -709,6 +711,11 @@ void SceneShaderForwardMobile::init(const String p_defines) {
 		actions.renames["SHEEN"] = "fellow_sheen"; // (FellowEngine decision 0383: Forward+ only, ignored here)
 		actions.renames["DUAL_SPECULAR"] = "fellow_dual_specular"; // FellowEngine decision 0604
 		actions.usage_defines["DUAL_SPECULAR"] = "#define LIGHT_DUAL_SPECULAR_USED\n";
+		actions.renames["HAIR"] = "fellow_hair"; // FellowEngine decision 0607
+		actions.renames["HAIR_TILT"] = "fellow_hair_tilt";
+		// (the fibres along the anisotropy's binormal: its tangent frame turned by ANISOTROPY_FLOW)
+		actions.usage_defines["HAIR"] = "#define LIGHT_HAIR_USED\n#define LIGHT_ANISOTROPY_USED\n";
+		actions.usage_defines["HAIR_TILT"] = "@HAIR";
 		actions.renames["SHEEN_ROUGHNESS"] = "fellow_sheen_roughness";
 		actions.renames["IRIDESCENCE"] = "fellow_iridescence"; // (FellowEngine decision 0392: Forward+ only, ignored here)
 		actions.renames["IRIDESCENCE_IOR"] = "fellow_iridescence_ior";

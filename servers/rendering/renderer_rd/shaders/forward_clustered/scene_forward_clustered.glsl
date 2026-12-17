@@ -1170,6 +1170,13 @@ vec3 fellow_sheen_irradiance = vec3(0.0); // the ambient light reaching the shee
 vec3 fellow_dual_specular = vec3(0.75, 1.3, 0.85);
 #endif
 
+#ifdef LIGHT_HAIR_USED
+// FellowEngine (decision 0607): hair fibres' reflection, written by the material (HAIR: the fibres' light, 1 in place
+// of the specular lobe; HAIR_TILT: their cuticle's tilt, radians), read by light_compute().
+float fellow_hair = 1.0;
+float fellow_hair_tilt = 0.035;
+#endif
+
 #ifdef LIGHT_IRIDESCENCE_USED
 // FellowEngine iridescence (decision 0392): a thin film over the surface, written by the material (IRIDESCENCE, its
 // strength; IRIDESCENCE_IOR; IRIDESCENCE_THICKNESS in nanometres), its Fresnel read by light_compute().

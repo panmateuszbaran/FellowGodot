@@ -592,6 +592,13 @@ static var hair_flow := true
 const HAIR_FLOW_ROUGHNESS := 0.55
 const HAIR_FLOW_SPECULAR := 0.3
 const HAIR_ANISOTROPY := 0.85
+## Milestone 449 (decision 0607): the cards lit as their fibres reflect light (BaseMaterial3D.hair: Marschner's R, TT and
+## TRT) along the flow map's strands, in place of 244's anisotropic lobe — a band of white light on dark hair, the
+## hair's colour in its second, light through it at its rims; the painted strands' brightness against their surroundings
+## scales the highlights (BaseMaterial3D.hair_strand_contrast), so they fall on the strands and not on the gaps.
+static var hair_fibres := true
+## The fibres' longitudinal roughness: human hair's 0.2-0.3; at 0.3 the band spread over the cards' flat stretches.
+const HAIR_FIBRE_ROUGHNESS := 0.2
 ## Curly hair has no band of light (its strands point every way): kept as 236 made it (an afro's top went grey).
 const HAIR_CURLY := ["afro"]
 
@@ -604,6 +611,9 @@ static func _hair_highlights(p_mat: StandardMaterial3D, p_style: String) -> void
 	p_mat.anisotropy_flowmap = load(path) as Texture2D
 	p_mat.roughness = HAIR_FLOW_ROUGHNESS
 	p_mat.metallic_specular = HAIR_FLOW_SPECULAR
+	if hair_fibres:
+		p_mat.hair = true
+		p_mat.roughness = HAIR_FIBRE_ROUGHNESS
 
 
 ## Milestone 243: the high-poly eyes — their cornea's island is transparent in the texture (cut), the eyeball wet (a
