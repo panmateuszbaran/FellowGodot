@@ -9,6 +9,16 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 450 — the hair cards' fibres along their traced strands (2026-12-17)
+
+- Decision 0608: the showcase's hair cards take their fibres' direction from the strands traced over them (the guides
+  FellowHair3D grows from) in place of the flow map's, which flipped and mirrored between the cards' UV islands: under
+  milestone 449's fibres, pale patches with the cards' edges for borders, and Giulia's brown hair bleached at a few
+  metres. Vertices off their neighbours by more than 60°: 32-572 a hairstyle with the flow map, 2-22 traced.
+- `FellowPerson.hair_traced_fibres` (on): each hair vertex's tangent turned along its nearest guides, on a copy of the
+  mesh made once per hairstyle (105-494 ms); the flow map where a person has no guides file.
+- `tools/fellow_characters/fibre_field_check.py`: both fields on a hairstyle's mesh.
+
 ## Milestone 449 — hair lit as its fibres reflect light (2026-12-17)
 
 - Decision 0607: `BaseMaterial3D.hair` (off) and the spatial built-ins `HAIR`, `HAIR_TILT`: a light's reflection off
