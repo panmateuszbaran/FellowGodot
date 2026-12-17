@@ -1530,7 +1530,15 @@ void FellowHair3D::_send_strand_frame() {
 	u.info[2] = parity * g;
 	u.info[3] = visible_strands < 0 ? total : MIN(visible_strands, total);
 	u.info2[0] = STRIP_SEGMENTS;
-	u.info2[1] = ((self_shadow > 0.0f && self_shadow_point) ? 1 : 0) | (guide_rows == 3 ? 2 : 0); // (2: decision 0613's colours)
+	u.info2[1] = ((self_shadow > 0.0f && self_shadow_point) ? 1 : 0) | (guide_rows == 3 ? 2 : 0) | (shading == SHADING_FIBRES ? 4 : 0); // (2: decision 0613's colours, 4: 0614's fibres)
+	if (shading == SHADING_FIBRES) {
+		const Vector3 centre = get_global_transform().xform(scalp_center);
+		u.grass_wind[0] = centre.x; // (decision 0614: for hair, the scalp's centre, world)
+		u.grass_wind[1] = centre.y;
+		u.grass_wind[2] = centre.z;
+		u.grass_shape[0] = fibre_roughness; // (the fibres' longitudinal roughness and cuticle tilt, radians)
+		u.grass_shape[1] = 0.035f;
+	}
 	u.info2[2] = (1 - parity) * g; // the last frame's half (the same as this one's without motion)
 	u.widths[0] = root_width * 0.001f;
 	u.widths[1] = tip_width * 0.001f;
@@ -1684,6 +1692,14 @@ void FellowHair3D::set_guide_shapes(const PackedVector3Array &p_points) {
 	_rebuild();
 }
 
+void FellowHair3D::set_shading(Shading p_shading) {
+	shading = CLAMP(int(p_shading), 0, 1); // (sent with the strands' next frame)
+}
+
+void FellowHair3D::set_fibre_roughness(float p_roughness) {
+	fibre_roughness = CLAMP(p_roughness, 0.05f, 1.0f);
+}
+
 void FellowHair3D::set_guide_colors(const PackedColorArray &p_colors) {
 	guide_colors = p_colors;
 	_rebuild();
@@ -1740,6 +1756,10 @@ void FellowHair3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_scalp_mesh"), &FellowHair3D::get_scalp_mesh);
 	ClassDB::bind_method(D_METHOD("set_guide_shapes", "points"), &FellowHair3D::set_guide_shapes);
 	ClassDB::bind_method(D_METHOD("get_guide_shapes"), &FellowHair3D::get_guide_shapes);
+	ClassDB::bind_method(D_METHOD("set_shading", "shading"), &FellowHair3D::set_shading);
+	ClassDB::bind_method(D_METHOD("get_shading"), &FellowHair3D::get_shading);
+	ClassDB::bind_method(D_METHOD("set_fibre_roughness", "roughness"), &FellowHair3D::set_fibre_roughness);
+	ClassDB::bind_method(D_METHOD("get_fibre_roughness"), &FellowHair3D::get_fibre_roughness);
 	ClassDB::bind_method(D_METHOD("set_guide_colors", "colors"), &FellowHair3D::set_guide_colors);
 	ClassDB::bind_method(D_METHOD("get_guide_colors"), &FellowHair3D::get_guide_colors);
 	ClassDB::bind_method(D_METHOD("set_guide_shape_points", "points"), &FellowHair3D::set_guide_shape_points);
@@ -1807,6 +1827,8 @@ void FellowHair3D::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_VECTOR3_ARRAY, "guide_shapes"), "set_guide_shapes", "get_guide_shapes");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "guide_shape_points", PROPERTY_HINT_RANGE, "0,256,1,or_greater"), "set_guide_shape_points", "get_guide_shape_points");
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_COLOR_ARRAY, "guide_colors"), "set_guide_colors", "get_guide_colors");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "shading", PROPERTY_HINT_ENUM, "Kajiya-Kay,Fibres"), "set_shading", "get_shading");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "fibre_roughness", PROPERTY_HINT_RANGE, "0.05,1,0.01"), "set_fibre_roughness", "get_fibre_roughness");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "strand_count", PROPERTY_HINT_RANGE, "0,50000,1,or_greater"), "set_strand_count", "get_strand_count");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "segments", PROPERTY_HINT_RANGE, "2,64,1"), "set_segments", "get_segments");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "length", PROPERTY_HINT_RANGE, "0.01,2,0.001,or_greater,suffix:m"), "set_length", "get_length");
@@ -1852,4 +1874,6 @@ void FellowHair3D::_bind_methods() {
 
 	BIND_ENUM_CONSTANT(RENDER_MODE_RIBBONS);
 	BIND_ENUM_CONSTANT(RENDER_MODE_STRANDS);
+	BIND_ENUM_CONSTANT(SHADING_KAJIYA_KAY);
+	BIND_ENUM_CONSTANT(SHADING_FIBRES);
 }

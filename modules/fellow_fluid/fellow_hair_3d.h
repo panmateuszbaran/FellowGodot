@@ -119,6 +119,10 @@ private:
 	// They ride in the guides' texture, rows after its two halves (column 0 the root's, 1 the tip's; sRGB, converted
 	// in the shaders as root_color is).
 	PackedColorArray guide_colors;
+	// Milestone 456 (decision 0614): the rasterized strands lit as fibres (decision 0607's model, as BaseMaterial3D.hair)
+	// with a shell normal out of the scalp for their diffuse and ambient light, or by the ribbons' Kajiya-Kay lobes.
+	int shading = 0; // Shading
+	float fibre_roughness = 0.2f;
 	int guide_rows = 2; // the guides' texture's rows a guide: its two halves, and 3 with the colours'
 	AABB shaped_aabb; // the shapes' bounds (node space)
 	bool _shaped() const { return guide_shape_points >= 2 && guide_shapes.size() >= guide_shape_points * 3; }
@@ -322,6 +326,14 @@ public:
 	PackedVector3Array get_guide_shapes() const { return guide_shapes; }
 	void set_guide_colors(const PackedColorArray &p_colors);
 	PackedColorArray get_guide_colors() const { return guide_colors; }
+	enum Shading {
+		SHADING_KAJIYA_KAY,
+		SHADING_FIBRES,
+	};
+	void set_shading(Shading p_shading);
+	Shading get_shading() const { return Shading(shading); }
+	void set_fibre_roughness(float p_roughness);
+	float get_fibre_roughness() const { return fibre_roughness; }
 	void set_guide_shape_points(int p_points);
 	int get_guide_shape_points() const { return guide_shape_points; }
 	void set_lod_distance(float p_distance) { lod_distance = MAX(0.0f, p_distance); }
@@ -371,3 +383,4 @@ public:
 };
 
 VARIANT_ENUM_CAST(FellowHair3D::RenderMode);
+VARIANT_ENUM_CAST(FellowHair3D::Shading);

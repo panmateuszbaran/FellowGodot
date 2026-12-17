@@ -53,6 +53,11 @@ layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 #ifdef MODE_POINTS
 #include "../light_data_inc.glsl"
 #include "../oct_inc.glsl"
+
+#ifndef M_PI
+#define M_PI 3.14159265359
+#endif
+#include "../fellow_hair_fibre_inc.glsl"
 #endif
 
 #define ACCUM_STRIDE 8u // per pixel: nearest view depth (float bits), optical depth, weight, r, g, b, motion x, y (fixed point)
@@ -266,7 +271,8 @@ strands;
 layout(set = 1, binding = 2, std140) uniform Set {
 	ivec4 info; // guides, points a guide, this frame's first row, strands drawn
 	ivec4 info2; // segments a strand, flags (1 self-shadow from an omni or spot light, 2 the guides' colours: decision
-	// 0613), the last frame's first row, the
+	// 0613, 4 lit as fibres: decision 0614, with grass_shape.xy their roughness and tilt and grass_wind.xyz the scalp's
+	// centre), the last frame's first row, the
 	// positional lights near the hair (decision 0419)
 	vec4 widths; // root width (m), tip width (m), width scale (fewer strands drawn wider), frizz's waves a strand (decision 0482)
 	vec4 root_color; // linear; a: colour variation
@@ -713,6 +719,15 @@ vec3 environment_ambient(vec3 p_dir) {
 // att its attenuation and shadow, through the hair's own deep opacity's share.
 vec3 hair_light(vec3 L, vec3 light_color, float att, float through, vec3 T, vec3 V, vec3 N, vec3 albedo, float ao) {
 	const float PI = 3.14159265359;
+	if ((set_params.info2.y & 4) != 0) {
+		// Decision 0614: as the cards' material lights hair (decision 0607): Lambert's diffuse about N (here the hair's
+		// shell normal, out of the scalp's centre), the fibres' three lobes in place of the specular ones (R, TT: the light
+		// through the hair, TRT and the rest), for a fibre along T of the hair's colour.
+		vec3 lc = light_color * att * through;
+		vec3 diffuse_light = lc * max(dot(N, L), 0.0) / PI;
+		vec3 fibres = lc * fellow_hair_scatter(T, L, V, albedo, set_params.grass_shape.x, set_params.grass_shape.y);
+		return (diffuse_light * albedo + fibres) * mix(1.0, ao, 0.4);
+	}
 	vec3 lc = light_color * att * through;
 	float tl = dot(T, L);
 	float diffuse = sqrt(max(0.0, 1.0 - tl * tl));
@@ -796,6 +811,12 @@ vec3 shade(StrandRef r, vec3 p_rel, vec3 p_tangent, float p_t) {
 	vec3 T = p_tangent;
 	vec3 V = normalize(-p_rel);
 	vec3 N = normalize(V - T * dot(V, T) + vec3(1e-6));
+	if ((set_params.info2.y & 4) != 0) {
+		// Decision 0614: the hair's shell normal, out of the scalp's centre (world, in grass_wind for hair), as the cards'
+		// normals give the hair's outside.
+		vec3 out_dir = p_rel + frame.camera_position.xyz - set_params.grass_wind.xyz;
+		N = dot(out_dir, out_dir) > 1e-10 ? normalize(out_dir) : N;
+	}
 	float v = (fract(sin(r.seed * 91.3 + 7.1) * 43758.5453) - 0.5) * 2.0 * set_params.root_color.a;
 	vec3 base = mix(set_params.root_color.rgb, set_params.tip_color.rgb, smoothstep(0.0, 0.85, p_t));
 	if ((set_params.info2.y & 2) != 0) {

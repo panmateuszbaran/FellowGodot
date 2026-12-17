@@ -5,9 +5,11 @@ extends Node3D
 ## hair_strands.tscn (milestone 278, decision 0418): the same with the strands drawn by the compute rasterizer.
 ## hair_guide_colors.tscn, hair_strands_guide_colors.tscn (milestone 455, decision 0613): each guide its own colours
 ## (FellowHair3D.guide_colors): dark brown, every third a blond streak, the tips lighter than the roots.
+## hair_strands_fibres.tscn (milestone 456, decision 0614): the rasterized strands lit as fibres (FellowHair3D.shading).
 
 @export var strands := false
 @export var guide_colors := false
+@export var fibres := false
 
 
 func _material(c: Color) -> StandardMaterial3D:
@@ -68,6 +70,8 @@ func _ready() -> void:
 	hair.strand_count = 8000
 	if strands:
 		hair.render_mode = FellowHair3D.RENDER_MODE_STRANDS
+	if fibres:
+		hair.shading = FellowHair3D.SHADING_FIBRES
 	if guide_colors:
 		var colors := PackedColorArray()
 		for i in hair.guide_count:
