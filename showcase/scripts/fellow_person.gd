@@ -298,6 +298,8 @@ static var _hair_cache := {}
 ## (FellowHair3D.guide_colors): the cards' texture at the nearest of their vertices to the guide's first and last thirds.
 ## One colour for the whole hair (the json's root and tip colours, medians) drew Rosa's white crown mid-grey.
 static var strand_card_colors := true
+## Milestone 456 (decision 0614): the rasterized strands lit as the cards are, as fibres (FellowHair3D.shading).
+static var strand_fibres := true
 const GUIDE_COLOR_REACH := 0.03 # m
 
 
@@ -443,6 +445,9 @@ static func _strands(p_person: Skeleton3D, p_json: String, p_tint: Color, p_play
 		hair.set("frizz", strand_frizz)
 	if strand_rasterized:
 		hair.set("render_mode", 1) # FellowHair3D.RENDER_MODE_STRANDS
+		if strand_fibres:
+			hair.set("shading", 1) # FellowHair3D.SHADING_FIBRES (milestone 456: as the cards, decision 0607)
+			hair.set("fibre_roughness", HAIR_FIBRE_ROUGHNESS)
 	if not strand_simulated:
 		hair.set("simulating", false)
 	att.add_child(hair)
