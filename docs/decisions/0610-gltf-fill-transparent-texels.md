@@ -95,7 +95,9 @@ viewer. At the silhouette that points into the head, away from the sun. This is 
 **The suite.** New scene `alpha_fill` (group `base`): a card of light strands on black, written to a glTF file in memory
 and read back twice, mipmapped as the importer would, at 110, 33, 16 and 8 pixels high against a pale sky. Its mean
 colour stock: (188, 186, 178) → (175, 176, 174) → (163, 167, 172) → (156, 162, 169). Filled: (189, 187, 178) at every
-size. Nothing else in the suite reads glTF files, and with the option off nothing changes.
+size. Nothing else in the suite reads glTF files, and with the option off nothing changes. The suite with the release
+template: 328 of 329 scenes identical, release and debug identical everywhere (`gi_cover` 1 level off in 0.08 % of its
+pixels, SDFGI's known variation).
 
 ## Decision
 

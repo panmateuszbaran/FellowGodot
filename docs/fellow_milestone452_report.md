@@ -58,7 +58,8 @@ from the light.
 
 **The suite.** New scene `alpha_fill`: a hair card read from a glTF file in memory, stock and filled, at 110, 33, 16
 and 8 pixels high. Stock, its colour darkens from (188, 186, 178) to (156, 162, 169). Filled, it stays (189, 187, 178).
-SUITE_RESULT
+The suite with the release template: 328 of 329 scenes identical to their goldens, release and debug identical
+everywhere. `gi_cover` was 1 level off in 0.08 % of its pixels, SDFGI's known variation.
 
 ## Next
 
