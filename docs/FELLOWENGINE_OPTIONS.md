@@ -2244,6 +2244,18 @@ The texture importer does it with **`mipmaps/preserve_alpha_coverage`** (off) at
 are imported by the scene importer; give them new mipmaps at load as the showcase's people do
 (`FellowPerson._keep_coverage`).
 
+## The colour under transparent texels in glTF files (milestone 452)
+
+The scene importer's **`gltf/fix_alpha_border`** (off; decision 0610), and `GLTFState.fix_alpha_border` when a glTF file
+is read at run time, fill the colour under the transparent texels (alpha under 20 of 255) of the base colour images of
+materials that cut or blend by their alpha (`alphaMode` MASK or BLEND, and no opaque material uses the image). Each such
+texel takes the alpha-weighted colour of the nearest opaque texels, however far they are (a push-pull pyramid). Most
+exporters write black there, and filtering and mipmaps average it in, so hair cards, eyebrows and leaves darken and grey
+at their edges and more at a distance: a hair card drawn 8 pixels high from its 128 texels comes out 17 % darker in red.
+Alpha is unchanged, and so is every texel that shows through an opaque material. The milestone 449 strand weight
+(`hair_strand_contrast`) compares a texel with a level four mipmaps down, which the black pulled down too: with the fill
+the strands' mean weight falls towards the model's 1 (Rosa's 1.46 → 1.09). The showcase's people are imported with it.
+
 ## Iridescence (milestone 250)
 
 A `BaseMaterial3D`'s **Iridescence** group (decision 0392; Forward+): `iridescence` on lays a thin film over the surface

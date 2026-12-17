@@ -304,6 +304,9 @@
 		<member name="filename" type="String" setter="set_filename" getter="get_filename" default="&quot;&quot;">
 			The file name associated with this glTF data. If it ends with [code].gltf[/code], this is text-based glTF, otherwise this is binary GLB. This will be set during import when appending from a file, and will be set during export when writing to a file. If writing to a buffer, this will be an empty string.
 		</member>
+		<member name="fix_alpha_border" type="bool" setter="set_fix_alpha_border" getter="get_fix_alpha_border" default="false">
+			FellowEngine: if [code]true[/code], when an image read from the glTF file is the base colour of a material that cuts or blends by its alpha ([code]alphaMode[/code] [code]MASK[/code] or [code]BLEND[/code]), and of no opaque material, the colour under its transparent texels (alpha under 20 of 255) is filled from its opaque texels: each takes the alpha-weighted colour of the nearest ones, however far. Most exporters write black there, which filtering and mipmaps average into the texels round the edges, so that hair cards and leaves darken and grey at their edges and at a distance. The texels' alpha is unchanged. An image extracted as its file's original bytes is imported with the texture importer's [code]process/fix_alpha_border[/code] instead. Like [member handle_binary_image_mode], this does nothing for image files in the [code]res://[/code] folder that Godot imported itself. The scene importer's option [code]gltf/fix_alpha_border[/code] sets this.
+		</member>
 		<member name="glb_data" type="PackedByteArray" setter="set_glb_data" getter="get_glb_data" default="PackedByteArray()">
 			The binary buffer attached to a .glb file.
 		</member>

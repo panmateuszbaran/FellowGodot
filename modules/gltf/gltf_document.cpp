@@ -2188,12 +2188,160 @@ Ref<Image> GLTFDocument::_parse_image_bytes_into_image(Ref<GLTFState> p_state, c
 	return r_image;
 }
 
+// FellowEngine (milestone 452): every texel of p_image whose alpha is under p_alpha_threshold takes the alpha-weighted
+// colour of the nearest opaque texels at any distance (push-pull), so that filtering and mipmaps average no hidden black
+// in. The image is RGBA8 without mipmaps.
+static void _fellow_fill_transparent(const Ref<Image> &p_image, int p_alpha_threshold = 20) {
+	if (p_image->is_empty() || p_image->get_format() != Image::FORMAT_RGBA8 || p_image->has_mipmaps()) {
+		return;
+	}
+	const int width = p_image->get_width();
+	const int height = p_image->get_height();
+	Vector<uint8_t> data = p_image->get_data();
+	// A pyramid of alpha-weighted colour sums (texels under the threshold weigh nothing), each level half the last; then,
+	// from the top down, a texel with no weight takes its parent's colour, and those of level 0 under the threshold take
+	// theirs.
+	struct Level {
+		int w = 0;
+		int h = 0;
+		LocalVector<float> sum; // r * a, g * a, b * a, a
+		LocalVector<float> fill; // the colour a texel shows (rgb)
+	};
+	LocalVector<Level> levels;
+	levels.resize(1);
+	levels[0].w = width;
+	levels[0].h = height;
+	levels[0].sum.resize(width * height * 4);
+	const uint8_t *src = data.ptr();
+	for (int i = 0; i < width * height; i++) {
+		const float a = src[i * 4 + 3] >= p_alpha_threshold ? src[i * 4 + 3] / 255.0f : 0.0f;
+		levels[0].sum[i * 4 + 0] = src[i * 4 + 0] * a;
+		levels[0].sum[i * 4 + 1] = src[i * 4 + 1] * a;
+		levels[0].sum[i * 4 + 2] = src[i * 4 + 2] * a;
+		levels[0].sum[i * 4 + 3] = a;
+	}
+	while (levels[levels.size() - 1].w > 1 || levels[levels.size() - 1].h > 1) {
+		const Level &below = levels[levels.size() - 1];
+		Level up;
+		up.w = MAX(1, (below.w + 1) / 2);
+		up.h = MAX(1, (below.h + 1) / 2);
+		up.sum.resize(up.w * up.h * 4);
+		for (float &f : up.sum) {
+			f = 0.0f;
+		}
+		for (int y = 0; y < below.h; y++) {
+			for (int x = 0; x < below.w; x++) {
+				const int from = (y * below.w + x) * 4;
+				const int to = ((y / 2) * up.w + x / 2) * 4;
+				for (int k = 0; k < 4; k++) {
+					up.sum[to + k] += below.sum[from + k];
+				}
+			}
+		}
+		levels.push_back(up);
+	}
+	for (int l = int(levels.size()) - 1; l >= 0; l--) {
+		Level &lv = levels[l];
+		lv.fill.resize(lv.w * lv.h * 3);
+		for (int y = 0; y < lv.h; y++) {
+			for (int x = 0; x < lv.w; x++) {
+				const int i = y * lv.w + x;
+				const float a = lv.sum[i * 4 + 3];
+				for (int k = 0; k < 3; k++) {
+					if (a > 0.0f) {
+						lv.fill[i * 3 + k] = lv.sum[i * 4 + k] / a;
+					} else if (l + 1 < int(levels.size())) {
+						const Level &parent = levels[l + 1];
+						lv.fill[i * 3 + k] = parent.fill[((y / 2) * parent.w + x / 2) * 3 + k];
+					} else {
+						lv.fill[i * 3 + k] = 0.0f;
+					}
+				}
+			}
+		}
+		if (l + 1 < int(levels.size())) {
+			levels[l + 1].fill.clear(); // (no longer needed)
+			levels[l + 1].sum.clear();
+		}
+	}
+	uint8_t *dst = data.ptrw();
+	const Level &base = levels[0];
+	for (int i = 0; i < width * height; i++) {
+		if (dst[i * 4 + 3] >= p_alpha_threshold) {
+			continue;
+		}
+		for (int k = 0; k < 3; k++) {
+			dst[i * 4 + k] = uint8_t(CLAMP(Math::round(base.fill[i * 3 + k]), 0.0f, 255.0f));
+		}
+	}
+	p_image->set_data(width, height, false, Image::FORMAT_RGBA8, data);
+}
+
+// FellowEngine (milestone 452): whether the image p_image_index is the base colour of a material that cuts or blends by
+// its alpha (alphaMode MASK or BLEND) and of none that is opaque, where the colour under transparent texels shows.
+static bool _fellow_is_alpha_base_colour(const Ref<GLTFState> &p_state, int p_image_index) {
+	const Dictionary json = p_state->get_json();
+	if (!json.has("materials") || !json.has("textures")) {
+		return false;
+	}
+	const Array materials = json["materials"];
+	const Array textures = json["textures"];
+	bool alpha_use = false;
+	for (int i = 0; i < materials.size(); i++) {
+		const Dictionary material = materials[i];
+		if (!material.has("pbrMetallicRoughness")) {
+			continue;
+		}
+		const Dictionary pbr = material["pbrMetallicRoughness"];
+		if (!pbr.has("baseColorTexture")) {
+			continue;
+		}
+		const Dictionary base = pbr["baseColorTexture"];
+		const int texture = base.get("index", -1);
+		if (texture < 0 || texture >= textures.size()) {
+			continue;
+		}
+		const Dictionary t = textures[texture];
+		bool uses = int(t.get("source", -1)) == p_image_index;
+		if (t.has("extensions")) {
+			const Dictionary extensions = t["extensions"];
+			for (const Variant &key : extensions.keys()) {
+				const Variant extension = extensions[key];
+				if (extension.get_type() == Variant::DICTIONARY && int(Dictionary(extension).get("source", -1)) == p_image_index) {
+					uses = true;
+				}
+			}
+		}
+		if (!uses) {
+			continue;
+		}
+		if (String(material.get("alphaMode", "OPAQUE")) == "OPAQUE") {
+			return false;
+		}
+		alpha_use = true;
+	}
+	return alpha_use;
+}
+
 void GLTFDocument::_parse_image_save_image(Ref<GLTFState> p_state, const Vector<uint8_t> &p_bytes, const String &p_resource_uri, const String &p_file_extension, int p_index, Ref<Image> p_image) {
 	GLTFState::HandleBinaryImageMode handling = GLTFState::HandleBinaryImageMode(p_state->handle_binary_image_mode);
 	if (p_image->is_empty() || handling == GLTFState::HandleBinaryImageMode::HANDLE_BINARY_IMAGE_MODE_DISCARD_TEXTURES) {
 		p_state->images.push_back(Ref<Texture2D>());
 		p_state->source_images.push_back(Ref<Image>());
 		return;
+	}
+	// FellowEngine (milestone 452): with gltf/fix_alpha_border, the colour under the transparent texels of a base colour
+	// that its materials cut or blend by — black in most exporters' images — is filled from the opaque texels near them,
+	// so that its filtering and mipmaps draw no dark fringe round the cut or blended edges (hair cards, leaves).
+	if (p_state->fellow_fix_alpha_border && p_image->get_format() == Image::FORMAT_RGBA8 && !p_image->is_compressed() && p_image->detect_alpha() != Image::ALPHA_NONE && _fellow_is_alpha_base_colour(p_state, p_index)) {
+		const bool had_mipmaps = p_image->has_mipmaps();
+		if (had_mipmaps) {
+			p_image->clear_mipmaps();
+		}
+		_fellow_fill_transparent(p_image);
+		if (had_mipmaps) {
+			p_image->generate_mipmaps();
+		}
 	}
 #ifdef TOOLS_ENABLED
 	if (Engine::get_singleton()->is_editor_hint() && handling == GLTFState::HandleBinaryImageMode::HANDLE_BINARY_IMAGE_MODE_EXTRACT_TEXTURES) {
@@ -2263,6 +2411,9 @@ void GLTFDocument::_parse_image_save_image(Ref<GLTFState> p_state, const Vector<
 				// ResourceLoader::import will crash if not is_editor_hint(), so this case is protected above and will fall through to uncompressed.
 				HashMap<StringName, Variant> custom_options;
 				custom_options[SNAME("mipmaps/generate")] = true;
+				if (p_state->fellow_fix_alpha_border && _fellow_is_alpha_base_colour(p_state, p_index)) {
+					custom_options[SNAME("process/fix_alpha_border")] = true; // (milestone 452: of an image kept as its bytes)
+				}
 				// Will only use project settings defaults if custom_importer is empty.
 
 				EditorFileSystem::get_singleton()->update_file(file_path);
