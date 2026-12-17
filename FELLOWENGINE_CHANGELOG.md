@@ -9,6 +9,18 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 449 — hair lit as its fibres reflect light (2026-12-17)
+
+- Decision 0607: `BaseMaterial3D.hair` (off) and the spatial built-ins `HAIR`, `HAIR_TILT`: a light's reflection off
+  hair as Marschner's three lobes — R off the fibres (a white band), TT through them (backlit hair glows), TRT off their
+  far side (coloured) — pbrt-v3's far field averaged over the fibre's width, within 4 % of it; the fibres along the
+  anisotropy's binormal, `ROUGHNESS` their longitudinal roughness, the albedo their colour. All three renderers, within
+  a median 0.2-1.8 % of the model on lit cards.
+- `hair_strand_contrast` (1): the painted strands' brightness against their surroundings carries the highlights.
+- The showcase's hair cards use it (`FellowPerson.hair_fibres`, roughness 0.2): Rosa's white bob shows its strands,
+  Aldo's black hair a sheen along them.
+- New suite scene `hair_fibres` (base, mobile, compatibility).
+
 ## Milestone 448 — skin's scattering at its real size (2026-12-16)
 
 - Decision 0606: `rendering/fellow/shading/sss_real_size` (off): Forward+'s subsurface scattering at its real size, its

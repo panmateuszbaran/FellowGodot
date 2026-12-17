@@ -388,6 +388,8 @@ private:
 		uint64_t fellow_sheen : 1;
 		uint64_t fellow_sheen_texture : 1;
 		uint64_t fellow_dual_specular : 1;
+		uint64_t fellow_hair : 1;
+		uint64_t fellow_hair_strands : 1;
 		uint64_t fellow_iridescence : 1;
 		uint64_t fellow_iridescence_texture : 1;
 		uint64_t fellow_refraction_tint : 1;
@@ -446,6 +448,8 @@ private:
 		mk.fellow_sheen = sheen_enabled;
 		mk.fellow_sheen_texture = sheen_enabled && sheen_texture.is_valid();
 		mk.fellow_dual_specular = dual_specular_enabled;
+		mk.fellow_hair = hair_enabled;
+		mk.fellow_hair_strands = hair_enabled && hair_strand_contrast > 0.0f;
 		mk.fellow_iridescence = iridescence_enabled;
 		mk.fellow_iridescence_texture = iridescence_enabled && iridescence_texture.is_valid();
 		mk.fellow_refraction_tint = refraction_tint;
@@ -519,6 +523,8 @@ private:
 		StringName dual_specular_roughness_0;
 		StringName dual_specular_roughness_1;
 		StringName dual_specular_mix;
+		StringName hair_tilt;
+		StringName hair_strand_contrast;
 		StringName iridescence_strength;
 		StringName iridescence_ior;
 		StringName iridescence_thickness_min;
@@ -608,6 +614,9 @@ private:
 	float dual_specular_roughness_0 = 0.75f;
 	float dual_specular_roughness_1 = 1.3f;
 	float dual_specular_mix = 0.85f;
+	bool hair_enabled = false; // FellowEngine (decision 0607)
+	float hair_tilt = 2.0f; // degrees
+	float hair_strand_contrast = 1.0f;
 	// FellowEngine iridescence (decision 0392).
 	bool iridescence_enabled = false;
 	float iridescence_strength = 1.0f;
@@ -891,6 +900,13 @@ public:
 	float get_dual_specular_roughness_1() const;
 	void set_dual_specular_mix(float p_mix);
 	float get_dual_specular_mix() const;
+
+	void set_hair_enabled(bool p_enable);
+	bool is_hair_enabled() const;
+	void set_hair_tilt(float p_degrees);
+	float get_hair_tilt() const;
+	void set_hair_strand_contrast(float p_contrast);
+	float get_hair_strand_contrast() const;
 
 	void set_iridescence_enabled(bool p_enable);
 	bool is_iridescence_enabled() const;

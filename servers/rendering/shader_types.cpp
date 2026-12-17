@@ -170,6 +170,12 @@ ShaderTypes::ShaderTypes() {
 	// FellowEngine (decision 0604): skin's two specular lobes, Unreal's dual specular: x and y the lobes' roughness as
 	// multiples of ROUGHNESS, z the first lobe's share (all three renderers).
 	shader_modes[RSE::SHADER_SPATIAL].functions["fragment"].built_ins["DUAL_SPECULAR"] = ShaderLanguage::TYPE_VEC3;
+	// FellowEngine (decision 0607): the lights reflected as hair fibres reflect them (Marschner's R, TT and TRT): HAIR the
+	// fibres' light (1: in place of the specular lobe; above, brighter), HAIR_TILT their cuticle's tilt in radians; the
+	// fibres along the binormal (ANISOTROPY_FLOW's), ROUGHNESS their longitudinal roughness, ALBEDO their colour (all three
+	// renderers).
+	shader_modes[RSE::SHADER_SPATIAL].functions["fragment"].built_ins["HAIR"] = ShaderLanguage::TYPE_FLOAT;
+	shader_modes[RSE::SHADER_SPATIAL].functions["fragment"].built_ins["HAIR_TILT"] = ShaderLanguage::TYPE_FLOAT;
 	// FellowEngine (decision 0392): a thin film's iridescence (Forward+; Mobile and Compatibility ignore it).
 	shader_modes[RSE::SHADER_SPATIAL].functions["fragment"].built_ins["IRIDESCENCE"] = ShaderLanguage::TYPE_FLOAT;
 	shader_modes[RSE::SHADER_SPATIAL].functions["fragment"].built_ins["IRIDESCENCE_IOR"] = ShaderLanguage::TYPE_FLOAT;

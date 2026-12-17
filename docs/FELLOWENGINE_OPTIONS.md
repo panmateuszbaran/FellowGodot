@@ -2184,6 +2184,27 @@ first lobe's share) in its `fragment()`.
 Use it for skin in place of a clearcoat: Godot's clearcoat takes `mix(0.001, 0.1, clearcoat_roughness)` as its GGX alpha,
 a lacquer's near mirror whatever its roughness. The showcase's people use it (`FellowPerson.skin_dual_specular`).
 
+## Hair lit as its fibres reflect light (milestone 449)
+
+A `BaseMaterial3D`'s **Hair** group (decision 0607; all three renderers): `hair` on reflects the lights as hair fibres
+reflect them, in place of the specular lobe. Marschner's three lobes, as pbrt-v3's model averaged over a fibre's width:
+a white band off the fibres' surface (R), the light through them coloured by the hair (TT: backlit hair glows), and a
+second, coloured band off their far side (TRT). The fibres run along the binormal, which `anisotropy_flowmap` turns:
+its flow map gives the direction across the strands, as for the anisotropic highlight. `roughness` is their
+longitudinal roughness (human hair 0.2-0.3) and the albedo their colour. A fibre is lit from any side, so a card lit
+from behind takes the light through it. The diffuse light and the environment's reflections (`metallic_specular`,
+`roughness`) are the material's.
+
+* `hair_tilt` (2°): the cuticle's tilt. R and TRT move apart along the fibres by twice and three times it. Negate it
+  for a texture whose strands run the other way.
+* `hair_strand_contrast` (1): the albedo texture's brightness against its average four mip levels down, squared,
+  scales the fibres' light, so the highlights fall on the painted strands and not on the gaps between them. 0 for a
+  plain texture.
+
+A `ShaderMaterial` writes `HAIR` (1: the fibres in place of the specular lobe; above 1 brighter; 0 off) and `HAIR_TILT`
+(radians) in its `fragment()`, and the fibres' direction in `BINORMAL` or `ANISOTROPY_FLOW`. The showcase's hair cards
+use it (`FellowPerson.hair_fibres`). Each light costs a hair pixel about 30 transcendental operations, against GGX's 5.
+
 ## Skin's scattering at its real size (milestone 448)
 
 `rendering/fellow/shading/sss_real_size` (decision 0606, off, every frame; Forward+) draws the subsurface scattering's
