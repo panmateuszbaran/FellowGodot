@@ -9,6 +9,19 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 452 — the colour under transparent texels in glTF files (2026-12-17)
+
+- Decision 0610: the scene importer's `gltf/fix_alpha_border` (off), and `GLTFState.fix_alpha_border` at run time, fill
+  the colour under the transparent texels of base colour images that their materials cut or blend by alpha. Each takes
+  the alpha-weighted colour of the nearest opaque texels at any distance (push-pull). Exporters write black there, and
+  filtering and mipmaps averaged it into the hair cards' edges: at a 64 × 64 level, 79 % of the partly transparent
+  texels of Rosa's bob drew more than 20 % too dark (2 % filled), and the eyelashes' 96 % (0 %).
+- The showcase's people are imported with it. Their hair's rims at a distance are lighter, and decision 0607's strand
+  weight, which the black had raised, falls towards the model's 1 (Rosa's mean 1.46 → 1.09). Aldo's white blotch at the
+  hairline and Giulia's pale patches fade.
+- Found: the dark line round the hair close up comes from the double-sided cards' back faces, whose normals are flipped.
+- New suite scene `alpha_fill`: a hair card read from a glTF file in memory, stock and filled, at four sizes.
+
 ## Milestone 451 — the people's materials baked into an export (2026-12-17)
 
 - Decision 0609: Godot's shader baker asks each exported node's script for a static `_fellow_bake_materials()` and bakes
