@@ -43,7 +43,8 @@ from 5.2 to 6.9 m/s for a tenth of a second. Slowing that jump is next.
 
 The bench's `traversal_check.gd` and `climb_check.gd` pass as before.
 
-SUITE_RESULT
+The regression suite with the release template: 339 of 340 scenes identical to their goldens (`traversal` among
+them); `gi_cover` 1 level off in 0.08 % of its pixels: SDFGI's known variation.
 
 ## Next
 

@@ -74,6 +74,9 @@ The cost: the high clip rises 0.26 m to its contact, and onto 2.3 m the window s
 rise goes from 5.2 to 6.9 m/s there, for a tenth of a second (before, the whole mantle was scaled, the pull-up with
 it). The clip's time is kept; slowing its jump onto a high ledge is next.
 
+The regression suite with the release template: 339 of 340 scenes identical (`traversal` among them; `gi_cover`:
+SDFGI's known variation).
+
 ## Decision
 
 Keep. The rooftops' mantles put the hands on the edge when the clip grips it, at every height the traversal takes.
