@@ -30,7 +30,9 @@ The rasterized strands over the people's hair close up, against the cards:
 
 Rosa's strands go from 47 % to 76 % of the cards' light, her crown white. Hair of one colour changes little.
 
-SUITE_RESULT
+The suite with the release template: 336 of 338 scenes identical to their goldens (the existing `hair` and
+`hair_strands` among them). `gi_cover` was 1 level off in 0.08 % of its pixels, and under `sdfgi_gather` in 0.73 %
+with its release picture too: SDFGI's known variation (milestone 445's report), in a scene without hair.
 
 ## Next
 

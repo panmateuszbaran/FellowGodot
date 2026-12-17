@@ -61,7 +61,10 @@ strands do not have.
 **The suite.** `hair.gd` with `guide_colors`: every third guide blond, the others dark brown, the tips lighter. Two new
 scenes in the groups `base`, `mobile` and `compatibility`: `hair_guide_colors` (the ribbons) and
 `hair_strands_guide_colors` (the strand rasterizer; Compatibility draws its ribbons with the strands' coverage). The
-existing `hair` scene is identical without the property. SUITE_RESULT
+existing `hair` scene is identical without the property.
+The suite with the release template: 336 of 338 scenes identical to their goldens (the existing `hair` and
+`hair_strands` among them). `gi_cover` was 1 level off in 0.08 % of its pixels, and under `sdfgi_gather` in 0.73 %
+with its release picture too: SDFGI's known variation (milestone 445's report), in a scene without hair.
 
 The colours cost six texture reads and three conversions from sRGB a vertex (the ribbons) or a lit point (the
 rasterizer), and only when set.
