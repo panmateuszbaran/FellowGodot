@@ -13,6 +13,10 @@ extends SceneTree
 ##   godot ... -s res://tools/climb_look.gd -- --program=course --out=<dir> [--seconds=10] ...
 ##   godot ... -s res://tools/climb_look.gd -- --program=keys --keys_yaw=<deg> --out=<dir> [--seconds=6] ...
 ##   godot ... -s res://tools/climb_look.gd -- --program=fountain --out=<dir> [--seconds=5] ...   (a run at its middle)
+##   godot ... -s res://tools/climb_look.gd -- --program=mantles [--mantle_heights=1.1,1.85,2.3] --out=<dir> \
+##       [--seconds=9] ...   (milestone 462: on the square, a wall of each height in turn, the player running at it
+##       and mantling onto it — the clip's window to the hands' contact, decisions 0616-0617 — filmed from the side;
+##       --trav_set=... as the player takes it; --mantle_windows=0: the clips' markers taken off, as before 458)
 ##   godot ... -s res://tools/climb_look.gd -- --program=bump --bump=walk|run|sprint --out=<dir> [--seconds=8] ...
 ##       (milestone 208: from 6 m at one of the talkers in the square's middle, into them and on; its reactions printed)
 ##   godot ... -s res://tools/climb_look.gd -- --program=people --out=<dir> [--dist=2.6] ...
@@ -298,6 +302,8 @@ func _init() -> void:
 		_player.global_position = Vector3(-30.0, 0.0, -30.0)
 		_weather_keys = sc.get_node_or_null("WeatherKeys")
 		_brazier = sc.get_node_or_null("Brazier")
+	elif _program == "mantles":
+		_mantles_setup(sc)
 	elif _program == "fountain":
 		_player.set("autopilot", true)
 		var c := (sc.get_node("Town/Fountain") as Node3D).global_position
@@ -350,6 +356,8 @@ func _init() -> void:
 		elif _program == "fountain":
 			# (milestone 207: a run at the fountain's middle — onto the basin's rim, across it, into the column)
 			_player.set("wish", Vector3(-1.0, 0.0, 0.0))
+		elif _program == "mantles":
+			_drive_mantles(i)
 		if _cam:
 			_place_camera(i == 0)
 			if _look_away > 0:
@@ -483,6 +491,74 @@ func _init() -> void:
 ## a sprint, then a block 3 m high and 2 m deep: a jump at it, its edge caught, up onto its top from the hang.
 const COURSE_Z := 8.0
 const COURSE_X := -2.0
+
+## The "mantles" program (milestone 462): on the square, along +x — a wall MANTLE_RUN ahead of the player's start, of
+## each of --mantle_heights in turn (put up anew for each); the player runs at it (not sprinting: a mantle, not a jump
+## for a hold), mantles onto it, and a second after it is done is put back at the start before the next wall.
+const MANTLE_RUN := 3.0
+var _mantle_heights: Array = [1.1, 1.85, 2.3]
+var _mantle_lane := 0
+var _mantle_done_at := -1
+var _mantle_scene: Node
+var _mantle_wall: Node
+
+
+func _mantles_setup(p_scene: Node) -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--mantle_heights="):
+			_mantle_heights = Array(a.get_slice("=", 1).split(",")).map(func(x): return float(x))
+		elif a == "--mantle_windows=0":
+			# (the clips' markers taken off: one scale over the whole clip, as before milestone 458)
+			var trav: Node = _player.get("traversal")
+			for slot in ["low_clip", "high_clip"]:
+				var clip: Animation = trav.get(slot)
+				if clip:
+					for m in clip.get_marker_names():
+						clip.remove_marker(m)
+	var crowd := p_scene.get_node_or_null("Crowd")
+	if crowd:
+		crowd.queue_free()
+	var town := p_scene.get_node("Town")
+	for c in town.get_children():
+		var n := String(c.name)
+		if n.begins_with("Bollard") or n.begins_with("Barrel") or n.begins_with("Crate") or n.begins_with("Stall") or n == "HayCart":
+			c.queue_free()
+	_mantle_scene = p_scene
+	_player.set("autopilot", true)
+	_mantle_start(0)
+
+
+func _mantle_start(p_lane: int) -> void:
+	_mantle_lane = p_lane
+	_mantle_done_at = -1
+	if _mantle_wall:
+		_mantle_wall.free()
+		_mantle_wall = null
+	if p_lane >= _mantle_heights.size():
+		return
+	var h: float = _mantle_heights[p_lane]
+	_box(_mantle_scene, "MantleWall%d" % p_lane, Vector3(2.0, h, 2.4), Vector3(COURSE_X + MANTLE_RUN + 1.0, h * 0.5, COURSE_Z))
+	_mantle_wall = _mantle_scene.get_node("MantleWall%d" % p_lane)
+	_player.global_position = Vector3(COURSE_X, 0.0, COURSE_Z)
+	_player.velocity = Vector3()
+	_player.set("facing", -PI / 2.0) # (facing +x: the model looks down its −Z)
+	_player.rotation.y = -PI / 2.0
+	print("climb_look: mantles lane %d, a wall of %.2f m" % [p_lane, _mantle_heights[p_lane]])
+
+
+func _drive_mantles(p_frame: int) -> void:
+	if _mantle_lane >= _mantle_heights.size():
+		_player.set("wish", Vector3())
+		return
+	var trav: Node = _player.get("traversal")
+	var on_top: bool = _player.global_position.y > float(_mantle_heights[_mantle_lane]) - 0.05 and not trav.is_active()
+	if on_top and _mantle_done_at < 0:
+		_mantle_done_at = p_frame
+		print("climb_look: mantles lane %d on top at frame %d" % [_mantle_lane, p_frame])
+	_player.set("wish", Vector3() if on_top else Vector3(1.0, 0.0, 0.0))
+	_player.set("want_sprint", false)
+	if _mantle_done_at >= 0 and p_frame - _mantle_done_at >= 60:
+		_mantle_start(_mantle_lane + 1)
 
 func _box(p_parent: Node, p_name: String, p_size: Vector3, p_at: Vector3) -> void:
 	var body := StaticBody3D.new()
@@ -891,6 +967,13 @@ func _bone(n: String) -> Vector3:
 
 ## Beside the body along the wall it climbs (the traversal's inward), or behind and below it; eased (no shake of its own).
 func _place_camera(p_first: bool) -> void:
+	if _program == "mantles" and _mantle_lane < _mantle_heights.size():
+		# (milestone 462: from the side of the lane's wall, still: the run, the jump to the edge and the pull-up)
+		var h: float = _mantle_heights[_mantle_lane]
+		var wall := Vector3(COURSE_X + MANTLE_RUN, 0.0, COURSE_Z)
+		_cam.global_position = wall + Vector3(-0.6, 0.5 * h + 0.9, 4.6)
+		_cam.look_at(wall + Vector3(-0.6, 0.5 * h + 0.7, 0.0), Vector3.UP)
+		return
 	var trav: Node = _player.get("traversal")
 	var hips := _bone("Hips")
 	var inward := -_player.global_basis.z
