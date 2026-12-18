@@ -1418,7 +1418,8 @@ clip's time), `clip_root_bone` (the clip's root motion warped onto the ledge as 
 with a marker `hands_end` (milestone 458, decision 0616; and `hands_start`, else from its start) is warped by that
 window: by the hands' contact the body is where the clip has it, measured back from the top, the hands on the edge at
 every height; after it the clip's pull-up as it is (scaled down only on a ledge lower than it). The rooftops' mantle
-clips are marked (`build_rooftops.gd`'s `MANTLE_CONTACTS`); `showcase/tools/mantle_contact_check.gd` measures it.
+clips are marked (`build_rooftops.gd`'s `MANTLE_CONTACTS`); `showcase/tools/mantle_contact_check.gd` measures it
+(`--film=<dir>`, milestone 461: films each lane's mantle).
 Where the rise to the contact is scaled up by k (a ledge higher than the clip's), that part plays √k times as long, at
 most twice (milestone 459, decision 0617): a jump twice as high takes 1.4 times as long; the mantle is longer by it.
 
