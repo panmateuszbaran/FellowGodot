@@ -9,6 +9,12 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 461 — the mantles filmed (2026-12-18)
+
+- `showcase/tools/mantle_contact_check.gd --film=<dir>`: each lane's mantle filmed from the side, every frame from its
+  start to a third of a second after its end, the pose's own blends off. With `--windows=0` against the default: the
+  rooftops' mantles before and after milestones 458-459, side by side (`docs/showcase/mantles_film_m461.jpg`).
+
 ## Milestone 460 — the strands on the RTX (2026-12-18)
 
 - Decision 0618 (a measurement): on the RTX 5070 Ti laptop the strands lit as fibres (decision 0614) cost 0.11 ms of

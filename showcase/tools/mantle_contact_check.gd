@@ -4,21 +4,26 @@ extends SceneTree
 ##
 ##   godot --path showcase --headless --fixed-fps 60 -s res://tools/mantle_contact_check.gd [-- --windows=0]
 ##       [--heights=0.9,1.5,...] [--dump=<file.json>]
-##   godot --path showcase --fixed-fps 60 --resolution 320x240 -s res://tools/mantle_contact_check.gd -- --pictures=<dir>
+##   godot --path showcase --fixed-fps 60 --resolution 320x240 -s res://tools/mantle_contact_check.gd \
+##       -- --pictures=<dir>
 ##       [--shot=360x480]   (each lane's mannequin, posed by the rooftops' FellowTraversalPose3D, from the side at its
 ##       contact: <dir>/contact_<height>.png)
+##   ... -- --film=<dir> (milestone 461): each lane's mantle filmed from the same camera, every frame from its start
+##       to a third of a second after its end (<dir>/<height>/f%04d.png); the pose's own blends off (no fade from the
+##       mannequin's rest pose)
 ##
 ## Lanes, each a CharacterBody3D (the rooftops' capsule, 0.3 m by 1.8 m) running at 3 m/s at a wall 2.5 m ahead, its
 ## FellowTraversal3D given the rooftops' mantle clips (`clip_mantle_low.res`, `clip_mantle_high.res`, root bone `Root`):
 ## walls of 0.9 to 2.3 m. At the clip's contact (its `hands_end` marker; with --windows=0 the markers taken off, the
 ## rise scaled over the whole clip as before milestone 458, the contact at the same time), the clip's hands — the
 ## mannequin's skeleton (`rooftops/player.tscn`) posed by the clip as FellowTraversalPose3D poses it, the root's motion
-## taken out, where the body is — against the holds the traversal gives the hands (between the samples either side of the
-## contact). For each: the hands over the holds (up), short of them (towards the wall), the distance; the body's
-## fastest rise, and up to the contact (the jump); the mantle's time; where it ended against the top. A ledge lower than the clip's pull-up after its contact (the high clip's
-## 1.59 m, the low's 0.94 m) is "clamped": the feet would have to start under the ground, and the hands come to the
-## contact higher than the edge. One JSON line: MANTLE_CONTACT {...}; exit code 1 when a lane did not mantle, or (with
-## the windows) its hands at the contact are more than 5 cm from the holds' height where it is not clamped.
+## taken out, where the body is — against the holds the traversal gives the hands (between the samples either side of
+## the contact). For each: the hands over the holds (up), short of them (towards the wall), the distance; the body's
+## fastest rise, and up to the contact (the jump); the mantle's time; where it ended against the top. A ledge lower than
+## the clip's pull-up after its contact (the high clip's 1.59 m, the low's 0.94 m) is "clamped": the feet would have to
+## start under the ground, and the hands come to the contact higher than the edge. One JSON line: MANTLE_CONTACT {...};
+## exit code 1 when a lane did not mantle, or (with the windows) its hands at the contact are more than 5 cm from the
+## holds' height where it is not clamped.
 
 const CLIPS := {"low": "res://rooftops/character/clip_mantle_low.res", "high": "res://rooftops/character/clip_mantle_high.res"}
 const KIND_NAMES := ["none", "step", "low", "high", "vault", "too_high", "blocked"]
@@ -38,6 +43,7 @@ var clips := {} # (held: a resource no longer referred to is loaded again from i
 var skeleton_in_body := Transform3D() # the skeleton's place in the player (its model turned to face -Z)
 var controller: GDScript
 var pictures := ""
+var film := false
 var shot := Vector2i(360, 480)
 var lanes_pictures := {}
 var model: Node3D # (pictures: the rooftops' player's model, posed by its FellowTraversalPose3D alone)
@@ -53,6 +59,9 @@ func _initialize() -> void:
 			dump_path = a.get_slice("=", 1)
 		elif a.begins_with("--pictures="):
 			pictures = a.get_slice("=", 1)
+		elif a.begins_with("--film="):
+			pictures = a.get_slice("=", 1)
+			film = true
 		elif a.begins_with("--shot="):
 			shot = Vector2i(int(a.get_slice("=", 1).get_slice("x", 0)), int(a.get_slice("=", 1).get_slice("x", 1)))
 	var player: Node = (load("res://rooftops/player.tscn") as PackedScene).instantiate()
@@ -72,6 +81,10 @@ func _initialize() -> void:
 			if x:
 				x.get_parent().remove_child(x)
 				x.free()
+		var pose := model.find_child("TraversalPose", true, false)
+		if film and pose:
+			pose.set("clip_blend", 0.0) # (filmed from the mantle's start: no fade in from the rest pose)
+			pose.set("blend_time", 0.0)
 	player.free()
 	for k in CLIPS:
 		var clip: Animation = load(CLIPS[k])
@@ -146,16 +159,27 @@ func _physics_process(delta: float) -> void:
 			cam.fov = 40.0
 			vp.add_child(cam)
 			root3d.add_child(vp)
-			cam.look_at_from_position(Vector3(x + 3.4, 0.55 * h + 0.55, -2.1), Vector3(x, 0.55 * h + 0.4, -2.45))
+			if film: # (the whole body over the top in view)
+				cam.fov = 46.0
+				cam.look_at_from_position(Vector3(x + 4.6, 0.5 * h + 0.85, -2.3), Vector3(x, 0.5 * h + 0.75, -2.6))
+			else:
+				cam.look_at_from_position(Vector3(x + 3.4, 0.55 * h + 0.55, -2.1), Vector3(x, 0.55 * h + 0.4, -2.45))
 			lanes_pictures[i] = {"viewport": vp, "state": 0}
 		var lane := {"height": h, "body": body, "traversal": t, "kind": "", "samples": [], "path": [], "done": false}
 		t.mantle_started.connect(func(kind: int, _l: Dictionary) -> void:
 			lane["kind"] = KIND_NAMES[kind]
 			lane["start_frame"] = frame
-			lane["start_z"] = -body.global_position.z)
+			lane["start_z"] = -body.global_position.z
+			if film and lanes_pictures.has(i):
+				(lanes_pictures[i]["viewport"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ALWAYS
+				lanes_pictures[i]["state"] = 10 # (filming: the first image is the frame after)
+				lanes_pictures[i]["shot"] = 0
+				DirAccess.make_dir_recursive_absolute(pictures.path_join("%.2f" % h)))
 		t.mantle_finished.connect(func(_k: int) -> void:
 			lane["done"] = true
 			lane["mantle_frames"] = frame - int(lane.get("start_frame", frame))
+			if film and lanes_pictures.has(i):
+				lanes_pictures[i]["until"] = frame + 20
 			body.set("running", false))
 		lanes.append(lane)
 
@@ -225,7 +249,7 @@ func _physics_process(_delta: float) -> bool:
 		var hold: Vector3 = ((d["hand_left"] as Vector3) + (d["hand_right"] as Vector3)) * 0.5
 		(lane["samples"] as Array).append([float(d["clip_time"]), hand, hold, d["inward"], clip.resource_path, body.global_position.y])
 		var li := lanes.find(lane)
-		if lanes_pictures.has(li) and lanes_pictures[li]["state"] == 0:
+		if not film and lanes_pictures.has(li) and lanes_pictures[li]["state"] == 0:
 			var key := "high" if clip.resource_path.contains("high") else "low"
 			if float(d["clip_time"]) >= float(contacts[key]):
 				(lanes_pictures[li]["viewport"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -239,7 +263,16 @@ func _process(_delta: float) -> bool:
 	# (a lane's view drawn at the end of the frame it reached its contact in: saved the frame after)
 	for li in lanes_pictures:
 		var e: Dictionary = lanes_pictures[li]
-		if e["state"] == 1:
+		if e["state"] == 10:
+			e["state"] = 11
+		elif e["state"] == 11:
+			var vp: SubViewport = e["viewport"]
+			vp.get_texture().get_image().save_png(pictures.path_join("%.2f/f%04d.png" % [float(lanes[li]["height"]), int(e["shot"])]))
+			e["shot"] = int(e["shot"]) + 1
+			if e.has("until") and frame >= int(e["until"]):
+				vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+				e["state"] = 3
+		elif e["state"] == 1:
 			e["state"] = 2
 		elif e["state"] == 2:
 			var img := (e["viewport"] as SubViewport).get_texture().get_image()
