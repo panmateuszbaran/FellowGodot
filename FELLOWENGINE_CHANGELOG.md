@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 464 — the baked people's first start on the RTX (interrupted) (2026-12-18)
+
+- A measurement, no change (jobs m464a, m464b; stopped when the owner asked for no more GPU work): the exported
+  showcase with decision 0609's hook draws its first frame after 96.1 and 97.8 s from a cold start, as milestone 343's
+  export without it (93-131 s): the surfaces' pipelines, not the people's shaders, hold the first frame with the
+  showcase's settings. Found: Godot's shader baker adds to each export every shader its export folder's list ever
+  held, so a second export carried the first's. The clean comparison remains to be run.
+
 ## Milestone 463 — the health on the RTX after milestones 446-462 (2026-12-18)
 
 - A measurement, no change (job m463a): Slice Lab's 30-minute soak at 1080p — 214 fps, 9 hitches (0.31 a minute),
