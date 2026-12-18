@@ -9,6 +9,12 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 463 — the health on the RTX after milestones 446-462 (2026-12-18)
+
+- A measurement, no change (job m463a): Slice Lab's 30-minute soak at 1080p — 214 fps, 9 hitches (0.31 a minute),
+  no growth in memory or objects, no engine error in play; the showcase's rooftops demo, five minutes, every frame —
+  GPU 8.2 ms, the frame 10.9 ms (mean), no error.
+
 ## Milestone 462 — the showcase's player mantling, filmed on the RTX (2026-12-18)
 
 - `showcase/tools/climb_look.gd --program=mantles` (`--mantle_heights=`, `--mantle_windows=0`): on the square, a wall
