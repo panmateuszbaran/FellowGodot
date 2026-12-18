@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 462 — the showcase's player mantling, filmed on the RTX (2026-12-18)
+
+- `showcase/tools/climb_look.gd --program=mantles` (`--mantle_heights=`, `--mantle_windows=0`): on the square, a wall
+  of each height put up in turn, the player running at it and mantling onto it, filmed from the side. On the RTX (job
+  m462a): the player dressed as a person onto walls of 1.1, 1.85 and 2.3 m with the clips' contact windows
+  (milestones 458-459) and without them (`docs/showcase/mantles_rtx_m462.jpg`).
+
 ## Milestone 461 — the mantles filmed (2026-12-18)
 
 - `showcase/tools/mantle_contact_check.gd --film=<dir>`: each lane's mantle filmed from the side, every frame from its
