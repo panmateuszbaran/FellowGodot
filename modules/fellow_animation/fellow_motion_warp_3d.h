@@ -64,17 +64,21 @@ private:
 	bool enabled = true;
 	float max_scale = 4.0f; // the most a clip's motion along an axis is scaled by (beyond: spread over the time)
 	HashMap<StringName, Vector3> targets; // world: where the body's origin is to be at the window's end
+	HashMap<StringName, Vector3> facings; // (milestone 465: world, horizontal: the body's -Z at the window's end)
 
 	// The clip being followed.
 	StringName clip_name;
 	Ref<Animation> clip;
 	int root_track = -1;
+	int root_rotation_track = -1; // (milestone 465: the clip's own turn, for a window's facing and the clip's frame)
+	Quaternion clip_turn; // (milestone 465: the clip's turn the body has followed since the clip began)
 	double last_time = -1.0;
 	LocalVector<Window> windows;
 	StringName active_window;
 	Vector3 last_motion;
 	Vector3 window_offset; // the window's first frame: how far the clip alone would have missed its target
 	ObjectID connected_player;
+	float last_turn = 0.0f; // (milestone 465: the last step's turn beyond the clip's, radians about the up axis)
 	float motion_scale = 1.0f;
 
 	AnimationPlayer *_player() const;
@@ -82,6 +86,7 @@ private:
 	Node3D *_track_space() const;
 	void _follow(const StringName &p_name);
 	Vector3 _root_at(double p_time) const;
+	Quaternion _turn_between(double p_from, double p_to) const;
 	void _connect_player(bool p_connect);
 	void _step();
 
@@ -107,12 +112,18 @@ public:
 	void remove_target(const StringName &p_name);
 	void clear_targets();
 	PackedStringArray get_target_names() const;
+	// Milestone 465 (decision 0619): a window's facing — the way the body's -Z is to point (horizontal) at its end.
+	void set_target_facing(const StringName &p_name, const Vector3 &p_direction);
+	Vector3 get_target_facing(const StringName &p_name) const;
+	bool has_target_facing(const StringName &p_name) const { return facings.has(p_name); }
+	void remove_target_facing(const StringName &p_name);
 
 	// The clip's windows (from its markers) and the root's place in the clip at a time (skeleton space, from its start).
 	TypedArray<Dictionary> get_windows(const Ref<Animation> &p_animation) const;
 	StringName get_active_window() const { return active_window; }
 	Vector3 get_last_motion() const { return last_motion; }
 	Vector3 get_last_window_offset() const { return window_offset; }
+	float get_last_turn() const { return last_turn; }
 
 	PackedStringArray get_configuration_warnings() const override;
 

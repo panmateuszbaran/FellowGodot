@@ -7,7 +7,8 @@
 		A climb authored for one ledge reaching a ledge of another height, a jump its landing, a strike its foe, a sit its chair: the node follows the clip an [AnimationPlayer] plays and moves the body ([member body_path]) by its root motion ([member AnimationMixer.root_motion_track]), and within a window it bends that motion so that the body's origin is on the window's target at the window's end, exactly.
 		A window is two markers on the clip ([method Animation.add_marker]): [code]&lt;name&gt;_start[/code] and [code]&lt;name&gt;_end[/code] ([code]&lt;name&gt;_end[/code] alone: from the clip's start). Its target, a world position, is given by name with [method set_target]: for a climb, where the clip has the body's origin at the hands' contact with the ledge, placed on the ledge the game found. A window without a target is played as authored.
 		Each step within a window, the rest of the clip's way to the window's end is mapped onto the rest of the way to the target: the clip's rise scaled to the rest of the way up, its way across turned towards the target and scaled to the rest of its distance. Where the clip barely moves along one of them (under 5 cm), or would be scaled past [member max_scale], or the target is the other way up, the difference is spread over the window's time instead. The step that reaches the window's end puts the body on the target; a target that moves during the window (a ledge on a lift) is followed. Before and after the windows the motion is the clip's.
-		The node runs on the player's [signal AnimationMixer.mixer_applied], each step the player plays, whatever its [member AnimationMixer.callback_mode_process]; the clip's last step, whose root motion the player clears as it stops, it takes from the clip. Root motion of a bone is scaled by its [member Skeleton3D.motion_scale] and by the skeleton's own scale, as the motion of a node by its parent's. The clip's root rotation is applied as it is. Windows are read from the clip the player has assigned, played forwards; a looping clip's windows within one loop. See [code]docs/decisions/0615-motion-warping.md[/code].
+		A window can also be given a facing ([method set_target_facing]): the way the body is to face at its end, as a vault taken at an angle turns onto the wall's line. The body is turned about the up axis, beyond the clip's own turn, by the rest of the way spread over the rest of the window's time; the step that reaches the window's end has it facing that way, exactly. From then on the clip's way goes turned with it. A window with a facing and no target keeps the clip's way.
+		The node runs on the player's [signal AnimationMixer.mixer_applied], each step the player plays, whatever its [member AnimationMixer.callback_mode_process]; the clip's last step, whose root motion the player clears as it stops, it takes from the clip. Root motion of a bone is scaled by its [member Skeleton3D.motion_scale] and by the skeleton's own scale, as the motion of a node by its parent's. The clip's root rotation turns the body; the root's positions, which are in its parent's space, are placed in the clip's frame — the body's, less the clip's own turn since the clip began — so a clip that walks round a corner goes round it once (as [method AnimationMixer.get_root_motion_rotation_accumulator]'s example; with [member AnimationMixer.root_motion_local] too). Windows are read from the clip the player has assigned, played forwards; a looping clip's windows within one loop. See [code]docs/decisions/0615-motion-warping.md[/code] and [code]0619-motion-warp-facings.md[/code].
 	</description>
 	<tutorials>
 	</tutorials>
@@ -15,7 +16,7 @@
 		<method name="clear_targets">
 			<return type="void" />
 			<description>
-				Removes every target: the windows are played as authored.
+				Removes every target and facing: the windows are played as authored.
 			</description>
 		</method>
 		<method name="get_active_window" qualifiers="const">
@@ -28,6 +29,12 @@
 			<return type="Vector3" />
 			<description>
 				The last step's motion, in world space: the clip's root motion, warped within a window. With [member apply_motion] off, the game moves the body by it (a [CharacterBody3D]'s velocity: it divided by the step's time).
+			</description>
+		</method>
+		<method name="get_last_turn" qualifiers="const">
+			<return type="float" />
+			<description>
+				The last step's turn about the up axis beyond the clip's own, in radians (positive to the left): a window's facing ([method set_target_facing]) spread over its time; 0 outside such a window. With [member apply_motion] off, the game turns the body by it after the clip's rotation.
 			</description>
 		</method>
 		<method name="get_last_window_offset" qualifiers="const">
@@ -43,10 +50,17 @@
 				The target of the window [param name], or [constant Vector3.ZERO] if it has none.
 			</description>
 		</method>
+		<method name="get_target_facing" qualifiers="const">
+			<return type="Vector3" />
+			<param index="0" name="name" type="StringName" />
+			<description>
+				The facing of the window [param name] (horizontal, of length 1), or [constant Vector3.ZERO] if it has none.
+			</description>
+		</method>
 		<method name="get_target_names" qualifiers="const">
 			<return type="PackedStringArray" />
 			<description>
-				The names of the windows that have targets.
+				The names of the windows that have targets or facings.
 			</description>
 		</method>
 		<method name="get_windows" qualifiers="const">
@@ -63,11 +77,25 @@
 				Whether the window [param name] has a target.
 			</description>
 		</method>
+		<method name="has_target_facing" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="name" type="StringName" />
+			<description>
+				Whether the window [param name] has a facing.
+			</description>
+		</method>
 		<method name="remove_target">
 			<return type="void" />
 			<param index="0" name="name" type="StringName" />
 			<description>
 				Removes the window [param name]'s target: it is played as authored (from its next step: a window under way goes on from where the body is).
+			</description>
+		</method>
+		<method name="remove_target_facing">
+			<return type="void" />
+			<param index="0" name="name" type="StringName" />
+			<description>
+				Removes the window [param name]'s facing: the body turns as the clip does (from its next step: a turn under way stops where it is).
 			</description>
 		</method>
 		<method name="set_target">
@@ -76,6 +104,14 @@
 			<param index="1" name="position" type="Vector3" />
 			<description>
 				Where the body's origin is to be, in world space, at the end of the window [param name]. Set it before the window starts; changed during it, the rest of the window goes to the new place.
+			</description>
+		</method>
+		<method name="set_target_facing">
+			<return type="void" />
+			<param index="0" name="name" type="StringName" />
+			<param index="1" name="direction" type="Vector3" />
+			<description>
+				The way the body is to face (its -Z axis), in world space, at the end of the window [param name]: [param direction] flattened onto the ground and normalized (an error if it has no horizontal part). The body is turned the shorter way round, by the rest of the turn spread over the rest of the window; changed during it, the rest of the window turns to the new facing. With or without a target ([method set_target]).
 			</description>
 		</method>
 	</methods>
@@ -106,7 +142,7 @@
 		<signal name="window_started">
 			<param index="0" name="name" type="StringName" />
 			<description>
-				Emitted on the window [param name]'s first step, if it has a target.
+				Emitted on the window [param name]'s first step, if it has a target or a facing.
 			</description>
 		</signal>
 	</signals>

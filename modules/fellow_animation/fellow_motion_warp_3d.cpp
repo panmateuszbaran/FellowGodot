@@ -75,6 +75,7 @@ void FellowMotionWarp3D::_follow(const StringName &p_name) {
 	clip_name = p_name;
 	clip.unref();
 	root_track = -1;
+	root_rotation_track = -1;
 	windows.clear();
 	if (active_window != StringName()) {
 		const StringName left = active_window; // (another clip in the middle of a window)
@@ -90,6 +91,7 @@ void FellowMotionWarp3D::_follow(const StringName &p_name) {
 		return;
 	}
 	root_track = clip->find_track(player->get_root_motion_track(), Animation::TYPE_POSITION_3D);
+	root_rotation_track = clip->find_track(player->get_root_motion_track(), Animation::TYPE_ROTATION_3D);
 	const PackedStringArray markers = clip->get_marker_names();
 	for (const String &m : markers) {
 		if (!m.ends_with("_end")) {
@@ -112,6 +114,22 @@ Vector3 FellowMotionWarp3D::_root_at(double p_time) const {
 		clip->try_position_track_interpolate(root_track, CLAMP(p_time, 0.0, clip->get_length()), &p);
 	}
 	return p * motion_scale; // (a bone's track: as the mixer, times its skeleton's motion_scale)
+}
+
+// The clip's root's turn from p_from to p_to (identity without a rotation track): its rotation at p_from, inverted, by
+// its rotation at p_to, as AnimationMixer composes a step's root motion rotation.
+Quaternion FellowMotionWarp3D::_turn_between(double p_from, double p_to) const {
+	if (root_rotation_track < 0 || clip.is_null()) {
+		return Quaternion();
+	}
+	Quaternion q0;
+	Quaternion q1;
+	const double length = clip->get_length();
+	if (clip->try_rotation_track_interpolate(root_rotation_track, CLAMP(p_from, 0.0, length), &q0) != OK ||
+			clip->try_rotation_track_interpolate(root_rotation_track, CLAMP(p_to, 0.0, length), &q1) != OK) {
+		return Quaternion();
+	}
+	return (q0.inverse() * q1).normalized();
 }
 
 // Connected to the player's mixer_applied: each time it has played a step (its root motion that step's), the clip's
@@ -154,29 +172,51 @@ void FellowMotionWarp3D::_step() {
 	motion_scale = skeleton && player->get_root_motion_track().get_subname_count() > 0 ? skeleton->get_motion_scale() : 1.0f;
 	// (the track's space to the world: its scale too, a model imported at a hundredth moving a hundredth as far)
 	const Basis to_world = space ? space->get_global_basis() : body->get_global_basis();
-	Vector3 motion = to_world.xform(player->get_root_motion_position());
+	// Milestone 465 (decision 0619): the clip's frame — the body's, less the clip's own turn (its root's rotation
+	// track) the body has followed since the clip began. The root's positions are in its parent's space, which the
+	// root's rotation does not turn: a clip turning as it walks round a corner goes round it once, not twice (as
+	// AnimationMixer.get_root_motion_rotation_accumulator()'s example). Without a rotation track, the body's.
+	if (last_time < 0.0) {
+		clip_turn = Quaternion();
+	}
+	const Basis frame = to_world * Basis(clip_turn.inverse());
+	Vector3 own = player->get_root_motion_position();
+	Quaternion own_turn = player->get_root_motion_rotation();
+	if (player->is_root_motion_local() && root_rotation_track >= 0 && clip.is_valid()) {
+		// (the player's position turned into the root's frame at the step's end: back into its parent's space)
+		Quaternion q;
+		if (clip->try_rotation_track_interpolate(root_rotation_track, CLAMP(t, 0.0, clip->get_length()), &q) == OK) {
+			own = Basis(q).xform(own);
+		}
+	}
+	Vector3 motion = frame.xform(own);
 	if (!player->is_playing() && root_track >= 0 && last_time >= 0.0 && t > last_time) {
 		// The clip's last step: the player, stopping at the clip's end, has cleared its root motion before mixer_applied.
-		motion = to_world.xform(_root_at(t) - _root_at(last_time));
+		motion = frame.xform(_root_at(t) - _root_at(last_time));
+		own_turn = _turn_between(last_time, t);
 	}
 	StringName in_window;
+	float turn_extra = 0.0f; // (milestone 465: this step's turn about the up axis beyond the clip's, for a facing)
 	if (root_track >= 0 && last_time >= 0.0 && t >= last_time) {
 		for (const Window &w : windows) {
 			// (a step that ends within a hundred-thousandth of a second of the window's end ends it: the player's time adds
 			// up its steps, and 27 steps of 1/30 s come to 0.8999999)
 			const bool ends = t >= w.end - TIME_EPSILON;
-			if (!(last_time < w.end - TIME_EPSILON && t > w.start) || !targets.has(w.name)) {
+			const bool has_place = targets.has(w.name);
+			const bool has_facing = facings.has(w.name);
+			if (!(last_time < w.end - TIME_EPSILON && t > w.start) || !(has_place || has_facing)) {
 				continue;
 			}
 			// This frame's motion: the clip's before the window, the warped part within it, the clip's after it.
 			const double t0 = MAX(last_time, w.start);
 			const double t1 = ends ? w.end : t;
-			const Vector3 before = t0 > last_time ? to_world.xform(_root_at(t0) - _root_at(last_time)) : Vector3();
-			const Vector3 inside = to_world.xform(_root_at(t1) - _root_at(t0));
-			const Vector3 after = t > t1 ? to_world.xform(_root_at(t) - _root_at(t1)) : Vector3(); // (t short of the end: none)
-			const Vector3 clip_rest = to_world.xform(_root_at(w.end) - _root_at(t0));
+			const Vector3 before = t0 > last_time ? frame.xform(_root_at(t0) - _root_at(last_time)) : Vector3();
+			const Vector3 inside = frame.xform(_root_at(t1) - _root_at(t0));
+			const Vector3 after = t > t1 ? frame.xform(_root_at(t) - _root_at(t1)) : Vector3(); // (t short of the end: none)
+			const Vector3 clip_rest = frame.xform(_root_at(w.end) - _root_at(t0));
 			const Vector3 here = body->get_global_position() + before;
-			const Vector3 want_rest = targets[w.name] - here;
+			// (a window with a facing alone keeps the clip's way)
+			const Vector3 want_rest = has_place ? targets[w.name] - here : clip_rest;
 			if (active_window != w.name) {
 				active_window = w.name;
 				window_offset = want_rest - clip_rest;
@@ -206,6 +246,31 @@ void FellowMotionWarp3D::_step() {
 				mapped = Vector3(mh.x, my, mh.y);
 			}
 			motion = before + mapped + after;
+			if (has_facing) {
+				// Milestone 465 (decision 0619): the body turned, beyond the clip's own turn (its root's rotation track)
+				// for the rest of the window, onto the facing by the window's end — spread over the window's time, as a
+				// way the clip barely makes.
+				Vector3 fwd = -body->get_global_basis().get_column(2);
+				fwd.y = 0.0f;
+				if (fwd.length() > 1e-4f) {
+					fwd.normalize();
+					if (root_rotation_track >= 0) {
+						// (the body as it will face at the window's end with the clip's own turn from here)
+						const Basis turn = to_world.orthonormalized();
+						fwd = (turn * Basis(_turn_between(last_time, w.end)) * turn.transposed()).xform(fwd);
+						fwd.y = 0.0f;
+						fwd = fwd.length() > 1e-4f ? fwd.normalized() : -body->get_global_basis().get_column(2);
+					}
+					const Vector3 want = facings[w.name];
+					const float rest = Math::atan2(fwd.cross(want).y, fwd.dot(want));
+					const float share = ends ? 1.0f : float((t1 - t0) / MAX(w.end - t0, 1e-6));
+					turn_extra = rest * share;
+					if (ends && t > t1) {
+						// (the clip's way past the window's end, in this step, in its frame turned with the body)
+						motion = before + mapped + Basis(Vector3(0, 1, 0), turn_extra).xform(after);
+					}
+				}
+			}
 			in_window = ends ? StringName() : w.name;
 			break; // (one window at a time: the first one this frame reaches)
 		}
@@ -214,13 +279,17 @@ void FellowMotionWarp3D::_step() {
 	last_motion = motion;
 	if (apply_motion) {
 		body->set_global_position(body->get_global_position() + motion);
-		const Quaternion q = player->get_root_motion_rotation();
-		if (!q.is_equal_approx(Quaternion())) {
+		if (!own_turn.is_equal_approx(Quaternion())) {
 			const Basis turn = to_world.orthonormalized();
-			const Basis r = turn * Basis(q) * turn.transposed();
+			const Basis r = turn * Basis(own_turn) * turn.transposed();
 			body->set_global_basis(r * body->get_global_basis());
 		}
+		if (turn_extra != 0.0f) {
+			body->set_global_basis(Basis(Vector3(0, 1, 0), turn_extra) * body->get_global_basis());
+		}
 	}
+	last_turn = turn_extra;
+	clip_turn = (clip_turn * own_turn).normalized();
 	// (after the body has moved: at a window's end it is on its target)
 	if (in_window == StringName() && active_window != StringName()) {
 		const StringName finished = active_window;
@@ -252,12 +321,33 @@ void FellowMotionWarp3D::remove_target(const StringName &p_name) {
 
 void FellowMotionWarp3D::clear_targets() {
 	targets.clear();
+	facings.clear();
+}
+
+void FellowMotionWarp3D::set_target_facing(const StringName &p_name, const Vector3 &p_direction) {
+	const Vector3 d(p_direction.x, 0.0f, p_direction.z);
+	ERR_FAIL_COND_MSG(d.length() < 1e-4f, "A facing needs a horizontal direction.");
+	facings[p_name] = d.normalized();
+}
+
+Vector3 FellowMotionWarp3D::get_target_facing(const StringName &p_name) const {
+	const Vector3 *f = facings.getptr(p_name);
+	return f ? *f : Vector3();
+}
+
+void FellowMotionWarp3D::remove_target_facing(const StringName &p_name) {
+	facings.erase(p_name);
 }
 
 PackedStringArray FellowMotionWarp3D::get_target_names() const {
 	PackedStringArray out;
 	for (const KeyValue<StringName, Vector3> &kv : targets) {
 		out.push_back(kv.key);
+	}
+	for (const KeyValue<StringName, Vector3> &kv : facings) {
+		if (!targets.has(kv.key)) {
+			out.push_back(kv.key); // (a window with a facing alone)
+		}
 	}
 	return out;
 }
@@ -335,6 +425,11 @@ void FellowMotionWarp3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("remove_target", "name"), &FellowMotionWarp3D::remove_target);
 	ClassDB::bind_method(D_METHOD("clear_targets"), &FellowMotionWarp3D::clear_targets);
 	ClassDB::bind_method(D_METHOD("get_target_names"), &FellowMotionWarp3D::get_target_names);
+	ClassDB::bind_method(D_METHOD("set_target_facing", "name", "direction"), &FellowMotionWarp3D::set_target_facing);
+	ClassDB::bind_method(D_METHOD("get_target_facing", "name"), &FellowMotionWarp3D::get_target_facing);
+	ClassDB::bind_method(D_METHOD("has_target_facing", "name"), &FellowMotionWarp3D::has_target_facing);
+	ClassDB::bind_method(D_METHOD("remove_target_facing", "name"), &FellowMotionWarp3D::remove_target_facing);
+	ClassDB::bind_method(D_METHOD("get_last_turn"), &FellowMotionWarp3D::get_last_turn);
 	ClassDB::bind_method(D_METHOD("get_windows", "animation"), &FellowMotionWarp3D::get_windows);
 	ClassDB::bind_method(D_METHOD("get_active_window"), &FellowMotionWarp3D::get_active_window);
 	ClassDB::bind_method(D_METHOD("get_last_motion"), &FellowMotionWarp3D::get_last_motion);
