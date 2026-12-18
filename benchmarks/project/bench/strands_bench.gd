@@ -6,6 +6,8 @@ extends SceneTree
 ##   godot --path benchmarks/project --resolution 1920x1080 -s res://bench/strands_bench.gd -- --out=<dir>
 ##       [--what=hair,grass] [--rounds=2] [--settle=90] [--frames=240] [--heads=4] [--strands=10000]
 ##       [--grass_range=20] [--grass_density=3] [--grass_blades=32] [--clump=<0-1>] [--frizz=<m>] (milestone 330)
+##       [--hair_modes=ribbons,strands,fibres] (milestone 460: "fibres", the strands lit as fibres, decision 0614's
+##       FellowHair3D.shading SHADING_FIBRES; the default "ribbons,strands")
 ##
 ## Hair: --heads heads in a row (a sphere on a neck, hair 0.32 m of --strands strands), seen close (1.2 m from the middle)
 ## and as a group (4 m). Grass: a flat 256 m FellowTerrain3D with a grass kind (a crossed-quad mesh, --grass_density a
@@ -69,7 +71,7 @@ func _initialize() -> void:
 	var rounds := int(_arg("rounds", "2"))
 	for r in rounds:
 		if what.has("hair"):
-			for mode in ["ribbons", "strands"]:
+			for mode in _arg("hair_modes", "ribbons,strands").split(","):
 				for view in ["close", "group"]:
 					configs.append({"what": "hair", "mode": mode, "view": view})
 		if what.has("grass"):
@@ -147,7 +149,9 @@ func _make_grass() -> void:
 func _set_config(c: Dictionary) -> void:
 	for hair in hairs:
 		hair.visible = c.what == "hair"
-		hair.render_mode = FellowHair3D.RENDER_MODE_STRANDS if c.mode == "strands" else FellowHair3D.RENDER_MODE_RIBBONS
+		hair.render_mode = FellowHair3D.RENDER_MODE_STRANDS if c.mode in ["strands", "fibres"] else FellowHair3D.RENDER_MODE_RIBBONS
+		if c.what == "hair" and "shading" in hair:
+			hair.set("shading", 1 if c.mode == "fibres" else 0) # (milestone 460: SHADING_FIBRES, else SHADING_KAJIYA_KAY)
 	if terrain:
 		terrain.visible = c.what == "grass"
 		var r := float(_arg("grass_range", "20")) if c.mode == "strands" else 0.0

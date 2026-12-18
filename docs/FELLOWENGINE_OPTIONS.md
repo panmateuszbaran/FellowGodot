@@ -1254,7 +1254,9 @@ Milestone 456 (decision 0614): `shading` — `SHADING_KAJIYA_KAY` (the default: 
 strand rasterizer lights the strands as `BaseMaterial3D.hair` lights hair cards (decision 0607's lobes for a fibre
 along the strand, `fibre_roughness` 0.2; Lambert's diffuse and the ambient light about the hair's shell normal, out of
 `scalp_center`), so that strands and cards under the same lights look alike: backlit, Giulia's strands take her cards'
-sheen. The ribbons stay Kajiya-Kay. Regression scene `hair_strands_fibres`.
+sheen. The ribbons stay Kajiya-Kay. Regression scene `hair_strands_fibres`. On the RTX 5070 Ti laptop (milestone 460,
+decision 0618) the fibres cost 0.11 ms of GPU for four heads of 10 000 strands close up (the strands 3.07 → 3.19 ms, the
+ribbons 2.11), 0.03 ms as a group: `strands_bench.gd --hair_modes=ribbons,strands,fibres`.
 
 ## Characters up and down steps (milestone 169)
 

@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 460 — the strands on the RTX (2026-12-18)
+
+- Decision 0618 (a measurement): on the RTX 5070 Ti laptop the strands lit as fibres (decision 0614) cost 0.11 ms of
+  GPU more than Kajiya-Kay's for four heads of 10 000 strands close up (3.19 against 3.07 ms; the ribbons 2.11), 0.03 ms
+  as a group. The showcase's people with strands look as with their cards, Rosa's white bob darker: the strands stay
+  off for the people.
+- `strands_bench.gd --hair_modes=ribbons,strands,fibres`.
+
 ## Milestone 459 — the jump onto a high ledge slowed (2026-12-17)
 
 - Decision 0617: a mantle clip warped to its hands' contact (decision 0616) plays its jump to the contact √k times as
