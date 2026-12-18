@@ -27,7 +27,8 @@ The pull-up after the contact keeps the clip's time. The pose follows the same s
 The hands still reach the edge at the clip's contact (within 24 mm of its height, 0.1 m of its holds). Ledges at or
 below the clips' own heights are unchanged.
 
-SUITE_RESULT
+The regression suite with the release template: 339 of 340 scenes identical to their goldens (`traversal` among
+them); `gi_cover` 1 level off in 0.08 % of its pixels: SDFGI's known variation.
 
 ## Next
 

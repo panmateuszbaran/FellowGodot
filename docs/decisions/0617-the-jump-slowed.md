@@ -48,7 +48,8 @@ The hands at the contact as with decision 0616 (within 24 mm of the edge's heigh
 pull-up). Ledges at or below the clips' own, unchanged. The fastest rise over the whole mantle onto 2.3 m: 4.21 m/s
 (5.18 m/s with one scale over the clip, 6.93 with 0616's window).
 
-SUITE_RESULT
+The regression suite with the release template: 339 of 340 scenes identical (`traversal` among them;
+`gi_cover`: SDFGI's known variation).
 
 ## Decision
 
