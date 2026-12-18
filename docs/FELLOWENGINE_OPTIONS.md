@@ -1385,6 +1385,16 @@ way to the window's end goes onto the rest of the way to the target: its rise sc
 scaled; where the clip barely moves (under 5 cm) or would be scaled past `max_scale` (4), the difference is spread over
 the time. A target moved during the window is followed.
 
+A window can also be given a facing (milestone 465, decision 0619): `set_target_facing(name, direction)`
+(`get_target_facing`, `has_target_facing`, `remove_target_facing`), the way the body's -Z is to point at its end,
+flattened onto the ground. The body is turned about the up axis, beyond the clip's own remaining turn, by the rest of
+the difference spread over the rest of the window, the shorter way round; on the step that ends the window it faces
+that way exactly, and the clip's way after it goes on as the body now faces. `get_last_turn()` is the step's turn
+beyond the clip's (radians, left positive: with `apply_motion` off, the game turns the body by it after the clip's
+rotation). A window with a facing and no target keeps the clip's way. A clip that turns (a root rotation track) has its
+way placed in its own frame, the body's less the clip's turn since it began, so a clip that walks round a corner goes
+round it once, whatever `root_motion_local` says.
+
 | property | default | meaning |
 |---|---|---|
 | `animation_player_path` | empty | the `AnimationPlayer` with a `root_motion_track` |

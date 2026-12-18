@@ -21,7 +21,8 @@ extends SceneTree
 ## window otherwise than the clip.
 ##
 ##   godot --path benchmarks/project --headless --fixed-fps 30 -s res://bench/motion_warp_check.gd -- --ticks=30
-##       [--dump=<file.json>: each lane's path, forward and up from its start, a point a step]
+##       [--dump=<file.json>: each lane's path, forward, up and right from its start and its turn to the left in
+##       degrees, a point a step]
 
 const CLIP_LEDGE := 1.9 # m: the ledge the clip was made for
 const CONTACT_BELOW := 0.4 # m: the body's origin under the top at the hands' contact
@@ -177,6 +178,7 @@ func _physics_process(delta: float) -> bool:
 			lane["max_up"] = maxf(lane["max_up"], (body.position.y - (path[path.size() - 1] as Vector3).y) / delta)
 		lane["max_turn"] = maxf(float(lane.get("max_turn", 0.0)), absf(rad_to_deg(warp.get_last_turn())) / delta)
 		path.append(body.position)
+		lane["yaws"] = lane.get("yaws", []) + [rad_to_deg(body.global_rotation.y)]
 	if frame > int(2.6 * Engine.physics_ticks_per_second):
 		_report()
 	return false
@@ -237,9 +239,13 @@ func _report() -> void:
 		for lane: Dictionary in lanes:
 			var back: Basis = (lane["turn"] as Basis).inverse()
 			var points := []
-			for q: Vector3 in lane["path"]:
-				var l := back * (q - (lane["start"] as Vector3))
-				points.append([snappedf(-l.z, 0.0001), snappedf(l.y, 0.0001)])
+			var yaws: Array = lane["yaws"]
+			var yaw0 := rad_to_deg((lane["turn"] as Basis).get_euler().y)
+			for k in (lane["path"] as Array).size():
+				var l := back * ((lane["path"][k] as Vector3) - (lane["start"] as Vector3))
+				# (milestone 465: to the right, and the turn from the start, degrees left)
+				points.append([snappedf(-l.z, 0.0001), snappedf(l.y, 0.0001), snappedf(l.x, 0.0001),
+						snappedf(wrapf(float(yaws[k]) - yaw0, -180.0, 180.0), 0.01)])
 			paths[lane["spec"]["name"]] = points
 		var f := FileAccess.open(dump_path, FileAccess.WRITE)
 		f.store_string(JSON.stringify({"ticks": Engine.physics_ticks_per_second, "paths": paths}))
