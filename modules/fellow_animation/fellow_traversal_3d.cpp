@@ -83,6 +83,8 @@ const float MANTLE_CATCH_UP = 2.0f; // m/s over the clip's own speed, letting go
 // Milestone 458 (decision 0616): the most a clip's rise up to its hands' contact is scaled by (beyond, or where it
 // barely rises, the difference is spread over the time), as FellowMotionWarp3D's max_scale.
 const float CONTACT_MAX_SCALE = 4.0f;
+// Milestone 459 (decision 0617): the most the window up to the hands' contact is slowed by.
+const float CONTACT_MAX_STRETCH = 2.0f;
 // Milestone 195 (decision 0337): a braced foot's ankle out from the stone (0.12 m had put the mannequin's ball of the
 // foot, 15 cm from its ankle, 3 cm into the wall with the foot flat).
 const float HANG_FOOT_OUT = 0.15f;
@@ -575,6 +577,22 @@ bool FellowTraversal3D::_start(const Ledge &p_ledge, float p_speed, bool p_from_
 		duration /= OVER_SPLIT; // decision 0289: the mantle, then over and down
 	}
 	_prepare_clip();
+	// Milestone 459 (decision 0617): a clip warped to its hands' contact (decision 0616) whose rise to it is scaled up
+	// (a ledge higher than its own) has that part played slower, by the square root of the scale: a jump twice as high
+	// takes 1.4 times as long (its height goes as the square of its time), and its speed goes up by the square root,
+	// not by the scale. Onto 2.3 m the high clip's jump had been 2.7 times as fast up: 6.9 m/s.
+	clip_stretch = 1.0f;
+	if (clip_contact > 0.0f && action != KIND_VAULT && ledge.drop <= 0.0f && clip_root.size() >= 2) {
+		const float d_y = clip_root[clip_root.size() - 1].y;
+		const float rc_y = _clip_root_at(clip_contact).y;
+		const float rs_y = _clip_root_at(clip_contact_from).y;
+		const float have = rc_y - rs_y;
+		const float need = MAX(ledge.target.y - (d_y - rc_y), start_feet.y) - (start_feet.y + rs_y);
+		if (d_y >= 0.1f && have > 0.05f && need > have) {
+			clip_stretch = MIN(Math::sqrt(need / have), CONTACT_MAX_STRETCH);
+			duration *= 1.0 + double((clip_contact - clip_contact_from) * (clip_stretch - 1.0f));
+		}
+	}
 	// Milestone 205 (decision 0347): up from a hang, with climb_pull_speed, the clip's rise (scaled onto the ledge's) no
 	// faster than a quarter more than that (the legs help as the knee comes over): played at its own 1.25 s onto the
 	// roof's 1.9 m, the body had gone up at 2.5-3.3 m/s.
@@ -643,6 +661,23 @@ void FellowTraversal3D::_prepare_clip() {
 	}
 }
 
+// Milestone 459 (decision 0617): the clip's share at a share of the mantle's time, its window to the hands' contact
+// played clip_stretch times as long.
+float FellowTraversal3D::_clip_share(float p_progress) const {
+	if (clip_stretch == 1.0f || clip_contact <= 0.0f) {
+		return p_progress;
+	}
+	const float win = clip_contact - clip_contact_from;
+	const float tau = p_progress * (1.0f + win * (clip_stretch - 1.0f));
+	if (tau <= clip_contact_from) {
+		return tau;
+	}
+	if (tau <= clip_contact_from + win * clip_stretch) {
+		return clip_contact_from + (tau - clip_contact_from) / clip_stretch;
+	}
+	return MIN(1.0f, tau - win * (clip_stretch - 1.0f));
+}
+
 Vector3 FellowTraversal3D::_clip_root_at(float p_share) const {
 	if (clip_root.size() < 2) {
 		return Vector3();
@@ -693,7 +728,8 @@ Vector3 FellowTraversal3D::_path_mantle(double p_t, const Vector3 &p_edge, const
 			for (const Vector3 &r : clip_root) {
 				rise_max = MAX(rise_max, r.y);
 			}
-			const float f = t * float(clip_root.size() - 1);
+			const float ts = _clip_share(t); // (milestone 459: the clip's share, its window slowed)
+			const float f = ts * float(clip_root.size() - 1);
 			const int i = MIN(int(f), int(clip_root.size()) - 2);
 			const Vector3 r = clip_root[i].lerp(clip_root[i + 1], f - float(i));
 			const Vector3 fwd = dh.normalized();
@@ -742,7 +778,7 @@ Vector3 FellowTraversal3D::_path_mantle(double p_t, const Vector3 &p_edge, const
 				const float u = (p_share - clip_contact_from) / (clip_contact - clip_contact_from);
 				return p0.y + p_ry + (y_c - p0.y - rc_y) * u;
 			};
-			const float y = rise_at(r.y, t);
+			const float y = rise_at(r.y, ts);
 			// The way along the ground likewise: by the contact where the clip's root then is short of its end (the body
 			// held off the wall's face, below), after it the clip's way on (scaled only where that would be behind where
 			// the body started). With one scale, the body was at the contact a tenth of the way to the wall.
@@ -807,7 +843,7 @@ Vector3 FellowTraversal3D::_path_mantle(double p_t, const Vector3 &p_edge, const
 					break;
 				}
 			}
-			const float way = way_at(r, t);
+			const float way = way_at(r, ts);
 			// (held: the clip's way less a soft ramp of how far it is past the wall's — none far short of it, all of it far
 			// past — less the ramp's value at the start, so that it starts where the body is: past the wall's by that, a few
 			// millimetres at most)
@@ -822,7 +858,7 @@ Vector3 FellowTraversal3D::_path_mantle(double p_t, const Vector3 &p_edge, const
 			float s = way;
 			if (last_held >= 0) {
 				const float t_rel = float(last_held + 1) / float(n - 1);
-				if (t < t_rel) {
+				if (ts < t_rel) {
 					s = held(way);
 				} else {
 					const float way_rel = way_at(clip_root[last_held + 1], float(last_held + 1) / float(n - 1));
@@ -830,7 +866,7 @@ Vector3 FellowTraversal3D::_path_mantle(double p_t, const Vector3 &p_edge, const
 					const double part = MAX(0.05, (ledge.drop > 0.0f && action != KIND_VAULT) ? duration * OVER_SPLIT : duration);
 					// (smoothstep's steepest is 1.5 times its mean)
 					const float span = CLAMP(float(1.5 * behind / (MANTLE_CATCH_UP * part)), 1e-3f, MAX(1e-3f, 1.0f - t_rel));
-					s = Math::lerp(held(way), way, smooth((t - t_rel) / span));
+					s = Math::lerp(held(way), way, smooth((ts - t_rel) / span));
 				}
 			}
 			Vector3 p = flat(p0) + p_inward * s + lateral * smooth(t);
@@ -894,6 +930,7 @@ void FellowTraversal3D::_update_hints(const Vector3 &p_feet, const Vector3 &p_ed
 	if (ledge.drop > 0.0f && action != KIND_VAULT) {
 		t = MIN(1.0f, t / OVER_SPLIT); // decision 0289: the clip and the pose over the mantle's part
 	}
+	t = _clip_share(t); // (milestone 459: the clip's time; the pose's windows kept on it)
 	hints.active = active;
 	hints.kind = action;
 	hints.progress = t;

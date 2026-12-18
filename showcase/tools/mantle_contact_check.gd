@@ -15,7 +15,7 @@ extends SceneTree
 ## mannequin's skeleton (`rooftops/player.tscn`) posed by the clip as FellowTraversalPose3D poses it, the root's motion
 ## taken out, where the body is — against the holds the traversal gives the hands (between the samples either side of the
 ## contact). For each: the hands over the holds (up), short of them (towards the wall), the distance; the body's
-## fastest rise; where it ended against the top. A ledge lower than the clip's pull-up after its contact (the high clip's
+## fastest rise, and up to the contact (the jump); the mantle's time; where it ended against the top. A ledge lower than the clip's pull-up after its contact (the high clip's
 ## 1.59 m, the low's 0.94 m) is "clamped": the feet would have to start under the ground, and the hands come to the
 ## contact higher than the edge. One JSON line: MANTLE_CONTACT {...}; exit code 1 when a lane did not mantle, or (with
 ## the windows) its hands at the contact are more than 5 cm from the holds' height where it is not clamped.
@@ -151,9 +151,11 @@ func _physics_process(delta: float) -> void:
 		var lane := {"height": h, "body": body, "traversal": t, "kind": "", "samples": [], "path": [], "done": false}
 		t.mantle_started.connect(func(kind: int, _l: Dictionary) -> void:
 			lane["kind"] = KIND_NAMES[kind]
+			lane["start_frame"] = frame
 			lane["start_z"] = -body.global_position.z)
 		t.mantle_finished.connect(func(_k: int) -> void:
 			lane["done"] = true
+			lane["mantle_frames"] = frame - int(lane.get("start_frame", frame))
 			body.set("running", false))
 		lanes.append(lane)
 
@@ -221,7 +223,7 @@ func _physics_process(_delta: float) -> bool:
 		# (the skeleton where the rooftops' is in its body, turned with it)
 		var hand: Vector3 = body.global_transform * skeleton_in_body * _hands(clip, float(d["clip_time"]))
 		var hold: Vector3 = ((d["hand_left"] as Vector3) + (d["hand_right"] as Vector3)) * 0.5
-		(lane["samples"] as Array).append([float(d["clip_time"]), hand, hold, d["inward"], clip.resource_path])
+		(lane["samples"] as Array).append([float(d["clip_time"]), hand, hold, d["inward"], clip.resource_path, body.global_position.y])
 		var li := lanes.find(lane)
 		if lanes_pictures.has(li) and lanes_pictures[li]["state"] == 0:
 			var key := "high" if clip.resource_path.contains("high") else "low"
@@ -287,6 +289,13 @@ func _report() -> void:
 		for k in range(1, path.size()):
 			peak = maxf(peak, (float(path[k][1]) - float(path[k - 1][1])) * Engine.physics_ticks_per_second)
 		r["peak_rise_mps"] = snappedf(peak, 0.01)
+		r["mantle_s"] = snappedf(float(lane.get("mantle_frames", 0)) / Engine.physics_ticks_per_second, 0.001)
+		# (milestone 459: the fastest rise up to the contact — the jump — on its own)
+		var jump := 0.0
+		for k in range(1, samples.size()):
+			if float(samples[k][0]) <= tc:
+				jump = maxf(jump, (float(samples[k][5]) - float(samples[k - 1][5])) * Engine.physics_ticks_per_second)
+		r["jump_rise_mps"] = snappedf(jump, 0.01)
 		dump[str(lane["height"])] = path
 		if windows and (not r.has("hands_over_hold_mm") or (absf(float(r["hands_over_hold_mm"])) > 50.0 and not r["clamped"])):
 			failures.append(lane["height"])
