@@ -423,6 +423,13 @@ void FellowTraversalPose3D::_apply_clip(Skeleton3D *p_skeleton, const FellowTrav
 			}
 			if (name == p_hints.clip_root_bone) {
 				p -= p_hints.clip_root_offset;
+				if (p_hints.clip_drop > 0.0f) {
+					// (milestone 466: let down under the body, world up in the root's parent's space)
+					const Transform3D sk = p_skeleton->get_global_transform_interpolated();
+					const int parent = p_skeleton->get_bone_parent(bone);
+					const Basis to_parent = (parent >= 0 ? sk.basis * p_skeleton->get_bone_global_pose(parent).basis : sk.basis).inverse();
+					p -= to_parent.xform(Vector3(0, p_hints.clip_drop, 0));
+				}
 			}
 			p_skeleton->set_bone_pose_position(bone, p_skeleton->get_bone_pose_position(bone).lerp(p, p_weight));
 		} else if (type == Animation::TYPE_ROTATION_3D) {
@@ -439,6 +446,101 @@ void FellowTraversalPose3D::_apply_clip(Skeleton3D *p_skeleton, const FellowTrav
 			p_skeleton->set_bone_pose_scale(bone, p_skeleton->get_bone_pose_scale(bone).lerp(s, p_weight));
 		}
 	}
+}
+
+// Milestone 466 (decision 0620): a clip's hand at a time, by its bones' rests and the clip's tracks along the chain from
+// the hand up (the root bone at its first key, as _apply_clip leaves it), placed with the skeleton.
+bool FellowTraversalPose3D::get_clip_hand(const Ref<Animation> &p_clip, double p_time, int p_side, const StringName &p_root_bone, Vector3 &r_world) {
+	Skeleton3D *skeleton = get_skeleton();
+	if (!skeleton || p_clip.is_null()) {
+		return false;
+	}
+	_find_bones(skeleton);
+	const int hand = bones[p_side == 0 ? ROLE_LEFT_HAND : ROLE_RIGHT_HAND];
+	if (hand < 0) {
+		return false;
+	}
+	LocalVector<int> chain;
+	for (int b = hand; b >= 0; b = skeleton->get_bone_parent(b)) {
+		chain.push_back(b);
+	}
+	HashMap<int, Vector3> pos;
+	HashMap<int, Quaternion> rot;
+	HashMap<int, Vector3> scl;
+	for (int b : chain) {
+		const Transform3D rest = skeleton->get_bone_rest(b);
+		pos[b] = rest.origin;
+		rot[b] = rest.basis.get_rotation_quaternion();
+		scl[b] = rest.basis.get_scale();
+	}
+	const double t = CLAMP(p_time, 0.0, p_clip->get_length());
+	for (int i = 0; i < p_clip->get_track_count(); i++) {
+		const Animation::TrackType type = p_clip->track_get_type(i);
+		if (!p_clip->track_is_enabled(i)) {
+			continue;
+		}
+		const StringName name = p_clip->track_get_path(i).get_concatenated_subnames();
+		const int bone = skeleton->find_bone(name);
+		if (bone < 0 || !pos.has(bone)) {
+			continue;
+		}
+		if (type == Animation::TYPE_POSITION_3D) {
+			Vector3 v;
+			if (p_clip->try_position_track_interpolate(i, name == p_root_bone ? 0.0 : t, &v) == OK) {
+				pos[bone] = v;
+			}
+		} else if (type == Animation::TYPE_ROTATION_3D) {
+			Quaternion q;
+			if (p_clip->try_rotation_track_interpolate(i, t, &q) == OK) {
+				rot[bone] = q.normalized();
+			}
+		} else if (type == Animation::TYPE_SCALE_3D) {
+			Vector3 v;
+			if (p_clip->try_scale_track_interpolate(i, t, &v) == OK) {
+				scl[bone] = v;
+			}
+		}
+	}
+	Transform3D global;
+	for (int k = int(chain.size()) - 1; k >= 0; k--) {
+		const int b = chain[k];
+		global = global * Transform3D(Basis(rot[b], scl[b]), pos[b]);
+	}
+	r_world = skeleton->get_global_transform().xform(global.origin);
+	return true;
+}
+
+// Milestone 466 (decision 0620): a hand the traversal plants (a vault's on the top) kept on its hold by moving the
+// skeleton, the clip's root, by the hand's distance from it — weighted by the hand's window, eased. The traversal moves
+// the body (its capsule over the obstacle) on a path of its own; the clip, placed at the body, had the planted hand
+// 0.6-1 m from the top through the plant, floating over it. Anchored, the body moves about the hand as the clip has it
+// move about its planted hand; outside the plant the skeleton eases back to the body.
+void FellowTraversalPose3D::_anchor_hands(Skeleton3D *p_skeleton, const FellowTraversal3D::PoseHints &p_hints, const Transform3D &p_to_skeleton, float p_weight) {
+	const int root = p_skeleton->find_bone(p_hints.clip_root_bone);
+	if (root < 0 || p_weight <= 0.0f) {
+		return;
+	}
+	Vector3 shift;
+	float total = 0.0f;
+	for (int s = 0; s < 2; s++) {
+		const float w = CLAMP(p_hints.hand_weight[s], 0.0f, 1.0f);
+		const int hand = bones[s == 0 ? ROLE_LEFT_HAND : ROLE_RIGHT_HAND];
+		if (w <= 0.0f || hand < 0) {
+			continue;
+		}
+		const float e = w * w * (3.0f - 2.0f * w);
+		shift += (p_to_skeleton.xform(p_hints.hand[s]) - p_skeleton->get_bone_global_pose(hand).origin) * e;
+		total += e;
+	}
+	if (total <= 0.0f) {
+		return;
+	}
+	shift = shift / MAX(1.0f, total) * p_weight;
+	const int parent = p_skeleton->get_bone_parent(root);
+	if (parent >= 0) {
+		shift = p_skeleton->get_bone_global_pose(parent).basis.inverse().xform(shift);
+	}
+	p_skeleton->set_bone_pose_position(root, p_skeleton->get_bone_pose_position(root) + shift);
 }
 
 // A bone turned about an axis (skeleton space) by an angle, its children with it.
@@ -658,6 +760,9 @@ void FellowTraversalPose3D::_pose(double p_delta) {
 			clip_fade = (clip_blend > 0.0f && snap_valid && int(snap_rot.size()) == skeleton->get_bone_count()) ? 0.0f : 1.0f;
 		}
 		_apply_clip(skeleton, h, weight);
+		if (vault_hand_anchor > 0.0f && h.kind == FellowTraversal3D::KIND_VAULT) {
+			_anchor_hands(skeleton, h, sk_xform.affine_inverse(), weight * vault_hand_anchor);
+		}
 		// Milestone 153: a clip from a hang (climbing up onto the ledge) starts where the fitted body was, the fit eased out.
 		if (fit != Vector3()) {
 			fit = fit.lerp(Vector3(), 1.0f - Math::exp(-float(p_delta) / 0.2f));
@@ -1270,6 +1375,8 @@ void FellowTraversalPose3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_hand_slide"), &FellowTraversalPose3D::get_hand_slide);
 	ClassDB::bind_method(D_METHOD("set_ledge_grip", "amount"), &FellowTraversalPose3D::set_ledge_grip);
 	ClassDB::bind_method(D_METHOD("get_ledge_grip"), &FellowTraversalPose3D::get_ledge_grip);
+	ClassDB::bind_method(D_METHOD("set_vault_hand_anchor", "amount"), &FellowTraversalPose3D::set_vault_hand_anchor);
+	ClassDB::bind_method(D_METHOD("get_vault_hand_anchor"), &FellowTraversalPose3D::get_vault_hand_anchor);
 	ClassDB::bind_method(D_METHOD("set_hand_flight_weight", "weight"), &FellowTraversalPose3D::set_hand_flight_weight);
 	ClassDB::bind_method(D_METHOD("get_hand_flight_weight"), &FellowTraversalPose3D::get_hand_flight_weight);
 	ClassDB::bind_method(D_METHOD("set_max_joint_speed", "degrees_per_second"), &FellowTraversalPose3D::set_max_joint_speed);
@@ -1332,6 +1439,7 @@ void FellowTraversalPose3D::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "hand_flight_weight", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_hand_flight_weight", "get_hand_flight_weight");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "hand_slide", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_hand_slide", "get_hand_slide");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "ledge_grip", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_ledge_grip", "get_ledge_grip");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "vault_hand_anchor", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_vault_hand_anchor", "get_vault_hand_anchor");
 
 	BIND_ENUM_CONSTANT(ROLE_HIPS);
 	BIND_ENUM_CONSTANT(ROLE_SPINE);

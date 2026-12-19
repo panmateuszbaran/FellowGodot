@@ -123,6 +123,7 @@ public:
 		double clip_time = 0.0;
 		StringName clip_root_bone;
 		Vector3 clip_root_offset; // the root bone's displacement since the clip's start (taken out of its pose)
+		float clip_drop = 0.0f; // (milestone 466: metres the clip's root is let down under the body: a vault's, over the top)
 		// Milestone 196 (decision 0338), hanging: the stone a braced foot is on (its outermost point within the shin's
 		// reach above the foot; its face square to inward), where found (1): the knee and the toes kept off it.
 		Vector3 wall[2];
@@ -287,6 +288,25 @@ private:
 	float clip_stretch = 1.0f;
 	Vector3 _clip_root_at(float p_share) const;
 	float _clip_share(float p_progress) const;
+	// Milestone 466 (decision 0620): a vault clip's planted hand — its contact with the top (marker `hands_end`) and its
+	// release (`hands_release`, optional), as shares of the clip; where the clip then has the left hand from the body's
+	// origin, in the body's frame (FellowTraversalPose3D works it out from the skeleton); the clip's root's way to the
+	// contact along its travel. The vault started where the clip starts from the top and its path warped onto the hand.
+	struct VaultContact {
+		ObjectID clip;
+		bool ok = false;
+		float contact = 0.0f;
+		float release = 0.0f;
+		Vector3 hand;
+		float way = 0.0f;
+	};
+	VaultContact vault_contact;
+	bool vault_warp = false; // (this vault's path warped onto its hand)
+	Basis vault_basis; // (the body's facing at the contact, with its scale)
+	bool _vault_contact_for(const Ref<Animation> &p_clip);
+	Vector3 _vault_hold(const Vector3 &p_edge, const Vector3 &p_inward, float p_depth) const;
+	bool _vault_early(const Ledge &p_ledge, const Vector3 &p_velocity);
+	Vector3 _path_vault(double p_t, const Vector3 &p_edge, const Vector3 &p_inward, const Vector3 &p_target) const;
 	PoseHints hints;
 	// Milestone 204 (decision 0346): a foot's way in and out from the wall, eased (FOOT_DEPTH_SPEED).
 	float foot_depth[2] = { 0.0f, 0.0f };

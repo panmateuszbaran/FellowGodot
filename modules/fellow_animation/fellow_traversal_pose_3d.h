@@ -118,6 +118,7 @@ private:
 	// face under the edge, the knuckles over the edge and the fingers on the top (the wrist out of the stone), the hand
 	// turned to it as it arrives and let go of as it leaves.
 	float ledge_grip = 0.0f;
+	float vault_hand_anchor = 1.0f; // (milestone 466: a vault clip's planted hand kept on its hold, the body moved to it)
 	float grip_shape[2] = { 0.0f, 0.0f }; // eased
 	float hand_fade = 0.0f; // the hands' own blend in (ledge_grip: faster than the pose's)
 	bool grip_letting_go[2] = { false, false };
@@ -162,6 +163,7 @@ private:
 	FellowTraversal3D *_get_traversal() const;
 	void _find_bones(Skeleton3D *p_skeleton);
 	void _apply_clip(Skeleton3D *p_skeleton, const FellowTraversal3D::PoseHints &p_hints, float p_weight);
+	void _anchor_hands(Skeleton3D *p_skeleton, const FellowTraversal3D::PoseHints &p_hints, const Transform3D &p_to_skeleton, float p_weight);
 	void _lean(Skeleton3D *p_skeleton, const Vector3 &p_axis, float p_angle);
 	void _pose(double p_delta);
 	void _two_bone(Skeleton3D *p_skeleton, int p_upper, int p_lower, int p_end, const Vector3 &p_target, const Vector3 &p_pole, float p_weight, Vector3 *r_bend = nullptr, float p_max_turn = 0.0f, float p_follow = -1.0f);
@@ -184,6 +186,10 @@ public:
 
 	static const char *get_role_name(Role p_role);
 	int get_role_bone(Role p_role);
+	// Milestone 466 (decision 0620): the traversal this node poses for, and where a clip puts a hand (0 left, 1 right) at
+	// a time, its root's motion taken out (as the node poses it), in world space with the skeleton where it is now.
+	FellowTraversal3D *get_traversal() const { return _get_traversal(); }
+	bool get_clip_hand(const Ref<Animation> &p_clip, double p_time, int p_side, const StringName &p_root_bone, Vector3 &r_world);
 	float get_hips_drop() const { return hips_drop; }
 	float get_weight() const { return weight; }
 
@@ -200,6 +206,8 @@ public:
 	float get_hand_flight_weight() const { return hand_flight_weight; }
 	void set_ledge_grip(float p_amount) { ledge_grip = CLAMP(p_amount, 0.0f, 1.0f); }
 	float get_ledge_grip() const { return ledge_grip; }
+	void set_vault_hand_anchor(float p_amount) { vault_hand_anchor = CLAMP(p_amount, 0.0f, 1.0f); }
+	float get_vault_hand_anchor() const { return vault_hand_anchor; }
 	float get_max_joint_speed() const { return max_joint_speed; }
 	float get_pole_follow() const { return pole_follow; }
 	float get_clip_blend() const { return clip_blend; }
