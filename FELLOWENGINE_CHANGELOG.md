@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 466 — the rooftops' vault: its planted hand measured (2026-12-19)
+
+- `showcase/tools/vault_contact_check.gd` (decision 0620, MEASURED): the vaulting hand is 0.6-1.0 m from its place on
+  the top while it should be planted, at walls of 0.7 to 1.3 m: the body is lifted so its capsule clears the top, and
+  the clip itself (keyed for a 1 m wall) does not reach its wall. Warping the vault onto the hand, as the mantles, put
+  the hand on the top but the legs through the wall: the clip must be keyed again first. The engine is unchanged.
+
 ## Milestone 465 — motion warping's facings, and clips that turn (2026-12-18)
 
 - `FellowMotionWarp3D.set_target_facing()` (decision 0619): a window sets the way the body faces at its end as well as
