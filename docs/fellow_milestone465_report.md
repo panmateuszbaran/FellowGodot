@@ -44,7 +44,9 @@ With a facing and no place, the body's place at the window's end is the clip's w
 so it depends on the step rate (the lane turned round ends 0.338 to 0.358 m behind its start from 24 to 144 steps a
 second). Where the place matters, give one.
 
-The regression suite with the release template: SUITE_RESULT. No scene uses the node.
+The regression suite with the release template: 338 of 340 scenes identical; the other two are the known variations
+(`gi_cover`, 1 level on 0.08 % of its pixels; `sdfgi_gather`, the release template against the editor build on
+0.67 %). No scene uses the node.
 
 ## Next
 

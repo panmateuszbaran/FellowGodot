@@ -55,8 +55,8 @@ With a facing and no target the place is the clip's way turned step by step with
 rate: the body turned round ends 0.338 to 0.358 m behind its start from 24 to 144 steps a second. Give a target where
 the place matters.
 
-The regression suite with the release template: see the milestone's report (no scene uses the node; the check is not a
-suite scene).
+The regression suite with the release template: 338 of 340 scenes identical, the other two the known variations
+(`gi_cover` and `sdfgi_gather`); no scene uses the node.
 
 ## Decision
 
