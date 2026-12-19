@@ -4,8 +4,9 @@
 Copies benchmarks/tools/editor_check/project to a new directory, opens it in a FellowEngine editor build, and lets the
 project's editor plugin check the fellow_editor module: the class icons, the .bvh importer, the nodes' gizmos (and a
 picture of them where the editor renders), the "Split into Streaming Cells" tool through its menu item and dialog, and
-the Performance monitors; then loads the level the editor split as a game would (stream_back.gd). Writes editor.log,
-stream_back.log, editor_check.json and gizmos.png to --out.
+the Performance monitors; then loads the level the editor split as a game would (stream_back.gd), and plays the Motion
+Warping setup the editor saved (warp_back.gd, milestone 467). Writes editor.log, stream_back.log, warp_back.log,
+editor_check.json and gizmos.png to --out.
 
     python run_editor_check.py --godot bin/godot.linuxbsd.editor.x86_64 --out /tmp/editor_check [--headless]
 
@@ -132,12 +133,26 @@ def main() -> int:
         for line in f.read().splitlines():
             if line.startswith("STREAM_BACK {"):
                 back = json.loads(line[len("STREAM_BACK "):])
+    # Milestone 467: the FellowEngine menu's Motion Warping setup the editor saved, played as a game.
+    warp_log = os.path.join(out, "warp_back.log")
+    with open(warp_log, "w", encoding="utf-8", errors="replace") as log:
+        try:
+            warp_rc = subprocess.run([args.godot, "--headless", "--path", project, "-s", "res://warp_back.gd"],
+                                     stdout=log, stderr=subprocess.STDOUT, timeout=300).returncode
+        except subprocess.TimeoutExpired:
+            warp_rc = "timeout"
+    warp = None
+    with open(warp_log, encoding="utf-8", errors="replace") as f:
+        for line in f.read().splitlines():
+            if line.startswith("WARP_BACK {"):
+                warp = json.loads(line[len("WARP_BACK "):])
     summary = {"returncode": rc, "seconds": round(seconds, 1), "errors": len(errors), "first_errors": errors[:10],
-               "check": result, "stream_back_returncode": back_rc, "stream_back": back}
+               "check": result, "stream_back_returncode": back_rc, "stream_back": back, "warp_back_returncode": warp_rc,
+               "warp_back": warp}
     with open(os.path.join(out, "editor_check.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=1)
     print(json.dumps(summary, indent=1))
-    ok = rc == 0 and result is not None and not result.get("failures") and back_rc == 0
+    ok = rc == 0 and result is not None and not result.get("failures") and back_rc == 0 and warp_rc == 0
     print("EDITOR_CHECK_OK" if ok else "EDITOR_CHECK_FAILED")
     return 0 if ok else 1
 

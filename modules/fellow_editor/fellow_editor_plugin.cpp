@@ -48,6 +48,7 @@
 #include "editor/scene/3d/node_3d_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
+#include "scene/3d/marker_3d.h"
 #include "scene/3d/mesh_instance_3d.h"
 #include "scene/3d/node_3d.h"
 #include "scene/3d/physics/character_body_3d.h"
@@ -65,7 +66,9 @@
 #include "scene/resources/3d/box_shape_3d.h"
 #include "scene/resources/3d/capsule_shape_3d.h"
 #include "scene/resources/3d/primitive_meshes.h"
+#include "scene/animation/animation_player.h"
 #include "scene/resources/animation.h"
+#include "scene/resources/animation_library.h"
 #include "scene/scene_string_names.h"
 #include "servers/rendering/fellow_settings.h"
 
@@ -1417,6 +1420,68 @@ Node3D *FellowEditorPlugin::make_preset(int p_preset, const Node *p_root) {
 			// pushed out of 0.4 m about its legs, standing up again behind it over half a second.
 			top = Object::cast_to<Node3D>(_fellow_make("FellowFoliagePusher3D", "FoliagePusher", nullptr, Dictionary{ { "position", Vector3(0, 0.3, 0) } }));
 		} break;
+		case PRESET_MOTION_WARP: {
+			// Milestone 467 (decision 0621): motion warping ready to play — a body (a capsule on its origin) with a clip
+			// made for a 1.9 m ledge (a run-up, a jump to the hands' contact: the window "ledge", markers ledge_start and
+			// ledge_end; the pull-up; a step on), played on start with its root's motion, and a FellowMotionWarp3D whose
+			// window follows the node LedgeContact: where the body's origin is at the hands' contact, 0.4 m under the
+			// top of a 1.5 m wall and 0.15 m short of it. Moved with the wall, the same clip climbs it.
+			top = memnew(Node3D);
+			top->set_name("MotionWarp");
+			Node3D *body = memnew(Node3D);
+			body->set_name("Character");
+			top->add_child(body);
+			Node3D *model = memnew(Node3D);
+			model->set_name("Model");
+			body->add_child(model);
+			Node3D *root_node = memnew(Node3D);
+			root_node->set_name("Root");
+			model->add_child(root_node);
+			MeshInstance3D *shape = memnew(MeshInstance3D);
+			shape->set_name("Shape");
+			Ref<CapsuleMesh> capsule;
+			capsule.instantiate();
+			capsule->set_radius(0.3);
+			capsule->set_height(1.8);
+			shape->set_mesh(capsule);
+			shape->set_position(Vector3(0, 0.9, 0));
+			root_node->add_child(shape);
+			Ref<Animation> clip;
+			clip.instantiate();
+			clip->set_length(2.0);
+			const int track = clip->add_track(Animation::TYPE_POSITION_3D);
+			clip->track_set_path(track, NodePath("Root"));
+			const Vector3 keys[6] = { Vector3(), Vector3(0, 0, -0.3), Vector3(0, 0.7, -0.45), Vector3(0, 1.5, -0.6), Vector3(0, 1.9, -0.95), Vector3(0, 1.9, -1.3) };
+			const double times[6] = { 0.0, 0.4, 0.6, 0.9, 1.5, 2.0 };
+			for (int i = 0; i < 6; i++) {
+				clip->position_track_insert_key(track, times[i], keys[i]);
+			}
+			clip->add_marker("ledge_start", 0.4);
+			clip->add_marker("ledge_end", 0.9);
+			Ref<AnimationLibrary> library;
+			library.instantiate();
+			library->add_animation("climb", clip);
+			AnimationPlayer *player = memnew(AnimationPlayer);
+			player->set_name("AnimationPlayer");
+			player->add_animation_library("", library);
+			player->set_root_motion_track(NodePath("Root"));
+			player->set_callback_mode_process(AnimationMixer::ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS);
+			player->set_autoplay("climb");
+			model->add_child(player);
+			_fellow_make("FellowMotionWarp3D", "FellowMotionWarp3D", body, Dictionary{ { "animation_player_path", NodePath("../Model/AnimationPlayer") }, { "target_nodes", Dictionary{ { StringName("ledge"), NodePath("../../LedgeContact") } } } });
+			Marker3D *contact = memnew(Marker3D);
+			contact->set_name("LedgeContact");
+			contact->set_position(Vector3(0, 1.1, -0.6));
+			top->add_child(contact);
+			MeshInstance3D *wall = memnew(MeshInstance3D);
+			wall->set_name("Wall");
+			Ref<BoxMesh> box;
+			box.instantiate();
+			box->set_size(Vector3(2.0, 1.5, 1.0));
+			wall->set_mesh(box);
+			wall->set_position(Vector3(0, 0.75, -1.25)); // (its face 0.75 m ahead)
+			top->add_child(wall);
+		} break;
 		case PRESET_LADDER: {
 			// Milestone 75: a 3 m ladder (rails and rungs), climbed from its +Z side by a FellowTraversal3D.
 			Node *made = _fellow_make("FellowLadder3D", "Ladder", nullptr, Dictionary{ { "height", 3.0 } });
@@ -1631,6 +1696,7 @@ FellowEditorPlugin::FellowEditorPlugin() {
 	popup->add_separator();
 	popup->add_item(TTR("Add Mantling Character (body, capsule, traversal)"), PRESET_MANTLING_CHARACTER);
 	popup->add_item(TTR("Add Foliage Pusher (plants part around it: put it under a character)"), PRESET_FOLIAGE_PUSHER);
+	popup->add_item(TTR("Add Motion Warping (a climb onto a ledge a node marks: move the wall and the node, then play)"), PRESET_MOTION_WARP);
 	popup->add_separator();
 	popup->add_item(TTR("Add Flag (cloth on a pole)"), PRESET_FLAG);
 	popup->add_item(TTR("Add Curtain (cloth)"), PRESET_CURTAIN);

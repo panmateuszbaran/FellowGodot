@@ -14,7 +14,8 @@ extends SceneTree
 ## degrees left at the window's end; the clip turning 45 degrees right through its window (its root's rotation track)
 ## with the body to face straight ahead; a facing alone (no place), turning the body round; the turning clip without
 ## targets (the body is to end where the clip's root does, turned as it), and with the player's root motion local, with
-## and without a target. For each: where the body was at the window's end against its target, where it ended against the
+## and without a target. Milestone 467 (decision 0621): the target a node's (target_nodes), moved during the jump, and
+## a node's place and facing (facing_nodes). For each: where the body was at the window's end against its target, where it ended against the
 ## top, its path before the window against the clip's, its fastest speed up, and for a facing its facing at the window's
 ## end against the target's and its fastest turn beyond the clip's. One JSON line: MOTION_WARP_CHECK {...}; exit code 1
 ## when a lane misses by more than a millimetre (a facing by more than a hundredth of a degree) or moves before its
@@ -43,6 +44,9 @@ const LANES := [
 	{"name": "no target, the clip turning, its root motion local", "height": -1.0, "clip_turn": 45.0, "local": true},
 	{"name": "1.5 m, the clip turning, its root motion local", "height": 1.5, "ahead": 0.75, "clip_turn": 45.0,
 			"local": true},
+	{"name": "1.5 m rising 0.3 m, a node's place", "height": 1.5, "ahead": 0.75, "rise": 0.3, "node": true},
+	{"name": "1.5 m, a node's place and facing (90 degrees left)", "height": 1.5, "ahead": 0.75, "facing": 90.0,
+			"node": true},
 	{"name": "no target", "height": -1.0, "ahead": 0.75},
 ]
 
@@ -134,16 +138,27 @@ func _initialize() -> void:
 		var turn := Basis(Vector3.UP, body.rotation.y)
 		if float(spec["height"]) >= 0.0:
 			target = start + turn * Vector3(0, float(spec["height"]) - CONTACT_BELOW, -(float(spec["ahead"]) - CONTACT_SHORT))
-			if spec.get("place", true):
+			if spec.get("place", true) and not spec.get("node", false):
 				warp.set_target("ledge", target)
 		var facing := Vector3()
 		if spec.has("facing"):
 			# (milestone 465: the way the body is to face at the window's end, turned left by "facing" degrees)
 			facing = turn * Basis(Vector3.UP, deg_to_rad(float(spec["facing"]))) * Vector3(0, 0, -1)
-			warp.set_target_facing("ledge", facing)
+			if not spec.get("node", false):
+				warp.set_target_facing("ledge", facing)
+		var marker: Node3D = null
+		if spec.get("node", false):
+			# (milestone 467, decision 0621: the window's target a node's — its place, and its -Z the facing)
+			marker = Node3D.new()
+			root3d.add_child(marker)
+			marker.position = target
+			if spec.has("facing"):
+				marker.basis = Basis.looking_at(facing, Vector3.UP)
+				warp.facing_nodes = {&"ledge": warp.get_path_to(marker)}
+			warp.target_nodes = {&"ledge": warp.get_path_to(marker)}
 		lanes.append({"spec": spec, "body": body, "player": player, "warp": warp, "start": start, "target": target,
 				"turn": turn, "facing": facing, "path": [], "at_end": null, "facing_off": null, "max_up": 0.0,
-				"started": false})
+				"started": false, "marker": marker})
 		# Where the body was at the window's end (0.9 s): its place after the step that passed it, less the clip's way
 		# from 0.9 s to that step's time (after the window, the clip's own).
 		warp.window_finished.connect(func(_n: StringName) -> void:
@@ -173,7 +188,10 @@ func _physics_process(delta: float) -> bool:
 				and not lane.has("risen"):
 			lane["risen"] = true
 			lane["target"] = (lane["target"] as Vector3) + Vector3(0, float(lane["spec"]["rise"]), 0)
-			warp.set_target("ledge", lane["target"])
+			if lane["marker"] != null:
+				(lane["marker"] as Node3D).position = lane["target"] # (the node moved: the window follows it)
+			else:
+				warp.set_target("ledge", lane["target"])
 		if not path.is_empty():
 			lane["max_up"] = maxf(lane["max_up"], (body.position.y - (path[path.size() - 1] as Vector3).y) / delta)
 		lane["max_turn"] = maxf(float(lane.get("max_turn", 0.0)), absf(rad_to_deg(warp.get_last_turn())) / delta)
