@@ -9,12 +9,20 @@ extends SceneTree
 ## an AnimationPlayer (its root motion) and a FellowMotionWarp3D: ledges of 0.75, 1.5, 2.5 and 1.9 m (that one 1.2 m
 ## ahead), the target at the window's end where the clip has the body at contact; a body turned 90 degrees; a ledge that
 ## rises 0.3 m while the body is in the air (the target moved at 0.6 s); the clip on a skeleton's root bone, in
-## centimetres, the skeleton scaled to a hundredth (a 1.5 m ledge); and a lane without a target (the clip as authored). For each: where the body was at the window's end against its target, where it ended against the top, its
-## path before the window against the clip's, and its fastest speed up. One JSON line: MOTION_WARP_CHECK {...}; exit
-## code 1 when a lane misses by more than a millimetre or moves before its window otherwise than the clip.
+## centimetres, the skeleton scaled to a hundredth (a 1.5 m ledge); and a lane without a target (the clip as authored).
+## Milestone 465 (decision 0619), a window's facing and a clip that turns: a 1.5 m ledge with the body to face 90
+## degrees left at the window's end; the clip turning 45 degrees right through its window (its root's rotation track)
+## with the body to face straight ahead; a facing alone (no place), turning the body round; the turning clip without
+## targets (the body is to end where the clip's root does, turned as it), and with the player's root motion local, with
+## and without a target. For each: where the body was at the window's end against its target, where it ended against the
+## top, its path before the window against the clip's, its fastest speed up, and for a facing its facing at the window's
+## end against the target's and its fastest turn beyond the clip's. One JSON line: MOTION_WARP_CHECK {...}; exit code 1
+## when a lane misses by more than a millimetre (a facing by more than a hundredth of a degree) or moves before its
+## window otherwise than the clip.
 ##
 ##   godot --path benchmarks/project --headless --fixed-fps 30 -s res://bench/motion_warp_check.gd -- --ticks=30
-##       [--dump=<file.json>: each lane's path, forward and up from its start, a point a step]
+##       [--dump=<file.json>: each lane's path, forward, up and right from its start and its turn to the left in
+##       degrees, a point a step]
 
 const CLIP_LEDGE := 1.9 # m: the ledge the clip was made for
 const CONTACT_BELOW := 0.4 # m: the body's origin under the top at the hands' contact
@@ -27,6 +35,14 @@ const LANES := [
 	{"name": "2.2 m, turned 90 degrees", "height": 2.2, "ahead": 0.75, "yaw": 90.0},
 	{"name": "1.5 m rising 0.3 m", "height": 1.5, "ahead": 0.75, "rise": 0.3},
 	{"name": "1.5 m, a bone in centimetres", "height": 1.5, "ahead": 0.75, "bone": true},
+	{"name": "1.5 m, facing 90 degrees left", "height": 1.5, "ahead": 0.75, "facing": 90.0},
+	{"name": "1.5 m, the clip turning 45 degrees right, facing ahead", "height": 1.5, "ahead": 0.75, "clip_turn": 45.0,
+			"facing": 0.0},
+	{"name": "a facing alone, turned round", "height": 1.9, "ahead": 0.75, "facing": 180.0, "place": false},
+	{"name": "no target, the clip turning 45 degrees right", "height": -1.0, "clip_turn": 45.0},
+	{"name": "no target, the clip turning, its root motion local", "height": -1.0, "clip_turn": 45.0, "local": true},
+	{"name": "1.5 m, the clip turning, its root motion local", "height": 1.5, "ahead": 0.75, "clip_turn": 45.0,
+			"local": true},
 	{"name": "no target", "height": -1.0, "ahead": 0.75},
 ]
 
@@ -36,7 +52,13 @@ var clip: Animation
 var dump_path := ""
 
 
-func _clip(p_path := "Root", p_unit := 1.0) -> Animation:
+## The clip's root's turn about the up axis at p_time (radians; none without a rotation track).
+func _clip_yaw(p_clip: Animation, p_time: float) -> float:
+	var rt := p_clip.find_track(NodePath("Root"), Animation.TYPE_ROTATION_3D)
+	return 0.0 if rt < 0 else p_clip.rotation_track_interpolate(rt, p_time).get_euler().y
+
+
+func _clip(p_path := "Root", p_unit := 1.0, p_turn_deg := 0.0) -> Animation:
 	var a := Animation.new()
 	a.length = 2.0
 	var tr := a.add_track(Animation.TYPE_POSITION_3D)
@@ -48,6 +70,14 @@ func _clip(p_path := "Root", p_unit := 1.0) -> Animation:
 	a.position_track_insert_key(tr, 0.9, Vector3(0, CLIP_LEDGE - CONTACT_BELOW, -(0.75 - CONTACT_SHORT)) * p_unit)
 	a.position_track_insert_key(tr, 1.5, Vector3(0, CLIP_LEDGE, -0.95) * p_unit)
 	a.position_track_insert_key(tr, 2.0, Vector3(0, CLIP_LEDGE, -1.3) * p_unit)
+	if p_turn_deg != 0.0:
+		# (milestone 465: the clip turning right through its window, as its root's rotation)
+		var rt := a.add_track(Animation.TYPE_ROTATION_3D)
+		a.track_set_path(rt, p_path)
+		a.rotation_track_insert_key(rt, 0.0, Quaternion())
+		a.rotation_track_insert_key(rt, 0.4, Quaternion())
+		a.rotation_track_insert_key(rt, 0.9, Quaternion(Vector3.UP, deg_to_rad(-p_turn_deg)))
+		a.rotation_track_insert_key(rt, 2.0, Quaternion(Vector3.UP, deg_to_rad(-p_turn_deg)))
 	a.add_marker("ledge_start", 0.4)
 	a.add_marker("ledge_end", 0.9)
 	return a
@@ -83,6 +113,8 @@ func _initialize() -> void:
 			track = "Skeleton3D:Root"
 			lane_clip = _clip(track, 100.0)
 		else:
+			if spec.has("clip_turn"):
+				lane_clip = _clip("Root", 1.0, float(spec["clip_turn"]))
 			var root := Node3D.new()
 			root.name = "Root"
 			model.add_child(root)
@@ -92,6 +124,7 @@ func _initialize() -> void:
 		lib.add_animation("climb", lane_clip)
 		player.add_animation_library("", lib)
 		player.root_motion_track = NodePath(track)
+		player.root_motion_local = spec.get("local", false)
 		player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
 		var warp := FellowMotionWarp3D.new()
 		body.add_child(warp)
@@ -101,15 +134,29 @@ func _initialize() -> void:
 		var turn := Basis(Vector3.UP, body.rotation.y)
 		if float(spec["height"]) >= 0.0:
 			target = start + turn * Vector3(0, float(spec["height"]) - CONTACT_BELOW, -(float(spec["ahead"]) - CONTACT_SHORT))
-			warp.set_target("ledge", target)
+			if spec.get("place", true):
+				warp.set_target("ledge", target)
+		var facing := Vector3()
+		if spec.has("facing"):
+			# (milestone 465: the way the body is to face at the window's end, turned left by "facing" degrees)
+			facing = turn * Basis(Vector3.UP, deg_to_rad(float(spec["facing"]))) * Vector3(0, 0, -1)
+			warp.set_target_facing("ledge", facing)
 		lanes.append({"spec": spec, "body": body, "player": player, "warp": warp, "start": start, "target": target,
-				"turn": turn, "path": [], "at_end": null, "max_up": 0.0, "started": false})
+				"turn": turn, "facing": facing, "path": [], "at_end": null, "facing_off": null, "max_up": 0.0,
+				"started": false})
 		# Where the body was at the window's end (0.9 s): its place after the step that passed it, less the clip's way
 		# from 0.9 s to that step's time (after the window, the clip's own).
 		warp.window_finished.connect(func(_n: StringName) -> void:
 			var t := player.current_animation_position
 			var past := clip.position_track_interpolate(0, t) - clip.position_track_interpolate(0, 0.9) # (in metres)
-			lanes[i]["at_end"] = body.position - (lanes[i]["turn"] as Basis) * past)
+			# (the clip's way after the window in its frame: the body's facing less the clip's own turn — milestone 465)
+			var clip_frame := body.global_rotation.y - _clip_yaw(lane_clip, t)
+			lanes[i]["at_end"] = body.position - Basis(Vector3.UP, clip_frame) * past
+			if lanes[i]["spec"].has("facing"):
+				var f := -body.global_basis.z
+				f.y = 0.0
+				var want: Vector3 = lanes[i]["facing"]
+				lanes[i]["facing_off"] = rad_to_deg(atan2(f.normalized().cross(want).y, f.normalized().dot(want))))
 
 
 func _physics_process(delta: float) -> bool:
@@ -129,7 +176,9 @@ func _physics_process(delta: float) -> bool:
 			warp.set_target("ledge", lane["target"])
 		if not path.is_empty():
 			lane["max_up"] = maxf(lane["max_up"], (body.position.y - (path[path.size() - 1] as Vector3).y) / delta)
+		lane["max_turn"] = maxf(float(lane.get("max_turn", 0.0)), absf(rad_to_deg(warp.get_last_turn())) / delta)
 		path.append(body.position)
+		lane["yaws"] = lane.get("yaws", []) + [rad_to_deg(body.global_rotation.y)]
 	if frame > int(2.6 * Engine.physics_ticks_per_second):
 		_report()
 	return false
@@ -153,17 +202,35 @@ func _report() -> void:
 			before = maxf(before, (back * ((path[k] as Vector3) - start) - ((plain[k] as Vector3) - plain_start)).length())
 		r["before_window_off_mm"] = snappedf(before * 1000.0, 0.001)
 		r["end_ahead_m"] = snappedf(-end.z, 0.001)
+		var bad := false
+		var facing_lane: bool = spec.has("facing")
+		if facing_lane:
+			# (milestone 465: the body's facing at the window's end against the target facing, degrees)
+			var fo: Variant = lane["facing_off"]
+			r["facing_off_deg"] = null if fo == null else snappedf(float(fo), 0.0001)
+			# (the turn beyond the clip's, degrees a second)
+			r["max_turn_dps"] = snappedf(float(lane.get("max_turn", 0.0)), 0.1)
+			bad = fo == null or absf(float(fo)) > 0.01
 		if float(spec["height"]) >= 0.0:
-			var at_end: Variant = lane["at_end"]
-			var miss := 1e9 if at_end == null else ((at_end as Vector3) - (lane["target"] as Vector3)).length()
 			var height := float(spec["height"]) + float(spec.get("rise", 0.0))
-			r["window_end_miss_mm"] = snappedf(miss * 1000.0, 0.001)
+			if spec.get("place", true):
+				var at_end: Variant = lane["at_end"]
+				var miss := 1e9 if at_end == null else ((at_end as Vector3) - (lane["target"] as Vector3)).length()
+				r["window_end_miss_mm"] = snappedf(miss * 1000.0, 0.001)
+				bad = bad or miss > 0.001
 			r["end_height_off_mm"] = snappedf((end.y - height) * 1000.0, 0.001)
-			if miss > 0.001 or absf(end.y - height) > 0.001 or before > 1e-4 or absf(end.x) > 0.001:
+			# (a facing turns the rest of the way: only the others end straight ahead of their start)
+			bad = bad or absf(end.y - height) > 0.001 or before > 1e-4 or (not facing_lane and absf(end.x) > 0.001)
+			if bad:
 				failures.append(spec["name"])
 		else:
 			r["end_height_m"] = snappedf(end.y, 0.001)
-			if absf(end.y - CLIP_LEDGE) > 0.001 or absf(-end.z - 1.3) > 0.001:
+			# (a clip that turns: its way in its own frame, whatever its root's turn — and the body turned as the clip)
+			var yaw_now := (lane["body"] as Node3D).global_rotation.y
+			var end_yaw := rad_to_deg(wrapf(yaw_now - (lane["turn"] as Basis).get_euler().y, -PI, PI))
+			r["end_turn_deg"] = snappedf(end_yaw, 0.0001)
+			if absf(end.y - CLIP_LEDGE) > 0.001 or absf(-end.z - 1.3) > 0.001 or absf(end.x) > 0.001 \
+					or absf(end_yaw + float(spec.get("clip_turn", 0.0))) > 0.01:
 				failures.append(spec["name"])
 		out["lanes"].append(r)
 	out["failures"] = failures
@@ -172,9 +239,13 @@ func _report() -> void:
 		for lane: Dictionary in lanes:
 			var back: Basis = (lane["turn"] as Basis).inverse()
 			var points := []
-			for q: Vector3 in lane["path"]:
-				var l := back * (q - (lane["start"] as Vector3))
-				points.append([snappedf(-l.z, 0.0001), snappedf(l.y, 0.0001)])
+			var yaws: Array = lane["yaws"]
+			var yaw0 := rad_to_deg((lane["turn"] as Basis).get_euler().y)
+			for k in (lane["path"] as Array).size():
+				var l := back * ((lane["path"][k] as Vector3) - (lane["start"] as Vector3))
+				# (milestone 465: to the right, and the turn from the start, degrees left)
+				points.append([snappedf(-l.z, 0.0001), snappedf(l.y, 0.0001), snappedf(l.x, 0.0001),
+						snappedf(wrapf(float(yaws[k]) - yaw0, -180.0, 180.0), 0.01)])
 			paths[lane["spec"]["name"]] = points
 		var f := FileAccess.open(dump_path, FileAccess.WRITE)
 		f.store_string(JSON.stringify({"ticks": Engine.physics_ticks_per_second, "paths": paths}))

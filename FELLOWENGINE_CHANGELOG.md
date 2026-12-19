@@ -9,6 +9,14 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 465 — motion warping's facings, and clips that turn (2026-12-18)
+
+- `FellowMotionWarp3D.set_target_facing()` (decision 0619): a window sets the way the body faces at its end as well as
+  where it stands — the turn beyond the clip's own spread over the window, exact on the step that ends it (a vault
+  square to its wall, a sit facing out). A clip that turns now goes where its root goes: its way is placed in its own
+  frame, not turned a second time by the body's turn (a 45° turn had ended 0.59 m to the side). Seven new lanes in
+  `motion_warp_check.gd`, all 14 within 0.001 mm and 0.0001° at 24 to 144 steps a second.
+
 ## Milestone 464 — the baked people's first start on the RTX (interrupted) (2026-12-18)
 
 - A measurement, no change (jobs m464a, m464b; stopped when the owner asked for no more GPU work): the exported
