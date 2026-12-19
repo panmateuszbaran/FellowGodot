@@ -4,6 +4,9 @@ extends SceneTree
 ##
 ##   godot --path showcase --headless --fixed-fps 60 -s res://tools/vault_contact_check.gd
 ##       [-- --heights=0.5,0.7,...] [--depth=0.3] [--speed=4] [--dump=<file.json>]
+##       [--vault_clip=<path>: another vault clip — an Animation, or an AnimationLibrary's `vault` (the player's Mixamo
+##       library, rooftops_player.gd's MOCAP_DIR) — in place of clip_vault.res]
+##       [--vault_plant=<contact>,<release>: the clip's planted hand marked (hands_end, hands_release), seconds]
 ##
 ## Lanes, each a CharacterBody3D (the rooftops' capsule, 0.3 m by 1.8 m) running at 4 m/s at a thin wall (0.3 m deep,
 ## its face 2.5 m ahead), with the rooftops' player's FellowTraversal3D (its settings and clips: the vault
@@ -26,6 +29,8 @@ var heights: Array = [0.5, 0.7, 0.9, 1.0, 1.1, 1.3]
 var depth := 0.3
 var speed := 4.0
 var dump_path := ""
+var vault_clip_path := ""
+var vault_plant := PackedFloat64Array()
 var lanes: Array = []
 var frame := 0
 var rest: Array = []
@@ -46,6 +51,10 @@ func _initialize() -> void:
 			speed = float(a.get_slice("=", 1))
 		elif a.begins_with("--dump="):
 			dump_path = a.get_slice("=", 1)
+		elif a.begins_with("--vault_clip="):
+			vault_clip_path = a.get_slice("=", 1)
+		elif a.begins_with("--vault_plant="):
+			vault_plant = PackedFloat64Array(Array(a.get_slice("=", 1).split(",")).map(func(x): return float(x)))
 	var player: Node = (load("res://rooftops/player.tscn") as PackedScene).instantiate()
 	var sk: Skeleton3D = player.find_child("Skeleton3D", true, false)
 	var n: Node = sk
@@ -64,10 +73,17 @@ func _initialize() -> void:
 			x.free()
 	var traversal: FellowTraversal3D = player.get_node("Traversal").duplicate()
 	player.free()
-	# The clip's own reach: its left hand over its root (where the clip has them, in the body's frame).
+	if not vault_clip_path.is_empty():
+		var res := load(vault_clip_path)
+		traversal.vault_clip = (res as AnimationLibrary).get_animation(&"vault") if res is AnimationLibrary else res
+	# The clip's own reach: its left hand over its root (where the clip has them, in the body's frame; the rooftops' own
+	# clip only).
 	var vclip: Animation = traversal.vault_clip
+	if vault_plant.size() == 2:
+		vclip.add_marker(&"hands_end", vault_plant[0])
+		vclip.add_marker(&"hands_release", vault_plant[1])
 	var rt := vclip.find_track(NodePath("Mannequin/Skeleton3D:Root"), Animation.TYPE_POSITION_3D)
-	for aim: Array in AIMS:
+	for aim: Array in (AIMS if vault_clip_path.is_empty() else []):
 		var t: float = aim[0]
 		var hand := skeleton_in_body * _clip_hand(vclip, t)
 		var first := vclip.position_track_interpolate(rt, 0.0) if rt >= 0 else Vector3()
