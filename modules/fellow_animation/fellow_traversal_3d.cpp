@@ -31,6 +31,7 @@
 #include "fellow_traversal_3d.h"
 
 #include "fellow_ladder_3d.h"
+#include "fellow_traversal_pose_3d.h"
 
 #include "core/config/engine.h"
 #include "core/object/class_db.h"
@@ -615,6 +616,12 @@ bool FellowTraversal3D::_start(const Ledge &p_ledge, float p_speed, bool p_from_
 	} else {
 		end_basis = start_xf.basis;
 	}
+	// Milestone 466 (decision 0620): a vault clip with its hand's contact marked, its path warped onto the hand.
+	vault_warp = action == KIND_VAULT && clip.is_valid() && clip_root.size() >= 2 && _vault_contact_for(clip);
+	if (vault_warp) {
+		const float w = smooth(vault_contact.contact / 0.3f); // (the body's turn to the wall, as it is turned each step)
+		vault_basis = Basis(start_xf.basis.get_rotation_quaternion().slerp(end_basis.get_rotation_quaternion(), w)).scaled_local(scale);
+	}
 	const Node3D *collider = ObjectDB::get_instance<Node3D>(ledge.collider);
 	collider_start = collider ? collider->get_global_transform() : Transform3D();
 	active = true;
@@ -659,6 +666,139 @@ void FellowTraversal3D::_prepare_clip() {
 		}
 		return;
 	}
+}
+
+// Milestone 466 (decision 0620): the vault's planted hand — the place on the top the left hand takes (the pose's
+// hint), and where the clip has it at its contact (worked out once a clip by the character's FellowTraversalPose3D).
+Vector3 FellowTraversal3D::_vault_hold(const Vector3 &p_edge, const Vector3 &p_inward, float p_depth) const {
+	const Vector3 left = UP.cross(p_inward).normalized();
+	return p_edge + p_inward * MIN(p_depth * 0.5f, 0.25f) + left * 0.12f + UP * 0.02f;
+}
+
+bool FellowTraversal3D::_vault_contact_for(const Ref<Animation> &p_clip) {
+	if (p_clip.is_null()) {
+		return false;
+	}
+	if (vault_contact.clip == p_clip->get_instance_id()) {
+		return vault_contact.ok;
+	}
+	vault_contact = VaultContact();
+	vault_contact.clip = p_clip->get_instance_id();
+	const float len = float(p_clip->get_length());
+	CollisionObject3D *body = _get_body();
+	if (!body || len <= 0.05f || clip_root_bone == StringName() || !p_clip->has_marker(SNAME("hands_end"))) {
+		return false;
+	}
+	vault_contact.contact = CLAMP(float(p_clip->get_marker_time(SNAME("hands_end"))) / len, 0.0f, 1.0f);
+	vault_contact.release = p_clip->has_marker(SNAME("hands_release")) ? CLAMP(float(p_clip->get_marker_time(SNAME("hands_release"))) / len, vault_contact.contact, 1.0f) : vault_contact.contact;
+	// The clip's root: its way to the contact along its travel.
+	int track = -1;
+	for (int i = 0; i < p_clip->get_track_count(); i++) {
+		if (p_clip->track_get_type(i) == Animation::TYPE_POSITION_3D && StringName(p_clip->track_get_path(i).get_concatenated_subnames()) == clip_root_bone) {
+			track = i;
+			break;
+		}
+	}
+	if (track < 0) {
+		return false;
+	}
+	Vector3 first;
+	Vector3 at;
+	Vector3 last;
+	p_clip->try_position_track_interpolate(track, 0.0, &first);
+	p_clip->try_position_track_interpolate(track, vault_contact.contact * len, &at);
+	p_clip->try_position_track_interpolate(track, len, &last);
+	const Vector3 travel = flat(last - first);
+	if (travel.length() < 0.05f || vault_contact.contact <= 0.0f) {
+		return false;
+	}
+	vault_contact.way = flat(at - first).dot(travel.normalized());
+	// The left hand at the contact, from the body's origin, in its frame: by the pose node that poses this character.
+	TypedArray<Node> poses = body->find_children("*", "FellowTraversalPose3D", true, false);
+	for (int i = 0; i < poses.size(); i++) {
+		FellowTraversalPose3D *pose = Object::cast_to<FellowTraversalPose3D>(poses[i]);
+		Vector3 hand;
+		if (pose && pose->get_traversal() == this && pose->get_clip_hand(p_clip, vault_contact.contact * len, 0, clip_root_bone, hand)) {
+			vault_contact.hand = body->get_global_transform().affine_inverse().xform(hand);
+			vault_contact.ok = true;
+			break;
+		}
+	}
+	return vault_contact.ok;
+}
+
+// Not yet: running at a vault from farther than the clip starts from its hand's place on the top (the body keeps
+// running in until it is there, within half a step). Started 0.8 m from the wall's face, the rooftops' clip (made to
+// start about 0.45 m from it) had its hand there 0.35-0.5 m short of the top.
+bool FellowTraversal3D::_vault_early(const Ledge &p_ledge, const Vector3 &p_velocity) {
+	if (p_ledge.kind != KIND_VAULT || !_vault_contact_for(clips[clip_slot(KIND_VAULT)])) {
+		return false;
+	}
+	CollisionObject3D *body = _get_body();
+	const Vector3 in = flat(p_ledge.inward).normalized();
+	const float approach = flat(p_velocity).dot(in);
+	if (!body || in == Vector3() || approach < 0.5f) {
+		return false;
+	}
+	const Transform3D xf = body->get_global_transform();
+	const Basis facing = Basis::looking_at(in, UP).scaled_local(xf.basis.get_scale());
+	const float want = facing.xform(vault_contact.hand).dot(in) + vault_contact.way;
+	const float have = flat(_vault_hold(p_ledge.edge, in, p_ledge.depth) - _feet_of(xf)).dot(in);
+	const double dt = 1.0 / MAX(1, Engine::get_singleton()->get_physics_ticks_per_second());
+	return have - want > approach * float(dt) * 0.5f;
+}
+
+// The vault's path: the clip's root's way and rise, up to the hand's contact onto where the body is with the clip's hand
+// on its place on the top, the clip's own while the hand is planted, after its release onto the landing — each part
+// scaled where the clip moves (over 5 cm, by up to CONTACT_MAX_SCALE), else the difference spread over its time; to the
+// side, the difference eased in and out. The body's capsule goes through the top's corner where the clip's legs tuck
+// over it (the traversal places the body: nothing collides).
+Vector3 FellowTraversal3D::_path_vault(double p_t, const Vector3 &p_edge, const Vector3 &p_inward, const Vector3 &p_target) const {
+	const Vector3 p0 = start_feet;
+	const Vector3 in = flat(p_inward).normalized();
+	const Vector3 left = UP.cross(in).normalized();
+	const Vector3 at_contact = _vault_hold(p_edge, in, ledge.depth) - vault_basis.xform(vault_contact.hand);
+	const Vector3 fwd = flat(clip_root[clip_root.size() - 1]).normalized();
+	auto way = [&](float p_share) { return flat(_clip_root_at(p_share)).dot(fwd); };
+	auto rise = [&](float p_share) { return _clip_root_at(p_share).y; };
+	auto mapped = [](float p_now, float p_from, float p_to, float p_goal_from, float p_goal_to, float p_u) -> float {
+		const float have = p_to - p_from;
+		const float need = p_goal_to - p_goal_from;
+		if (Math::abs(have) > 0.05f && need / have >= 0.0f && need / have <= CONTACT_MAX_SCALE) {
+			return p_goal_from + (p_now - p_from) * (need / have);
+		}
+		return p_goal_from + (p_now - p_from) + (need - have) * smooth(p_u);
+	};
+	const float t = CLAMP(float(p_t), 0.0f, 1.0f);
+	const float tc = vault_contact.contact;
+	const float tr = MAX(vault_contact.release, tc);
+	const float s_c = flat(at_contact - p0).dot(in);
+	const float l_c = flat(at_contact - p0).dot(left);
+	float s;
+	float l;
+	float y;
+	if (t <= tc) {
+		const float u = t / MAX(tc, 1e-3f);
+		s = mapped(way(t), 0.0f, way(tc), 0.0f, s_c, u);
+		y = mapped(rise(t), 0.0f, rise(tc), p0.y, at_contact.y, u);
+		l = l_c * smooth(u);
+	} else if (t <= tr) {
+		s = s_c + way(t) - way(tc);
+		y = at_contact.y + rise(t) - rise(tc);
+		l = l_c;
+	} else {
+		const float u = (t - tr) / MAX(1.0f - tr, 1e-3f);
+		const float s_r = s_c + way(tr) - way(tc);
+		const float y_r = at_contact.y + rise(tr) - rise(tc);
+		// (on as the clip lands, beyond the traversal's landing when the clip's is farther: its way scaled down, the body
+		// had come down onto the wall's far edge)
+		s = mapped(way(t), way(tr), way(1.0f), s_r, MAX(flat(p_target - p0).dot(in), s_r + way(1.0f) - way(tr)), u);
+		y = mapped(rise(t), rise(tr), rise(1.0f), y_r, p_target.y, u);
+		l = l_c + (flat(p_target - p0).dot(left) - l_c) * smooth(u);
+	}
+	Vector3 p = flat(p0) + in * s + left * l;
+	p.y = y;
+	return p;
 }
 
 // Milestone 459 (decision 0617): the clip's share at a share of the mantle's time, its window to the hands' contact
@@ -710,6 +850,9 @@ Vector3 FellowTraversal3D::_path(double p_t, const Vector3 &p_edge, const Vector
 }
 
 Vector3 FellowTraversal3D::_path_mantle(double p_t, const Vector3 &p_edge, const Vector3 &p_inward, const Vector3 &p_target) const {
+	if (action == KIND_VAULT && vault_warp) {
+		return _path_vault(p_t, p_edge, p_inward, p_target);
+	}
 	const float t = float(p_t);
 	const Vector3 p0 = start_feet;
 	const float s0 = flat(p_edge - p0).dot(p_inward);
@@ -991,8 +1134,12 @@ void FellowTraversal3D::_update_hints(const Vector3 &p_feet, const Vector3 &p_ed
 		} break;
 		case KIND_VAULT: {
 			// One hand planted on the top, the legs swung over tucked.
-			hints.hand[0] = p_edge + p_inward * MIN(ledge.depth * 0.5f, 0.25f) + left * 0.12f + UP * 0.02f;
+			hints.hand[0] = _vault_hold(p_edge, p_inward, ledge.depth);
 			hints.hand_weight[0] = window(t, 0.08f, 0.26f, 0.48f, 0.64f);
+			if (vault_warp) {
+				// (milestone 467: planted from the clip's contact to its release, eased in and out over 0.15 of the vault)
+				hints.hand_weight[0] = window(t, vault_contact.contact - 0.15f, vault_contact.contact, vault_contact.release, vault_contact.release + 0.15f);
+			}
 			hints.hand_weight[1] = 0.0f;
 			hints.lean = 0.3f * window(t, 0.15f, 0.35f, 0.55f, 0.8f);
 			hints.hips_drop = MIN(rise, 0.45f) * window(t, 0.1f, 0.3f, 0.6f, 0.85f);
@@ -4044,7 +4191,7 @@ void FellowTraversal3D::_notification(int p_what) {
 							const bool hangable = air && hang && last_check.inward != Vector3() && over > hang_reach - 0.8f && over < hang_reach + 0.4f && ((last_check.kind == KIND_BLOCKED && (last_check.reason != "no room above" || _hands_room(last_check, 0.2f))) || (hang_first && climbable));
 							if (hangable && _start_hang(last_check)) {
 								// hanging
-							} else if (!(air && last_check.kind == KIND_VAULT) && !(last_check.open_below && !air)) {
+							} else if (!(air && last_check.kind == KIND_VAULT) && !(last_check.open_below && !air) && !_vault_early(last_check, v)) {
 								_start(last_check, speed);
 							}
 						}

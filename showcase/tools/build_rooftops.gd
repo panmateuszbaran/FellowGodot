@@ -13,6 +13,9 @@ extends SceneTree
 const OUT := "res://rooftops"
 ## Milestone 458 (decision 0616): the mantles' clips' hands' contact with the edge (s), their `hands_end` markers.
 const MANTLE_CONTACTS := {"mantle_low": 0.14, "mantle_high": 0.24}
+## Milestone 467 (decision 0621): the vault's left hand planted on the top from 0.12 to 0.20 s (mannequin_anims.py's
+## clip_vault keys it there); FellowTraversal3D warps the vault onto the wall it finds by these markers.
+const VAULT_PLANT := {"hands_end": 0.12, "hands_release": 0.2}
 const WindowUV2 := preload("res://tools/window_uv2.gd")
 
 ## Where each model stands: its centre on the ground (x, z) and its heading (degrees; 0: its front towards +Z).
@@ -1774,6 +1777,9 @@ func _build_player() -> PackedScene:
 	for a in MANTLE_CONTACTS:
 		if not lib.get_animation(a).has_marker(&"hands_end"):
 			lib.get_animation(a).add_marker(&"hands_end", MANTLE_CONTACTS[a])
+	for m in VAULT_PLANT:
+		if not lib.get_animation(&"vault").has_marker(m):
+			lib.get_animation(&"vault").add_marker(m, VAULT_PLANT[m])
 	# The mantles' clips on their own (FellowTraversal3D plays them, the library refers to them).
 	for a in ["mantle_high", "mantle_low", "vault", "hang_climb"]:
 		_save(lib.get_animation(a), "%s/character/clip_%s.res" % [OUT, a])

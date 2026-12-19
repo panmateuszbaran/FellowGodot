@@ -978,25 +978,37 @@ def clip_mantle_low():
 
 
 def clip_vault():
+	"""Milestone 467 (decision 0621): keyed again for its wall — 1 m high, 0.3 m deep, its face 0.7 m ahead of the clip's
+	start — so that the left hand is on its top from 0.12 to 0.20 s and the tucked legs pass over it (3 cm clear): the
+	body leant well forward over the hand, its shoulder down and forward, the hips let down into the tuck. Keyed
+	before for no wall in particular, the hand had stayed 0.15-0.5 m over the top, the knees 0.2 m into it.
+	FellowTraversal3D warps the clip onto the wall it finds by its markers (hands_end, hands_release: build_rooftops.gd)."""
 	E = 1.0
+	plant = (0.18, -0.85, E + 0.03)  # the left wrist on the top, 0.15 m in from the face (the root's frame at the start)
+	pole = (1.0, 0.4, 0.3)
 	run = gait_pose("run", 0.0)
-	keys = [
-		(0.0, dict(run)),
-		(0.12, {"root": (0, -0.38, 0.32), "hips": (0, 0.02, -0.08), "hips_rot": (18.0, 0, -18.0), "spine": (16.0, 8.0, -8.0), "head": (-10.0, -8.0, 0),
-				"arm_L": {"ik": ((0.14, -0.22, E - 0.32 + 0.03), (1.0, 0.8, 0.2))}, "arm_R": {"fk": (35.0, 30.0, 40.0, 0.0)},
-				"hand_L": (65.0, 0, 0), "grip_L": 0.4,
-				"leg_L": {"ik": ((0.12, 0.05, 0.25), (0.6, -1, 0))}, "leg_R": {"ik": ((-0.02, 0.1, 0.38), (-0.2, -1, 0.3))},
-				"foot_L": (0.0, 10.0, 0), "foot_R": (-20.0, 10.0, 0), "toes_L": 0.0, "toes_R": 0.0}),
-		(0.27, {"root": (0, -0.8, 0.62), "hips": (0, 0.0, -0.06), "hips_rot": (10.0, 0, -28.0), "spine": (10.0, 12.0, -10.0), "head": (-6.0, -6.0, 0),
-				"arm_L": {"ik": ((0.2, 0.2, E - 0.62 + 0.03), (1.0, 0.6, 0.4))}, "arm_R": {"fk": (30.0, 20.0, 30.0, 0.0)},
-				"leg_L": {"ik": ((0.04, -0.2, 0.35), (1.0, -1, 0))}, "leg_R": {"ik": ((-0.12, -0.15, 0.42), (-0.3, -1, 0.3))},
-				"foot_L": (5.0, 10.0, 0), "foot_R": (0.0, 10.0, 0)}),
-		(0.42, {"root": (0, -1.25, 0.3), "hips": (0, 0.0, -0.04), "hips_rot": (4.0, 0, -8.0), "spine": (6.0, 4.0, -2.0), "head": (-4.0, 0, 0),
-				"arm_L": {"fk": (55.0, -10.0, 30.0, 0.0)}, "arm_R": {"fk": (45.0, 30.0, 40.0, 0.0)}, "grip_L": 0.4,
-				"leg_L": {"ik": ((0.09, -0.18, 0.05), (0.2, -1, 0))}, "leg_R": {"ik": ((-0.1, 0.12, 0.2), (-0.2, -1, 0))},
-				"foot_L": (5.0, 6.0, 0), "foot_R": (-25.0, 6.0, 0)}),
-		(0.56, dict(gait_pose("run", 0.36), root=(0, -1.6, 0.0))),
-	]
+	keys = [(0.0, dict(run))]
+	# (time, root, the hips let down, lean (forward), side bend, the feet over the root, the hand planted)
+	for t, root, hz, lean, side, feet, planted in (
+			(0.12, (0, -0.34, 0.31), -0.02, 60.0, 1.0, 0.59, True),
+			(0.16, (0, -0.53, 0.57), -0.23, 60.0, 0.0, 0.55, True),
+			(0.20, (0, -0.72, 0.67), -0.44, 47.0, 14.0, 0.70, True),
+			(0.26, (0, -0.98, 0.55), -0.45, 38.5, 7.0, 0.90, False)):
+		k = {"root": root, "hips": (0, 0.0, hz), "hips_rot": (lean * 0.4, 0, -side * 0.4),
+				"spine": (lean * 0.6, 6.0, -side * 0.6), "head": (-lean * 0.4, -6.0, side * 0.5),
+				"arm_R": {"fk": (35.0, 30.0, 40.0, 0.0)}, "hand_L": (65.0, 0, 0), "grip_L": 0.4,
+				"shoulder_L": (-30.0, 30.0) if planted else (0.0, 0.0),  # (the shoulder down and forward: the reach)
+				"leg_L": {"ik": ((0.09, 0.06, feet), (0.4, -1, 0.3))},
+				"leg_R": {"ik": ((-0.09, 0.10, feet + 0.05), (-0.4, -1, 0.3))},
+				"foot_L": (5.0, 10.0, 0), "foot_R": (-15.0, 10.0, 0), "toes_L": 0.0, "toes_R": 0.0}
+		k["arm_L"] = {"ik": (tuple(a - b for a, b in zip(plant, root)), pole)} if planted else {"fk": (40.0, 25.0, 35.0, 0.0)}
+		keys.append((t, k))
+	keys.append((0.42, {"root": (0, -1.45, 0.25), "hips": (0, 0.0, -0.06), "hips_rot": (6.0, 0, -6.0),
+			"spine": (8.0, 4.0, -2.0), "head": (-6.0, 0, 0),
+			"arm_L": {"fk": (50.0, 15.0, 30.0, 0.0)}, "arm_R": {"fk": (45.0, 30.0, 40.0, 0.0)}, "grip_L": 0.4,
+			"leg_L": {"ik": ((0.09, -0.18, 0.12), (0.2, -1, 0))}, "leg_R": {"ik": ((-0.1, 0.12, 0.25), (-0.2, -1, 0))},
+			"foot_L": (5.0, 6.0, 0), "foot_R": (-25.0, 6.0, 0)}))
+	keys.append((0.56, dict(gait_pose("run", 0.36), root=(0, -1.85, 0.0))))
 	return 0.56, False, lambda t: keyed(keys, t)
 
 
