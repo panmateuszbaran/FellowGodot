@@ -1395,6 +1395,14 @@ rotation). A window with a facing and no target keeps the clip's way. A clip tha
 way placed in its own frame, the body's less the clip's turn since it began, so a clip that walks round a corner goes
 round it once, whatever `root_motion_local` says.
 
+Targets and facings from nodes (milestone 467, decision 0621): `target_nodes` and `facing_nodes`, each a dictionary of
+a window's name and a `NodePath` to a `Node3D`, read each step — the node's place the window's target, its -Z
+flattened the window's facing, overriding `set_target()` and `set_target_facing()` (a path to no `Node3D`: a
+configuration warning). The node does nothing in the editor (a clip previewed there had moved the edited body). The FellowEngine menu's
+"Add Motion Warping": a body with a capsule and a climb made for a 1.9 m ledge (its window `ledge`), played on start
+with root motion, its window following the marker `LedgeContact` beside a 1.5 m wall — move the wall and the marker,
+then play.
+
 | property | default | meaning |
 |---|---|---|
 | `animation_player_path` | empty | the `AnimationPlayer` with a `root_motion_track` |

@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 467 — motion warping from the editor (2026-12-20)
+
+- `FellowMotionWarp3D.target_nodes` and `facing_nodes` (decision 0621): a window's target or facing is a node's in the
+  scene, followed each step — a marker moved in the editor, a foe that moves. The FellowEngine menu's "Add Motion
+  Warping" adds a body that climbs onto a marker beside a wall: move them, play. The node no longer acts in the editor
+  (a clip previewed there had moved the edited body 1.98 m). The editor check now plays the setup as a game.
+
 ## Milestone 466 — the rooftops' vault: its planted hand measured (2026-12-19)
 
 - `showcase/tools/vault_contact_check.gd` (decision 0620, MEASURED): the vaulting hand is 0.6-1.0 m from its place on

@@ -32,11 +32,15 @@ copies `project/` to `<out>/project`, opens it in the editor, and lets its plugi
   angle (five cases); the IES downlight and spot light among the menu's setups; `idle/IESLights.tscn` for `--perf`.
 * milestone 321: `FellowLightFunction3D`'s warnings (not under a DirectionalLight3D, no texture; three cases); the sun
   with a light function among the menu's setups.
+* milestone 467: the menu's Motion Warping setup — its clip previewed in the editor (the body must not move), the setup
+  saved as `warp_setup.tscn`; `warp_back.gd` then plays it as a game, its wall and marker raised 0.5 m (`WARP_BACK
+  {json}`: the body on the marker at the window's end, within a millimetre).
 
 It prints `EDITOR_CHECK {json}` and quits; then `stream_back.gd` loads the saved level in a game and streams it back
-(`STREAM_BACK {json}`: every box where it was). `editor_check.json` in `--out` has both, the editor's errors and the
-exit codes; the script exits 1 on any failure. `--plain N` opens the project without the check and quits after N
-frames (the editor's own log); `--editor-args=--verbose` passes arguments to the editor.
+(`STREAM_BACK {json}`: every box where it was), and `warp_back.gd` plays the saved Motion Warping setup.
+`editor_check.json` in `--out` has all three, the editor's errors and the exit codes; the script exits 1 on any
+failure. `--plain N` opens the project without the check and quits after N frames (the editor's own log);
+`--editor-args=--verbose` passes arguments to the editor.
 
 The class reference is checked with the editor's `--doctool` into a copy of the docs, compared with the repository's
 (`git diff --no-index`; job f340 in the milestone 50 report).

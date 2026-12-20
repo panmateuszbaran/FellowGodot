@@ -14,12 +14,12 @@ extends SceneTree
 ## degrees left at the window's end; the clip turning 45 degrees right through its window (its root's rotation track)
 ## with the body to face straight ahead; a facing alone (no place), turning the body round; the turning clip without
 ## targets (the body is to end where the clip's root does, turned as it), and with the player's root motion local, with
-## and without a target. Milestone 467 (decision 0621): the target a node's (target_nodes), moved during the jump, and
-## a node's place and facing (facing_nodes). For each: where the body was at the window's end against its target, where it ended against the
-## top, its path before the window against the clip's, its fastest speed up, and for a facing its facing at the window's
-## end against the target's and its fastest turn beyond the clip's. One JSON line: MOTION_WARP_CHECK {...}; exit code 1
-## when a lane misses by more than a millimetre (a facing by more than a hundredth of a degree) or moves before its
-## window otherwise than the clip.
+## and without a target. Milestone 467 (decision 0621): the target a node's (target_nodes), moved during the jump, and a
+## node's place and facing (facing_nodes). For each: where the body was at the window's end against its target, where it
+## ended against the top, its path before the window against the clip's, its fastest speed up, and for a facing its
+## facing at the window's end against the target's and its fastest turn beyond the clip's. One JSON line:
+## MOTION_WARP_CHECK {...}; exit code 1 when a lane misses by more than a millimetre (a facing by more than a hundredth
+## of a degree) or moves before its window otherwise than the clip.
 ##
 ##   godot --path benchmarks/project --headless --fixed-fps 30 -s res://bench/motion_warp_check.gd -- --ticks=30
 ##       [--dump=<file.json>: each lane's path, forward, up and right from its start and its turn to the left in
