@@ -65,6 +65,11 @@ private:
 	float max_scale = 4.0f; // the most a clip's motion along an axis is scaled by (beyond: spread over the time)
 	HashMap<StringName, Vector3> targets; // world: where the body's origin is to be at the window's end
 	HashMap<StringName, Vector3> facings; // (milestone 465: world, horizontal: the body's -Z at the window's end)
+	// Milestone 467 (decision 0621): windows whose target, or facing, is a node's in the scene (window name: NodePath),
+	// read each step.
+	Dictionary target_nodes;
+	Dictionary facing_nodes;
+	void _read_nodes();
 
 	// The clip being followed.
 	StringName clip_name;
@@ -124,6 +129,10 @@ public:
 	Vector3 get_last_motion() const { return last_motion; }
 	Vector3 get_last_window_offset() const { return window_offset; }
 	float get_last_turn() const { return last_turn; }
+	void set_target_nodes(const Dictionary &p_nodes);
+	Dictionary get_target_nodes() const { return target_nodes; }
+	void set_facing_nodes(const Dictionary &p_nodes);
+	Dictionary get_facing_nodes() const { return facing_nodes; }
 
 	PackedStringArray get_configuration_warnings() const override;
 

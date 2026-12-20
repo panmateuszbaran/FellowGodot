@@ -30,6 +30,7 @@
 
 #include "fellow_motion_warp_3d.h"
 
+#include "core/config/engine.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
 #include "scene/3d/node_3d.h"
@@ -153,14 +154,46 @@ void FellowMotionWarp3D::_connect_player(bool p_connect) {
 	last_time = -1.0;
 }
 
+// Milestone 467 (decision 0621): the targets and facings of windows that follow nodes — a node's place, its -Z flattened
+// onto the ground (none while it points up or down).
+void FellowMotionWarp3D::_read_nodes() {
+	for (const KeyValue<Variant, Variant> &kv : target_nodes) {
+		if (const Node3D *n = Object::cast_to<Node3D>(get_node_or_null(NodePath(kv.value)))) {
+			targets[StringName(kv.key)] = n->get_global_position();
+		}
+	}
+	for (const KeyValue<Variant, Variant> &kv : facing_nodes) {
+		if (const Node3D *n = Object::cast_to<Node3D>(get_node_or_null(NodePath(kv.value)))) {
+			Vector3 f = -n->get_global_basis().get_column(2);
+			f.y = 0.0f;
+			if (f.length() > 1e-4f) {
+				facings[StringName(kv.key)] = f.normalized();
+			}
+		}
+	}
+}
+
+void FellowMotionWarp3D::set_target_nodes(const Dictionary &p_nodes) {
+	target_nodes = p_nodes;
+	update_configuration_warnings();
+}
+
+void FellowMotionWarp3D::set_facing_nodes(const Dictionary &p_nodes) {
+	facing_nodes = p_nodes;
+	update_configuration_warnings();
+}
+
 void FellowMotionWarp3D::_step() {
 	last_motion = Vector3();
 	AnimationPlayer *player = _player();
 	Node3D *body = _body();
-	if (!enabled || !player || !body || !body->is_inside_tree() || player->get_assigned_animation() == StringName()) {
+	// (milestone 467: not in the editor — a clip previewed in the Animation panel had moved the edited body for good)
+	if (!enabled || !player || !body || !body->is_inside_tree() || player->get_assigned_animation() == StringName() ||
+			Engine::get_singleton()->is_editor_hint()) {
 		last_time = -1.0;
 		return;
 	}
+	_read_nodes();
 	const StringName name = player->get_assigned_animation();
 	if (name != clip_name) {
 		_follow(name);
@@ -389,6 +422,13 @@ PackedStringArray FellowMotionWarp3D::get_configuration_warnings() const {
 	if (!_body()) {
 		warnings.push_back(RTR("body_path does not lead to a Node3D: nothing to move."));
 	}
+	for (const Dictionary *d : { &target_nodes, &facing_nodes }) {
+		for (const KeyValue<Variant, Variant> &kv : *d) {
+			if (!Object::cast_to<Node3D>(get_node_or_null(NodePath(kv.value)))) {
+				warnings.push_back(vformat(RTR("%s: the window \"%s\"'s node (%s) is not a Node3D in the scene."), d == &target_nodes ? "target_nodes" : "facing_nodes", String(kv.key), String(kv.value)));
+			}
+		}
+	}
 	return warnings;
 }
 
@@ -430,6 +470,10 @@ void FellowMotionWarp3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("has_target_facing", "name"), &FellowMotionWarp3D::has_target_facing);
 	ClassDB::bind_method(D_METHOD("remove_target_facing", "name"), &FellowMotionWarp3D::remove_target_facing);
 	ClassDB::bind_method(D_METHOD("get_last_turn"), &FellowMotionWarp3D::get_last_turn);
+	ClassDB::bind_method(D_METHOD("set_target_nodes", "nodes"), &FellowMotionWarp3D::set_target_nodes);
+	ClassDB::bind_method(D_METHOD("get_target_nodes"), &FellowMotionWarp3D::get_target_nodes);
+	ClassDB::bind_method(D_METHOD("set_facing_nodes", "nodes"), &FellowMotionWarp3D::set_facing_nodes);
+	ClassDB::bind_method(D_METHOD("get_facing_nodes"), &FellowMotionWarp3D::get_facing_nodes);
 	ClassDB::bind_method(D_METHOD("get_windows", "animation"), &FellowMotionWarp3D::get_windows);
 	ClassDB::bind_method(D_METHOD("get_active_window"), &FellowMotionWarp3D::get_active_window);
 	ClassDB::bind_method(D_METHOD("get_last_motion"), &FellowMotionWarp3D::get_last_motion);
@@ -440,6 +484,8 @@ void FellowMotionWarp3D::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "apply_motion"), "set_apply_motion", "is_applying_motion");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "enabled"), "set_enabled", "is_enabled");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "max_scale", PROPERTY_HINT_RANGE, "1,16,0.1"), "set_max_scale", "get_max_scale");
+	ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "target_nodes", PROPERTY_HINT_DICTIONARY_TYPE, "StringName;NodePath"), "set_target_nodes", "get_target_nodes");
+	ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "facing_nodes", PROPERTY_HINT_DICTIONARY_TYPE, "StringName;NodePath"), "set_facing_nodes", "get_facing_nodes");
 
 	ADD_SIGNAL(MethodInfo("window_started", PropertyInfo(Variant::STRING_NAME, "name")));
 	ADD_SIGNAL(MethodInfo("window_finished", PropertyInfo(Variant::STRING_NAME, "name")));

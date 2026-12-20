@@ -397,6 +397,25 @@ func _check_presets() -> void:
 			_fail("preset %s: warnings %s" % [label, warnings])
 		if not owned:
 			_fail("preset %s: not every node is owned by the scene (it would not be saved)" % label)
+		if label.begins_with("Add Motion Warping"):
+			# (milestone 467: its clip previewed in the editor — the body stays where it is edited — and the setup saved as
+			# a scene of its own, played by warp_back.gd as a game)
+			var ap: AnimationPlayer = top.get_node("Character/Model/AnimationPlayer")
+			ap.play(&"climb")
+			await _frames(40)
+			r["editor_preview_s"] = snappedf(ap.current_animation_position, 0.001)
+			r["editor_body_moved_m"] = snappedf((top.get_node("Character") as Node3D).position.length(), 0.0001)
+			ap.stop()
+			if float(r["editor_body_moved_m"]) > 0.0:
+				_fail("preset %s: its clip previewed in the editor moved the edited body" % label)
+			var copy := top.duplicate()
+			for n in copy.find_children("*", "", true, false):
+				n.owner = copy
+			var ps := PackedScene.new()
+			r["saved"] = ps.pack(copy) == OK and ResourceSaver.save(ps, "res://warp_setup.tscn") == OK
+			copy.free()
+			if not r["saved"]:
+				_fail("preset %s: could not be saved as a scene" % label)
 		await _undo(root)
 		r["undone"] = root.get_child_count() == before and (not is_instance_valid(top) or top.get_parent() == null)
 		if not r["undone"]:
