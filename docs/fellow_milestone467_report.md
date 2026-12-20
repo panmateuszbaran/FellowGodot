@@ -27,7 +27,8 @@ Until now `FellowMotionWarp3D` took its targets only from code. Now it can also 
   * Saved as a scene and played as a game, with its wall and marker raised 0.5 m: the body reaches the marker exactly
     (0.000 mm) and ends on the 2 m top.
   * The rest of the check as before: no failure, one error (the audio driver's).
-* The regression suite with the release template: SUITE_RESULT.
+* The regression suite with the release template: 339 of 340 scenes identical; `gi_cover` 1 level off on 0.08 % of
+  its pixels, SDFGI's known variation. No scene uses the node.
 
 ## Also this session
 

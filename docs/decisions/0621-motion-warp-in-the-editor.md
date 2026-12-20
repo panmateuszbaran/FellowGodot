@@ -50,7 +50,8 @@ The editor check (under xvfb, lavapipe):
   the window's end (0.000 mm) and on the 2 m top at the clip's end (`warp_back.gd`).
 * The rest of the check as before: no failure, one error (the audio driver's).
 
-The regression suite with the release template: see the milestone's report (no scene uses the node).
+The regression suite with the release template: 339 of 340 scenes identical (`gi_cover`: SDFGI's known variation); no
+scene uses the node.
 
 ## Decision
 
