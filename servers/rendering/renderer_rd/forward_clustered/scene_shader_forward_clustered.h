@@ -441,6 +441,13 @@ public:
 	RID debug_shadow_splits_material_uniform_set;
 	ShaderData *debug_shadow_splits_material_shader_ptr = nullptr;
 
+	// Decision 0626: what a surface whose own pipeline is not compiled yet is drawn with; made when first wanted.
+	RID fellow_stand_in_shader;
+	RID fellow_stand_in_material;
+	RID fellow_stand_in_uniform_set;
+	ShaderData *fellow_stand_in_shader_ptr = nullptr;
+	void fellow_make_stand_in();
+
 	ShaderSpecialization default_specialization = {};
 
 	uint32_t pipeline_compilations[RSE::PIPELINE_SOURCE_MAX] = {};

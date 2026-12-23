@@ -39,6 +39,9 @@
 
 using namespace RendererSceneRenderImplementation;
 
+// Decision 0626: the first line of the stand-in's code, which gives it its light.
+static const char *FELLOW_STAND_IN_MARK = "// FellowEngine: the stand-in";
+
 void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 	//compile
 
@@ -258,6 +261,9 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 	if (fellow_writes_depth) {
 		// Light tile culling (decision 0049) assumes a fragment shades the position its depth was tested at.
 		gen_code.defines.push_back("\n#define FELLOW_WRITES_DEPTH\n");
+	}
+	if (code.begins_with(FELLOW_STAND_IN_MARK)) {
+		gen_code.defines.push_back("\n#define FELLOW_STAND_IN\n"); // decision 0626
 	}
 
 	SceneShaderForwardClustered::singleton->shader.version_set_code(version, gen_code.code, gen_code.uniforms, gen_code.stage_globals[ShaderCompiler::STAGE_VERTEX], gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT], gen_code.defines);
@@ -775,6 +781,10 @@ SceneShaderForwardClustered::~SceneShaderForwardClustered() {
 	material_storage->shader_free(overdraw_material_shader);
 	material_storage->shader_free(default_shader);
 	material_storage->shader_free(debug_shadow_splits_material_shader);
+	if (fellow_stand_in_shader.is_valid()) {
+		material_storage->shader_free(fellow_stand_in_shader);
+		material_storage->material_free(fellow_stand_in_material);
+	}
 
 	material_storage->material_free(overdraw_material);
 	material_storage->material_free(default_material);
@@ -1189,6 +1199,35 @@ void fragment() {
 		sampler.compare_op = RD::COMPARE_OP_GREATER;
 		shadow_sampler = RD::get_singleton()->sampler_create(sampler);
 	}
+}
+
+// Decision 0626. Unshaded, its light added by the scene shader (FELLOW_STAND_IN: the ambient light and the directional
+// lights, no shadows): the driver compiles it in a fraction of a second, a lit shader (every light, shadow and GI) in 14.
+void SceneShaderForwardClustered::fellow_make_stand_in() {
+	if (fellow_stand_in_shader_ptr != nullptr) {
+		return;
+	}
+	RendererRD::MaterialStorage *material_storage = RendererRD::MaterialStorage::get_singleton();
+	fellow_stand_in_shader = material_storage->shader_allocate();
+	material_storage->shader_initialize(fellow_stand_in_shader);
+	material_storage->shader_set_code(fellow_stand_in_shader, String(FELLOW_STAND_IN_MARK) + R"(
+
+shader_type spatial;
+
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.6);
+	ROUGHNESS = 0.8;
+	NORMAL = normalize(NORMAL);
+}
+)");
+	fellow_stand_in_material = material_storage->material_allocate();
+	material_storage->material_initialize(fellow_stand_in_material);
+	material_storage->material_set_shader(fellow_stand_in_material, fellow_stand_in_shader);
+	MaterialData *md = static_cast<MaterialData *>(material_storage->material_get_data(fellow_stand_in_material, RendererRD::MaterialStorage::SHADER_TYPE_3D));
+	fellow_stand_in_shader_ptr = md->shader_data;
+	fellow_stand_in_uniform_set = md->uniform_set;
 }
 
 void SceneShaderForwardClustered::set_default_specialization(const ShaderSpecialization &p_specialization) {

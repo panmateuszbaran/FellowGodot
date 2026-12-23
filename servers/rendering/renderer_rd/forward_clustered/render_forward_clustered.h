@@ -1157,6 +1157,7 @@ private:
 		// Decision 0626 (frame/skip_uncompiled_stand_in): the colour pass drew it with the default material meanwhile; the
 		// depth pre-pass draws it with the same one, so that their depths agree.
 		mutable bool fellow_color_stand_in = false;
+		mutable bool fellow_depth_stand_in = false; // the last pre-pass drew it with the default material
 		mutable bool fellow_color_seen = false; // a colour pass has come to it since it was made (the two above are known)
 
 		enum {

@@ -4853,6 +4853,30 @@ void fragment_shader(in SceneData scene_data) {
 	fog = vec4(unpackHalf2x16(fog_rg), unpackHalf2x16(fog_ba));
 #endif //!FOG_DISABLED
 
+#if defined(FELLOW_STAND_IN) && defined(MODE_UNSHADED) && defined(NORMAL_USED)
+	// FellowEngine (decision 0626): the light of what stands in for a material not compiled yet: the environment's ambient
+	// light and the directional lights, without shadows, so that it compiles at once.
+	{
+		vec3 stand_in_light = vec3(0.0);
+		if (bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_USE_AMBIENT_LIGHT)) {
+			stand_in_light = scene_data_block.data.ambient_light_color_energy.rgb;
+			if (bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_USE_AMBIENT_CUBEMAP)) {
+				vec2 sky_uv = vec3_to_oct_with_border(scene_data_block.data.radiance_inverse_xform * normal, vec2(scene_data_block.data.radiance_border_size, 1.0 - scene_data_block.data.radiance_border_size * 2.0));
+#ifdef USE_RADIANCE_OCTMAP_ARRAY
+				vec3 sky = textureLod(sampler2DArray(radiance_octmap, DEFAULT_SAMPLER_LINEAR_WITH_MIPMAPS_CLAMP), vec3(sky_uv, MAX_ROUGHNESS_LOD), 0.0).rgb;
+#else
+				vec3 sky = textureLod(sampler2D(radiance_octmap, DEFAULT_SAMPLER_LINEAR_WITH_MIPMAPS_CLAMP), sky_uv, MAX_ROUGHNESS_LOD).rgb;
+#endif
+				stand_in_light = mix(stand_in_light, sky * scene_data_block.data.IBL_exposure_normalization * scene_data_block.data.ambient_light_color_energy.a, scene_data_block.data.ambient_color_sky_mix);
+			}
+		}
+		for (uint i = 0; i < scene_data_block.data.directional_light_count; i++) {
+			stand_in_light += directional_lights.data[i].color * (directional_lights.data[i].energy * max(dot(normal, directional_lights.data[i].direction), 0.0) / M_PI);
+		}
+		albedo *= stand_in_light;
+	}
+#endif
+
 #ifdef MODE_SEPARATE_SPECULAR
 
 #ifdef MODE_UNSHADED
