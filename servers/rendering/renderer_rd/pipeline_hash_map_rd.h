@@ -93,7 +93,13 @@ private:
 	static inline SafeNumeric<int32_t> fellow_own_in_flight; // of maps of this type; the queued ones wait for them
 	static void _fellow_thread_compile(void *p_map_and_key) {
 		Pair<PipelineHashMapRD *, Key> *job = static_cast<Pair<PipelineHashMapRD *, Key> *>(p_map_and_key);
+		static const bool debug = OS::get_singleton()->has_environment("FELLOW_PIPELINES_DEBUG");
+		const uint64_t from = OS::get_singleton()->get_ticks_msec();
 		(job->first->creation_object->*(job->first->creation_function))(job->second);
+		if (debug) {
+			const uint64_t now = OS::get_singleton()->get_ticks_msec();
+			print_line(vformat("FellowEngine: stand-in pipeline %x compiled at %.3f s, %d ms", job->second.hash(), now / 1e3, int64_t(now - from)));
+		}
 		Fellow::pipelines_compiling.decrement();
 		memdelete(job);
 		if (fellow_own_in_flight.decrement() == 0 && fellow_held_count.get() > 0) {
