@@ -364,6 +364,7 @@ static thread_local void *fellow_tl_record = nullptr;
 namespace Fellow {
 extern SafeNumeric<uint64_t> pipeline_skipped_draws; // decision 0500 (fellow_settings.cpp)
 extern SafeNumeric<uint64_t> pipeline_stand_in_draws; // decision 0626
+extern SafeNumeric<uint64_t> pipeline_plain_draws; // decision 0627
 } // namespace Fellow
 
 // Decision 0500 (frame/skip_uncompiled_draws): a draw whose ubershader is not compiled yet is left out of the frame, not
@@ -858,6 +859,48 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 				// The same pipeline is bound already.
 				pipeline_valid = true;
 				break;
+			}
+		}
+
+		if constexpr (p_pass_mode == PASS_MODE_COLOR && !(p_color_pass_flags & COLOR_PASS_FLAG_MULTIVIEW)) {
+			if (fellow_stand_ins && !pipeline_valid && !emulate_point_size && !shader->uses_point_size && !(pipeline_key.color_pass_flags & SceneShaderForwardClustered::PIPELINE_COLOR_PASS_FLAG_LIGHTMAP) && !(surf->fellow_depth_stand_in && shader->uses_vertex)) {
+				// Decision 0627: the surface's own code with a plain light, compiled in a fraction of its lit one's time.
+				SceneShaderForwardClustered::ShaderData::PipelineKey plain_key = pipeline_key;
+				plain_key.version = SceneShaderForwardClustered::PIPELINE_VERSION_FELLOW_PLAIN;
+				plain_key.ubershader = 1;
+				plain_key.shader_specialization = {};
+				plain_key.cull_mode = RD::POLYGON_CULL_DISABLED;
+				const bool plain_motion = plain_key.color_pass_flags & SceneShaderForwardClustered::PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS;
+				const uint64_t plain_mask = shader->get_vertex_input_mask(plain_key.version, plain_key.color_pass_flags, true);
+				RD::VertexFormatID plain_format = -1;
+				if (surf->owner->mesh_instance.is_valid()) {
+					mesh_storage->mesh_instance_surface_get_vertex_arrays_and_format(surf->owner->mesh_instance, surf->surface_index, plain_mask, plain_motion, false, vertex_array_rd, plain_format);
+				} else {
+					mesh_storage->mesh_surface_get_vertex_arrays_and_format(mesh_surface, plain_mask, plain_motion, false, vertex_array_rd, plain_format);
+				}
+				plain_key.vertex_format_id = plain_format;
+				const uint32_t plain_hash = plain_key.hash();
+				RID plain_pipeline;
+				if (shader == prev_shader && plain_hash == prev_pipeline_hash) {
+					pipeline_valid = true; // bound already
+				} else if (record_job != nullptr) {
+					if (!shader->pipeline_hash_map.fellow_find_pipeline(plain_hash, plain_pipeline)) {
+						record_job->abort.store(true, std::memory_order_relaxed);
+						return;
+					}
+					pipeline_valid = plain_pipeline.is_valid();
+				} else {
+					shader->pipeline_hash_map.fellow_compile_first(plain_key, plain_hash, RSE::PIPELINE_SOURCE_DRAW);
+					plain_pipeline = shader->pipeline_hash_map.get_pipeline(plain_key, plain_hash, false, RSE::PIPELINE_SOURCE_DRAW);
+					pipeline_valid = plain_pipeline.is_valid();
+				}
+				if (pipeline_valid) {
+					pipeline_key = plain_key;
+					pipeline_rd = plain_pipeline;
+					prev_shader = shader;
+					prev_pipeline_hash = plain_hash;
+					Fellow::pipeline_plain_draws.increment();
+				}
 			}
 		}
 
@@ -11945,6 +11988,37 @@ void RenderForwardClustered::_mesh_compile_pipelines_for_surface(const SurfacePi
 					}
 				}
 			}
+		}
+	}
+
+	if (r_pipeline_pairs == nullptr && p_source == RSE::PIPELINE_SOURCE_SURFACE && p_surface.uses_opaque && !multiview_enabled && !p_surface.shader->uses_point_size && fellow_skip_uncompiled_draws() && fellow_stand_in_draws() && scene_shader.fellow_stand_in_shader_ptr != nullptr) {
+		// Decision 0627: the surface's own code with a plain light, and its depth pre-pass, before everything held.
+		SceneShaderForwardClustered::ShaderData::PipelineKey key = pipeline_key;
+		key.ubershader = 1;
+		key.shader_specialization = {};
+		for (uint32_t pass = 0; pass < 2; pass++) {
+			SceneShaderForwardClustered::ShaderData *shader = p_surface.shader;
+			void *mesh_surface = p_surface.mesh_surface;
+			key.color_pass_flags = 0;
+			if (pass == 0) {
+				key.version = SceneShaderForwardClustered::PIPELINE_VERSION_FELLOW_PLAIN;
+				key.color_pass_flags |= p_global.use_separate_specular ? SceneShaderForwardClustered::PIPELINE_COLOR_PASS_FLAG_SEPARATE_SPECULAR : 0;
+				key.color_pass_flags |= p_global.use_motion_vectors ? SceneShaderForwardClustered::PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS : 0;
+				key.framebuffer_format_id = _get_color_framebuffer_format_for_pipeline(buffers_color_format, buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), p_global.use_separate_specular, p_global.use_motion_vectors, 1);
+			} else if (!p_surface.uses_depth) {
+				break;
+			} else if (p_global.use_normal_and_roughness) {
+				key.version = SceneShaderForwardClustered::PIPELINE_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS;
+				key.framebuffer_format_id = _get_depth_framebuffer_format_for_pipeline(buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), true, false);
+			} else {
+				key.version = SceneShaderForwardClustered::PIPELINE_VERSION_DEPTH_PASS;
+				key.framebuffer_format_id = _get_depth_framebuffer_format_for_pipeline(buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), false, false);
+				shader = p_surface.shader_shadow;
+				mesh_surface = p_surface.mesh_surface_shadow;
+			}
+			const uint64_t mask = shader->get_vertex_input_mask(key.version, key.color_pass_flags, true);
+			key.vertex_format_id = mesh_storage->mesh_surface_get_vertex_format(mesh_surface, mask, p_surface.instanced, key.color_pass_flags & SceneShaderForwardClustered::PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS, false);
+			shader->pipeline_hash_map.fellow_compile_first(key, key.hash(), p_source);
 		}
 	}
 

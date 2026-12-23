@@ -49,6 +49,7 @@ public:
 		SHADER_GROUP_MULTIVIEW,
 		SHADER_GROUP_ADVANCED_MULTIVIEW,
 		SHADER_GROUP_FELLOW_VSM, // FellowEngine virtual shadow maps (decision 0396): compiled when they are first drawn
+		SHADER_GROUP_FELLOW_PLAIN, // decision 0627: the materials' own code with a plain light, while the rest compiles
 	};
 
 	// Not an enum because these values are constants that are processed as numbers
@@ -67,6 +68,8 @@ public:
 		// FellowEngine virtual shadow maps (decision 0396): after the colour passes (SHADER_VERSION_COLOR_PASS * 2 +
 		// SHADER_COLOR_PASS_FLAG_COUNT of them), the ubershader's next.
 		constexpr static uint16_t SHADER_VERSION_FELLOW_VSM = 50;
+		// Decision 0627: ubershaders alone, + 1 with separate specular, + 2 with motion vectors.
+		constexpr static uint16_t SHADER_VERSION_FELLOW_PLAIN = 52;
 	};
 
 	enum ShaderColorPassFlags {
@@ -90,6 +93,7 @@ public:
 		PIPELINE_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS_AND_VOXEL_GI_MULTIVIEW,
 		PIPELINE_VERSION_COLOR_PASS,
 		PIPELINE_VERSION_FELLOW_VSM, // decision 0396: a shadow pass into the virtual shadow map's pages
+		PIPELINE_VERSION_FELLOW_PLAIN, // decision 0627: the colour pass with a plain light
 		PIPELINE_VERSION_MAX
 	};
 
@@ -278,7 +282,7 @@ public:
 		RID version;
 		uint64_t fellow_code_hash = 0; // the code's hash: its pipelines' key in recorded pipelines (decision 0171)
 
-		static const uint32_t VERTEX_INPUT_MASKS_SIZE = ShaderVersion::SHADER_VERSION_COLOR_PASS * 2 + SHADER_COLOR_PASS_FLAG_COUNT + 2; // (+2: decision 0396)
+		static const uint32_t VERTEX_INPUT_MASKS_SIZE = ShaderVersion::SHADER_VERSION_COLOR_PASS * 2 + SHADER_COLOR_PASS_FLAG_COUNT + 2 + 4; // (+2: decision 0396; +4: 0627)
 		std::atomic<uint64_t> vertex_input_masks[VERTEX_INPUT_MASKS_SIZE] = {};
 
 		Vector<ShaderCompiler::GeneratedCode::Texture> texture_uniforms;

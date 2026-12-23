@@ -786,6 +786,7 @@ SafeNumeric<int32_t> pipelines_held;
 SafeFlag quitting; // decision 0622
 SafeNumeric<uint64_t> pipeline_skipped_draws;
 SafeNumeric<uint64_t> pipeline_stand_in_draws; // decision 0626
+SafeNumeric<uint64_t> pipeline_plain_draws; // decision 0627
 } // namespace Fellow
 
 Fellow::PositionalShadowCacheStats &Fellow::positional_shadow_cache_stats() {
@@ -1003,6 +1004,7 @@ Dictionary Fellow::get_stats_dictionary() {
 	d["pipeline_ubershader_draws"] = s.pipeline_ubershader_draws.get();
 	d["pipeline_skipped_draws"] = Fellow::pipeline_skipped_draws.get(); // decision 0500
 	d["pipeline_stand_in_draws"] = Fellow::pipeline_stand_in_draws.get(); // decision 0626
+	d["pipeline_plain_draws"] = Fellow::pipeline_plain_draws.get(); // decision 0627
 	d["pipelines_compiling"] = Fellow::pipelines_compiling.get(); // decision 0500: queued or running now
 	d["pipelines_held"] = Fellow::pipelines_held.get(); // decision 0500: held to be submitted a few at a time
 	d["pipelines_recorded"] = s.pipelines_recorded.get();

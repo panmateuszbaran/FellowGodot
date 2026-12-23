@@ -4,6 +4,17 @@
 
 #VERSION_DEFINES
 
+#ifdef FELLOW_PLAIN
+// FellowEngine (decision 0627): the material's own code with a plain light, drawn while its lit shader compiles.
+#ifndef MODE_UNSHADED
+#define MODE_UNSHADED
+#define FELLOW_PLAIN_LIGHT
+#endif
+#ifndef NORMAL_USED
+#define NORMAL_USED
+#endif
+#endif
+
 /* Include half precision types. */
 #include "../half_inc.glsl"
 
@@ -936,6 +947,17 @@ void main() {
 #version 450
 
 #VERSION_DEFINES
+
+#ifdef FELLOW_PLAIN
+// FellowEngine (decision 0627): the material's own code with a plain light, drawn while its lit shader compiles.
+#ifndef MODE_UNSHADED
+#define MODE_UNSHADED
+#define FELLOW_PLAIN_LIGHT
+#endif
+#ifndef NORMAL_USED
+#define NORMAL_USED
+#endif
+#endif
 
 #ifdef FELLOW_EXP_DEMOTE
 // Diagnostics (debug/scene_shader_experiments 4194304; for image tests on drivers that leave derivatives of quads with
@@ -2540,7 +2562,11 @@ void fragment_shader(in SceneData scene_data) {
 	vec3 vertex_ddx = dFdx(vertex);
 	vec3 vertex_ddy = dFdy(vertex);
 
+#ifdef FELLOW_PLAIN
+	if (false) { // decision 0627
+#else
 	if (!sc_fellow_no_decals()) { // process decals (FellowEngine decision 0057: not compiled without decals)
+#endif
 
 		uint cluster_decal_offset = cluster_offset + implementation_data.cluster_type_size * 3;
 
@@ -4853,9 +4879,9 @@ void fragment_shader(in SceneData scene_data) {
 	fog = vec4(unpackHalf2x16(fog_rg), unpackHalf2x16(fog_ba));
 #endif //!FOG_DISABLED
 
-#if defined(FELLOW_STAND_IN) && defined(MODE_UNSHADED) && defined(NORMAL_USED)
-	// FellowEngine (decision 0626): the light of what stands in for a material not compiled yet: the environment's ambient
-	// light and the directional lights, without shadows, so that it compiles at once.
+#if (defined(FELLOW_STAND_IN) || defined(FELLOW_PLAIN_LIGHT)) && defined(MODE_UNSHADED) && defined(NORMAL_USED)
+	// FellowEngine (decisions 0626, 0627): the light of what stands in for a material not compiled yet: the environment's
+	// ambient light and the directional lights, without shadows, so that it compiles at once.
 	{
 		vec3 stand_in_light = vec3(0.0);
 		if (bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_USE_AMBIENT_LIGHT)) {
@@ -4873,7 +4899,7 @@ void fragment_shader(in SceneData scene_data) {
 		for (uint i = 0; i < scene_data_block.data.directional_light_count; i++) {
 			stand_in_light += directional_lights.data[i].color * (directional_lights.data[i].energy * max(dot(normal, directional_lights.data[i].direction), 0.0) / M_PI);
 		}
-		albedo *= stand_in_light;
+		albedo = albedo * stand_in_light + emission * scene_data_block.data.emissive_exposure_normalization;
 	}
 #endif
 

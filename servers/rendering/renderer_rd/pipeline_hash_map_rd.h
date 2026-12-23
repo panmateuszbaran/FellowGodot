@@ -110,6 +110,7 @@ private:
 		FELLOW_KIND_PLAIN, // stock's compile_pipeline()
 		FELLOW_KIND_SOON, // a draw's: high priority, counted in fellow_soon_in_flight
 		FELLOW_KIND_HELD, // a held one: low priority, counted in fellow_in_flight
+		FELLOW_KIND_FIRST, // decision 0627: high priority, counted in fellow_own_in_flight (the queued ones wait)
 	};
 	static inline SafeNumeric<int32_t> fellow_in_flight; // held ones of maps of this type submitted, not finished
 	static inline SafeNumeric<int32_t> fellow_soon_in_flight; // draws' ones submitted, not finished
@@ -192,6 +193,14 @@ private:
 		}
 	}
 
+	void _fellow_compile_first(Key p_key) {
+		_fellow_create(p_key);
+		Fellow::pipelines_compiling.decrement();
+		if (fellow_own_in_flight.decrement() == 0 && fellow_held_count.get() > 0) {
+			fellow_submit_held(fellow_max_soon.get(), fellow_max_in_flight.get());
+		}
+	}
+
 	void _fellow_compile_soon(Key p_key) {
 		_fellow_create(p_key);
 		Fellow::pipelines_compiling.decrement();
@@ -250,6 +259,9 @@ private:
 		if (p_kind == FELLOW_KIND_HELD) {
 			fellow_in_flight.increment();
 			task_id = WorkerThreadPool::get_singleton()->add_template_task(this, &PipelineHashMapRD::_fellow_compile_held, p_key, p_high_priority, "PipelineCompilation");
+		} else if (p_kind == FELLOW_KIND_FIRST) {
+			fellow_own_in_flight.increment();
+			task_id = WorkerThreadPool::get_singleton()->add_template_task(this, &PipelineHashMapRD::_fellow_compile_first, p_key, p_high_priority, "PipelineCompilation");
 		} else if (p_kind == FELLOW_KIND_SOON) {
 			fellow_soon_in_flight.increment();
 			task_id = WorkerThreadPool::get_singleton()->add_template_task(this, &PipelineHashMapRD::_fellow_compile_soon, p_key, p_high_priority, "PipelineCompilation");
@@ -341,6 +353,12 @@ public:
 	// Start compilation of a pipeline ahead of time in the background. Returns true if the compilation was started, false if it wasn't required. Source is only used for collecting statistics.
 	void compile_pipeline(const Key &p_key, uint32_t p_key_hash, RSE::PipelineSource p_source, bool p_high_priority) {
 		_fellow_submit(p_key, p_key_hash, p_source, p_high_priority, FELLOW_KIND_PLAIN);
+	}
+
+	// FellowEngine (decision 0627): a pipeline that compiles fast and shows a surface meanwhile: at once at high priority,
+	// the queued ones (draws' and held) after all of these.
+	void fellow_compile_first(const Key &p_key, uint32_t p_key_hash, RSE::PipelineSource p_source) {
+		_fellow_submit(p_key, p_key_hash, p_source, true, FELLOW_KIND_FIRST);
 	}
 
 	// FellowEngine (decision 0626): a pipeline compiled on a thread of its own, for the few the rest of the frame stands on
