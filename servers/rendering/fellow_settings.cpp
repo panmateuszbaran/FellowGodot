@@ -556,6 +556,7 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/frame/lazy_shader_variants_masks", true); // decision 0488: a lazy variant's vertex input mask from its bytecode, the variant made by the pipeline compilation that needs it
 	GLOBAL_DEF_RST(PropertyInfo(Variant::INT, "rendering/fellow/frame/dynamic_buffer_reserve_mb", PROPERTY_HINT_RANGE, "0,4096,64,suffix:MiB"), 0); // decision 0490: the dynamic buffers' device memory made at startup (Vulkan), not in the frame that first needs it
 	GLOBAL_DEF("rendering/fellow/frame/skip_unpresented_viewports", true); // decision 0495: a frame presenting nothing (the render loop disabled, the windows minimized) draws no viewport
+	GLOBAL_DEF("rendering/fellow/frame/skip_uncompiled_stand_in", true); // decision 0626
 	GLOBAL_DEF("rendering/fellow/frame/skip_uncompiled_draws", false); // decision 0500: a draw whose ubershader is not compiled yet left out of the frame (it appears when it is), not waited for; the surfaces' ubershaders asked for as a scene loads held and compiled a few at a time, a draw's first
 	GLOBAL_DEF("rendering/fellow/frame/submit_thread", true);
 	GLOBAL_DEF("rendering/fellow/frame/parallel_replay", true);
@@ -784,6 +785,7 @@ SafeNumeric<int32_t> pipelines_compiling;
 SafeNumeric<int32_t> pipelines_held;
 SafeFlag quitting; // decision 0622
 SafeNumeric<uint64_t> pipeline_skipped_draws;
+SafeNumeric<uint64_t> pipeline_stand_in_draws; // decision 0626
 } // namespace Fellow
 
 Fellow::PositionalShadowCacheStats &Fellow::positional_shadow_cache_stats() {
@@ -1000,6 +1002,7 @@ Dictionary Fellow::get_stats_dictionary() {
 	d["pipeline_fallback_draws"] = s.pipeline_fallback_draws.get();
 	d["pipeline_ubershader_draws"] = s.pipeline_ubershader_draws.get();
 	d["pipeline_skipped_draws"] = Fellow::pipeline_skipped_draws.get(); // decision 0500
+	d["pipeline_stand_in_draws"] = Fellow::pipeline_stand_in_draws.get(); // decision 0626
 	d["pipelines_compiling"] = Fellow::pipelines_compiling.get(); // decision 0500: queued or running now
 	d["pipelines_held"] = Fellow::pipelines_held.get(); // decision 0500: held to be submitted a few at a time
 	d["pipelines_recorded"] = s.pipelines_recorded.get();

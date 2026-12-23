@@ -38,6 +38,7 @@
 #include "core/templates/rb_set.h"
 #include "core/templates/rid.h"
 #include "core/templates/vector.h"
+#include "core/os/thread.h"
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/rendering_device.h"
 #include "servers/rendering/rendering_server_enums.h"
@@ -88,6 +89,17 @@ private:
 	// those the waiting thread took over (get_pipeline()): they do nothing, but the map waits for them before it goes.
 	RBSet<uint32_t> fellow_queued; // local_mutex
 	LocalVector<WorkerThreadPool::TaskID> fellow_abandoned; // local_mutex
+	LocalVector<Thread *> fellow_threads; // decision 0626, the render thread's: compilations on threads of their own
+	static inline SafeNumeric<int32_t> fellow_own_in_flight; // of maps of this type; the queued ones wait for them
+	static void _fellow_thread_compile(void *p_map_and_key) {
+		Pair<PipelineHashMapRD *, Key> *job = static_cast<Pair<PipelineHashMapRD *, Key> *>(p_map_and_key);
+		(job->first->creation_object->*(job->first->creation_function))(job->second);
+		Fellow::pipelines_compiling.decrement();
+		memdelete(job);
+		if (fellow_own_in_flight.decrement() == 0 && fellow_held_count.get() > 0) {
+			fellow_submit_held(fellow_max_soon.get(), fellow_max_in_flight.get());
+		}
+	}
 	enum FellowKind {
 		FELLOW_KIND_PLAIN, // stock's compile_pipeline()
 		FELLOW_KIND_SOON, // a draw's: high priority, counted in fellow_soon_in_flight
@@ -325,6 +337,24 @@ public:
 		_fellow_submit(p_key, p_key_hash, p_source, p_high_priority, FELLOW_KIND_PLAIN);
 	}
 
+	// FellowEngine (decision 0626): a pipeline compiled on a thread of its own, for the few the rest of the frame stands on
+	// while hundreds compile: the worker threads' queue has no front to put it at. The render thread's.
+	void fellow_compile_on_own_thread(const Key &p_key, uint32_t p_key_hash) {
+		{
+			MutexLock local_lock(local_mutex);
+			if (compilation_set.has(p_key_hash)) {
+				return;
+			}
+			compilation_set.insert(p_key_hash);
+		}
+		Fellow::pipelines_compiling.increment();
+		fellow_own_in_flight.increment();
+		Thread *thread = memnew(Thread);
+		Pair<PipelineHashMapRD *, Key> *job = memnew((Pair<PipelineHashMapRD *, Key>)(this, p_key));
+		fellow_threads.push_back(thread);
+		thread->start(&PipelineHashMapRD::_fellow_thread_compile, job);
+	}
+
 	// FellowEngine (decision 0500): a speculative compilation held, not submitted (see fellow_held).
 	void fellow_hold_pipeline(const Key &p_key, uint32_t p_key_hash, RSE::PipelineSource p_source) {
 		bool first = false;
@@ -376,6 +406,9 @@ public:
 		fellow_max_in_flight.set(p_max);
 		if (Fellow::quitting.is_set()) {
 			return; // decision 0622: the held ones dropped with their maps
+		}
+		if (fellow_own_in_flight.get() > 0) {
+			return; // decision 0626: the processor left to the few that show the whole scene
 		}
 		if (fellow_held_count.get() <= 0 || (fellow_soon_in_flight.get() >= p_max_soon && fellow_in_flight.get() >= p_max)) {
 			return;
@@ -494,6 +527,11 @@ public:
 			fellow_soon_next = 0;
 		}
 		_wait_for_all_pipelines();
+		for (Thread *thread : fellow_threads) { // decision 0626
+			thread->wait_to_finish();
+			memdelete(thread);
+		}
+		fellow_threads.clear();
 		_add_new_pipelines_to_map();
 		{
 			MutexLock local_lock(local_mutex);
