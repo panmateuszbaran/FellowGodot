@@ -589,7 +589,7 @@ String ShaderRD::version_get_cache_file_relative_path(RID p_version, int p_group
 	return _get_cache_file_relative_path(version, p_group, p_api_name);
 }
 
-// FellowEngine (decision 0622): whether the export holds every enabled group of this version (the baker's files in
+// FellowEngine (decision 0623): whether the export holds every enabled group of this version (the baker's files in
 // res://, not the player's own cache in user://).
 bool ShaderRD::fellow_version_is_baked(RID p_version) {
 	Version *version = version_owner.get_or_null(p_version);

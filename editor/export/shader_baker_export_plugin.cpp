@@ -169,7 +169,7 @@ bool ShaderBakerExportPlugin::_begin_customize_resources(const Ref<EditorExportP
 
 	material_storage->shader_embedded_set_unlock();
 
-	// FellowEngine (decision 0622): the shaders a run of the game made that no resource of the export holds, recorded
+	// FellowEngine (decision 0623): the shaders a run of the game made that no resource of the export holds, recorded
 	// beside its pipelines (rendering/fellow/pipelines/record).
 	const Vector<String> fellow_codes = FellowShaderRecord::load(FellowShaderRecord::get_path(GLOBAL_GET("rendering/fellow/pipelines/path")));
 	for (const String &code : fellow_codes) {

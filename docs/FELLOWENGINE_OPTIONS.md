@@ -2170,6 +2170,16 @@ with a static `_fellow_bake_materials()` returning an array of materials, the ba
 one keeps its static variables uninitialised there. Export with a template built from the same commit as the editor: the
 baked shaders are found by keys that include the engine's commit, and a template from another commit finds none.
 
+Milestone 468 (decision 0623), **recorded shaders**: with `rendering/fellow/pipelines/record` on, the run also writes the
+codes of the shaders the game makes that are not baked — the materials scripts make, whatever makes them — beside the
+pipelines' file (`fellow_pipelines_shaders.json` for the default path; written with it, merged with what is there). The
+next export with the shader baker on bakes them too, for the renderer it bakes; nothing else reads the file, so an
+export may leave it out (`exclude_filter`). It needs no hook in a script and no `@tool`; `_fellow_bake_materials()`
+remains for what a play-through may miss. Record with the project run from the editor or its binary, then export.
+
+A game that quits while pipelines or shader variants still compile (decision 0622) no longer compiles those not started
+yet, only waits for the ones under way; what was left out compiles at the next start, as it would have. No setting.
+
 ## Rooms behind windows (milestone 188)
 
 `FellowInteriorMaterial3D` (module `fellow_world`; decision 0330) is a material for windows' glass that shows a room

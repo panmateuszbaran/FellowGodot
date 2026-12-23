@@ -282,6 +282,7 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 // background, before a draw asks for it (when the code is set, and again when the default specialization clears the
 // pipelines: the renderer sets it once after the default materials are made).
 void SceneShaderForwardClustered::ShaderData::_fellow_replay_pipelines() {
+	fellow_replay_waits.store(false, std::memory_order_relaxed);
 	if (!FellowPipelineRecord::is_replaying() || code.is_empty() || version.is_null()) {
 		return;
 	}
@@ -289,6 +290,7 @@ void SceneShaderForwardClustered::ShaderData::_fellow_replay_pipelines() {
 	if (!FellowPipelineRecord::get_replay(fellow_code_hash, entries)) {
 		return;
 	}
+	bool waits = false;
 	for (const FellowPipelineRecord::Entry &e : entries) {
 		PipelineKey key;
 		key.vertex_format_id = e.vertex_format;
@@ -305,11 +307,16 @@ void SceneShaderForwardClustered::ShaderData::_fellow_replay_pipelines() {
 		if (key.cull_mode > RD::POLYGON_CULL_MAX || key.primitive_type > RSE::PRIMITIVE_MAX || key.version >= PIPELINE_VERSION_MAX) {
 			continue;
 		}
-		if (key.version == PIPELINE_VERSION_FELLOW_VSM && !SceneShaderForwardClustered::singleton->shader.is_group_enabled(SHADER_GROUP_FELLOW_VSM)) {
-			continue; // decision 0396: its variants are not compiled until virtual shadow maps are drawn
+		const ShaderRD &scene_shader = SceneShaderForwardClustered::singleton->shader;
+		if (!scene_shader.is_group_enabled(scene_shader.get_variant_to_group(_get_shader_version(key.version, key.color_pass_flags, key.ubershader)))) {
+			// Milestone 468: a variant of a group no frame has asked for yet (motion vectors' and separate specular's, virtual
+			// shadow maps') is a placeholder: its pipelines are replayed once the group is enabled.
+			waits = true;
+			continue;
 		}
 		pipeline_hash_map.compile_pipeline(key, key.hash(), RSE::PIPELINE_SOURCE_MESH, false);
 	}
+	fellow_replay_waits.store(waits, std::memory_order_release); // (read by the render thread; the code may be set on another)
 }
 
 bool SceneShaderForwardClustered::ShaderData::fellow_shadow_cacheable() const {
@@ -1187,21 +1194,42 @@ void SceneShaderForwardClustered::set_default_specialization(const ShaderSpecial
 	}
 }
 
+// Milestone 468: a group enabled, and the recorded pipelines (decision 0171) that waited for it replayed.
+void SceneShaderForwardClustered::_fellow_enable_group(int p_group) {
+	if (shader.is_group_enabled(p_group)) {
+		return;
+	}
+	shader.enable_group(p_group);
+	if (!FellowPipelineRecord::is_replaying()) {
+		return;
+	}
+	LocalVector<ShaderData *> waiting;
+	{
+		MutexLock lock(singleton_mutex); // (a loading thread may add its shader; shaders are freed on this thread)
+		for (SelfList<ShaderData> *E = shader_list.first(); E; E = E->next()) {
+			if (E->self()->fellow_replay_waits.load(std::memory_order_acquire)) {
+				waiting.push_back(E->self());
+			}
+		}
+	}
+	for (ShaderData *shader_data : waiting) {
+		shader_data->_fellow_replay_pipelines();
+	}
+}
+
 void SceneShaderForwardClustered::enable_multiview_shader_group() {
-	shader.enable_group(SHADER_GROUP_MULTIVIEW);
+	_fellow_enable_group(SHADER_GROUP_MULTIVIEW);
 }
 
 void SceneShaderForwardClustered::enable_advanced_shader_group(bool p_needs_multiview) {
 	if (p_needs_multiview || RendererCompositorRD::get_singleton()->is_xr_enabled()) {
-		shader.enable_group(SHADER_GROUP_ADVANCED_MULTIVIEW);
+		_fellow_enable_group(SHADER_GROUP_ADVANCED_MULTIVIEW);
 	}
-	shader.enable_group(SHADER_GROUP_ADVANCED);
+	_fellow_enable_group(SHADER_GROUP_ADVANCED);
 }
 
 void SceneShaderForwardClustered::fellow_enable_vsm_shader_group() {
-	if (!shader.is_group_enabled(SHADER_GROUP_FELLOW_VSM)) {
-		shader.enable_group(SHADER_GROUP_FELLOW_VSM);
-	}
+	_fellow_enable_group(SHADER_GROUP_FELLOW_VSM);
 }
 
 bool SceneShaderForwardClustered::is_multiview_shader_group_enabled() const {

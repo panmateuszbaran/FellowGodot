@@ -272,6 +272,7 @@ public:
 
 		void _create_pipeline(PipelineKey p_pipeline_key);
 		void _fellow_replay_pipelines(); // decision 0171
+		std::atomic<bool> fellow_replay_waits = false; // recorded pipelines of shader groups not enabled yet (milestone 468)
 		PipelineHashMapRD<PipelineKey, ShaderData, void (ShaderData::*)(PipelineKey)> pipeline_hash_map;
 
 		RID version;
@@ -452,6 +453,7 @@ public:
 	void enable_multiview_shader_group();
 	void enable_advanced_shader_group(bool p_needs_multiview = false);
 	void fellow_enable_vsm_shader_group(); // decision 0396
+	void _fellow_enable_group(int p_group); // milestone 468
 	bool is_multiview_shader_group_enabled() const;
 	bool is_advanced_shader_group_enabled(bool p_multiview) const;
 	uint32_t get_pipeline_compilations(RSE::PipelineSource p_source);

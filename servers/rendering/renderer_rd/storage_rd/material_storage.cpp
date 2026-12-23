@@ -2299,7 +2299,7 @@ void MaterialStorage::shader_set_code(RID p_shader, const String &p_code) {
 		shader->data->set_path_hint(shader->path_hint);
 		shader->data->set_code(p_code);
 		if (!shader->embedded && !p_code.is_empty() && FellowShaderRecord::is_recording()) {
-			// FellowEngine (decision 0622): a shader the export has not baked, for the next export's baker.
+			// FellowEngine (decision 0623): a shader the export has not baked, for the next export's baker.
 			const Pair<ShaderRD *, RID> native = shader->data->get_native_shader_and_version();
 			if (native.first != nullptr && native.second.is_valid() && !native.first->fellow_version_is_baked(native.second)) {
 				FellowShaderRecord::record(p_code);

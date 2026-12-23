@@ -33,7 +33,7 @@
 #include "core/string/ustring.h"
 #include "core/templates/vector.h"
 
-// FellowEngine recorded shaders (decision 0622): Godot's shader baker bakes the shaders of the materials an export
+// FellowEngine recorded shaders (decision 0623): Godot's shader baker bakes the shaders of the materials an export
 // holds; those a game's scripts and nodes make while it runs it cannot see, and a player's first start compiles them
 // from GLSL. A game run with rendering/fellow/pipelines/record on also writes the shading language code of every
 // material shader it makes that its export has not baked, beside the recorded pipelines
