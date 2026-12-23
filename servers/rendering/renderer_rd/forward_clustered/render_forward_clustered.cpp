@@ -858,11 +858,18 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 			}
 		}
 
-		bool fellow_stood_in = false;
+		bool fellow_stands_in_next = false; // (this frame's pass stands in, and the next frame's pre-pass does)
+		bool fellow_own_ready = false;
 		if constexpr (p_pass_mode != PASS_MODE_DEPTH_MATERIAL && p_pass_mode != PASS_MODE_SDF && !(p_pass_mode == PASS_MODE_COLOR && (p_color_pass_flags & COLOR_PASS_FLAG_TRANSPARENT))) {
+			if (p_pass_mode == PASS_MODE_COLOR && fellow_stand_ins && pipeline_valid && surf->fellow_color_stand_in && shader->uses_vertex) {
+				// This frame's pre-pass drew the stand-in, which the wind does not move: its depth is not the surface's own.
+				pipeline_valid = false;
+				fellow_own_ready = true;
+				prev_shader = nullptr; // (its pipeline was looked up, not bound)
+			}
 			if (fellow_stand_ins && !pipeline_valid && shader != scene_shader.default_material_shader_ptr && !(surf->owner->base_flags & INSTANCE_DATA_FLAG_PARTICLES) && fellow_stand_in_fits(shader)) {
 				// Decision 0626: the default material's ubershader, whatever the surface's own needs; its few pipelines (one per
-				// pass and vertex format) compiled first. (Never in a parallel recording: it gave up above.)
+				// pass and vertex format) compiled first.
 				SceneShaderForwardClustered::ShaderData *stand_in = scene_shader.default_material_shader_ptr;
 				SceneShaderForwardClustered::ShaderData::PipelineKey stand_in_key = pipeline_key;
 				stand_in_key.ubershader = 1;
@@ -881,13 +888,19 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 				RID stand_in_pipeline;
 				if (stand_in == prev_shader && stand_in_hash == prev_pipeline_hash) {
 					pipeline_valid = true; // bound already
+				} else if (record_job != nullptr) {
+					if (!stand_in->pipeline_hash_map.fellow_find_pipeline(stand_in_hash, stand_in_pipeline)) {
+						record_job->abort.store(true, std::memory_order_relaxed);
+						return;
+					}
+					pipeline_valid = stand_in_pipeline.is_valid();
 				} else {
 					stand_in->pipeline_hash_map.fellow_compile_on_own_thread(stand_in_key, stand_in_hash);
 					stand_in_pipeline = stand_in->pipeline_hash_map.get_pipeline(stand_in_key, stand_in_hash, false, RSE::PIPELINE_SOURCE_DRAW);
 					pipeline_valid = stand_in_pipeline.is_valid();
 				}
 				if (pipeline_valid) {
-					fellow_stood_in = true;
+					fellow_stands_in_next = !fellow_own_ready;
 					shader = stand_in;
 					material_uniform_set = scene_shader.default_material_uniform_set;
 					pipeline_key = stand_in_key;
@@ -906,9 +919,13 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 				Fellow::pipeline_skipped_draws.increment();
 			}
 			if constexpr (p_pass_mode == PASS_MODE_COLOR && !(p_color_pass_flags & COLOR_PASS_FLAG_TRANSPARENT)) {
-				surf->fellow_color_skipped = !pipeline_valid;
-				surf->fellow_color_stand_in = fellow_stood_in;
-				surf->fellow_color_seen = true;
+				// For every element of the run: the pre-pass may start its runs at another one.
+				for (uint32_t r = 0; r < MAX(uint32_t(element_info.repeat), 1u) && i + r < p_to_element; r++) {
+					const GeometryInstanceSurfaceDataCache *run_surf = p_params->elements[i + r];
+					run_surf->fellow_color_skipped = !pipeline_valid;
+					run_surf->fellow_color_stand_in = fellow_stands_in_next;
+					run_surf->fellow_color_seen = true;
+				}
 			}
 		}
 
