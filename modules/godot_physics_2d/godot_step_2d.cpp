@@ -243,7 +243,7 @@ void GodotStep2D::step(GodotSpace2D *p_space, real_t p_delta) {
 
 	uint32_t total_constraint_count = all_constraints.size();
 	WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &GodotStep2D::_setup_constraint, nullptr, total_constraint_count, -1, true, SNAME("Physics2DConstraintSetup"));
-	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task);
+	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task, true); // decision 0628
 
 	{ //profile
 		profile_endtime = OS::get_singleton()->get_ticks_usec();
@@ -263,7 +263,7 @@ void GodotStep2D::step(GodotSpace2D *p_space, real_t p_delta) {
 	// WARNING: `_solve_island` modifies the constraint islands for optimization purpose,
 	// their content is not reliable after these calls and shouldn't be used anymore.
 	group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &GodotStep2D::_solve_island, nullptr, island_count, -1, true, SNAME("Physics2DConstraintSolveIslands"));
-	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task);
+	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task, true); // decision 0628
 
 	{ //profile
 		profile_endtime = OS::get_singleton()->get_ticks_usec();

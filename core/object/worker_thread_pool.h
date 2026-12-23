@@ -69,6 +69,10 @@ private:
 		SafeFlag completed;
 		SafeNumeric<uint32_t> finished;
 		uint32_t tasks_used = 0;
+		// Decision 0628: what its elements call, for the thread that waits (a Callable's group is left to the workers).
+		void (*fellow_native_func)(void *, uint32_t) = nullptr;
+		void *fellow_native_userdata = nullptr;
+		BaseTemplateUserdata *fellow_template_userdata = nullptr;
 	};
 
 	struct Task {
@@ -265,7 +269,10 @@ public:
 	GroupID add_group_task(const Callable &p_action, int p_elements, int p_tasks = -1, bool p_high_priority = false, const String &p_description = String());
 	uint32_t get_group_processed_element_count(GroupID p_group) const;
 	bool is_group_task_completed(GroupID p_group) const;
-	void wait_for_group_task_completion(GroupID p_group);
+	// p_help (FellowEngine, decision 0628): the calling thread runs the elements no worker has started, then waits: a group
+	// a frame waits for ends though every worker is busy for seconds (compiling shaders). The callback must not depend on the
+	// thread it runs on.
+	void wait_for_group_task_completion(GroupID p_group, bool p_help = false);
 
 	_FORCE_INLINE_ int get_thread_count() const {
 #ifdef THREADS_ENABLED

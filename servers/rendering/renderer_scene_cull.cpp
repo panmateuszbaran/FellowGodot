@@ -6526,7 +6526,7 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
 
 			if (visibility_cull_data.cull_count > thread_cull_threshold) {
 				WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &RendererSceneCull::_visibility_cull_threaded, &visibility_cull_data, WorkerThreadPool::get_singleton()->get_thread_count(), -1, true, SNAME("VisibilityCullInstances"));
-				WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task);
+				WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task, true); // decision 0628
 			} else {
 				_visibility_cull(visibility_cull_data, visibility_cull_data.cull_offset, visibility_cull_data.cull_offset + visibility_cull_data.cull_count);
 			}
@@ -6803,7 +6803,7 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
 				fellow_cull_parallel->run(ranges, &RendererSceneCull::_fellow_scene_cull_range, this, linger > 0 ? (uint32_t)Fellow::cpu_worker_tasks() : ranges - 1);
 			} else {
 				WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &RendererSceneCull::_scene_cull_threaded, &cull_data, scene_cull_result_threads.size(), -1, true, SNAME("RenderCullInstances"));
-				WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task);
+				WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task, true); // decision 0628
 			}
 
 			if (Fellow::list_markers()) {
