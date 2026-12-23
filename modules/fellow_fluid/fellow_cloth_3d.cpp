@@ -2399,7 +2399,7 @@ void FellowCloth3D::_group_process(double p_delta) {
 		list[0]->_simulate();
 	} else {
 		WorkerThreadPool::GroupID g = WorkerThreadPool::get_singleton()->add_template_group_task(list[0], &FellowCloth3D::_group_task, (const LocalVector<FellowCloth3D *> *)&list, list.size(), -1, true, SNAME("FellowCloth3D"));
-		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(g);
+		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(g, true); // decision 0628
 	}
 	for (FellowCloth3D *c : list) {
 		c->_finish();

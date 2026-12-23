@@ -966,7 +966,7 @@ void FellowMotionMatcher3D::advance_group(const TypedArray<FellowMotionMatcher3D
 		matchers[0]->_update(float(p_delta), matchers[0]->lod);
 	} else {
 		WorkerThreadPool::GroupID group = WorkerThreadPool::get_singleton()->add_template_group_task(matchers[0], &FellowMotionMatcher3D::_group_update, (const LocalVector<FellowMotionMatcher3D *> *)&matchers, matchers.size(), -1, true, SNAME("FellowMotionMatcher3D"));
-		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group);
+		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group, true); // decision 0628
 	}
 	for (FellowMotionMatcher3D *m : matchers) {
 		m->_apply_root();

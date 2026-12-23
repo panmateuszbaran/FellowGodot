@@ -471,7 +471,7 @@ private:
 		if (fellow_parallel) {
 			fellow_hits.resize(changed_items.size());
 			WorkerThreadPool::GroupID group = WorkerThreadPool::get_singleton()->add_template_group_task(this, &BVH_Manager::_fellow_cull_changed_item, nullptr, changed_items.size(), -1, true, String("BVHPairCulls"));
-			WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group);
+			WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group, true); // decision 0628
 		}
 		const uint64_t fellow_t1 = OS::get_singleton()->get_ticks_usec();
 		fellow_usec[1] += fellow_t1 - fellow_t0;

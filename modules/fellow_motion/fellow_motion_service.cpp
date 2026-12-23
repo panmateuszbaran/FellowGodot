@@ -95,7 +95,7 @@ void FellowMotionService::_run(LocalVector<Pending> &p_work) {
 	// The requests given as poses encoded, spread over the worker threads.
 	if (n > 1) {
 		WorkerThreadPool::GroupID g = WorkerThreadPool::get_singleton()->add_template_group_task(this, &FellowMotionService::_encode_one, &p_work, n, -1, true, "FellowMotion encode");
-		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(g);
+		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(g, true); // decision 0628
 	} else {
 		_encode_one(0, &p_work);
 	}
@@ -130,7 +130,7 @@ void FellowMotionService::_run(LocalVector<Pending> &p_work) {
 		dw.batch = &b;
 		if (n > 1) {
 			WorkerThreadPool::GroupID g = WorkerThreadPool::get_singleton()->add_template_group_task(this, &FellowMotionService::_decode_one, &dw, n, -1, true, "FellowMotion decode");
-			WorkerThreadPool::get_singleton()->wait_for_group_task_completion(g);
+			WorkerThreadPool::get_singleton()->wait_for_group_task_completion(g, true); // decision 0628
 		} else {
 			_decode_one(0, &dw);
 		}

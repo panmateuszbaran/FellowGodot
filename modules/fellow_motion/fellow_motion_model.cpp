@@ -658,7 +658,7 @@ void FellowMotionModel::_decode(Batch &p_b, const LocalVector<float> &p_vout, co
 	// The requests spread over the worker threads.
 	if (n > 1) {
 		WorkerThreadPool::GroupID g = WorkerThreadPool::get_singleton()->add_template_group_task(this, &FellowMotionModel::_decode_one, &c, n, -1, true, "FellowMotion outputs");
-		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(g);
+		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(g, true); // decision 0628
 	} else {
 		_decode_one(0, &c);
 	}
