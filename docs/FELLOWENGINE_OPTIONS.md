@@ -2188,6 +2188,13 @@ worker has started is compiled by the thread that waits, not after everything qu
 `FELLOW_PIPELINES_DEBUG` (environment) prints the pipelines the render thread compiles itself, and its waits for the
 deferred ones, with their times.
 
+Milestone 470 (decision 0626), Forward+: `rendering/fellow/frame/skip_uncompiled_stand_in` (on; acts with
+`skip_uncompiled_draws`): an opaque surface whose pipeline is not compiled yet is drawn light grey by one small shader
+(the ambient and directional light, no shadows), not left out. Turn `skip_uncompiled_draws` on in the project, not
+from a script, so that an export's shader baker bakes the stand-in too. Left out as before: transparent and alpha-cut
+surfaces, those whose shader moves its vertices (terrains, billboards; the wind's motion is allowed), points,
+particles, unshaded and stencil materials.
+
 ## Rooms behind windows (milestone 188)
 
 `FellowInteriorMaterial3D` (module `fellow_world`; decision 0330) is a material for windows' glass that shows a room
