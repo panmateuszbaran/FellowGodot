@@ -314,8 +314,14 @@ void SceneShaderForwardClustered::ShaderData::_fellow_replay_pipelines() {
 			waits = true;
 			continue;
 		}
-		pipeline_hash_map.compile_pipeline(key, key.hash(), RSE::PIPELINE_SOURCE_MESH, false);
+		// Decision 0623: held and submitted a few at a time, as decision 0500's speculative ones. All submitted at once, a
+		// pipeline a draw waited for stood behind the hundreds a later weather or light needs (the showcase's cold first
+		// frame on the RTX 100 → 181 s); held, a draw that asks for one has it compiled at high priority.
+		pipeline_hash_map.fellow_hold_pipeline(key, key.hash(), RSE::PIPELINE_SOURCE_MESH);
 	}
+	const int32_t threads = WorkerThreadPool::get_singleton()->get_thread_count();
+	const int32_t low_threads = CLAMP(int32_t(threads * float(GLOBAL_GET("threading/worker_pool/low_priority_thread_ratio"))), 1, MAX(1, threads - 1));
+	decltype(pipeline_hash_map)::fellow_submit_held(MAX(1, threads / 2), low_threads); // (at load too: no frame drawn yet)
 	fellow_replay_waits.store(waits, std::memory_order_release); // (read by the render thread; the code may be set on another)
 }
 

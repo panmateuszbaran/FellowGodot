@@ -5110,12 +5110,38 @@ bool RenderingDevice::uniform_sets_have_linear_pools() const {
 /**** PIPELINES ****/
 /*******************/
 
+namespace {
+// FellowEngine (milestone 468): FELLOW_PIPELINES_DEBUG names the pipelines compiled on the render thread, which a frame
+// waits for, with their times.
+struct FellowSyncPipelineLog {
+	const bool on;
+	const uint64_t from;
+	String name;
+	static bool enabled() {
+		static const bool debug = OS::get_singleton()->has_environment("FELLOW_PIPELINES_DEBUG");
+		return debug;
+	}
+	FellowSyncPipelineLog(bool p_sync) :
+			on(p_sync && enabled()), from(on ? OS::get_singleton()->get_ticks_usec() : 0) {}
+	~FellowSyncPipelineLog() {
+		if (on) {
+			const uint64_t now = OS::get_singleton()->get_ticks_usec();
+			print_line(vformat("FellowEngine: pipeline compiled on the render thread at %.3f s: %s, %.1f ms", now / 1e6, name, (now - from) / 1e3));
+		}
+	}
+};
+} // namespace
+
 RID RenderingDevice::render_pipeline_create(RID p_shader, FramebufferFormatID p_framebuffer_format, VertexFormatID p_vertex_format, RenderPrimitive p_render_primitive, const PipelineRasterizationState &p_rasterization_state, const PipelineMultisampleState &p_multisample_state, const PipelineDepthStencilState &p_depth_stencil_state, const PipelineColorBlendState &p_blend_state, BitField<PipelineDynamicStateFlags> p_dynamic_state_flags, uint32_t p_for_render_pass, const Vector<PipelineSpecializationConstant> &p_specialization_constants) {
 	const bool fellow_sync = render_thread_id == Thread::get_caller_id();
 	Fellow::CostScope fellow_cost(fellow_sync ? Fellow::stats().cost_pipeline_sync_usec : Fellow::stats().cost_pipeline_async_usec, fellow_sync ? Fellow::stats().cost_pipelines_sync : Fellow::stats().cost_pipelines_async);
+	FellowSyncPipelineLog fellow_log(fellow_sync);
 	// Needs a shader.
 	Shader *shader = shader_owner.get_or_null(p_shader);
 	ERR_FAIL_NULL_V(shader, RID());
+	if (fellow_log.on) {
+		fellow_log.name = shader->name;
+	}
 	ERR_FAIL_COND_V_MSG(shader->pipeline_type != PIPELINE_TYPE_RASTERIZATION, RID(),
 			"Only render shaders can be used in render pipelines");
 
@@ -5314,6 +5340,7 @@ bool RenderingDevice::render_pipeline_is_valid(RID p_pipeline) {
 RID RenderingDevice::compute_pipeline_create(RID p_shader, const Vector<PipelineSpecializationConstant> &p_specialization_constants) {
 	const bool fellow_sync = render_thread_id == Thread::get_caller_id();
 	Fellow::CostScope fellow_cost(fellow_sync ? Fellow::stats().cost_pipeline_sync_usec : Fellow::stats().cost_pipeline_async_usec, fellow_sync ? Fellow::stats().cost_pipelines_sync : Fellow::stats().cost_pipelines_async);
+	FellowSyncPipelineLog fellow_log(fellow_sync);
 	Shader *shader;
 
 	{
@@ -5325,6 +5352,9 @@ RID RenderingDevice::compute_pipeline_create(RID p_shader, const Vector<Pipeline
 
 		ERR_FAIL_COND_V_MSG(shader->pipeline_type != PIPELINE_TYPE_COMPUTE, RID(),
 				"Non-compute shaders can't be used in compute pipelines");
+		if (fellow_log.on) {
+			fellow_log.name = shader->name;
+		}
 	}
 
 	for (int i = 0; i < shader->specialization_constants.size(); i++) {
