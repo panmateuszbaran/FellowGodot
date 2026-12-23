@@ -444,8 +444,9 @@ public:
 
 		if (e == nullptr) {
 			// Request compilation. The method will ignore the request if it's already being compiled.
-			// FellowEngine (decision 0625): one waited for that no thread has started is compiled here.
-			const bool fellow_compiled = p_wait_for_compilation && Fellow::frame_compile_waited_pipelines() && _fellow_compile_waited(p_key, p_key_hash, p_source);
+			// FellowEngine (decision 0625): the 2D renderer's, waited for and started by no thread, is compiled here (a 3D
+			// draw that waits needs what the workers compile anyway: its frame came 3 s of 98 later when it did the same).
+			const bool fellow_compiled = p_wait_for_compilation && p_source == RSE::PIPELINE_SOURCE_CANVAS && Fellow::frame_compile_waited_pipelines() && _fellow_compile_waited(p_key, p_key_hash, p_source);
 			if (!fellow_compiled) {
 				compile_pipeline(p_key, p_key_hash, p_source, p_wait_for_compilation);
 			}

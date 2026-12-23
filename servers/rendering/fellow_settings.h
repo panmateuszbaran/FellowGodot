@@ -1624,8 +1624,8 @@ inline bool frame_deferred_compute_pipelines() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/deferred_compute_pipelines");
 }
 
-// A pipeline a frame waits for that no worker thread has started is compiled by the thread that waits (decision 0625).
-// Read when one is waited for.
+// A pipeline the 2D renderer waits for that no worker thread has started is compiled by the thread that waits (decision
+// 0625). Read when one is waited for.
 inline bool frame_compile_waited_pipelines() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/compile_waited_pipelines");
 }
