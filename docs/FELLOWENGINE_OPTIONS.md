@@ -2195,6 +2195,11 @@ from a script, so that an export's shader baker bakes the stand-in too. Left out
 surfaces, those whose shader moves its vertices (terrains, billboards; the wind's motion is allowed), points,
 particles, unshaded and stencil materials.
 
+Milestone 471 (decision 0627), with the same setting: a material whose lit pipeline is missing is first drawn by its own
+shader with a plain light (ambient and directional, no shadows, other lights or decals), terrains, alpha-cut and
+transparent surfaces included; the grey is for what has no plain pipeline yet either.
+`RenderingServer.fellow_get_stats()` counts both (`pipeline_plain_draws`, `pipeline_stand_in_draws`).
+
 ## Rooms behind windows (milestone 188)
 
 `FellowInteriorMaterial3D` (module `fellow_world`; decision 0330) is a material for windows' glass that shows a room

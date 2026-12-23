@@ -34,6 +34,11 @@ The regression suite with the release template, both changes acting: 339 of 340 
 off on 0.08 % of its pixels, SDFGI's known variation. (The first half ran before the takeover was limited to the 2D
 renderer, all of it before both were tied to the option.) `quit_check.py` passes with it.
 
+**Correction (the same evening, milestone 471).** This record measured the first frame alone. The second frame then took
+6.1-7.6 s, against 0.3-1.5 s without the changes: the third frame came at a median of 15.5 s with both and 14.9 s
+without (job m469g). The player got a still picture six seconds sooner, not a moving game.
+Decision 0628 removed that wait: the second frame comes 0.2-0.35 s after the first (job m471f).
+
 ## Decision
 
 Keep. It needs no worker to be free, and compiles nothing that would not be compiled.

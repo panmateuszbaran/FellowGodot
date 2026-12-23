@@ -51,12 +51,14 @@ frame:
 | 2-10 s, the valley | sky and a fire | houses, well, logs and the player, grey; no ground |
 | 16 s, the valley | sky, windows, the lake | whole |
 
-@M@
+The time to the first frame and to the last pipeline did not change (job m470e, cold starts in the laptop's slow
+state): first frame 13.5-15.4 s with the stand-in (three starts), 13.8 and 14.6 s without; everything compiled after
+113.5-118.7 s against 118.0 and 118.4 s.
 
 The valley's ground is missing until its own shader is compiled (about 15 s): the terrain's heights are applied by its
 material's code, so the stand-in cannot draw it.
 
-@S@
+@SUITE@
 
 ## Decision
 
