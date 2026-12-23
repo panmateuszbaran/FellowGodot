@@ -350,6 +350,9 @@ void RenderForwardClustered::update() {
 	static const int32_t fellow_threads = WorkerThreadPool::get_singleton()->get_thread_count();
 	static const int32_t fellow_low_threads = CLAMP(int32_t(fellow_threads * float(GLOBAL_GET("threading/worker_pool/low_priority_thread_ratio"))), 1, MAX(1, fellow_threads - 1));
 	decltype(SceneShaderForwardClustered::ShaderData::pipeline_hash_map)::fellow_submit_held(MAX(1, fellow_threads / 2), fellow_low_threads);
+	if (scene_shader.fellow_stand_in_shader_ptr == nullptr && Fellow::enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/skip_uncompiled_draws") && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/skip_uncompiled_stand_in")) {
+		scene_shader.fellow_make_stand_in(); // decision 0626 (in the editor too: an export's shader baker takes it)
+	}
 }
 
 /// RENDERING ///
@@ -360,6 +363,8 @@ static thread_local void *fellow_tl_record = nullptr;
 
 namespace Fellow {
 extern SafeNumeric<uint64_t> pipeline_skipped_draws; // decision 0500 (fellow_settings.cpp)
+extern SafeNumeric<uint64_t> pipeline_stand_in_draws; // decision 0626
+extern SafeNumeric<uint64_t> pipeline_plain_draws; // decision 0627
 } // namespace Fellow
 
 // Decision 0500 (frame/skip_uncompiled_draws): a draw whose ubershader is not compiled yet is left out of the frame, not
@@ -423,6 +428,18 @@ static uint32_t fellow_fallback_specializations(const SceneShaderForwardClustere
 	return n;
 }
 
+// Decision 0626 (frame/skip_uncompiled_stand_in): a surface left out of the frame while its ubershader compiles (decision
+// 0500) is drawn with the default material instead: its shape, grey and lit, not a hole. Not one the default material
+// would draw in another shape: cut out by its alpha, moved by its own code (a terrain's heights, a billboard), points,
+// particles; those are left out as before.
+static bool fellow_stand_in_draws() {
+	return Fellow::enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/skip_uncompiled_stand_in");
+}
+
+static bool fellow_stand_in_fits(const SceneShaderForwardClustered::ShaderData *p_shader) {
+	return !(p_shader->uses_alpha || p_shader->uses_alpha_clip || p_shader->uses_alpha_antialiasing || p_shader->uses_depth_prepass_alpha || p_shader->uses_discard || p_shader->uses_blend_alpha || p_shader->fellow_writes_vertex || p_shader->uses_position || p_shader->writes_modelview_or_projection || p_shader->uses_z_clip_scale || p_shader->uses_point_size || p_shader->uses_particle_trails || p_shader->unshaded || p_shader->stencil_enabled || p_shader->wireframe);
+}
+
 template <RenderForwardClustered::PassMode p_pass_mode, uint32_t p_color_pass_flags>
 void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p_draw_list, RenderingDevice::FramebufferFormatID p_framebuffer_Format, RenderListParameters *p_params, uint32_t p_from_element, uint32_t p_to_element) {
 	const bool fellow_pipeline_fallback = Fellow::pipeline_fallback(); // decision 0059
@@ -431,6 +448,8 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 	// Decision 0500: a draw whose ubershader is not compiled is left out; the depth pre-pass leaves out the surfaces the
 	// colour pass left out (their depth without their colour would be a hole in the picture).
 	const bool fellow_skip_uncompiled = fellow_skip_uncompiled_draws();
+	const bool fellow_compiling = fellow_skip_uncompiled && Fellow::pipelines_compiling.get() + Fellow::pipelines_held.get() > 0;
+	const bool fellow_stand_ins = fellow_skip_uncompiled && fellow_stand_in_draws() && scene_shader.fellow_stand_in_shader_ptr != nullptr; // decision 0626
 	constexpr bool fellow_prepass = p_pass_mode == PASS_MODE_DEPTH || p_pass_mode == PASS_MODE_DEPTH_NORMAL_ROUGHNESS || p_pass_mode == PASS_MODE_DEPTH_NORMAL_ROUGHNESS_VOXEL_GI;
 	RendererRD::MeshStorage *mesh_storage = RendererRD::MeshStorage::get_singleton();
 	RendererRD::ParticlesStorage *particles_storage = RendererRD::ParticlesStorage::get_singleton();
@@ -494,7 +513,9 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 		}
 
 		if constexpr (fellow_prepass) {
-			if (fellow_skip_uncompiled && surf->fellow_color_skipped) {
+			// (Decision 0626: nor one no colour pass has come to while pipelines compile: it may be left out there, and its
+			// depth alone was a black shape in the first frame.)
+			if (fellow_skip_uncompiled && (surf->fellow_color_skipped || (!surf->fellow_color_seen && fellow_compiling))) {
 				i += element_info.repeat - 1; // decision 0500: the whole run, left out of the colour pass
 				continue;
 			}
@@ -541,6 +562,13 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 
 		if (!mesh_surface) {
 			continue;
+		}
+
+		if constexpr (fellow_prepass) {
+			if (fellow_stand_ins && surf->fellow_color_stand_in) {
+				shader = scene_shader.fellow_stand_in_shader_ptr;
+				material_uniform_set = scene_shader.fellow_stand_in_uniform_set;
+			}
 		}
 
 		//request a redraw if one of the shaders uses TIME
@@ -747,7 +775,12 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 					if (fellow_skip_uncompiled && pipeline_key.ubershader && !fellow_wait_pipelines) {
 						RID fellow_known;
 						if (!shader->pipeline_hash_map.fellow_find_pipeline(pipeline_hash, fellow_known)) {
-							shader->pipeline_hash_map.fellow_compile_soon(pipeline_key, pipeline_hash, pipeline_source);
+							if (fellow_stand_ins && fellow_prepass) {
+								// Decision 0627: what the colour pass draws meanwhile is drawn over this depth.
+								shader->pipeline_hash_map.fellow_compile_first(pipeline_key, pipeline_hash, pipeline_source);
+							} else {
+								shader->pipeline_hash_map.fellow_compile_soon(pipeline_key, pipeline_hash, pipeline_source);
+							}
 						}
 					}
 					pipeline_rd = shader->pipeline_hash_map.get_pipeline(pipeline_key, pipeline_hash, (pipeline_key.ubershader && !fellow_skip_uncompiled) || fellow_wait_pipelines, pipeline_source);
@@ -834,6 +867,111 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 			}
 		}
 
+		if constexpr (p_pass_mode == PASS_MODE_COLOR && !(p_color_pass_flags & COLOR_PASS_FLAG_MULTIVIEW)) {
+			if (fellow_stand_ins && !pipeline_valid && !emulate_point_size && !shader->uses_point_size && !(pipeline_key.color_pass_flags & SceneShaderForwardClustered::PIPELINE_COLOR_PASS_FLAG_LIGHTMAP) && !(surf->fellow_depth_stand_in && shader->uses_vertex)) {
+				// Decision 0627: the surface's own code with a plain light, compiled in a fraction of its lit one's time.
+				SceneShaderForwardClustered::ShaderData::PipelineKey plain_key = pipeline_key;
+				plain_key.version = SceneShaderForwardClustered::PIPELINE_VERSION_FELLOW_PLAIN;
+				plain_key.ubershader = 1;
+				plain_key.shader_specialization = {};
+				plain_key.cull_mode = RD::POLYGON_CULL_DISABLED;
+				const bool plain_motion = plain_key.color_pass_flags & SceneShaderForwardClustered::PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS;
+				const uint64_t plain_mask = shader->get_vertex_input_mask(plain_key.version, plain_key.color_pass_flags, true);
+				RD::VertexFormatID plain_format = -1;
+				if (surf->owner->mesh_instance.is_valid()) {
+					mesh_storage->mesh_instance_surface_get_vertex_arrays_and_format(surf->owner->mesh_instance, surf->surface_index, plain_mask, plain_motion, false, vertex_array_rd, plain_format);
+				} else {
+					mesh_storage->mesh_surface_get_vertex_arrays_and_format(mesh_surface, plain_mask, plain_motion, false, vertex_array_rd, plain_format);
+				}
+				plain_key.vertex_format_id = plain_format;
+				const uint32_t plain_hash = plain_key.hash();
+				RID plain_pipeline;
+				if (shader == prev_shader && plain_hash == prev_pipeline_hash) {
+					pipeline_valid = true; // bound already
+				} else if (record_job != nullptr) {
+					if (!shader->pipeline_hash_map.fellow_find_pipeline(plain_hash, plain_pipeline)) {
+						record_job->abort.store(true, std::memory_order_relaxed);
+						return;
+					}
+					pipeline_valid = plain_pipeline.is_valid();
+				} else {
+					shader->pipeline_hash_map.fellow_compile_first(plain_key, plain_hash, RSE::PIPELINE_SOURCE_DRAW);
+					plain_pipeline = shader->pipeline_hash_map.get_pipeline(plain_key, plain_hash, false, RSE::PIPELINE_SOURCE_DRAW);
+					pipeline_valid = plain_pipeline.is_valid();
+				}
+				if (pipeline_valid) {
+					pipeline_key = plain_key;
+					pipeline_rd = plain_pipeline;
+					prev_shader = shader;
+					prev_pipeline_hash = plain_hash;
+					Fellow::pipeline_plain_draws.increment();
+				}
+			}
+		}
+
+		bool fellow_stands_in_next = false; // (this frame's pass stands in, and the next frame's pre-pass does)
+		bool fellow_own_ready = false;
+		if constexpr (p_pass_mode != PASS_MODE_DEPTH_MATERIAL && p_pass_mode != PASS_MODE_SDF && !(p_pass_mode == PASS_MODE_COLOR && (p_color_pass_flags & COLOR_PASS_FLAG_TRANSPARENT))) {
+			if (p_pass_mode == PASS_MODE_COLOR && fellow_stand_ins && pipeline_valid && surf->fellow_depth_stand_in && shader->uses_vertex) {
+				// This frame's pre-pass drew the stand-in, which the wind does not move: its depth is not the surface's own.
+				pipeline_valid = false;
+				fellow_own_ready = true;
+				prev_shader = nullptr; // (its pipeline was looked up, not bound)
+			}
+			if (fellow_stand_ins && !pipeline_valid && shader != scene_shader.fellow_stand_in_shader_ptr && !(surf->owner->base_flags & INSTANCE_DATA_FLAG_PARTICLES) && fellow_stand_in_fits(shader)) {
+				// Decision 0626: the default material's ubershader, whatever the surface's own needs; its few pipelines (one per
+				// pass and vertex format) compiled first.
+				SceneShaderForwardClustered::ShaderData *stand_in = scene_shader.fellow_stand_in_shader_ptr;
+				SceneShaderForwardClustered::ShaderData::PipelineKey stand_in_key = pipeline_key;
+				stand_in_key.ubershader = 1;
+				stand_in_key.shader_specialization = {};
+				stand_in_key.cull_mode = RD::POLYGON_CULL_DISABLED;
+				const bool stand_in_motion = stand_in_key.color_pass_flags & SceneShaderForwardClustered::PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS;
+				const uint64_t stand_in_mask = stand_in->get_vertex_input_mask(stand_in_key.version, stand_in_key.color_pass_flags, true);
+				RD::VertexFormatID stand_in_format = -1;
+				if (surf->owner->mesh_instance.is_valid()) {
+					mesh_storage->mesh_instance_surface_get_vertex_arrays_and_format(surf->owner->mesh_instance, surf->surface_index, stand_in_mask, stand_in_motion, false, vertex_array_rd, stand_in_format);
+				} else {
+					mesh_storage->mesh_surface_get_vertex_arrays_and_format(mesh_surface, stand_in_mask, stand_in_motion, false, vertex_array_rd, stand_in_format);
+				}
+				stand_in_key.vertex_format_id = stand_in_format;
+				const uint32_t stand_in_hash = stand_in_key.hash();
+				RID stand_in_pipeline;
+				if (stand_in == prev_shader && stand_in_hash == prev_pipeline_hash) {
+					pipeline_valid = true; // bound already
+				} else if (record_job != nullptr) {
+					if (!stand_in->pipeline_hash_map.fellow_find_pipeline(stand_in_hash, stand_in_pipeline)) {
+						record_job->abort.store(true, std::memory_order_relaxed);
+						return;
+					}
+					pipeline_valid = stand_in_pipeline.is_valid();
+				} else {
+					stand_in->pipeline_hash_map.fellow_compile_on_own_thread(stand_in_key, stand_in_hash);
+					stand_in_pipeline = stand_in->pipeline_hash_map.get_pipeline(stand_in_key, stand_in_hash, false, RSE::PIPELINE_SOURCE_DRAW);
+					pipeline_valid = stand_in_pipeline.is_valid();
+				}
+				if (pipeline_valid) {
+					fellow_stands_in_next = !fellow_own_ready;
+					shader = stand_in;
+					material_uniform_set = scene_shader.fellow_stand_in_uniform_set;
+					pipeline_key = stand_in_key;
+					pipeline_rd = stand_in_pipeline;
+					prev_shader = shader;
+					prev_pipeline_hash = stand_in_hash;
+					Fellow::pipeline_stand_in_draws.increment();
+				}
+			}
+		}
+
+		if constexpr (fellow_prepass) {
+			if (fellow_stand_ins) {
+				const bool depth_stand_in = pipeline_valid && shader == scene_shader.fellow_stand_in_shader_ptr;
+				for (uint32_t r = 0; r < MAX(uint32_t(element_info.repeat), 1u) && i + r < p_to_element; r++) {
+					p_params->elements[i + r]->fellow_depth_stand_in = depth_stand_in;
+				}
+			}
+		}
+
 		if (fellow_skip_uncompiled) {
 			// Decision 0500: left out (its ubershader not compiled); the opaque colour pass tells the next frames' depth
 			// pre-passes whether to leave it out too.
@@ -841,7 +979,13 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 				Fellow::pipeline_skipped_draws.increment();
 			}
 			if constexpr (p_pass_mode == PASS_MODE_COLOR && !(p_color_pass_flags & COLOR_PASS_FLAG_TRANSPARENT)) {
-				surf->fellow_color_skipped = !pipeline_valid;
+				// For every element of the run: the pre-pass may start its runs at another one.
+				for (uint32_t r = 0; r < MAX(uint32_t(element_info.repeat), 1u) && i + r < p_to_element; r++) {
+					const GeometryInstanceSurfaceDataCache *run_surf = p_params->elements[i + r];
+					run_surf->fellow_color_skipped = !pipeline_valid;
+					run_surf->fellow_color_stand_in = fellow_stands_in_next;
+					run_surf->fellow_color_seen = true;
+				}
 			}
 		}
 
@@ -11849,6 +11993,67 @@ void RenderForwardClustered::_mesh_compile_pipelines_for_surface(const SurfacePi
 					}
 				}
 			}
+		}
+	}
+
+	if (r_pipeline_pairs == nullptr && p_source == RSE::PIPELINE_SOURCE_SURFACE && p_surface.uses_opaque && !multiview_enabled && !p_surface.shader->uses_point_size && fellow_skip_uncompiled_draws() && fellow_stand_in_draws() && scene_shader.fellow_stand_in_shader_ptr != nullptr) {
+		// Decision 0627: the surface's own code with a plain light, and its depth pre-pass, before everything held.
+		SceneShaderForwardClustered::ShaderData::PipelineKey key = pipeline_key;
+		key.ubershader = 1;
+		key.shader_specialization = {};
+		for (uint32_t pass = 0; pass < 2; pass++) {
+			SceneShaderForwardClustered::ShaderData *shader = p_surface.shader;
+			void *mesh_surface = p_surface.mesh_surface;
+			key.color_pass_flags = 0;
+			if (pass == 0) {
+				key.version = SceneShaderForwardClustered::PIPELINE_VERSION_FELLOW_PLAIN;
+				key.color_pass_flags |= p_global.use_separate_specular ? SceneShaderForwardClustered::PIPELINE_COLOR_PASS_FLAG_SEPARATE_SPECULAR : 0;
+				key.color_pass_flags |= p_global.use_motion_vectors ? SceneShaderForwardClustered::PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS : 0;
+				key.framebuffer_format_id = _get_color_framebuffer_format_for_pipeline(buffers_color_format, buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), p_global.use_separate_specular, p_global.use_motion_vectors, 1);
+			} else if (!p_surface.uses_depth) {
+				break;
+			} else if (p_global.use_normal_and_roughness) {
+				key.version = SceneShaderForwardClustered::PIPELINE_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS;
+				key.framebuffer_format_id = _get_depth_framebuffer_format_for_pipeline(buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), true, false);
+			} else {
+				key.version = SceneShaderForwardClustered::PIPELINE_VERSION_DEPTH_PASS;
+				key.framebuffer_format_id = _get_depth_framebuffer_format_for_pipeline(buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), false, false);
+				shader = p_surface.shader_shadow;
+				mesh_surface = p_surface.mesh_surface_shadow;
+			}
+			const uint64_t mask = shader->get_vertex_input_mask(key.version, key.color_pass_flags, true);
+			key.vertex_format_id = mesh_storage->mesh_surface_get_vertex_format(mesh_surface, mask, p_surface.instanced, key.color_pass_flags & SceneShaderForwardClustered::PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS, false);
+			shader->pipeline_hash_map.fellow_compile_first(key, key.hash(), p_source);
+		}
+	}
+
+	if (r_pipeline_pairs == nullptr && p_source == RSE::PIPELINE_SOURCE_SURFACE && p_surface.uses_opaque && !multiview_enabled && fellow_skip_uncompiled_draws() && fellow_stand_in_draws() && scene_shader.fellow_stand_in_shader_ptr != nullptr && fellow_stand_in_fits(p_surface.shader)) {
+		// Decision 0626: the default material's pipelines this surface is drawn with until its own are compiled, in the
+		// colour pass a frame most likely draws (every feature the project uses) and its depth pre-pass, asked for now,
+		// ahead of everything held: draws ask for them only at the end of a first frame that lasts seconds.
+		SceneShaderForwardClustered::ShaderData *stand_in = scene_shader.fellow_stand_in_shader_ptr;
+		SceneShaderForwardClustered::ShaderData::PipelineKey key = pipeline_key;
+		key.ubershader = 1;
+		key.shader_specialization = {};
+		for (uint32_t pass = 0; pass < 2; pass++) {
+			void *mesh_surface = p_surface.mesh_surface;
+			key.color_pass_flags = 0;
+			if (pass == 0) {
+				key.version = SceneShaderForwardClustered::PIPELINE_VERSION_COLOR_PASS;
+				key.color_pass_flags |= p_global.use_separate_specular ? SceneShaderForwardClustered::PIPELINE_COLOR_PASS_FLAG_SEPARATE_SPECULAR : 0;
+				key.color_pass_flags |= p_global.use_motion_vectors ? SceneShaderForwardClustered::PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS : 0;
+				key.framebuffer_format_id = _get_color_framebuffer_format_for_pipeline(buffers_color_format, buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), p_global.use_separate_specular, p_global.use_motion_vectors, 1);
+			} else if (p_global.use_normal_and_roughness) {
+				key.version = SceneShaderForwardClustered::PIPELINE_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS;
+				key.framebuffer_format_id = _get_depth_framebuffer_format_for_pipeline(buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), true, false);
+			} else {
+				key.version = SceneShaderForwardClustered::PIPELINE_VERSION_DEPTH_PASS;
+				key.framebuffer_format_id = _get_depth_framebuffer_format_for_pipeline(buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), false, false);
+				mesh_surface = p_surface.mesh_surface_shadow;
+			}
+			const uint64_t mask = stand_in->get_vertex_input_mask(key.version, key.color_pass_flags, true);
+			key.vertex_format_id = mesh_storage->mesh_surface_get_vertex_format(mesh_surface, mask, p_surface.instanced, key.color_pass_flags & SceneShaderForwardClustered::PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS, false);
+			stand_in->pipeline_hash_map.fellow_compile_on_own_thread(key, key.hash());
 		}
 	}
 

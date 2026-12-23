@@ -1052,7 +1052,7 @@ _FORCE_INLINE_ TextServerAdvanced::FontGlyph TextServerAdvanced::rasterize_msdf(
 		td.distancePixelConversion = &distancePixelConversion;
 
 		WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()->add_native_group_task(&TextServerAdvanced::_generateMTSDF_threaded, &td, h, -1, true, String("FontServerRasterizeMSDF"));
-		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task);
+		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task, true); // decision 0628
 
 		msdfgen::msdfErrorCorrection(image, shape, projection, p_pixel_range, config);
 

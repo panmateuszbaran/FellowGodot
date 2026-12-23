@@ -1137,7 +1137,7 @@ void FellowHair3D::_group_process(double p_delta) {
 		run[0]->_simulate();
 	} else if (run.size() > 1) {
 		WorkerThreadPool::GroupID group = WorkerThreadPool::get_singleton()->add_template_group_task(this, &FellowHair3D::_group_task, (FellowHair3D *const *)run.ptr(), run.size(), -1, true, SNAME("FellowHair3D"));
-		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group);
+		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group, true); // decision 0628
 	}
 	// Self-shadowing (decision 0268): the lights read here, the hair's maps on the worker threads.
 	LocalVector<FellowHair3D *> shade;
@@ -1150,7 +1150,7 @@ void FellowHair3D::_group_process(double p_delta) {
 		shade[0]->_self_shadow_step();
 	} else if (shade.size() > 1) {
 		WorkerThreadPool::GroupID group = WorkerThreadPool::get_singleton()->add_template_group_task(this, &FellowHair3D::_self_shadow_task, (FellowHair3D *const *)shade.ptr(), shade.size(), -1, true, SNAME("FellowHair3D self-shadow"));
-		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group);
+		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group, true); // decision 0628
 	}
 	for (FellowHair3D *h : all) {
 		if (h->prep_run) {

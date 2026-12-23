@@ -401,7 +401,7 @@ void GodotStep3D::step(GodotSpace3D *p_space, real_t p_delta) {
 
 	uint32_t total_constraint_count = all_constraints.size();
 	WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &GodotStep3D::_setup_constraint, nullptr, total_constraint_count, -1, true, SNAME("Physics3DConstraintSetup"));
-	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task);
+	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task, true); // decision 0628
 
 	{ //profile
 		profile_endtime = OS::get_singleton()->get_ticks_usec();
@@ -431,7 +431,7 @@ void GodotStep3D::step(GodotSpace3D *p_space, real_t p_delta) {
 	}
 	if (!fellow_large) {
 		group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &GodotStep3D::_solve_island, nullptr, island_count, -1, true, SNAME("Physics3DConstraintSolveIslands"));
-		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task);
+		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task, true); // decision 0628
 	} else {
 		// FellowEngine (decision 0089): the large islands one after another, each on every thread; then the others, as
 		// stock solves them (islands share no body: the order between them changes nothing).
@@ -445,7 +445,7 @@ void GodotStep3D::step(GodotSpace3D *p_space, real_t p_delta) {
 		}
 		if (!fellow_small_islands.is_empty()) {
 			group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &GodotStep3D::_fellow_solve_small_island, nullptr, fellow_small_islands.size(), -1, true, SNAME("Physics3DConstraintSolveIslands"));
-			WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task);
+			WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task, true); // decision 0628
 		}
 	}
 
@@ -644,7 +644,7 @@ bool GodotStep3D::_fellow_solve_island_parallel(LocalVector<GodotConstraint3D *>
 	const int participants = WorkerThreadPool::get_singleton()->get_thread_count();
 	WorkerThreadPool::GroupID group = WorkerThreadPool::get_singleton()->add_template_group_task(this, &GodotStep3D::_fellow_solve_participant, nullptr, participants, participants, true, SNAME("Physics3DIslandSolve"));
 	_fellow_solve_ops();
-	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group);
+	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group, true); // decision 0628
 	return true;
 }
 

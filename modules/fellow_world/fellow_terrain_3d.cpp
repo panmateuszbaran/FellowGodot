@@ -792,7 +792,7 @@ void FellowTerrain3D::_build_normals(Ref<Image> &r_normals) const {
 	// (milestone 69: a hang on a machine of two threads).
 	if (map_h >= 256 && WorkerThreadPool::get_singleton()->get_thread_index() < 0) {
 		WorkerThreadPool::GroupID group = WorkerThreadPool::get_singleton()->add_native_group_task(&_normals_row, &job, map_h, -1, true, SNAME("FellowTerrain3D normals"));
-		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group);
+		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group, true); // decision 0628
 	} else {
 		for (int z = 0; z < map_h; z++) {
 			_normals_row(&job, z);

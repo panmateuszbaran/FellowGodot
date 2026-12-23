@@ -1057,7 +1057,7 @@ Ref<StandardMaterial3D> _bake_texture(const Merged &p_merged, const TriangleMesh
 	ctx.texel_size = texel;
 	ctx.reach = MAX(p_reach, 2.0f * texel);
 	const WorkerThreadPool::GroupID group = WorkerThreadPool::get_singleton()->add_native_group_task(&_shade_row, &ctx, height, -1, true, "FellowEngine proxy texture");
-	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group);
+	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group, true); // decision 0628
 
 	// The texels no triangle covers take their neighbours' colours (what filtering and the smaller mips read), the
 	// rest the covered texels' mean.

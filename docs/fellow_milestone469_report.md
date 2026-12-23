@@ -26,6 +26,9 @@ The exported showcase, cold starts at 1920x1080, seconds to the first frame, med
 | **both** | **8.6** |
 
 * The final build again: 14.1 before, 8.6 after.
+* **Correction (the same evening):** the second frame then took 6.1-7.6 s, against 0.3-1.5 s before, so the third came
+  no sooner (15.5 s against 14.9). The gain above is a still picture, not a moving game. Milestone 471
+  (decision 0628) removed that wait: the third frame comes after 11.9 s.
 * Without `skip_uncompiled_draws` (the default) they gained nothing and some starts came later, so they act only with
   it.
 * The regression suite with the release template: 339 of 340 scenes identical; `gi_cover` 1 level off on 0.08 % of its
@@ -38,4 +41,4 @@ The exported showcase, cold starts at 1920x1080, seconds to the first frame, med
 ## Next
 
 * With `skip_uncompiled_draws` a player first sees boots and windows in the air: the walls and the ground come after
-  20-40 s. Milestone 470 draws what is missing in grey.
+  20-40 s. Milestone 470 draws what is missing in grey, milestone 471 with its own textures and a plain light.

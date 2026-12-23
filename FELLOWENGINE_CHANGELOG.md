@@ -9,12 +9,30 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 471 — a first start in its own colours, and moving (2026-12-23)
+
+- With `skip_uncompiled_draws` on, a material whose lit shader is not compiled yet is drawn with its own code and a
+  plain light (decision 0627; part of `skip_uncompiled_stand_in`). The showcase's square on the RTX has its textures 4 s
+  after a cold start's first frame and its people their clothes after 10; terrains are there from the first second.
+  Shadows and other lights come with the lit shaders, 14-40 s.
+- The game moves from its first frame (decision 0628): the second came 5 s after the first, the main thread waiting
+  for tasks queued behind 24 compiling workers. It now runs them itself: 0.2 s. This one acts in every game.
+
+## Milestone 470 — a first start shows its scene (2026-12-23)
+
+- With `skip_uncompiled_draws` on, what is not compiled yet is drawn in grey, not left out (decision 0626;
+  `skip_uncompiled_stand_in`, on). A cold start of the showcase on the RTX showed hair, boots and windows in the air
+  for its first 20 s; now the square stands from the second frame with its buildings and people in grey, and each
+  material replaces the grey once it is compiled. Terrains and alpha-cut foliage still appear when they are compiled.
+- No more black shapes in such a start's first frame.
+
 ## Milestone 469 — a first start's first frame (2026-12-23)
 
 - With `skip_uncompiled_draws` on, the showcase's cold first frame on the RTX comes after 8.6 s instead of 14.9
   (medians of five; decisions 0624, 0625). The effects' compute pipelines, 135 of them, are compiled by the worker
   threads together instead of one after another on the render thread, and the 2D renderer no longer waits for a free
   worker to compile its one pipeline. The frames are the same; without the option neither change acts.
+  (Corrected: the second frame then took 6-7 s, so the game moved no sooner; milestone 471 fixed that.)
 
 ## Milestone 468 — a player's first start: quitting, and the shaders scripts make (2026-12-23)
 

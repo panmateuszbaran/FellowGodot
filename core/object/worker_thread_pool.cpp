@@ -687,6 +687,9 @@ WorkerThreadPool::GroupID WorkerThreadPool::_add_group_task(const Callable &p_ca
 
 	} else {
 		group->tasks_used = p_tasks;
+		group->fellow_native_func = p_func;
+		group->fellow_native_userdata = p_userdata;
+		group->fellow_template_userdata = p_template_userdata;
 		tasks_posted = (Task **)alloca(sizeof(Task *) * p_tasks);
 		for (int i = 0; i < p_tasks; i++) {
 			Task *task = task_allocator.alloc();
@@ -733,7 +736,7 @@ bool WorkerThreadPool::is_group_task_completed(GroupID p_group) const {
 	return (*groupp)->completed.is_set();
 }
 
-void WorkerThreadPool::wait_for_group_task_completion(GroupID p_group) {
+void WorkerThreadPool::wait_for_group_task_completion(GroupID p_group, bool p_help) {
 #ifdef THREADS_ENABLED
 	task_mutex.lock();
 	Group **groupp = groups.getptr(p_group);
@@ -747,6 +750,27 @@ void WorkerThreadPool::wait_for_group_task_completion(GroupID p_group) {
 
 		if (this == singleton) {
 			_unlock_unlockable_mutexes();
+		}
+		if (p_help && (group->fellow_native_func || group->fellow_template_userdata) && !thread_ids.has(Thread::get_caller_id())) {
+			while (true) {
+				const uint32_t work_index = group->index.postincrement();
+				if (work_index >= group->max) {
+					break;
+				}
+				if (group->fellow_native_func) {
+					group->fellow_native_func(group->fellow_native_userdata, work_index);
+				} else {
+					group->fellow_template_userdata->callback_indexed(work_index);
+				}
+				if (group->completed_index.increment() == group->max) {
+					// The last of all: as _process_task() ends a group.
+					if (group->fellow_template_userdata) {
+						memdelete(group->fellow_template_userdata);
+					}
+					group->done_semaphore.post();
+					group->completed.set_to(true);
+				}
+			}
 		}
 		group->done_semaphore.wait();
 		if (this == singleton) {

@@ -153,7 +153,7 @@ void FellowParallelFor::run(uint32_t p_count, Func p_func, void *p_userdata, uin
 	slot = (slot + 1) % SLOTS;
 	if (loop->group != WorkerThreadPool::INVALID_TASK_ID) {
 		// This slot's previous worker tasks (normally long finished: they found no chunk left).
-		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(loop->group);
+		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(loop->group, true); // decision 0628
 		loop->group = WorkerThreadPool::INVALID_TASK_ID;
 	}
 	loop->count = p_count;
@@ -263,7 +263,7 @@ void FellowParallelFor::begin_async(uint32_t p_count, Func p_func, void *p_userd
 	Loop *loop = &loops[slot];
 	slot = (slot + 1) % SLOTS;
 	if (loop->group != WorkerThreadPool::INVALID_TASK_ID) {
-		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(loop->group);
+		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(loop->group, true); // decision 0628
 		loop->group = WorkerThreadPool::INVALID_TASK_ID;
 	}
 	loop->count = p_count;
@@ -347,7 +347,7 @@ void FellowParallelFor::_hot_post(uint32_t p_helpers) {
 	// Free the groups whose helpers have all left.
 	for (uint32_t i = 0; i < hot_groups.size();) {
 		if (pool->is_group_task_completed(hot_groups[i])) {
-			pool->wait_for_group_task_completion(hot_groups[i]);
+			pool->wait_for_group_task_completion(hot_groups[i], true); // decision 0628
 			hot_groups.remove_at_unordered(i);
 		} else {
 			i++;
@@ -440,14 +440,14 @@ void FellowParallelFor::_hot_helper(void *p_self, uint32_t p_index) {
 void FellowParallelFor::release() {
 	for (Loop &loop : loops) {
 		if (loop.group != WorkerThreadPool::INVALID_TASK_ID) {
-			WorkerThreadPool::get_singleton()->wait_for_group_task_completion(loop.group);
+			WorkerThreadPool::get_singleton()->wait_for_group_task_completion(loop.group, true); // decision 0628
 			loop.group = WorkerThreadPool::INVALID_TASK_ID;
 		}
 	}
 	if (!hot_groups.is_empty()) {
 		hot_exit.store(true, std::memory_order_release);
 		for (WorkerThreadPool::GroupID group : hot_groups) {
-			WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group);
+			WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group, true); // decision 0628
 		}
 		hot_groups.clear();
 		hot_exit.store(false, std::memory_order_release);
