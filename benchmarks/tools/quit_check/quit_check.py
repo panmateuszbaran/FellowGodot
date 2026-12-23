@@ -46,6 +46,8 @@ def run(godot, case, limit):
         start = time.time()
         while process.poll() is None:
             if quit_at[0] is not None and time.time() - quit_at[0] > limit or time.time() - start > 600 + limit:
+                if os.name == "nt":  # the console wrapper's child too
+                    subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
                 process.kill()
                 process.wait()
                 return None, lines
