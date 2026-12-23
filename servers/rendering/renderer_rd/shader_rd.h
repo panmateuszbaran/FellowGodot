@@ -157,8 +157,8 @@ private:
 	void _initialize_version(Version *p_version);
 	void _clear_version(Version *p_version);
 	void _compile_version_start(Version *p_version, int p_group);
-	void _compile_version_end(Version *p_version, int p_group);
-	void _compile_ensure_finished(Version *p_version);
+	void _compile_version_end(Version *p_version, int p_group, bool p_fellow_drop = false);
+	void _compile_ensure_finished(Version *p_version, bool p_fellow_drop = false);
 	void _allocate_placeholders(Version *p_version, int p_group);
 
 	RID_Owner<Version, true> version_owner;
@@ -343,6 +343,7 @@ public:
 	Vector<String> version_build_variant_stage_sources(RID p_version, int p_variant);
 	RenderingServerTypes::ShaderNativeSourceCode version_get_native_source_code(RID p_version);
 	String version_get_cache_file_relative_path(RID p_version, int p_group, const String &p_api_name);
+	bool fellow_version_is_baked(RID p_version); // decision 0622
 
 	struct DynamicBuffer {
 		static uint64_t encode(uint32_t p_set_id, uint32_t p_binding) {

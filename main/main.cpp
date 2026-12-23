@@ -5205,6 +5205,11 @@ bool Main::iteration() {
 	}
 #endif
 
+	if (exit) {
+		// FellowEngine (decision 0622): the last frame is drawn, pipelines and shader variants still queued are not compiled.
+		Fellow::quitting.set();
+	}
+
 	if (fixed_fps != -1) {
 		return exit;
 	}

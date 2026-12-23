@@ -289,7 +289,8 @@ void ShaderRD::_initialize_version(Version *p_version) {
 }
 
 void ShaderRD::_clear_version(Version *p_version) {
-	_compile_ensure_finished(p_version);
+	// FellowEngine (decision 0622): as the game quits, the variants not started yet are not compiled to be freed at once.
+	_compile_ensure_finished(p_version, Fellow::quitting.is_set());
 
 	// Clear versions if they exist.
 	if (!p_version->variants.is_empty()) {
@@ -586,6 +587,23 @@ String ShaderRD::version_get_cache_file_relative_path(RID p_version, int p_group
 	ERR_FAIL_NULL_V(version, String());
 
 	return _get_cache_file_relative_path(version, p_group, p_api_name);
+}
+
+// FellowEngine (decision 0622): whether the export holds every enabled group of this version (the baker's files in
+// res://, not the player's own cache in user://).
+bool ShaderRD::fellow_version_is_baked(RID p_version) {
+	Version *version = version_owner.get_or_null(p_version);
+	if (version == nullptr || !shader_cache_res_dir_valid) {
+		return false;
+	}
+	const String api_safe_name = String(RD::get_singleton()->get_device_api_name()).validate_filename().to_lower();
+	MutexLock lock(*version->mutex);
+	for (uint32_t i = 0; i < group_enabled.size(); i++) {
+		if (group_enabled[i] && !FileAccess::exists(_get_cache_file_path(version, i, api_safe_name, false))) {
+			return false;
+		}
+	}
+	return true;
 }
 
 String ShaderRD::_version_get_sha1(Version *p_version) const {
@@ -1107,6 +1125,9 @@ void ShaderRD::_compile_version_start(Version *p_version, int p_group) {
 }
 
 void ShaderRD::_fellow_compile_claimed(uint32_t p_index, FellowGroupClaims *p_claims) {
+	if (Fellow::quitting.is_set()) {
+		return; // decision 0622: left to whoever waits for the group (_clear_version() drops it)
+	}
 	uint8_t unclaimed = 0;
 	if (!p_claims->claimed[p_index].compare_exchange_strong(unclaimed, 1, std::memory_order_acq_rel)) {
 		return; // compiled by the thread that waited for the group (or asked for this variant, decision 0501)
@@ -1241,7 +1262,7 @@ void ShaderRD::_fellow_reap(bool p_wait) {
 	}
 }
 
-void ShaderRD::_compile_version_end(Version *p_version, int p_group) {
+void ShaderRD::_compile_version_end(Version *p_version, int p_group, bool p_fellow_drop) {
 	if (p_version->group_compilation_tasks.size() <= p_group || p_version->group_compilation_tasks[p_group] == 0) {
 		return;
 	}
@@ -1254,7 +1275,9 @@ void ShaderRD::_compile_version_end(Version *p_version, int p_group) {
 		for (uint32_t i = 0; i < claims->count; i++) {
 			uint8_t unclaimed = 0;
 			if (claims->claimed[i].compare_exchange_strong(unclaimed, 1, std::memory_order_acq_rel)) {
-				_compile_variant(i, claims->data);
+				if (!p_fellow_drop) {
+					_compile_variant(i, claims->data);
+				}
 				claims->claimed[i].store(2, std::memory_order_release); // done (decision 0501)
 				claims->done.increment();
 			}
@@ -1322,10 +1345,10 @@ void ShaderRD::_compile_version_end(Version *p_version, int p_group) {
 	p_version->valid = true;
 }
 
-void ShaderRD::_compile_ensure_finished(Version *p_version) {
+void ShaderRD::_compile_ensure_finished(Version *p_version, bool p_fellow_drop) {
 	// Wait for compilation of existing groups if necessary.
 	for (int i = 0; i < group_enabled.size(); i++) {
-		_compile_version_end(p_version, i);
+		_compile_version_end(p_version, i, p_fellow_drop);
 	}
 }
 

@@ -593,6 +593,15 @@ bool WorkerThreadPool::_handle_runlevel(ThreadData *p_thread_data, MutexLock<Bin
 					p_thread_data->pre_exited_languages = true;
 					runlevel_data.pre_exit_languages.num_idle_threads++;
 					control_cond_var.notify_all();
+					// FellowEngine (decision 0622): _switch_runlevel() wakes each thread once; one that found a queue not empty
+					// then (low-priority tasks waiting for their turn, which it cannot take) slept again and was never
+					// counted: exit_languages_threads() waited for ever. The first to find both empty wakes the others.
+					for (ThreadData &th : threads) {
+						if (&th != p_thread_data && !th.pre_exited_languages && !th.signaled) {
+							th.cond_var.notify_one();
+							th.signaled = true;
+						}
+					}
 				}
 			}
 		} break;

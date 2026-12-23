@@ -780,6 +780,7 @@ Fellow::Stats &Fellow::stats() {
 namespace Fellow {
 SafeNumeric<int32_t> pipelines_compiling;
 SafeNumeric<int32_t> pipelines_held;
+SafeFlag quitting; // decision 0622
 SafeNumeric<uint64_t> pipeline_skipped_draws;
 } // namespace Fellow
 

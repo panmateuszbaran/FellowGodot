@@ -142,13 +142,21 @@ private:
 	// A compilation task (decision 0500): the creation function, then the counts lowered (whether or not it made a
 	// pipeline). Nothing of this map is touched after the creation function: the map may be gone once it has added
 	// its pipeline.
+	// Once the game quits (decision 0622), one not started yet is not compiled: nothing draws with it, and the shader it
+	// belongs to waits for it before it is freed. (A draw that does wait for one then makes it itself, get_pipeline().)
+	void _fellow_create(const Key &p_key) {
+		if (!Fellow::quitting.is_set()) {
+			(creation_object->*creation_function)(p_key);
+		}
+	}
+
 	void _fellow_compile(Key p_key) {
-		(creation_object->*creation_function)(p_key);
+		_fellow_create(p_key);
 		Fellow::pipelines_compiling.decrement();
 	}
 
 	void _fellow_compile_held(Key p_key) {
-		(creation_object->*creation_function)(p_key);
+		_fellow_create(p_key);
 		Fellow::pipelines_compiling.decrement();
 		fellow_in_flight.decrement();
 		if (fellow_held_count.get() > 0) {
@@ -157,7 +165,7 @@ private:
 	}
 
 	void _fellow_compile_soon(Key p_key) {
-		(creation_object->*creation_function)(p_key);
+		_fellow_create(p_key);
 		Fellow::pipelines_compiling.decrement();
 		fellow_soon_in_flight.decrement();
 		if (fellow_held_count.get() > 0) {
@@ -325,6 +333,9 @@ public:
 		p_max = MAX(1, p_max);
 		fellow_max_soon.set(p_max_soon);
 		fellow_max_in_flight.set(p_max);
+		if (Fellow::quitting.is_set()) {
+			return; // decision 0622: the held ones dropped with their maps
+		}
 		if (fellow_held_count.get() <= 0 || (fellow_soon_in_flight.get() >= p_max_soon && fellow_in_flight.get() >= p_max)) {
 			return;
 		}
@@ -399,6 +410,13 @@ public:
 				_add_new_pipelines_to_map();
 
 				e = hash_map.find(p_key_hash);
+				if (e == nullptr && Fellow::quitting.is_set()) {
+					// FellowEngine (decision 0622): its task compiles nothing any more, and this draw (a frame a script asks for
+					// as the game quits) waits for it.
+					(creation_object->*creation_function)(p_key);
+					_add_new_pipelines_to_map();
+					e = hash_map.find(p_key_hash);
+				}
 				if (e != nullptr) {
 					return e->value();
 				} else {
@@ -429,6 +447,10 @@ public:
 		}
 		_wait_for_all_pipelines();
 		_add_new_pipelines_to_map();
+		{
+			MutexLock local_lock(local_mutex);
+			compilation_tasks.clear(); // decision 0622: those that compiled nothing, waited for above
+		}
 
 		for (KeyValue<uint32_t, RID> entry : hash_map) {
 			RD::get_singleton()->free_rid(entry.value);
