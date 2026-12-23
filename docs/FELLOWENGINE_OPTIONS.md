@@ -2180,6 +2180,14 @@ remains for what a play-through may miss. Record with the project run from the e
 A game that quits while pipelines or shader variants still compile (decision 0622) no longer compiles those not started
 yet, only waits for the ones under way; what was left out compiles at the next start, as it would have. No setting.
 
+Milestone 469, a first start's first frame with `skip_uncompiled_draws` on (exact; without that option neither acts):
+`rendering/fellow/frame/deferred_compute_pipelines` (on; decision 0624): the compute pipelines the render thread asks
+for (the effects', when a frame first needs them) are compiled by the worker threads together, each waited for when it
+is first bound. `frame/compile_waited_pipelines` (on; decision 0625): a pipeline the 2D renderer waits for that no
+worker has started is compiled by the thread that waits, not after everything queued before it.
+`FELLOW_PIPELINES_DEBUG` (environment) prints the pipelines the render thread compiles itself, and its waits for the
+deferred ones, with their times.
+
 ## Rooms behind windows (milestone 188)
 
 `FellowInteriorMaterial3D` (module `fellow_world`; decision 0330) is a material for windows' glass that shows a room

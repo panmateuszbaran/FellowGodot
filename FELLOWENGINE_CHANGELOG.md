@@ -9,6 +9,13 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 469 — a first start's first frame (2026-12-23)
+
+- With `skip_uncompiled_draws` on, the showcase's cold first frame on the RTX comes after 8.6 s instead of 14.9
+  (medians of five; decisions 0624, 0625). The effects' compute pipelines, 135 of them, are compiled by the worker
+  threads together instead of one after another on the render thread, and the 2D renderer no longer waits for a free
+  worker to compile its one pipeline. The frames are the same; without the option neither change acts.
+
 ## Milestone 468 — a player's first start: quitting, and the shaders scripts make (2026-12-23)
 
 - Quitting while pipelines compile (decision 0622): the game no longer compiles what is queued before it ends, and no

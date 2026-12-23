@@ -1618,6 +1618,20 @@ inline bool frame_parallel_shader_create() {
 	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/parallel_shader_create");
 }
 
+// The compute pipelines the render thread makes (the effects', when a frame first needs them) compiled by the worker
+// threads, each waited for when it is first bound (decision 0624). Only with frame/skip_uncompiled_draws, where a first
+// frame waits for little else: without it the frame waits for the materials' pipelines, and came no sooner, sometimes
+// later. Read when one is made.
+inline bool frame_deferred_compute_pipelines() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/skip_uncompiled_draws") && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/deferred_compute_pipelines");
+}
+
+// A pipeline the 2D renderer waits for that no worker thread has started is compiled by the thread that waits (decision
+// 0625). Only with frame/skip_uncompiled_draws, as above. Read when one is waited for.
+inline bool frame_compile_waited_pipelines() {
+	return enabled() && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/skip_uncompiled_draws") && GLOBAL_GET_CACHED(bool, "rendering/fellow/frame/compile_waited_pipelines");
+}
+
 // Shader variants read from the shader cache are created when first asked for instead of all at once: a colour material
 // has 22 variants (depth, shadow, normal-roughness, voxel GI, SDF, material passes; colour passes with and without
 // separate specular, lightmap, motion vectors, ubershader), of which a frame uses a handful (decision 0061).

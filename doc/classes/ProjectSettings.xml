@@ -3346,6 +3346,12 @@
 		<member name="rendering/fellow/frame/clear_new_textures" type="bool" setter="" getter="" default="true">
 			A texture a pass can write, created without data, is cleared before its first use (as stock on Direct3D 12): no image depends on what memory held. Decision 0070.
 		</member>
+		<member name="rendering/fellow/frame/compile_waited_pipelines" type="bool" setter="" getter="" default="true">
+			With [member rendering/fellow/frame/skip_uncompiled_draws] on: a pipeline the 2D renderer waits for that no worker thread has started to compile yet is compiled by the thread that waits, not after everything queued before it (while a game's pipelines compile for the first time, the 2D renderer's stood behind the materials'). The image is the same. Decision 0625.
+		</member>
+		<member name="rendering/fellow/frame/deferred_compute_pipelines" type="bool" setter="" getter="" default="true">
+			With [member rendering/fellow/frame/skip_uncompiled_draws] on: the compute pipelines of the effects a frame first needs (global illumination, smoke, clouds, temporal antialiasing...) are compiled by the worker threads together, not one after another on the render thread; each is waited for when it is first used. A game's first frame on a driver that has not cached them comes sooner; the image is the same. Decision 0624.
+		</member>
 		<member name="rendering/fellow/frame/depth_pipeline_keys" type="bool" setter="" getter="" default="true">
 			The depth passes' pipeline keys without bits their code does not read: fewer duplicate pipelines. Decision 0069.
 		</member>
