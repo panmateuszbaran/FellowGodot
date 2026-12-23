@@ -9,6 +9,18 @@ RTX 5070 Ti Laptop GPU at 1920x1080 against stock Godot 4.7.2. Every change sits
 driver), bit for bit or at the run-to-run floor on the RTX. Percentages against stock are frame time unless noted.
 Godot's own changelog (the upstream 4.7.2 changes) is [CHANGELOG.md](CHANGELOG.md).
 
+## Milestone 468 — a player's first start: quitting, and the shaders scripts make (2026-12-23)
+
+- Quitting while pipelines compile (decision 0622): the game no longer compiles what is queued before it ends, and no
+  longer hangs. The showcase on the RTX, quit in its first start: 5 of 13 runs never ended and the others took about
+  110 s, 35 s of them play; now 43-49 s, 35 of 35. The hang is stock Godot's: its thread pool waits for ever at the exit
+  when low-priority tasks are queued. New check: `benchmarks/tools/quit_check/`.
+- Recorded shaders (decision 0623): `rendering/fellow/pipelines/record` also keeps the shaders made in scripts, and the
+  next export with the shader baker bakes them. The showcase's cold start compiles 9 shader variants instead of 160.
+- Recorded pipelines replayed at load no longer fail for shader variants not enabled yet (their materials could stay
+  undrawn), and no longer stand in front of what the first frame needs.
+- `FELLOW_PIPELINES_DEBUG` also names the pipelines the render thread compiles itself, with their times.
+
 ## Milestone 467 — motion warping from the editor (2026-12-20)
 
 - `FellowMotionWarp3D.target_nodes` and `facing_nodes` (decision 0621): a window's target or facing is a node's in the

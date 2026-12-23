@@ -39,6 +39,7 @@
 #include "servers/rendering/fellow_settings.h"
 #include "servers/rendering/fellow_texture_streaming.h"
 #include "servers/rendering/renderer_compositor.h"
+#include "servers/rendering/renderer_rd/fellow_shader_record.h"
 #include "servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h"
 #include "servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.h"
 #include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
@@ -2297,6 +2298,13 @@ void MaterialStorage::shader_set_code(RID p_shader, const String &p_code) {
 	if (shader->data) {
 		shader->data->set_path_hint(shader->path_hint);
 		shader->data->set_code(p_code);
+		if (!shader->embedded && !p_code.is_empty() && FellowShaderRecord::is_recording()) {
+			// FellowEngine (decision 0623): a shader the export has not baked, for the next export's baker.
+			const Pair<ShaderRD *, RID> native = shader->data->get_native_shader_and_version();
+			if (native.first != nullptr && native.second.is_valid() && !native.first->fellow_version_is_baked(native.second)) {
+				FellowShaderRecord::record(p_code);
+			}
+		}
 	}
 
 	for (Material *E : shader->owners) {

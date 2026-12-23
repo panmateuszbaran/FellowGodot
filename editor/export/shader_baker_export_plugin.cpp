@@ -40,6 +40,7 @@
 #include "scene/3d/label_3d.h"
 #include "scene/3d/sprite_3d.h"
 #include "servers/rendering/fellow_bake_shaders.h"
+#include "servers/rendering/renderer_rd/fellow_shader_record.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/material_storage.h"
 #include "servers/rendering/rendering_shader_container.h"
@@ -168,6 +169,26 @@ bool ShaderBakerExportPlugin::_begin_customize_resources(const Ref<EditorExportP
 
 	material_storage->shader_embedded_set_unlock();
 
+	// FellowEngine (decision 0623): the shaders a run of the game made that no resource of the export holds, recorded
+	// beside its pipelines (rendering/fellow/pipelines/record).
+	const Vector<String> fellow_codes = FellowShaderRecord::load(FellowShaderRecord::get_path(GLOBAL_GET("rendering/fellow/pipelines/path")));
+	for (const String &code : fellow_codes) {
+		const RID shader = material_storage->shader_allocate();
+		material_storage->shader_initialize(shader, false);
+		material_storage->shader_set_code(shader, code);
+		fellow_recorded_shaders.push_back(shader);
+		RendererRD::MaterialStorage::ShaderData *shader_data = material_storage->shader_get_data(shader);
+		if (shader_data != nullptr) {
+			Pair<ShaderRD *, RID> shader_version_pair = shader_data->get_native_shader_and_version();
+			if (shader_version_pair.first != nullptr && shader_version_pair.second.is_valid()) {
+				_customize_shader_version(shader_version_pair.first, shader_version_pair.second);
+			}
+		}
+	}
+	if (!fellow_codes.is_empty()) {
+		print_line(vformat("FellowEngine: %d recorded shaders given to the shader baker.", fellow_codes.size()));
+	}
+
 	return true;
 }
 
@@ -273,6 +294,10 @@ void ShaderBakerExportPlugin::_end_customize_resources() {
 	shader_paths_processed.clear();
 	shader_work_results.clear();
 	shader_group_items.clear();
+	for (const RID &shader : fellow_recorded_shaders) {
+		RendererRD::MaterialStorage::get_singleton()->shader_free(shader);
+	}
+	fellow_recorded_shaders.clear();
 
 	_cleanup_container_format();
 }

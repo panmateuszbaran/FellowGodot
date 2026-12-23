@@ -1,0 +1,12 @@
+; FellowEngine milestone 468: the project of quit_check.py (a game that quits while the worker threads have work).
+config_version=5
+
+[application]
+
+config/name="FellowEngine Quit Check"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7")
+
+[threading]
+
+worker_pool/max_threads=6

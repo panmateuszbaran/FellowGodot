@@ -57,6 +57,9 @@ bool is_editor_animate();
 // such a write (a simulation's step). Where frames are drawn only on a change (the editor, low processor mode), its work
 // would otherwise wait, unseen, for the next frame drawn.
 void request_redraw();
+// The game quits (decision 0622): set after the last frame (Main::iteration()), read by what compiles pipelines and
+// shader variants on the worker threads, so that those nothing will draw with are not compiled before the game can end.
+extern SafeFlag quitting;
 
 inline bool enabled() {
 	return GLOBAL_GET_CACHED(bool, "rendering/fellow/enabled");

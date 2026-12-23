@@ -54,8 +54,8 @@ first runs here used a template built one commit before the editor, and missed e
 too: no cache load at all. Rebuilt from the same commit, the template loaded them. An export only gains from the baker
 with a template from the editor's commit.
 
-**Not measured:** the seconds on the RTX's first start. Milestone 343 put the people's variants at about 65 % of the
-first frame's 20-40 s there.
+**On the RTX** (milestone 468, job m468c, five cold starts each, decision 0500's option on): the first frame at a
+median of 13.6 s with the hook, 15.3 s without; with the option off no difference shows (decision 0623).
 
 The suite does not export and draws no showcase. The engine's rendering is unchanged: only the editor's export plugin
 changed.
