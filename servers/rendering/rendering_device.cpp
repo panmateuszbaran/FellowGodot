@@ -5337,10 +5337,80 @@ bool RenderingDevice::render_pipeline_is_valid(RID p_pipeline) {
 	return render_pipeline_owner.owns(p_pipeline);
 }
 
+// FellowEngine (decision 0624): the effects make their compute pipelines together, on the render thread, when a frame first
+// needs them: the exported showcase's cold first frame compiled 135 of them one after another. Each is given to the worker
+// threads instead, and waited for when it is first bound.
+void RenderingDevice::_fellow_deferred_compile(FellowDeferredPipeline *p_deferred) {
+	p_deferred->pipeline = driver->compute_pipeline_create(p_deferred->shader, p_deferred->constants);
+	if (pipeline_cache_enabled) {
+		update_pipeline_cache();
+	}
+}
+
+void RenderingDevice::_fellow_deferred_task(FellowDeferredPipeline *p_deferred) {
+	uint32_t queued = FellowDeferredPipeline::STATE_QUEUED;
+	if (p_deferred->state.compare_exchange_strong(queued, FellowDeferredPipeline::STATE_COMPILING, std::memory_order_acq_rel)) {
+		static SafeNumeric<uint64_t> counted; // (the pipeline was counted when it was asked for)
+		Fellow::CostScope fellow_cost(Fellow::stats().cost_pipeline_async_usec, counted);
+		_fellow_deferred_compile(p_deferred);
+		p_deferred->state.store(FellowDeferredPipeline::STATE_DONE, std::memory_order_release);
+	}
+	if (p_deferred->users.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+		memdelete(p_deferred);
+	}
+}
+
+// The pipeline ready to use (or, with p_drop, its deferred compilation done with: one not started is left out).
+void RenderingDevice::_fellow_deferred_resolve(ComputePipeline *p_pipeline, bool p_drop) {
+	FellowDeferredPipeline *deferred = p_pipeline->fellow_deferred;
+	if (deferred->state.load(std::memory_order_acquire) != FellowDeferredPipeline::STATE_DONE) {
+		uint32_t queued = FellowDeferredPipeline::STATE_QUEUED;
+		const bool claimed = deferred->state.compare_exchange_strong(queued, FellowDeferredPipeline::STATE_COMPILING, std::memory_order_acq_rel);
+		if (claimed && p_drop) {
+			deferred->state.store(FellowDeferredPipeline::STATE_DONE, std::memory_order_release);
+		} else if (claimed) {
+			Fellow::CostScope fellow_cost(Fellow::stats().cost_pipeline_sync_usec, Fellow::stats().cost_pipelines_sync);
+			FellowSyncPipelineLog fellow_log(true);
+			if (fellow_log.on) {
+				fellow_log.name = deferred->name;
+			}
+			_fellow_deferred_compile(deferred);
+			deferred->state.store(FellowDeferredPipeline::STATE_DONE, std::memory_order_release);
+		} else {
+			Fellow::CostScope fellow_cost(Fellow::stats().cost_pipeline_wait_usec, Fellow::stats().cost_pipeline_waits);
+			FellowSyncPipelineLog fellow_log(true);
+			if (fellow_log.on) {
+				fellow_log.name = "(waited for) " + deferred->name;
+			}
+			while (deferred->state.load(std::memory_order_acquire) != FellowDeferredPipeline::STATE_DONE) {
+				OS::get_singleton()->delay_usec(50);
+			}
+		}
+	}
+	p_pipeline->driver_id = deferred->pipeline;
+	p_pipeline->fellow_deferred = nullptr;
+	if (deferred->users.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+		memdelete(deferred);
+	}
+}
+
+void RenderingDevice::_fellow_deferred_reap(bool p_all) {
+	MutexLock lock(fellow_deferred_tasks_mutex);
+	for (uint32_t i = 0; i < fellow_deferred_tasks.size();) {
+		if (p_all || WorkerThreadPool::get_singleton()->is_task_completed(fellow_deferred_tasks[i])) {
+			WorkerThreadPool::get_singleton()->wait_for_task_completion(fellow_deferred_tasks[i]);
+			fellow_deferred_tasks.remove_at_unordered(i);
+		} else {
+			i++;
+		}
+	}
+}
+
 RID RenderingDevice::compute_pipeline_create(RID p_shader, const Vector<PipelineSpecializationConstant> &p_specialization_constants) {
 	const bool fellow_sync = render_thread_id == Thread::get_caller_id();
-	Fellow::CostScope fellow_cost(fellow_sync ? Fellow::stats().cost_pipeline_sync_usec : Fellow::stats().cost_pipeline_async_usec, fellow_sync ? Fellow::stats().cost_pipelines_sync : Fellow::stats().cost_pipelines_async);
-	FellowSyncPipelineLog fellow_log(fellow_sync);
+	const bool fellow_defer = fellow_sync && this == singleton && Fellow::frame_deferred_compute_pipelines() && WorkerThreadPool::get_singleton()->get_thread_count() >= 2;
+	Fellow::CostScope fellow_cost(fellow_sync && !fellow_defer ? Fellow::stats().cost_pipeline_sync_usec : Fellow::stats().cost_pipeline_async_usec, fellow_sync && !fellow_defer ? Fellow::stats().cost_pipelines_sync : Fellow::stats().cost_pipelines_async);
+	FellowSyncPipelineLog fellow_log(fellow_sync && !fellow_defer);
 	Shader *shader;
 
 	{
@@ -5369,11 +5439,23 @@ RID RenderingDevice::compute_pipeline_create(RID p_shader, const Vector<Pipeline
 	}
 
 	ComputePipeline pipeline;
-	pipeline.driver_id = driver->compute_pipeline_create(shader->driver_id, p_specialization_constants);
-	ERR_FAIL_COND_V(!pipeline.driver_id, RID());
+	if (fellow_defer) {
+		_fellow_deferred_reap(false);
+		FellowDeferredPipeline *deferred = memnew(FellowDeferredPipeline);
+		deferred->shader = shader->driver_id;
+		deferred->constants = p_specialization_constants;
+		deferred->name = shader->name;
+		pipeline.fellow_deferred = deferred;
+		const WorkerThreadPool::TaskID task = WorkerThreadPool::get_singleton()->add_template_task(this, &RenderingDevice::_fellow_deferred_task, deferred, true, SNAME("PipelineCompilation"));
+		MutexLock lock(fellow_deferred_tasks_mutex);
+		fellow_deferred_tasks.push_back(task);
+	} else {
+		pipeline.driver_id = driver->compute_pipeline_create(shader->driver_id, p_specialization_constants);
+		ERR_FAIL_COND_V(!pipeline.driver_id, RID());
 
-	if (pipeline_cache_enabled) {
-		update_pipeline_cache();
+		if (pipeline_cache_enabled) {
+			update_pipeline_cache();
+		}
 	}
 
 	pipeline.shader = p_shader;
@@ -7209,8 +7291,12 @@ void RenderingDevice::compute_list_bind_compute_pipeline(ComputeListID p_list, R
 	ERR_FAIL_COND(p_list != ID_TYPE_COMPUTE_LIST);
 	ERR_FAIL_COND(!compute_list.active);
 
-	const ComputePipeline *pipeline = compute_pipeline_owner.get_or_null(p_compute_pipeline);
+	ComputePipeline *pipeline = compute_pipeline_owner.get_or_null(p_compute_pipeline);
 	ERR_FAIL_NULL(pipeline);
+	if (unlikely(pipeline->fellow_deferred != nullptr)) {
+		_fellow_deferred_resolve(pipeline);
+	}
+	ERR_FAIL_COND_MSG(!pipeline->driver_id, "The compute pipeline could not be compiled.");
 
 	if (p_compute_pipeline == compute_list.state.pipeline) {
 		return; // Redundant state, return.
@@ -8394,6 +8480,9 @@ void RenderingDevice::_free_internal(RID p_id) {
 		render_pipeline_owner.free(p_id);
 	} else if (compute_pipeline_owner.owns(p_id)) {
 		ComputePipeline *pipeline = compute_pipeline_owner.get_or_null(p_id);
+		if (pipeline->fellow_deferred != nullptr) {
+			_fellow_deferred_resolve(pipeline, true);
+		}
 		frames[frame].compute_pipelines_to_dispose_of.push_back(*pipeline);
 		compute_pipeline_owner.free(p_id);
 	} else if (acceleration_structure_owner.owns(p_id)) {
@@ -8466,6 +8555,9 @@ void RenderingDevice::set_resource_name(RID p_id, const String &p_name) {
 		driver->set_object_name(RDD::OBJECT_TYPE_PIPELINE, pipeline->driver_id, p_name);
 	} else if (compute_pipeline_owner.owns(p_id)) {
 		ComputePipeline *pipeline = compute_pipeline_owner.get_or_null(p_id);
+		if (pipeline->fellow_deferred != nullptr) {
+			_fellow_deferred_resolve(pipeline);
+		}
 		driver->set_object_name(RDD::OBJECT_TYPE_PIPELINE, pipeline->driver_id, p_name);
 	} else if (acceleration_structure_owner.owns(p_id)) {
 		AccelerationStructure *acceleration_structure = acceleration_structure_owner.get_or_null(p_id);
@@ -8600,7 +8692,9 @@ void RenderingDevice::_free_pending_resources(int p_frame) {
 	while (frames[p_frame].compute_pipelines_to_dispose_of.front()) {
 		ComputePipeline *pipeline = &frames[p_frame].compute_pipelines_to_dispose_of.front()->get();
 
-		driver->pipeline_free(pipeline->driver_id);
+		if (pipeline->driver_id) { // (none: a deferred one never compiled, decision 0624)
+			driver->pipeline_free(pipeline->driver_id);
+		}
 
 		frames[p_frame].compute_pipelines_to_dispose_of.pop_front();
 	}
@@ -10308,6 +10402,9 @@ uint64_t RenderingDevice::get_driver_resource(DriverResource p_resource, RID p_r
 		case DRIVER_RESOURCE_COMPUTE_PIPELINE: {
 			ComputePipeline *compute_pipeline = compute_pipeline_owner.get_or_null(p_rid);
 			ERR_FAIL_NULL_V(compute_pipeline, 0);
+			if (compute_pipeline->fellow_deferred != nullptr) {
+				_fellow_deferred_resolve(compute_pipeline);
+			}
 
 			driver_id = compute_pipeline->driver_id.id;
 		} break;
@@ -10432,6 +10529,7 @@ void RenderingDevice::finalize() {
 	// Free all resources.
 	_free_rids(render_pipeline_owner, "Pipeline");
 	_free_rids(compute_pipeline_owner, "Compute");
+	_fellow_deferred_reap(true); // decision 0624
 	_free_rids(raytracing_pipeline_owner, "RaytracingPipeline");
 	_free_rids(acceleration_structure_owner, "AccelerationStructure");
 	_free_rids(hit_sbt_owner, "HitShaderBindingTable");

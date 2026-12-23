@@ -84,6 +84,10 @@ private:
 	RBSet<uint32_t> fellow_held_set; // local_mutex
 	LocalVector<FellowHeld> fellow_soon; // local_mutex: asked for by draws, submitted first
 	uint32_t fellow_soon_next = 0; // local_mutex
+	// Decision 0625 (frame/compile_waited_pipelines): the submitted compilations no thread has started, and the tasks of
+	// those the waiting thread took over (get_pipeline()): they do nothing, but the map waits for them before it goes.
+	RBSet<uint32_t> fellow_queued; // local_mutex
+	LocalVector<WorkerThreadPool::TaskID> fellow_abandoned; // local_mutex
 	enum FellowKind {
 		FELLOW_KIND_PLAIN, // stock's compile_pipeline()
 		FELLOW_KIND_SOON, // a draw's: high priority, counted in fellow_soon_in_flight
@@ -145,6 +149,12 @@ private:
 	// Once the game quits (decision 0622), one not started yet is not compiled: nothing draws with it, and the shader it
 	// belongs to waits for it before it is freed. (A draw that does wait for one then makes it itself, get_pipeline().)
 	void _fellow_create(const Key &p_key) {
+		{
+			MutexLock local_lock(local_mutex);
+			if (!fellow_queued.erase(p_key.hash())) {
+				return; // compiled by the thread that waited for it
+			}
+		}
 		if (!Fellow::quitting.is_set()) {
 			(creation_object->*creation_function)(p_key);
 		}
@@ -185,6 +195,7 @@ private:
 
 		// Record the pipeline as submitted, a task can't be started for it again.
 		compilation_set.insert(p_key_hash);
+		fellow_queued.insert(p_key_hash);
 
 		if (compilations_mutex != nullptr) {
 			MutexLock compilations_lock(*compilations_mutex);
@@ -265,11 +276,41 @@ private:
 			for (KeyValue<uint32_t, WorkerThreadPool::TaskID> key_value : compilation_tasks) {
 				tasks_to_wait.push_back(key_value.value);
 			}
+			for (WorkerThreadPool::TaskID task_id : fellow_abandoned) {
+				tasks_to_wait.push_back(task_id);
+			}
+			fellow_abandoned.clear();
 		}
 
 		for (WorkerThreadPool::TaskID task_id : tasks_to_wait) {
 			WorkerThreadPool::get_singleton()->wait_for_task_completion(task_id);
 		}
+	}
+
+	// Decision 0625: a pipeline the calling thread waits for that no worker thread has started is compiled by the caller.
+	// Queued, it would come after what the workers compile now and all that is queued before it: the 2D renderer's one
+	// pipeline held a cold first frame for 6.5 s. True if it was compiled here.
+	bool _fellow_compile_waited(const Key &p_key, uint32_t p_key_hash, RSE::PipelineSource p_source) {
+		{
+			MutexLock local_lock(local_mutex);
+			if (!compilation_set.has(p_key_hash)) {
+				compilation_set.insert(p_key_hash);
+				if (compilations_mutex != nullptr) {
+					MutexLock compilations_lock(*compilations_mutex);
+					compilations[p_source]++;
+				}
+			} else if (fellow_queued.erase(p_key_hash)) {
+				HashMap<uint32_t, WorkerThreadPool::TaskID>::Iterator task_it = compilation_tasks.find(p_key_hash);
+				if (task_it != compilation_tasks.end()) {
+					fellow_abandoned.push_back(task_it->value);
+					compilation_tasks.remove(task_it);
+				}
+			} else {
+				return false;
+			}
+		}
+		(creation_object->*creation_function)(p_key);
+		return true;
 	}
 
 public:
@@ -403,10 +444,16 @@ public:
 
 		if (e == nullptr) {
 			// Request compilation. The method will ignore the request if it's already being compiled.
-			compile_pipeline(p_key, p_key_hash, p_source, p_wait_for_compilation);
+			// FellowEngine (decision 0625): one waited for that no thread has started is compiled here.
+			const bool fellow_compiled = p_wait_for_compilation && Fellow::frame_compile_waited_pipelines() && _fellow_compile_waited(p_key, p_key_hash, p_source);
+			if (!fellow_compiled) {
+				compile_pipeline(p_key, p_key_hash, p_source, p_wait_for_compilation);
+			}
 
 			if (p_wait_for_compilation) {
-				wait_for_pipeline(p_key_hash);
+				if (!fellow_compiled) {
+					wait_for_pipeline(p_key_hash);
+				}
 				_add_new_pipelines_to_map();
 
 				e = hash_map.find(p_key_hash);
@@ -450,6 +497,7 @@ public:
 		{
 			MutexLock local_lock(local_mutex);
 			compilation_tasks.clear(); // decision 0622: those that compiled nothing, waited for above
+			fellow_queued.clear();
 		}
 
 		for (KeyValue<uint32_t, RID> entry : hash_map) {

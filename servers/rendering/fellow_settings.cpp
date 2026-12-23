@@ -548,6 +548,8 @@ void Fellow::register_settings() {
 	GLOBAL_DEF("rendering/fellow/frame/present_thread", true);
 	GLOBAL_DEF("rendering/fellow/frame/present_image_semaphores", true); // decision 0442: the present thread's presentation waits on its image's own semaphore (false: on the frame's, which its slot signals again while the presentation may still hold it - diagnostics)
 	GLOBAL_DEF("rendering/fellow/frame/parallel_shader_create", true); // decision 0061
+	GLOBAL_DEF("rendering/fellow/frame/deferred_compute_pipelines", true); // decision 0624
+	GLOBAL_DEF("rendering/fellow/frame/compile_waited_pipelines", true); // decision 0625
 	GLOBAL_DEF("rendering/fellow/frame/lazy_shader_variants", true); // decision 0061
 	GLOBAL_DEF("rendering/fellow/frame/lazy_shader_variants_fill", true); // decision 0176
 	GLOBAL_DEF("rendering/fellow/frame/lazy_shader_compile", true); // decision 0501: on a shader cache miss a variant compiled when first asked for, a shader usable once its first is, not after all of its group

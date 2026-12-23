@@ -1267,7 +1267,30 @@ private:
 	Vector<uint8_t> _load_pipeline_cache();
 	static void _save_pipeline_cache(void *p_data);
 
+	// FellowEngine (decision 0624, frame/deferred_compute_pipelines): a compute pipeline the render thread asked for,
+	// compiled by a worker thread; whoever needs it first compiles it if none has started. Two hold it: the pipeline's
+	// record and the task.
+	struct FellowDeferredPipeline {
+		enum State : uint32_t {
+			STATE_QUEUED,
+			STATE_COMPILING,
+			STATE_DONE, // compiled, or left (freed before a thread started it)
+		};
+		std::atomic<uint32_t> state = STATE_QUEUED;
+		std::atomic<uint32_t> users = 2;
+		RDD::ShaderID shader;
+		Vector<PipelineSpecializationConstant> constants;
+		String name;
+		RDD::PipelineID pipeline;
+	};
+	Mutex fellow_deferred_tasks_mutex;
+	LocalVector<WorkerThreadPool::TaskID> fellow_deferred_tasks; // each to be waited for once, which frees it
+	void _fellow_deferred_compile(FellowDeferredPipeline *p_deferred);
+	void _fellow_deferred_task(FellowDeferredPipeline *p_deferred);
+	void _fellow_deferred_reap(bool p_all);
+
 	struct ComputePipeline {
+		FellowDeferredPipeline *fellow_deferred = nullptr; // decision 0624: until driver_id is needed
 		RID shader;
 		RDD::ShaderID shader_driver_id;
 		uint32_t shader_layout_hash = 0;
@@ -1278,6 +1301,7 @@ private:
 	};
 
 	RID_Owner<ComputePipeline, true> compute_pipeline_owner;
+	void _fellow_deferred_resolve(ComputePipeline *p_pipeline, bool p_drop = false);
 
 	struct RaytracingPipeline {
 		RID layout_defining_shader;
