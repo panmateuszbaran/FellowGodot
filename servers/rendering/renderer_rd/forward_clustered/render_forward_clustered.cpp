@@ -775,7 +775,12 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 					if (fellow_skip_uncompiled && pipeline_key.ubershader && !fellow_wait_pipelines) {
 						RID fellow_known;
 						if (!shader->pipeline_hash_map.fellow_find_pipeline(pipeline_hash, fellow_known)) {
-							shader->pipeline_hash_map.fellow_compile_soon(pipeline_key, pipeline_hash, pipeline_source);
+							if (fellow_stand_ins && fellow_prepass) {
+								// Decision 0627: what the colour pass draws meanwhile is drawn over this depth.
+								shader->pipeline_hash_map.fellow_compile_first(pipeline_key, pipeline_hash, pipeline_source);
+							} else {
+								shader->pipeline_hash_map.fellow_compile_soon(pipeline_key, pipeline_hash, pipeline_source);
+							}
 						}
 					}
 					pipeline_rd = shader->pipeline_hash_map.get_pipeline(pipeline_key, pipeline_hash, (pipeline_key.ubershader && !fellow_skip_uncompiled) || fellow_wait_pipelines, pipeline_source);
